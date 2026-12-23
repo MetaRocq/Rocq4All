@@ -19172,3 +19172,79 @@ B. make consistency conditional on product domain injectivity (weakens the
    public theorems; the statement is only assumed today);
 C. drop `conv_prod_up_out` and keep graphs;
 D. no restriction of the rule compatible with graphs was found.
+
+### Option A: domain agreement in beta
+
+SPEC CHANGE, `conv_beta` of `pcuic/theories/PCUICCumulativitySpec.v`.
+
+Reason. The outward lift rule `conv_prod_up_out` is only sound in the set
+model with Aczel's encoding of functions (a function is the set of pairs
+`(a, z)` with `z` an element of its value at `a`). With that encoding a
+function no longer determines its domain, and the relaxed beta rule, whose
+lambda `tLambda na' sA' sB' A' B' t` was only required to be typed at the
+node's product `tProd na sA sB A B`, is false in the model: see
+`lam_dom_false` and `foreign_beta_false` of the scratch file `AczelCheck.v`.
+The rule now also asks for the lambda's own annotations to be honest for this
+argument.
+
+Old rule:
+
+```
+| conv_beta : forall (na : aname) (A t a B : term) (sA sB : sort)
+    (na' : aname) (A' B' : term) (sA' sB' : sort),
+    lift_typing typing Σ Γ (j_vass_s na A sA) ->
+    typing Σ (Γ ,, vass na sA A) B (tSort sB) ->
+    typing Σ (Γ ,, vass na sA A) t B ->
+    typing Σ Γ a A ->
+    typing Σ Γ (tLambda na' sA' sB' A' B' t) (tProd na sA sB A B) ->
+    Σ ⨾ Γ ⊢ tApp na sA sB A B (tLambda na' sA' sB' A' B' t) a ≡ t {0 := a} : B {0 := a}
+```
+
+New rule (four premises added, conclusion unchanged):
+
+```
+| conv_beta : forall (na : aname) (A t a B : term) (sA sB : sort)
+    (na' : aname) (A' B' : term) (sA' sB' : sort),
+    lift_typing typing Σ Γ (j_vass_s na A sA) ->
+    typing Σ (Γ ,, vass na sA A) B (tSort sB) ->
+    typing Σ (Γ ,, vass na sA A) t B ->
+    typing Σ Γ a A ->
+    lift_typing typing Σ Γ (j_vass_s na' A' sA') ->
+    typing Σ (Γ ,, vass na' sA' A') B' (tSort sB') ->
+    typing Σ (Γ ,, vass na' sA' A') t B' ->
+    typing Σ Γ a A' ->
+    typing Σ Γ (tLambda na' sA' sB' A' B' t) (tProd na sA sB A B) ->
+    Σ ⨾ Γ ⊢ tApp na sA sB A B (tLambda na' sA' sB' A' B' t) a ≡ t {0 := a} : B {0 := a}
+```
+
+What each new premise is for. `a : A'` is the domain agreement: over Aczel
+the value of the redex is the body at `⟦a⟧` only when `⟦a⟧ ∈ ⟦A'⟧`. The body
+at `B'` and `B'` at `sB'` are needed for the mixed case, lambda annotated
+with a propositional codomain sort under a node with a non propositional one
+(possible through `type_Raise` and `conv_prod_up_out`): the lambda is then
+interpreted as the empty set, and the body must be a proof for the two sides
+to agree (counterexample otherwise: body `True`, `B = Prop`). The first new
+premise (`A'` at `sA'`) is implied by the next one; it is stated so that the
+structural lemmas can extend the context without inversion. The first three
+new premises follow from the last premise of the rule by
+`annotated_lambda_parts`, with no assumed statement; only `a : A'` is new
+information.
+
+Producers. Seven producers have identical annotations on the lambda and on
+the node and pass their hypotheses twice. `normal_app_codomain_transport`
+(`PCUICNormalSound.v`) obtains `b : A'` from the context bridge it already
+has (variable 0 at the right domain, moved by `normal_ctx_bridge_typing`,
+then `substitution0`), with no assumed statement.
+`beta_step_comparison_injective` (`PCUICComputationalNormalSound.v`) already
+assumed `DeepTypeCtorInjStatement` and `DeepNormalizationIn` and substitutes
+the argument in its `tRel 0 : lift0 1 A'`. No statement of a lemma other
+than the rule and its induction principles changed. No executable function
+changed.
+
+NOT done in this change (designed only, see "Option A, session one" in
+`pcuic/PROP_LE_TYPE_EXPLORATION.md`): the analogous agreement for the
+quotient rules (`conv_quot_lift`, `conv_quot_ind`: arguments typed against
+the declared telescope), for fixpoint bodies (leading lambdas of each body
+against the products of its type, proposed as a second obligation list of
+`type_Fix`), and the restatement of `typed_singleton_unfold` on the model
+side.

@@ -1404,15 +1404,23 @@ Proof.
         intros x y [_ ih]. exact (ih _ _ hΔ hσ hΓ).
 
   (* C17. conv_beta *)
-  - intros Γ  na A t a B sA sB na' A' B' sA' sB' X hB ihB ht iht ha iha hl ihl Δ σ hΔ hσ hΓ.
+  - intros Γ  na A t a B sA sB na' A' B' sA' sB' X hB ihB ht iht ha iha X' hB' ihB' ht' iht' ha' iha' hl ihl Δ σ hΔ hσ hΓ.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na A.[σ] sA))
       by exact (lt_inst (j := j_vass_s na A sA) X hΔ hσ).
     assert (wfext : wf_local Σ (Δ ,, vass na sA A.[σ]))
       by (constructor; [exact hΔ|exact HA]).
-    cbn. rw !subst10_inst !inst_up_Up. eapply conv_beta; tea.
+    assert (HA' : lift_typing0 (typing Σ Δ) (j_vass_s na' A'.[σ] sA'))
+      by exact (lt_inst (j := j_vass_s na' A' sA') X' hΔ hσ).
+    assert (wfext' : wf_local Σ (Δ ,, vass na' sA' A'.[σ]))
+      by (constructor; [exact hΔ|exact HA']).
+    cbn. rw !subst10_inst !inst_up_Up.
+    eapply conv_beta; [exact HA| | | |exact HA'| | | |].
     + eapply ihB; [exact wfext|now eapply well_subst_Up].
     + eapply iht; [exact wfext|now eapply well_subst_Up].
     + exact (iha _ _ hΔ hσ).
+    + eapply ihB'; [exact wfext'|now eapply well_subst_Up].
+    + eapply iht'; [exact wfext'|now eapply well_subst_Up].
+    + exact (iha' _ _ hΔ hσ).
     + have h := ihl _ _ hΔ hσ. cbn in h. rw ?inst_up_Up in h. exact h.
 
   (* C18. conv_zeta *)

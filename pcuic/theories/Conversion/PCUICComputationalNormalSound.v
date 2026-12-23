@@ -239,7 +239,10 @@ Proof.
   rw !beta_subst_rel0_lift_id in hbB.
   pose proof (type_chain_with_sortings chB (chain_target_sortings_of wfΣ _) _ hbB) as hb.
   eapply conversion_retype; [exact wfΣ| |exact ht].
-  eapply conv_beta; [exact hj|exact hB|exact hb|exact ha|exact hf].
+  pose proof (substitution0 (wfΣ := wfΣ) hr0 ha) as ha'.
+  change ((tRel 0){0 := a}) with (lift0 0 a) in ha'.
+  unfold subst1 in ha'. rw simpl_subst_k // in ha'. rw !lift0_id in ha'.
+  eapply conv_beta; [exact hj|exact hB|exact hb|exact ha|exact hj'|exact hB'|exact hb'|exact ha'|exact hf].
 Qed.
 
 Lemma app_head_comparison_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}

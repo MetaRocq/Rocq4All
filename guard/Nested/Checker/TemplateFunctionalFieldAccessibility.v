@@ -409,6 +409,10 @@ Proof.
   - exact w.
   - now apply parcel_sorted, push_parcel.
   - exact X.
+  - now apply parcel_binder.
+  - exact w.
+  - now apply parcel_sorted, push_parcel.
+  - exact X.
   - apply type_Lambda; [now apply parcel_binder|exact w|now apply parcel_sorted, push_parcel].
 Qed.
 

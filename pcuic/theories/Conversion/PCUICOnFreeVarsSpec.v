@@ -660,7 +660,7 @@ Proof.
   (* --- 17. conv_beta ------------------------------------------ proved -- *)
   (* The redex is an application whose function is a lambda, and the two nodes
      record the same domain and codomain. *)
-  - intros Γ  na A t a B sA sB na' A' B' sA' sB' hj hBs hty hta hl hΓ.
+  - intros Γ  na A t a B sA sB na' A' B' sA' sB' hj hBs hty hta hj' hBs' hty' hta' hl hΓ.
     destruct (Hty _ _ _ hΓ hl) as [hlam _]. cbn in hlam.
     destruct hj as [_ (s & hAs & _)].
     destruct (Hty _ _ _ hΓ hAs) as [hA _].

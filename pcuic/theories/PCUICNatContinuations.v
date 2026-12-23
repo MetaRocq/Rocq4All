@@ -156,6 +156,10 @@ Proof.
  - exact (literal_rule_type_typing _ key md view (arithmetic_proof_context Γ P source) found).
  - now apply arithmetic_continuation_body_typing.
  - exact argument.
+ - now apply arithmetic_proof_domain.
+ - exact (literal_rule_type_typing _ key md view (arithmetic_proof_context Γ P source) found).
+ - now apply arithmetic_continuation_body_typing.
+ - exact argument.
  - now apply arithmetic_continuation_composition_typing.
 Qed.
 

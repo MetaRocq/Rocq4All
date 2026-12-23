@@ -216,10 +216,13 @@ Section ConversionSize.
                     (mx (primitive_typing_hyps_size typing tsize _ _ _ h)
                     (mx (primitive_typing_hyps_size typing tsize _ _ _ h')
                         (conv_prims_size (fun _ _ _ _ c => convSpec0_size c) hp))))
-    (* 17 *) | conv_beta _ _ _ _ _ _ _ _ _ _ _ _ lt hB h1 h2 h3 =>
+    (* 17 *) | conv_beta _ _ _ _ _ _ _ _ _ _ _ _ lt hB h1 h2 lt' hB' h1' h2' h3 =>
                  S (mx (lift_typing_size (tsize Σ Γ) _ lt)
                     (mx (tsize _ _ _ _ h1)
-                     (mx (tsize _ _ _ _ hB) (mx (tsize _ _ _ _ h2) (tsize _ _ _ _ h3)))))
+                     (mx (tsize _ _ _ _ hB) (mx (tsize _ _ _ _ h2)
+                      (mx (lift_typing_size (tsize Σ Γ) _ lt')
+                      (mx (tsize _ _ _ _ hB') (mx (tsize _ _ _ _ h1')
+                       (mx (tsize _ _ _ _ h2') (tsize _ _ _ _ h3)))))))))
     (* 18 *) | conv_zeta _ _ _ _ _ _ _ lt h hB =>
                  S (mx (lift_typing_size (tsize Σ Γ) _ lt)
                     (mx (tsize _ _ _ _ h) (tsize _ _ _ _ hB)))
@@ -1795,6 +1798,11 @@ Section CombinedInd.
         Ptyping (Γ ,, vass na sA A) B (tSort sB) ->
         Σ ⨾ Γ ,, vass na sA A ⊢ t : B -> Ptyping (Γ ,, vass na sA A) t B ->
         Σ ⨾ Γ ⊢ a : A -> Ptyping Γ a A ->
+        lift_typing1 TP Γ (j_vass_s na' A' sA') ->
+        Σ ⨾ Γ ,, vass na' sA' A' ⊢ B' : tSort sB' ->
+        Ptyping (Γ ,, vass na' sA' A') B' (tSort sB') ->
+        Σ ⨾ Γ ,, vass na' sA' A' ⊢ t : B' -> Ptyping (Γ ,, vass na' sA' A') t B' ->
+        Σ ⨾ Γ ⊢ a : A' -> Ptyping Γ a A' ->
         Σ ⨾ Γ ⊢ (tLambda na' sA' sB' A' B' t) : tProd na sA sB A B ->
         Ptyping Γ (tLambda na' sA' sB' A' B' t) (tProd na sA sB A B) ->
         Pconversion Γ  (tApp na sA sB A B (tLambda na' sA' sB' A' B' t) a)

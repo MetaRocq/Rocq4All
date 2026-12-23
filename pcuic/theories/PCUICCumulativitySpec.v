@@ -1468,6 +1468,13 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
     typing Σ (Γ ,, vass na sA A) B (tSort sB) ->
     typing Σ (Γ ,, vass na sA A) t B ->
     typing Σ Γ a A ->
+    (* Domain agreement: the body and the argument are also typed at the
+       lambda's own annotations.  The first three premises follow from the
+       typing of the lambda; the fourth relates the two domains. *)
+    lift_typing typing Σ Γ (j_vass_s na' A' sA') ->
+    typing Σ (Γ ,, vass na' sA' A') B' (tSort sB') ->
+    typing Σ (Γ ,, vass na' sA' A') t B' ->
+    typing Σ Γ a A' ->
     (* The lambda need only have the node's stored product as a type; its own
        annotations may differ from the node's, e.g. by lift placement. *)
     typing Σ Γ (tLambda na' sA' sB' A' B' t) (tProd na sA sB A B) ->
@@ -2184,6 +2191,10 @@ Section ConvSpec0IndAll.
         typing Σ (Γ ,, vass na sA A) B (tSort sB) ->
         typing Σ (Γ ,, vass na sA A) t B ->
         typing Σ Γ a A ->
+        lift_typing typing Σ Γ (j_vass_s na' A' sA') ->
+        typing Σ (Γ ,, vass na' sA' A') B' (tSort sB') ->
+        typing Σ (Γ ,, vass na' sA' A') t B' ->
+        typing Σ Γ a A' ->
         typing Σ Γ (tLambda na' sA' sB' A' B' t) (tProd na sA sB A B) ->
         P Γ  (tApp na sA sB A B (tLambda na' sA' sB' A' B' t) a)
                (t {0 := a}) (B {0 := a})) ->
@@ -3093,9 +3104,13 @@ Section ConvSpec0Rect.
             (HB : typing Σ (Γ ,, vass na sA A) B (tSort sB))
             (Hbod : typing Σ (Γ ,, vass na sA A) t B)
             (Ha : typing Σ Γ a A)
+            (Hj' : lift_typing typing Σ Γ (j_vass_s na' A' sA'))
+            (HB' : typing Σ (Γ ,, vass na' sA' A') B' (tSort sB'))
+            (Hbod' : typing Σ (Γ ,, vass na' sA' A') t B')
+            (Ha' : typing Σ Γ a A')
             (Hl : typing Σ Γ (tLambda na' sA' sB' A' B' t) (tProd na sA sB A B)),
         P _ _ _ _ (@conv_beta cf gc typing Σ Γ  na A t a B sA sB na' A' B' sA' sB'
-                       Hj HB Hbod Ha Hl)) ->
+                       Hj HB Hbod Ha Hj' HB' Hbod' Ha' Hl)) ->
 
     (* 18. conv_zeta *)
     (forall Γ  na A t a B sA sB

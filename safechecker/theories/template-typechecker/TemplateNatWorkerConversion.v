@@ -388,7 +388,7 @@ Proof.
    (tApp arithmetic_proof_binder sSProp Sort.type1 P (literal_nat_type key)
      (tLambda arithmetic_proof_binder sSProp Sort.type1 P (literal_nat_type key) body) proof)
    (body{0:=proof}) ((literal_nat_type key){0:=proof})).
-   apply conv_beta;[now apply arithmetic_proof_domain|exact result_sorted|exact typed|exact argument|exact function]. }
+   apply conv_beta;[now apply arithmetic_proof_domain|exact result_sorted|exact typed|exact argument|now apply arithmetic_proof_domain|exact result_sorted|exact typed|exact argument|exact function]. }
  apply sq;refine {| worker_conversion_equation := converted |};[reflexivity|].
  exact (TemplateConversionTranslation.trans_subst body [proof] 0).
 Qed.

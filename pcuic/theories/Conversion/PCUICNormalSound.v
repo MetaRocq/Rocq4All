@@ -24,7 +24,7 @@ From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate.
 From MetaRocq.PCUIC.Conversion Require Export PCUICChainCtxTransport.
 From MetaRocq.PCUIC.Conversion Require Import PCUICIndCommutation PCUICIndMovable.
-From MetaRocq.PCUIC Require PCUICAnnotatedTypingBoundary.
+From MetaRocq.PCUIC Require PCUICAnnotatedTypingBoundary PCUICSubstitution.
 From MetaRocq.PCUIC Require Import PCUICEraseAnnotations.
 
 Section AbstractPositivity.
@@ -4242,11 +4242,23 @@ Proof.
   cbn in hRel.
   pose proof (conv_beta typing Σ (D ,, vass na sa A)  na (lift0 1 A)
     (lift 1 1 body) (tRel 0) (lift 1 1 B) sa sb na (lift0 1 A) (lift 1 1 B)
-    sa sb hjLift tCodLift hBodyLift hRel hhLift) as cBeta.
+    sa sb hjLift tCodLift hBodyLift hRel hjLift tCodLift hBodyLift hRel hhLift) as cBeta.
   rw !normal_lift_subst_rel0 in cBeta.
   eapply conv_η_fun; [exact hj|exact tCod|exact hg|exact hh|].
   cbn. rw -eBody.
   now apply conv_Sym.
+Qed.
+
+(** The premises of the typing of an annotated lambda, at its own
+    annotations. *)
+Lemma normal_lambda_parts {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext}
+    {Γ na sA sB A B t T} :
+  Σ ⨾ Γ ⊢ tLambda na sA sB A B t : T ->
+  lift_typing typing Σ Γ (j_vass_s na A sA) ×
+  Σ ⨾ Γ ,, vass na sA A ⊢ B : tSort sB ×
+  Σ ⨾ Γ ,, vass na sA A ⊢ t : B.
+Proof.
+  intro ht. depind ht; [exact (l, (ht1, ht2))|eauto..].
 Qed.
 
 (** An application of a function typed at two products, compared across the
@@ -4291,8 +4303,17 @@ Proof.
     hj (conv_Refl typing Σ Γ  A (tSort sa) (unlift_TypUniv hj))
     (conv_Refl typing Σ _  B (tSort sb) hB) cEtaL
     (conv_Refl typing Σ Γ  b A hb)) as cApp.
+  (* domain agreement: the lambda's own annotations are those of the right
+     node, and the bridge types the left argument at the right domain *)
+  destruct (normal_lambda_parts hhL) as [hj'Γ [hB'Γ hBody'Γ]].
+  pose proof (type_Rel Σ _ 0 (vass na' sa' A') (typing_wf_local hB') eq_refl) as hRelΔ.
+  cbn in hRelΔ.
+  pose proof (normal_ctx_bridge_typing wfΣ hmCod hRelΔ) as hRelΓ.
+  pose proof (PCUICSubstitution.substitution0 (wfΣ := wfΣ) hRelΓ hb) as hb'.
+  change ((tRel 0){0 := b}) with (lift0 0 b) in hb'.
+  unfold subst1 in hb'. rw simpl_subst_k // in hb'. rw !lift0_id in hb'.
   pose proof (conv_beta typing Σ Γ  na A _ b B sa sb na' A' B' sa' sb'
-    hj hB hBodyB hb hhL) as cBeta.
+    hj hB hBodyB hb hj'Γ hB'Γ hBody'Γ hb' hhL) as cBeta.
   assert (eRed : (tApp na' sa' sb' (lift0 1 A') (lift 1 1 B')
       (lift0 1 g) (tRel 0)){0 := b} = tApp na' sa' sb' A' B' g b).
   { unfold subst1. cbn.

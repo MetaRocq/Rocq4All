@@ -3849,3 +3849,160 @@ Not examined, because the stop came before: whether `dead_spine`,
 `close_prop`, `empty_not_pi` (the "∅ value means propositional" family) can
 be restated from sort annotations alone. They become moot under A only if
 the annotations agree; they are still needed for the quotient rules.
+
+## Option A, session one: domain agreement in beta (design and sizing)
+
+Starting point: 330c41d53. With the Aczel encoding of functions the model
+has no domain recovery (`lam_dom_false` in the scratch `AczelCheck.v`), so
+every client of it needs the agreement of the two annotations as a premise.
+
+### Sizing: producers of `conv_beta`
+
+Direct uses of the constructor outside the specification file:
+
+| site | relation between `A` (node) and `A'` (lambda) |
+| --- | --- |
+| pcuic `PCUICNatContinuations.v` (1) | syntactic equality |
+| pcuic `PCUICAnnotatedBeta.v` (1) | syntactic equality |
+| pcuic `Conversion/PCUICNormalSound.v`, `normal_eta_expansion_conv_gen` (1) | syntactic equality |
+| pcuic `Conversion/PCUICNormalSound.v`, `normal_app_codomain_transport` (1) | relaxed; `A'` is the domain of the right node, in a context `Δ` related to `Γ` by `normal_ctx_bridge`; no assumed statement in scope |
+| pcuic `Conversion/PCUICComputationalNormalSound.v`, `beta_step_comparison_injective` (1) | relaxed; a `Chain` from `chain_product_collapse`, which uses `DeepNormalizationIn` and `DeepTypeCtorInjStatement`, both already hypotheses there |
+| safechecker `TemplateLNReduction.v`, `TemplateNatWorkerConversion.v`, `GuardChecker/TemplateFunctionalFieldAccessibility.v`, `TemplateConversionDirectTests.v` (1 each) | syntactic equality |
+| structural transports (context conversion, rename, inst, universe substitution, environment weakening twice, completion, free variables, size and combined induction principle; one case each) | carry the premise |
+
+All other beta steps (`dn_step`, the certificates, subject reduction, the
+checker soundness proofs) go through `beta_step_comparison_injective` or
+`normal_app_codomain_transport`; there is no third relaxed producer.
+
+### The premise chosen for `conv_beta`
+
+Four premises are added, all stated at the lambda's own annotations:
+
+    lift_typing typing Σ Γ (j_vass_s na' A' sA')
+    typing Σ (Γ ,, vass na' sA' A') B' (tSort sB')
+    typing Σ (Γ ,, vass na' sA' A') t B'
+    typing Σ Γ a A'
+
+The first three are the premises of `type_Lambda` for the lambda of the
+redex; they follow from the existing premise typing the lambda by inversion
+(`annotated_lambda_parts`, no assumed statement), so they do not restrict
+the rule. They are there because the model proof is an induction over the
+derivation and has induction hypotheses for premises only, and because the
+structural transports need the domain judgement to extend the context. The
+fourth, `a : A'`, is the domain agreement proper.
+
+Why typing of the argument rather than a `Chain` or a conversion between
+`A` and `A'`: the model needs exactly `⟦a⟧ ∈ ⟦A'⟧` (`aapp_alam` needs the
+argument in the domain of the `alam`), which is the semantic reading of
+`a : A'`; a chain would have to be interpreted first (one lemma per chain
+constructor) to give the same fact. Every producer has it: by equality at
+the seven sites with identical annotations; at
+`normal_app_codomain_transport` from `tRel 0 : lift0 1 A'` in `Δ ,, A'`,
+moved along the bridge of the extended contexts and substituted by `b`
+(no assumed statement); at `beta_step_comparison_injective` by substituting
+`a` in the `hr0 : Γ ,, A |- tRel 0 : lift0 1 A'` it already builds.
+
+Why the body at `B'` is needed and not only the argument. Over Aczel the
+interpretation of the lambda is `∅` when its own codomain sort `sB'` is
+propositional. The node's `sB` may then be non propositional (the lambda
+typed at a raised product: `type_Raise` and `conv_prod_up_out` allow it; the
+graph layer excluded this with `empty_not_pi`). The case analysis of the
+beta case:
+
+* `sB'` and `sB` both non propositional: `aapp (alam ⟦A'⟧ F) ⟦a⟧ = F ⟦a⟧`
+  by `aapp_alam`, from `⟦a⟧ ∈ ⟦A'⟧`.
+* `sB` propositional: both sides are elements of `⟦B⟧(a) ⊂ 1`, hence `∅`.
+* `sB'` propositional, `sB` not: the left side is `aapp ∅ ⟦a⟧ = ∅`; the
+  right side is `⟦t⟧(a)`, which is `∅` because `t : B'`, `B' : tSort sB'`
+  and `⟦a⟧ ∈ ⟦A'⟧`. Without the body premise this fails: body `True`,
+  `B = Prop`.
+
+### Quotient spines (`conv_quot_lift`, `conv_quot_ind`): NOT changed yet
+
+Producers: pcuic `Conversion/PCUICComputationalNormalSound.v` (one each, in
+`normal_derivation_elementary_reduction_sound`, both assumed statements in
+scope), safechecker `TemplateConversionDeltaFreeQuotSoundness.v` (both in
+scope); nine structural transports and two test files.
+
+Over Aczel the "dead node" family needs no domain recovery: an element of a
+`propPi` is `∅` and `aapp ∅ x = ∅`, so a node with propositional codomain
+has the value `aapp F a` whatever the lambda is, and the `nonprop_nodes`
+hypothesis of `spine_pi_lam` can go; `close_prop` and `empty_not_pi` are
+replaced by `aPi_propPi` and `aapp_empty`. What remains is `tele_in`: the
+six arguments of the `Quot.lift` spine and the three of the `Quot.mk` spine
+must lie in the domains of the DECLARED telescope, which the node
+annotations no longer give. For `conv_quot_ind` the reduct
+`mkApps n4.aa_arg (fa :: args)` must also be `∅`, so the fourth argument
+must be typed at a product with propositional codomain.
+
+Premise proposed (next session): the arguments typed against the declared
+telescope, `ctx_inst (typing Σ) Γ (map aa_arg [n1; ...; n6]) (List.rev tele)`
+with `tele` the telescope of `decl.(cst_type)@[u]`, and the same for
+`m1 m2 m3` against the type of `Quot.mk`. Both producers have the assumed
+statements, and derive it from the typing of the spine by product
+injectivity, in the style of `PCUICQuotReductRetyping.v`. New proofs at two
+sites, not sized precisely.
+
+### Fixpoints (`type_Fix`, `conv_Fix`): NOT changed yet
+
+`uncn_lambdas` needs, for the leading lambdas of each body against the
+leading products of `lift0 #|mfix| dtype`: `a ∈ ⟦A_i⟧ -> a ∈ ⟦AL_i⟧` (type
+domain into lambda domain). Syntactic equality of the annotations is not
+available: the checker elaborates the body and the type separately and the
+body is typed at the type by conversion, so requiring equality would weaken
+checker completeness.
+
+Premise proposed: a second list of obligations, in the format of the
+existing guard obligations so that every structural transport treats it as
+it treats `guard_obligations`:
+
+    All (on_obligation (typing Σ) Γ) (domain_obligations mfix)
+
+where `domain_obligations` is computed from the syntax: for each definition
+and each leading lambda/product pair `i`, context `fix_context mfix ,,, A_1
+.. A_i` (the TYPE's domains), term `tRel 0`, type `lift0 1 AL_i`.
+Producers: about 25 `type_Fix` applications; those that rebuild a block
+from an inverted `type_Fix` carry the premise; those that build one from
+checked bodies (`TemplateDirectCheckEliminations.v`,
+`TemplateLNKernelTyping.v`, `TemplateDirectReconstruction.v`,
+`TemplateConversionSplitValues.v`, `PCUICCertifiedNormalComputation.v`, the
+nested guard typing files through their callers) have both assumed
+statements in scope and get it from one generic lemma (lambda typed at a
+product gives `tRel 0` at the lambda's domain, by `chain_product_collapse`,
+iterated). The commutation of `domain_obligations` with renaming,
+instantiation and universe substitution is new work. This is the largest
+item and is not started.
+
+`typed_singleton_unfold` is a different problem: it extracts a solution
+from `f ∈ setPi n X Y` and `a ∈ X` ("inhabited domain gives a non empty
+graph"), which has no Aczel counterpart; it needs a restatement on the
+model side, not a premise.
+
+### Option A, session one: outcome
+
+Implemented: the `conv_beta` change only (four premises, see TO_REVIEW.md,
+"Option A: domain agreement in beta"). `common`, `pcuic`, `template`,
+`export`, `safechecker` are green; `setmodel` was not rebuilt and is red as
+before. No executable function and no theorem statement other than the rule
+and its induction principles (`PCUICCumulativitySpec.v`, `PCUICCumulSize.v`)
+changed. The two relaxed producers needed three lines each
+(`normal_app_codomain_transport` uses its context bridge and
+`PCUICSubstitution.substitution0`, plus a local copy `normal_lambda_parts` of
+`annotated_lambda_parts`; `beta_step_comparison_injective` substitutes in its
+`hr0`).
+
+Machine checked on the model side: the scratch file
+`/home/rocq4lean/metalean-handoff-20261204/r188/prople/AczelBeta.v`
+(compiled against the setmodel Core set theory) proves `beta_sem`: with
+`a ∈ A`, `a ∈ A'`, the body in `B` over `A` and in `B'` over `A'`, and each
+codomain below `oneS` when its sort is propositional, the redex value
+(`∅` if the node is propositional, else `aapp` of `∅` or `alam A' F`
+according to the lambda's sort) equals the body at `a`, in all four sort
+combinations; and `beta_mixed_needs_body`, the failure of the mixed case
+without the body at the lambda's own codomain. Not machine checked: that the
+interpretation of the syntax reduces to this statement (substitution lemma,
+identity lifts), which is the model stage itself.
+
+Remaining for Option A (not started in sources): the quotient rules, the
+`type_Fix` domain obligations, and the model restatement of
+`typed_singleton_unfold`, as designed above.

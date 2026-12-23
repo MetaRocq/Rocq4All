@@ -1757,17 +1757,27 @@ Proof.
         intros x y [_ ih]. exact (ih _ _ _ hf hΓ).
 
   (* C17. conv_beta *)
-  - intros Γ  na A t a B sA sB na' A' B' sA' sB' X hB ihB ht iht ha iha hl ihl P Δ f hf hΓ.
+  - intros Γ  na A t a B sA sB na' A' B' sA' sB' X hB ihB ht iht ha iha X' hB' ihB' ht' iht' ha' iha' hl ihl P Δ f hf hΓ.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na (rename f A) sA))
       by exact (lt_rename (j := j_vass_s na A sA) X hf).
     assert (hren : renaming (shiftnP 1 (shiftnP #|Γ| P)) Σ (Γ ,, vass na sA A)
                      (Δ ,, vass na sA (rename f A)) (shiftn 1 f)).
     { eapply renaming_vass. 2: exact hf.
       constructor; [apply hf|exact HA]. }
-    cbn. rw !rename_subst10. eapply conv_beta; tea.
+    assert (HA' : lift_typing0 (typing Σ Δ) (j_vass_s na' (rename f A') sA'))
+      by exact (lt_rename (j := j_vass_s na' A' sA') X' hf).
+    assert (hren' : renaming (shiftnP 1 (shiftnP #|Γ| P)) Σ (Γ ,, vass na' sA' A')
+                     (Δ ,, vass na' sA' (rename f A')) (shiftn 1 f)).
+    { eapply renaming_vass. 2: exact hf.
+      constructor; [apply hf|exact HA']. }
+    cbn. rw !rename_subst10.
+    eapply conv_beta; [exact HA| | | |exact HA'| | | |].
     + eapply ihB. eapply renaming_extP. { now rw -(shiftnP_add 1). } exact hren.
     + eapply iht. eapply renaming_extP. { now rw -(shiftnP_add 1). } exact hren.
     + exact (iha _ _ _ hf).
+    + eapply ihB'. eapply renaming_extP. { now rw -(shiftnP_add 1). } exact hren'.
+    + eapply iht'. eapply renaming_extP. { now rw -(shiftnP_add 1). } exact hren'.
+    + exact (iha' _ _ _ hf).
     + exact (ihl _ _ _ hf).
 
   (* C18. conv_zeta *)
