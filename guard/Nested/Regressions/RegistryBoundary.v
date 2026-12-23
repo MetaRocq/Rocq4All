@@ -134,13 +134,13 @@ Proof.
       have le : #|Δ| <= 2+n by now rw len.
       rw (List.nth_error_app2 Δ [method_arg] le). now rw len Nat.sub_diag. }
     have one : CandidateTyping.member Σ [method_arg] Δ short = true.
-    { unfold CandidateTyping.member. rw lift_closed; [reflexivity|reflexivity]. }
+    { unfold CandidateTyping.member, CandidateTyping.member_with. rw lift_closed; [reflexivity|reflexivity]. }
     unfold padded. cbn [forallb]. rw one (repeated _ _ _ one) andb_true_l andb_true_r.
-    unfold CandidateTyping.member. rw (lift_closed #|Δ| 0 (dtype (longer n)) eq_refl).
+    unfold CandidateTyping.member, CandidateTyping.member_with. rw (lift_closed #|Δ| 0 (dtype (longer n)) eq_refl).
     apply andb_true_iff. split; [reflexivity|].
     clearbody Δ.
     repeat (apply andb_true_iff; split; try reflexivity).
-    apply orb_true_iff. right.
+    apply orb_true_iff. left. apply orb_true_iff. right.
     change (ReplayObligations.exactb Σ (arg :: arg :: ([method_arg] ,,, Δ))
         (tApp g_name g_sort g_sort U U (tRel (4+n)) u) U = true).
     repeat (apply andb_true_iff; split; try reflexivity).

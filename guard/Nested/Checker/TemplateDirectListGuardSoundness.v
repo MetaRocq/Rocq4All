@@ -164,6 +164,10 @@ Definition decreasing values n args :=
 Inductive safe : list term -> list term -> term -> Prop :=
 | independent values t :
     closedn #|values| t = true -> safe values [] t
+| independent_actual values t :
+    noccur_between #|values| #|arities| t = true ->
+    closedn (#|values| + #|arities| + outer) t = true ->
+    safe values [] t
 | independent_app values f args :
     noccur_between #|values| #|arities| (tApp f args) = true ->
     closedn (#|values| + #|arities| + outer) (tApp f args) = true ->
@@ -182,7 +186,7 @@ Inductive safe : list term -> list term -> term -> Prop :=
     safe (x :: values) rest body ->
     safe values (x :: rest) (tLambda na ty body)
 | apply_method values f args :
-    method_head f = true ->
+    method_head #|values| #|arities| f args = true ->
     independent_application outer #|values| #|arities| f = true ->
     (forall x, In x args -> safe values [] x) ->
     safe values [] (tApp f args)
@@ -310,24 +314,24 @@ Proof.
   - destruct (independent_application outer #|ctx| #|arities| (tApp t l)) eqn:skip.
     { apply andb_true_iff in skip as [absent scoped].
       apply independent_app; now rewrite <- (env_length _ _ V). }
-    destruct (computed_method t) eqn:method.
+    assert (inputs : forallb (actual outer #|ctx| #|arities| (scan outer ds arities true ctx [])) l = true ->
+        forall x, In x l -> safe values [] x).
+    { intros all x I. pose proof (proj1 (forallb_forall _ _) all x I) as ok.
+      unfold actual in ok. apply orb_true_iff in ok as [checked|free].
+      - destruct (All_In _ _ _ I X) as [IH].
+        eapply (IH ctx values []); [assumption|constructor|exact checked].
+      - apply andb_true_iff in free as [absent scoped].
+        apply independent_actual; now rewrite <- (env_length _ _ V). }
+    destruct (ordinary_head #|ctx| #|arities| t l) eqn:method.
     { apply andb_true_iff in H as [head actuals].
-      apply apply_method; [destruct t; reflexivity || exact method|now rewrite <- (env_length _ _ V)|].
-      intros x I. destruct (All_In _ _ _ I X) as [IH].
-      eapply (IH ctx values []); [assumption|constructor|].
-      now apply (proj1 (forallb_forall _ _) actuals). }
+      apply apply_method; [rewrite <- (env_length _ _ V); destruct t; reflexivity || exact method|
+        now rewrite <- (env_length _ _ V)|now apply inputs]. }
     clear method. destruct t; try solve [apply independent; now rewrite <- (env_length _ _ V)].
     + apply andb_true_iff in H as [N A]. apply apply_variable.
       * eapply variable_ok; eauto.
-      * intros x I.
-        destruct (All_In _ _ _ I X) as [IH].
-        eapply (IH ctx values []); [assumption|constructor|].
-        now apply (proj1 (forallb_forall _ _) A).
+      * now apply inputs.
     + apply andb_true_iff in H as [A H].
-      assert (args : forall x, In x l -> safe values [] x).
-      { intros x I. destruct (All_In _ _ _ I X) as [IH].
-        eapply (IH ctx values []); [assumption|constructor|].
-        now apply (proj1 (forallb_forall _ _) A). }
+      assert (args := inputs A).
       apply orb_true_iff in H as [free|checked].
       * apply andb_true_iff in free as [absent scoped].
         apply independent_lambda; [now rewrite <- (env_length _ _ V)|
@@ -359,9 +363,7 @@ Proof.
     + match goal with H : (if ?test then _ else _) = true |- _ =>
         destruct test eqn:free end.
       { apply apply_method; [reflexivity|now rewrite <- (env_length _ _ V)|].
-        intros x I. destruct (All_In _ _ _ I X) as [IH].
-        eapply (IH ctx values []); [assumption|constructor|].
-        now apply (proj1 (forallb_forall _ _) H). }
+        now apply inputs. }
       apply andb_true_iff in H as [A H]. apply apply_fix.
       * now rewrite <- (env_length _ _ V).
       * intros vs paths. eapply IHt; [exact V|now apply (actuals_ok _ _ _ _ V paths)|exact H].
@@ -370,19 +372,24 @@ Proof.
     intros i br u args fields member P len inc.
     unfold tCaseBrsType in X0.
     pose proof (@All_nth_error _ _ _ _ _ X0 member) as IH.
-    eapply (IH (branch_slots ds ci.(ci_ind) i br (observe ds ctx t) ++ ctx)
-                 (fields ++ values) []).
-    + apply Forall2_app; [|exact V].
-      eapply branch_values; [eapply observe_path; eauto|exact len|exact inc].
-    + constructor.
-    + clear - H member. revert H. replace i with (0 + i) at 1 by reflexivity.
+    pose (locals := branch_slots ds ci.(ci_ind) i br (observe ds ctx t) ++ ctx).
+    assert (valid : env locals (fields ++ values)).
+    { apply Forall2_app; [|exact V].
+      eapply branch_values; [eapply observe_path; eauto|exact len|exact inc]. }
+    assert (ok : actual outer #|locals| #|arities|
+        (scan outer ds arities true locals []) br.(bbody) = true).
+    { unfold locals. clear - H member. revert H. replace i with (0 + i) by reflexivity.
       generalize 0 as start.
       induction l as [|b rest IH] in i, member |- *; intros start checked;
         destruct i; try discriminate.
       * injection member as ->. rewrite Nat.add_0_r.
         now apply andb_true_iff in checked as [checked _].
       * rewrite Nat.add_succ_r. apply (IH i member (S start)).
-        now apply andb_true_iff in checked as [_ checked].
+        now apply andb_true_iff in checked as [_ checked]. }
+    apply orb_true_iff in ok as [checked|free].
+    + exact (IH locals _ [] [] valid (Forall2_nil _) checked).
+    + apply andb_true_iff in free as [absent scoped].
+      apply independent_actual; now rewrite <- (env_length _ _ valid).
   - destruct m as [|d [|d' rest]]; try discriminate. destruct n; [|discriminate].
     repeat rewrite andb_true_iff in H.
     destruct H as [[[[[G T] O] L] inner] inherited].
@@ -434,15 +441,18 @@ Qed.
     head without changing how its actual arguments are checked. The
     ambient context can contain variables captured by the method. *)
 Lemma scan_method outer ds arities heads ctx f args :
-  (method_head f || isLambda f) = true ->
+  (method_head #|ctx| #|arities| f args || isLambda f) = true ->
   independent_application outer #|ctx| #|arities| f = true ->
   forallb (scan outer ds arities heads ctx []) args = true ->
   scan outer ds arities heads ctx [] (tApp f args) = true.
 Proof.
-  intros kind free actuals. cbn [scan].
+  intros kind free actuals.
+  assert (checked : forallb (actual outer #|ctx| #|arities| (scan outer ds arities heads ctx [])) args = true).
+  { apply forallb_forall. intros x I. unfold actual. rewrite (proj1 (forallb_forall _ _) actuals x I). reflexivity. }
+  cbn [scan].
   destruct (independent_application _ _ _ (tApp _ _)); [reflexivity|].
-  destruct (computed_method f) eqn:kindf; [now rewrite free, actuals|].
-  destruct f; try discriminate; now rewrite actuals, free.
+  destruct (ordinary_head #|ctx| #|arities| f args) eqn:kindf; [now rewrite free, checked|].
+  destruct f; cbn [method_head isLambda] in kind; try rewrite kindf in kind; try discriminate; now rewrite checked, free.
 Qed.
 
 (** Replacing an ambient variable by an independent local fixpoint
@@ -466,7 +476,7 @@ Proof.
     cbn [noccur_between closedn] in *.
     now rewrite occ, cl, (proj2 (Nat.leb_le _ _) outside), orb_true_r,
       (proj2 (Nat.ltb_lt _ _) bound). }
-  cbn [scan computed_method]. now rewrite same, free, call.
+  cbn [scan ordinary_head computed_method]. now rewrite same, free, call.
 Qed.
 
 (** The route exposes whether heads were needed. Both decisions must
@@ -524,7 +534,7 @@ Inductive invokes : list term -> list term -> term -> Prop :=
     invokes (v :: values) vs body ->
     invokes values (v :: vs) (tLambda na ty body)
 | method_argument values f args x :
-    method_head f = true -> In x args -> invokes values [] x ->
+    method_head #|values| #|arities| f args = true -> In x args -> invokes values [] x ->
     invokes values [] (tApp f args)
 | lambda_argument values na ty body args x :
     In x args -> invokes values [] x ->
@@ -617,11 +627,18 @@ Proof.
   all: try solve [exfalso; eapply invokes_open; [exact call|];
     match goal with H : forallb (accessible _ _) _ = true, h : In ?x _ |- _ =>
       exact (proj1 (andb_prop _ _ (proj1 (forallb_forall _ _) H x h))) end].
+  all: try solve [exfalso; eapply invokes_mentions; [exact call|];
+    match goal with H : method_head _ _ (tConst _ _) _ = true |- _ => exact H end].
   - destruct H6 as [lt|[[outside _]|(j & y & N & Y & _ & S)]].
     + lia.
     + congruence.
     + rewrite H0 in N. injection N as <-. rewrite H1 in Y.
       injection Y as <-. now apply S.
+  - cbn [forallb] in H3. repeat rewrite andb_true_iff in H3.
+    destruct H3 as [ha [hq [hb _]]]. apply andb_true_iff in H4 as [hx _].
+    destruct H0 as [<-|[<-|[<-|[<-|[<-|[]]]]]]; exfalso;
+      first [exact (invokes_open _ _ _ call ltac:(assumption))|
+             exact (invokes_mentions _ _ _ call H)].
 Qed.
 End Calls.
 

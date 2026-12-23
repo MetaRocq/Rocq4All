@@ -7,7 +7,9 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
   PCUICFixObligation PCUICReflect.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification
   TemplateDirectInductiveCorrectness TemplateDirectCheckEliminations TemplateConversionFoundations.
-From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuardTests TemplateLeanGuard.
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuardTests TemplateLeanGuard PCUICLeanGuard
+  TemplateNestedStructuralGuard TemplateMethodSubstitution.
+From MetaRocq.Template Require Ast.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SetModel Require Import SetTheory ModelLeanGuardTests
   CandidateTyping ReplayObligations ReplayCases NestedCertificate.
@@ -153,6 +155,35 @@ End Typing.
 Local Abbreviation ds := M.staged_numbers.
 Local Abbreviation raw := (map template_erased_definition before).
 
+Module MS := MethodSubstitution.
+Local Definition locals := [Subterm [] [0]; Subterm [] [0]; Subterm [0] []].
+
+(** The executable decision for the two nested matches is uniform in
+    the substituted method. Its only argument is the recursive result. *)
+Lemma method_accept Γ f :
+  Ast.closedn #|Γ| (trans f) = true ->
+  MS.supports [0] locals (Ast.lift 4 0 (trans f))
+    [Ast.tApp (Ast.tRel 3) [Ast.tRel 0]] = true ->
+  N.run E ds false (trans_local Γ)
+    (map template_erased_definition (inst_mfix before (fun _ => f))) = true.
+Proof.
+  intros scope head.
+  refine (ErasedMethods.executable_inst ds [f] E.1.(universes) E.2 E.1.(retroknowledge)
+    Γ before _ _ eq_refl eq_refl eq_refl).
+  - cbn [map forallb]. now rw scope.
+  - unfold MS.block. constructor; [|constructor].
+    unfold MS.member. split; [reflexivity|]. split; [apply MS.bare|].
+    split; [apply MS.here|]. apply MS.bind; [reflexivity|].
+    do 2 (apply MS.cases; [reflexivity|reflexivity|];
+      intros [|[|[|i]]] br idx; try discriminate; injection idx as <-;
+      [apply MS.leaf; reflexivity|]).
+    apply MS.calls. apply (MS.method [0] locals [trans f] #|Γ| 0 (trans f));
+      [reflexivity|exact scope|exact head|].
+    constructor; [|constructor]. apply (MS.recursive [0] locals [trans f] #|Γ| 0 0);
+      [reflexivity|reflexivity|].
+    constructor; [apply MS.local; repeat constructor|constructor].
+Qed.
+
 Example method_supported : N.supported E ds A raw.
 Proof. right. vm_compute. reflexivity. Qed.
 
@@ -245,10 +276,8 @@ Theorem method_witness Γ σ :
     (map template_erased_definition (inst_mfix before σ)).
 Proof.
   intros dst sub.
-  eapply (N.witness_inst evidence E (wfΣ := M.prefix_wf) ds A Γ σ before);
-    [exact ambient_wf|exact dst|exact sub|discriminate|].
-  split; [apply N.checked; exact (proj1 (proj2 (proj2 decisions)))|].
-  split; constructor; [exact before_types|exact before_bodies].
+  eapply (N.validated_inst evidence E (wfΣ := M.prefix_wf) ds A Γ σ before);
+    [exact ambient_wf|exact dst|exact sub|discriminate|reflexivity].
 Qed.
 End Instances.
 
@@ -260,8 +289,6 @@ Definition pred_block := fix1 0 (R.lam_nat natT (X.target_case 1 (tRel 0))).
 Definition pred_method (_ : nat) := tFix pred_block 0.
 Definition replaced := inst_mfix before pred_method.
 
-Local Abbreviation inner := [nvar;nvar;nvar;vass g_name g_sort fn].
-
 Section Replacement.
 Context {gc : GuardChecker}.
 Lemma pred_subst (method : E ⨾ [] ⊢ tFix pred_block 0 : fn) : E ⨾ [] ⊢s pred_method : A.
@@ -271,29 +298,6 @@ Proof.
     change (E ⨾ [] ⊢ tFix pred_block 0 : fn). exact method.
   - intros [|[|x]] d atx; try discriminate. injection atx as <-.
     intros b hb. discriminate.
-Qed.
-
-Lemma replaced_types : All (on_def_type (lift_typing1 (typing E)) []) replaced.
-Proof.
-  have w : wf_local E [] by constructor.
-  apply All_def_type_of_c.
-  econstructor 2 with (s:=g_sort); [repeat constructor|verify w|constructor].
-Qed.
-
-Lemma replaced_bodies (method : E ⨾ inner ⊢ tFix pred_block 0 : fn) :
-  All (on_def_body (lift_typing1 (typing E)) (fix_context replaced) []) replaced.
-Proof.
-  have w : wf_local E [] by constructor.
-  have w0 := extend_fn _ w.
-  have w1 := extend _ w0.
-  have w2 := extend _ w1.
-  have w3 := extend _ w2.
-  apply All_def_body_of_c.
-  econstructor 2 with (s:=g_sort); [repeat constructor| |verify w0|constructor].
-  apply type_Lambda; [binder w0|verify w1|].
-  apply (step 1); [exact w1| |verify w1].
-  apply (step 2); [exact w2| |verify w2].
-  apply type_App; [binder w3|verify (extend _ w3)|exact method|verify w3].
 Qed.
 
 End Replacement.
@@ -314,9 +318,6 @@ Qed.
 
 Lemma pred_substitution : E ⨾ [] ⊢s pred_method : A.
 Proof. apply pred_subst, pred_typed. constructor. Qed.
-
-Lemma inner_wf {gc : GuardChecker} : wf_local E inner.
-Proof. apply extend, extend, extend, extend_fn. constructor. Qed.
 
 Lemma before_obs :
   All (on_obligation (typing E) A) (guard_obligations E before).
@@ -339,44 +340,92 @@ Example executable_preserved :
   N.run E ds false (trans_local A) raw = true /\
   N.run E ds false [] (map template_erased_definition replaced) = true /\
   fix_guard E A before /\ fix_guard E [] replaced.
-Proof. vm_compute. repeat split; reflexivity. Qed.
+Proof.
+  split; [reflexivity|]. split; [exact (method_accept [] (tFix pred_block 0) eq_refl eq_refl)|].
+  split; reflexivity.
+Qed.
 
 Example obligations_preserved :
   guard_obligations E replaced = map (inst_ob pred_method) (guard_obligations E before).
 Proof. vm_compute. reflexivity. Qed.
 
-(** Replay discharges the ordinary leaves. The remaining entry applies
-    predecessor to the induction result in the two-successor branch. *)
+Local Definition decide := GuardStage.decision lean_template_guard Fix E.
+Local Definition check := CandidateTyping.certificate E decide.
+
+(** Replay alone leaves an application of the local predecessor.
+    The second level of checking reconstructs both that obligation and
+    the containing block without supplying a derivation of either body. *)
+Example method_depth :
+  check 1 [] replaced = false /\ check 2 [] replaced = true.
+Proof. vm_compute. split; reflexivity. Qed.
+
+(** A method independent of the enclosing block can still call itself
+    on the original major. The outer decision alone cannot license it. *)
+Local Definition looping :=
+  fix1 0 (R.lam_nat natT (R.apply_nat (tRel 1) (tRel 0))).
+Local Definition unsafe_method := inst_mfix before (fun _ => tFix looping 0).
+
+Example invalid_inner :
+  decide [] unsafe_method = true /\
+  decide [] looping = false /\
+  check 2 [] unsafe_method = false.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+Example residual_checked :
+  let rest := ReplayCases.remaining E [] replaced (guard_obligations E replaced) in
+  #|rest| = 1 /\
+  forallb (CandidateTyping.resolves E (check 0) []) rest = false /\
+  forallb (CandidateTyping.resolves E (check 1) []) rest = true.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
 Lemma replaced_obs :
   All (on_obligation (typing E) []) (guard_obligations E replaced).
 Proof.
   have w : wf_local E [] by constructor.
-  apply (ReplayCases.complete E [] replaced _ w (replaced_bodies (pred_typed _ inner_wf))).
-  have residual : ReplayCases.remaining E [] replaced (guard_obligations E replaced) =
-      [mk_fix_obligation [nvar;nvar;nvar;nvar]
-        (R.apply_nat (tFix pred_block 0) (tRel 0)) natT g_sort].
-  { apply f_equal2 with (f:=@cons fix_obligation); [|reflexivity].
-    apply f_equal4 with (f:=mk_fix_obligation); apply eqb_eq; vm_compute; reflexivity. }
-  rw residual.
-  constructor; [|constructor]. split.
-  - have w1 := extend _ w.
-    have w2 := extend _ w1.
-    have w3 := extend _ w2.
-    have w4 := extend _ w3.
-    apply type_Lambda; [binder w|verify w1|].
-    apply type_Lambda; [binder w1|verify w2|].
-    apply type_Lambda; [binder w2|verify w3|].
-    apply type_Lambda; [binder w3|verify w4|].
-    apply type_App; [binder w4|verify (extend _ w4)|apply pred_typed; exact w4|verify w4].
-  - verify w.
+  exact (CandidateTyping.certificate_obligations E decide (fun _ _ h => h)
+    1 [] replaced w (proj2 method_depth)).
 Qed.
 
 Theorem replaced_typed :
   E ⨾ [] ⊢ PCUICSigmaCalculus.inst pred_method (tFix before 0) : fn.
 Proof.
-  refine (type_Fix E [] replaced 0 _ _ _ eq_refl
-    (All_def_type_c_of replaced_types)
-    (All_def_body_c_of (replaced_bodies (pred_typed _ inner_wf))) eq_refl replaced_obs); [constructor|reflexivity].
+  have w : wf_local E [] by constructor.
+  exact (CandidateTyping.certificate_sound E decide (fun _ _ h => h)
+    2 [] replaced w (proj2 method_depth) 0 _ eq_refl).
+Qed.
+
+(** Template flattens [(fun x y => x) captured (f n)]. The captured
+    number moves into the argument list, beyond all local and mutual
+    binders. It must remain in scope without gaining a descent mark. *)
+Definition partial := tApp g_name g_sort g_sort natT fn
+  (tLambda g_name g_sort g_sort natT fn (R.lam_nat natT (tRel 1))) (tRel 0).
+Definition open_sub (_ : nat) := partial.
+Definition applied := inst_mfix before open_sub.
+
+Lemma partial_substitution : E ⨾ [nvar] ⊢s open_sub : A.
+Proof.
+  split.
+  - intros [|[|x]] d atx; try discriminate. injection atx as <-.
+    change (E ⨾ [nvar] ⊢ partial : fn). verify capture_wf.
+  - intros [|[|x]] d atx; try discriminate. injection atx as <-.
+    intros b hb. discriminate.
+Qed.
+
+Example partial_preserved :
+  N.run E ds false (trans_local [nvar]) (map template_erased_definition applied) = true /\
+  fix_guard E [nvar] applied /\
+  guard_obligations E applied = map (inst_ob open_sub) (guard_obligations E before).
+Proof.
+  split; [exact (method_accept [nvar] partial eq_refl eq_refl)|].
+  vm_compute. split; reflexivity.
+Qed.
+
+Theorem partial_typed :
+  E ⨾ [nvar] ⊢ PCUICSigmaCalculus.inst open_sub (tFix before 0) : fn.
+Proof.
+  have ok : check 1 [nvar] applied = true by reflexivity.
+  exact (CandidateTyping.certificate_sound E decide (fun _ _ h => h)
+    1 [nvar] applied capture_wf ok 0 _ eq_refl).
 Qed.
 End TypedStability.
 
@@ -390,17 +439,15 @@ Local Instance stable_laws : GuardCheckerCorrect := N.C.correct evidence _.
 Lemma stable_replacement : N.certificate evidence E [] replaced.
 Proof.
   have local : wf_local E [] by constructor.
-  have cert : N.certificate evidence E [] pred_block.
-  { destruct (CandidateTyping.block_sound E [] pred_block local eq_refl) as [sigs bodies].
-    split; [apply N.checked; reflexivity|].
-    split; constructor; assumption. }
-  destruct (N.members evidence E [] pred_block local cert) as [typed].
-  have method : E ⨾ [] ⊢ tFix pred_block 0 : fn := typed 0 _ eq_refl.
+  have method : E ⨾ [] ⊢ tFix pred_block 0 : fn :=
+    N.validate_members evidence E [] pred_block local eq_refl 0 _ eq_refl.
   eapply (N.certificate_inst evidence E (wfΣ := M.prefix_wf) A [] pred_method before);
     [exact ambient_wf|exact local|exact (pred_subst method)|discriminate|].
-  split; [apply N.checked; exact (proj1 (proj2 (proj2 decisions)))|].
-  split; constructor; [exact before_types|exact before_bodies].
+  apply N.validated_certificate; [exact ambient_wf|discriminate|reflexivity].
 Qed.
+
+Example stable_direct : N.validate evidence E [] replaced = true.
+Proof. vm_compute. reflexivity. Qed.
 
 Theorem stable_typed :
   ∥ E ⨾ [] ⊢ PCUICSigmaCalculus.inst pred_method (tFix before 0) : fn ∥.

@@ -473,7 +473,7 @@ Definition method_body h na sA sB A B f :=
 Definition visit_method (next : visitor) r ctx Δ (src : Ast.term) (t T : term) :=
   match src,t with
   | Ast.tApp head args, tApp na sA sB A B f a =>
-    DirectList.replay_head head &&
+    DirectList.replay_head #|ctx| #|arities defs| head args &&
     match nth_error args #|(decompose_app f).2| with
     | Some arg =>
       let b := method_body #|ctx| na sA sB A B f in
@@ -907,7 +907,7 @@ Definition nonrecursive_obs (mf : mfixpoint) Δ t A s :=
 Definition method_prefix h n head :=
   match head with
   | tRel j => (j <? h) || (h + n <=? j)
-  | tFix _ _ | tProj _ _ _ _ _ | tLetIn _ _ _ _ _ _ | tCase _ _ _ _ => true
+  | tConst _ _ | tLambda _ _ _ _ _ _ | tFix _ _ | tProj _ _ _ _ _ | tLetIn _ _ _ _ _ _ | tCase _ _ _ _ => true
   | _ => false end.
 
 Fixpoint replay_branch_obs (mf : mfixpoint) (md : mutual_inductive_body)

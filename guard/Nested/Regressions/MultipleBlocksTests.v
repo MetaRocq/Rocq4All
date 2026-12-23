@@ -323,6 +323,21 @@ Qed.
     method for the first block, with both checked by this policy. *)
 Definition inner := fun _ : nat => tFix twice 0.
 
+(** The validator checks the method block in the caller's context and
+    recovers both blocks' obligations without supplied typing proofs. *)
+Example validated_nested :
+  let out := inst_mfix U.captured inner in
+  B.validates 8 blocks E R.ambient [out] (map template_erased_definition out) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Theorem validated_nested_witness :
+  direct_recursive_witness_at (Σ:=E) run R.ambient false
+    (map template_erased_definition (inst_mfix U.captured inner)).
+Proof.
+  exact (B.validated_witness 8 blocks E M.staged_numbers R.ambient
+    [inst_mfix U.captured inner] _ validated_nested).
+Qed.
+
 Lemma typed_inner : E ⨾ R.ambient ⊢s inner : R.ambient.
 Proof.
   split.
