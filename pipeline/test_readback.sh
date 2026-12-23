@@ -18,7 +18,10 @@ expect() {
 }
 roundtrip() {
   expect 0 ACCEPT "$@" "$work/first"
-  expect 0 ACCEPT --rocq "$work/first" "$work/second"
+  # Preserve the universe mode when reparsing the Rocq export.
+  local mode=--sprop
+  if [[ $1 == --prop ]]; then mode=--prop; fi
+  expect 0 ACCEPT "$mode" --rocq "$work/first" "$work/second"
   cmp "$work/first" "$work/second"
 }
 roundtrip --sprop --rocq "$work/add.ndjson"
@@ -50,6 +53,47 @@ expect 0 ACCEPT --lean fixtures/lean/MutualProp32.ndjson
 expect 0 ACCEPT --lean fixtures/lean/VerifiedDivisionWorkers.ndjson
 expect 1 REJECT --lean fixtures/lean/Features.ndjson
 expect 0 ACCEPT --prop "$work/le_trans.ndjson"
+roundtrip --prop "$work/natural_induction.ndjson"
+roundtrip --prop "$work/positive_induction.ndjson"
+
+# Give the alias the original predicate and methods. Every branch
+# returns P p by applying the alias to p itself, even under a field binder.
+python3 - "$work/positive_induction.ndjson" "$work/binary-loop" <<'PY'
+import json, sys
+
+with open(sys.argv[1]) as source:
+    rows = [json.loads(line) for line in source]
+expr = {row["ie"]: row for row in rows if "ie" in row}
+assert expr[154]["fix"]["defs"][0]["rarg"] == 3
+assert expr[149]["letE"]["value"] == 119 and expr[149]["letE"]["body"] == 148
+def replace(i, **term):
+    expr[i].clear()
+    expr[i].update(ie=i, **term)
+# rec P z s : forall q, P q
+for slot, index in [(112,4), (113,3), (115,2), (117,1)]:
+    replace(slot, bvar=index)
+for slot in [114,116,118]:
+    replace(slot, app={"fn": slot-2, "arg": slot-1})
+expr[149]["letE"]["value"] = 118
+replace(127, bvar=4)
+# The motive ignores the scrutinee and returns P p.
+replace(132, bvar=2)
+for i, branch in zip([137,140,143], expr[148]["case"]["branches"]):
+    branch["body"] = i
+    depth = len(branch["names"])
+    replace(i-2, bvar=depth)
+    replace(i-1, bvar=depth+1)
+    replace(i, app={"fn": i-2, "arg": i-1})
+with open(sys.argv[2], "w") as target:
+    for row in rows:
+        print(json.dumps(row, separators=(",", ":"), sort_keys=True), file=target)
+        if row.get("rconst", {}).get("body") == 154:
+            break
+PY
+timeout 20 ./checker.exe --prop --rocq "$work/binary-loop" >/dev/null
+expect 1 REJECT --prop --rocq "$work/binary-loop" "$work/rejected"
+test ! -e "$work/rejected"
+
 roundtrip --lean fixtures/lean/NestedPipeline.ndjson
 
 # Replace the body after the six lambdas of Tree.rec by an application
