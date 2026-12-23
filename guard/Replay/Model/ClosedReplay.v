@@ -86,8 +86,7 @@ Proof.
     + have step : forall h Δ t, beta_step mf h Δ t = beta_step mf' h Δ t
         by intros; unfold beta_step; now rw len.
       rw step. destruct (beta_step mf' _ _ _); [apply ih|].
-      destruct (fst (decompose_app _)); try apply raised_leaf.
-      unfold method_body. rw len. destruct (_ || _); [|apply raised_leaf].
+      unfold method_body. rw len. destruct (method_prefix _ _ _); [|apply raised_leaf].
       now rw !ih.
     + match goal with |- context [tCase _ _ ?c _] => destruct c end; try apply raised_leaf.
       destruct (nth_error _ _); [|reflexivity].

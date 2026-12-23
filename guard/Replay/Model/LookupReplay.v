@@ -74,9 +74,7 @@ Proof.
   unfold basic_step. rw step. clear step. destruct (beta_step _ _ _ _); [apply ih|].
   rw atom_local. f_equal.
   - f_equal. unfold visit_method. destruct src; try reflexivity.
-    match goal with |- context [match ?fn with Ast.tRel _ => _ | _ => _ end] =>
-      destruct fn; try reflexivity end.
-    destruct t; try reflexivity. destruct (nth_error _ _); [|reflexivity].
+    destruct t; try reflexivity. f_equal. destruct (nth_error _ _); [|reflexivity].
     unfold entryb, method_body. now rw len same !ih.
   - unfold visit_callback. destruct src; try reflexivity. destruct t; try reflexivity.
     unfold entryb. now rw len same ih.

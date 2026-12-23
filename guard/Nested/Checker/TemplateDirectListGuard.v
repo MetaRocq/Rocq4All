@@ -68,12 +68,20 @@ Definition computed_method (f : term) :=
   | _ => false
   end.
 
+Definition method_head (f : term) :=
+  match f with tFix _ _ => true | _ => computed_method f end.
+
+Definition replay_head (f : term) :=
+  match f with tRel _ => true | _ => method_head f end.
+
 (** [ctx] counts exactly the local binders, with the recursive block
     immediately outside them. Closed subterms cannot name a member.
     An applied lambda may return a function before consuming every
     argument. The application has already checked all actuals, so such
     a function is safe if it is in scope and independent of the block.
-    Local fixpoints still require the dedicated helper check. A fold
+    An applied local fixpoint independent of this block is a method.
+    Its own recursion is checked when typing it. Only a helper referring
+    back to this block needs descent marks from its arguments. A fold
     binds head, tail and IH in that order. *)
 Fixpoint scan outer ds arities (heads : bool) ctx pending (t : term) : bool :=
   let k := length ctx in
@@ -105,8 +113,10 @@ Fixpoint scan outer ds arities (heads : bool) ctx pending (t : term) : bool :=
       (independent_application outer k (length arities) f ||
        scan outer ds arities heads ctx (map (lambda_mark ds ctx) args) f)
     | tFix _ _, _ =>
-      forallb (accessible ds k) args &&
-      scan outer ds arities heads ctx (map (observe ds ctx) args) f
+      if independent_application outer k (length arities) f
+      then forallb (scan outer ds arities heads ctx []) args
+      else forallb (accessible ds k) args &&
+           scan outer ds arities heads ctx (map (observe ds ctx) args) f
     | tConst _ _, [a; q; b; s; xs] =>
       closedn k s && forallb (closedn k) [a;q;b;xs] ||
       (heads && forallb (closedn k) [a;q;b] && accessible ds k xs &&

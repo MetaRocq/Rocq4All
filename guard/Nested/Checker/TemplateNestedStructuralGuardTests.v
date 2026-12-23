@@ -243,6 +243,27 @@ Local Definition applied_scan body args :=
     (Ast.tApp (lambda body) args).
 Local Definition recursive_actual n := Ast.tApp (Ast.tRel 2) [Ast.tRel n].
 
+(** A local method may consume a computed result. Its type and every
+    body must avoid the enclosing block, and every argument is checked. *)
+Example fix_method_actuals :
+  let scan f args := DirectList.scan 0 (stage_completed []) [0] true
+    [Subterm [] [0]; Subterm [0] []] [] (Ast.tApp f args) in
+  let id := unary (Ast.tRel 0) in
+  let bad := unary (Ast.tRel 4) in
+  let bad_ty := {| TemplateBasicAst.dname := g_name;
+                   TemplateBasicAst.dtype := Ast.tRel 2;
+                   TemplateBasicAst.rarg := 0;
+                   TemplateBasicAst.dbody := lambda (Ast.tRel 0) |} in
+  scan (Ast.tFix [id] 0) [recursive_actual 0] = true /\
+  scan (Ast.tFix [id] 0) [recursive_actual 1] = false /\
+  scan (Ast.tFix [id] 0) [recursive_actual 0; recursive_actual 1] = false /\
+  scan (Ast.tFix [id] 0) [Ast.tRel 2] = false /\
+  scan (Ast.tFix [bad_ty] 0) [recursive_actual 0] = false /\
+  scan (Ast.tFix [bad] 0) [recursive_actual 0] = false /\
+  scan (Ast.tFix [unary (Ast.tRel 5)] 0) [recursive_actual 0] = false /\
+  scan (Ast.tFix [id; unary (Ast.tRel 5)] 0) [recursive_actual 0] = false.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
 Example lambda_actuals :
   applied_scan (Ast.tRel 0) [recursive_actual 0] = true /\
   applied_scan (Ast.tApp (Ast.tRel 3) [Ast.tRel 0]) [recursive_actual 0] = false /\

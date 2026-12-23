@@ -120,6 +120,23 @@ block's erasure. Neither proof requires rerunning the executable.
 the ambient method, direct and higher-order identities, a let-bound
 identity and a lambda returning an outer variable.
 
+In the branch for `S (S k)`, the function `f` returns `m (f k)`. Replacing
+the ambient method `m : nat -> nat` by predecessor written as a local
+fixpoint preserves acceptance. The scanner checks independence of the
+entire local fixpoint, including all member signatures and bodies. It
+then checks each supplied argument, including `f k`, for decreasing
+calls. A helper that refers to the enclosing block still has to take
+accessible arguments and pass both descent checks.
+
+[`scan_fix_substitution`](Nested/Checker/TemplateDirectListGuardSoundness.v)
+proves that replacing an in-scope ambient variable by an independent,
+well-scoped fixpoint preserves the scan result for the same arguments.
+`NestedMethod.obligations_preserved` proves that the predecessor example
+emits exactly the substituted obligations. `replaced_typed` proves typing
+under the synchronized guard, while `stable_typed` transports the
+certificate under the separate stable policy. General substitution for
+arbitrary heads and blocks is a stronger property.
+
 ### Nonrecursive mutual blocks
 
 An open mutual block can use outer variables and give each member a

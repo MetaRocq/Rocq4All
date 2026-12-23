@@ -393,9 +393,9 @@ Inductive aligned : list guard_slot -> list guard_slot -> Ast.term -> rhs -> ZFS
     (∀ x ∈ A, aligned ctx [] (Ast.tApp f args) (K x) C) ->
     aligned ctx [] (Ast.tApp f args) (fun rec => K (F rec) rec) C
 | al_arg ctx j args i a F A (K : ZFSet -> rhs) C :
-    nth_error args i = Some a -> aligned ctx [] a F A ->
-    (∀ x ∈ A, aligned ctx [] (Ast.tApp (Ast.tRel j) args) (K x) C) ->
-    aligned ctx [] (Ast.tApp (Ast.tRel j) args) (fun rec => K (F rec) rec) C
+    DirectList.replay_head j = true -> nth_error args i = Some a -> aligned ctx [] a F A ->
+    (∀ x ∈ A, aligned ctx [] (Ast.tApp j args) (K x) C) ->
+    aligned ctx [] (Ast.tApp j args) (fun rec => K (F rec) rec) C
 (** A local singleton fix has its own major. For the inner induction
     one can vary the arguments preceding it, encoded here by [e]. Only
     the inherited scan is used to authorize reads of the outer oracle. *)
@@ -444,10 +444,27 @@ Local Definition checked_or_free ctx pending t :=
   DirectList.scan outer ds (arities defs) true ctx pending t = true \/
   Ast.noccur_between (length ctx) (length (arities defs)) t = true.
 
+(** Dependent helpers receive only paths rooted in local variables. *)
+Local Lemma accessible_free k count t :
+  DirectList.accessible ds k t = true -> Ast.noccur_between k count t = true.
+Proof.
+  unfold DirectList.accessible. induction t; cbn [DirectList.access]; try discriminate;
+    intros [cl path]%andb_true_iff; try discriminate.
+  - cbn [Ast.noccur_between Ast.closedn] in *. now rewrite cl.
+  - destruct t; try discriminate.
+    match type of cl with context [Ast.tApp _ ?args] => destruct args as [|x xs] end; try discriminate.
+    destruct x; try discriminate. destruct xs; try discriminate.
+    cbn [Ast.closedn forallb] in cl. apply andb_true_iff in cl as [hcl hv].
+    cbn [Ast.noccur_between forallb]. apply andb_true_iff in hv as [hv _].
+    apply andb_true_iff in path as [_ path]. rewrite hv.
+    apply andb_true_iff. split; [apply IHt; now apply andb_true_iff|reflexivity].
+  - apply IHt. now apply andb_true_iff.
+Qed.
+
 (** The three application rules all inspect the actuals unless the
     entire application is independent of the recursive block. *)
 Local Lemma checked_actual ctx f args i a :
-  (match f with Ast.tLambda _ _ _ | Ast.tRel _ => true
+  (match f with Ast.tLambda _ _ _ | Ast.tRel _ | Ast.tFix _ _ => true
                 | _ => DirectList.computed_method f end) = true ->
   nth_error args i = Some a ->
   checked_or_free ctx [] (Ast.tApp f args) -> checked_or_free ctx [] a.
@@ -457,9 +474,14 @@ Proof.
     destruct (DirectList.independent_application _ _ _ _) eqn:free.
     + right. apply andb_true_iff in free as [free _]. apply andb_true_iff in free as [_ all].
       exact (proj1 (forallb_forall _ _) all a (nth_error_In _ _ ha)).
-    + left. assert (all : forallb (DirectList.scan outer ds (arities defs) true ctx []) args = true).
-      { destruct f; try discriminate; apply andb_true_iff in scan as [l r]; assumption. }
-      exact (proj1 (forallb_forall _ _) all a (nth_error_In _ _ ha)).
+    + destruct f; try discriminate;
+        try (apply andb_true_iff in scan as [left_scan right_scan]);
+        try solve [left; first [exact (proj1 (forallb_forall _ _) left_scan a (nth_error_In _ _ ha))|exact (proj1 (forallb_forall _ _) right_scan a (nth_error_In _ _ ha))]].
+      cbn [DirectList.computed_method] in scan.
+      match type of scan with context [if ?test then _ else _] => destruct test eqn:head end.
+      * left. exact (proj1 (forallb_forall _ _) scan a (nth_error_In _ _ ha)).
+      * apply andb_true_iff in scan as [paths _]. right. apply accessible_free.
+        exact (proj1 (forallb_forall _ _) paths a (nth_error_In _ _ ha)).
   - right. apply andb_true_iff in free as [_ all].
     exact (proj1 (forallb_forall _ _) all a (nth_error_In _ _ ha)).
 Qed.
@@ -514,7 +536,7 @@ Proof.
     |ctx na ty b A B F _ ih
     |ctx na ty b args i a F A K C ha _ ih _ cont
     |ctx f args i a F A K C method ha _ ih _ cont
-    |ctx j args i a F A K C ha _ ih _ cont
+    |ctx j args i a F A K C kind ha _ ih _ cont
     |ctx s pending d key decl ui level ann j a x e valid F C ind mem dom _ ih
     |ctx name inst A Q base cb xs Θ AX AY hAX hAY BX BY gX gY hmaps hacc ix inner
       small E X y F C rec_cb open_cb hX hy hlist _ ih]; intro scan.
@@ -551,11 +573,14 @@ Proof.
     + cbn [DirectList.scan DirectList.computed_method] in scan.
       destruct (DirectList.independent_application _ _ _ _) eqn:free.
       * right. apply andb_true_iff in free as [free _]. now apply andb_true_iff in free as [free _].
-      * destruct f; try discriminate; apply andb_true_iff in scan as [_ scan].
-        -- apply orb_true_iff in scan as [free_head|checked].
+      * destruct f; try discriminate.
+        -- apply andb_true_iff in scan as [_ scan]. apply orb_true_iff in scan as [free_head|checked].
            ++ right. now apply andb_true_iff in free_head as [absent _].
            ++ now left.
-        -- now left.
+        -- cbn [DirectList.computed_method] in scan.
+      match type of scan with context [if ?test then _ else _] => destruct test eqn:head end.
+           ++ right. now apply andb_true_iff in head as [absent _].
+           ++ left. now apply andb_true_iff in scan as [_ scan].
     + right. now apply andb_true_iff in free as [free _].
   - apply ih. destruct scan as [scan|free].
     + left. now apply andb_true_iff in scan as [_ scan].
@@ -569,7 +594,7 @@ Proof.
   - refine (branch_bind D T F A K C (ih _) (fun x hx => cont x hx scan)).
     eapply checked_actual; [|exact ha|exact scan]. now destruct f.
   - refine (branch_bind D T F A K C (ih _) (fun x hx => cont x hx scan)).
-    eapply checked_actual; [|exact ha|exact scan]. reflexivity.
+    eapply checked_actual; [|exact ha|exact scan]. now destruct j.
   - refine (nested_induction g key decl ui v level ann ind
       (fun i b y => forall r, valid i b y r -> branch_ih D T (F i b y r) (C i b y r))
       _ j a x mem e dom).

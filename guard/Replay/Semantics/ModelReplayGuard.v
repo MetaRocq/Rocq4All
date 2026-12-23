@@ -472,7 +472,8 @@ Definition method_body h na sA sB A B f :=
     selects the correct source actual at each step. *)
 Definition visit_method (next : visitor) r ctx Δ (src : Ast.term) (t T : term) :=
   match src,t with
-  | Ast.tApp (Ast.tRel _) args, tApp na sA sB A B f a =>
+  | Ast.tApp head args, tApp na sA sB A B f a =>
+    DirectList.replay_head head &&
     match nth_error args #|(decompose_app f).2| with
     | Some arg =>
       let b := method_body #|ctx| na sA sB A B f in
@@ -491,18 +492,18 @@ Lemma visit_method_sound g v next :
 Proof.
   intros ih r l ctx Δ src t T ok.
   destruct src; try discriminate.
-  match goal with |- context [Ast.tApp ?f _] => destruct f; try discriminate end.
   destruct t; try discriminate. unfold visit_method.
+  intros [kind h]%andb_true_iff. revert h.
   match goal with |- context [nth_error ?args ?i] =>
     destruct (nth_error args i) as [arg|] eqn:idx; [|discriminate] end.
   intro h. apply andb_true_iff in h as [h sub].
   destruct (avoids_binders #|mf| _ _) in h.
   - apply andb_true_iff in h as [eq ent]. apply eqb_eq in eq. rw -eq.
-    eapply check_method; [exact idx| |exact (entryb_sound _ _ _ _ ent)].
+    eapply check_method; [exact kind|exact idx| |exact (entryb_sound _ _ _ _ ent)].
     exact (ih _ _ _ _ _ _ _ ok sub).
   - apply andb_true_iff in h as [h fn]. apply andb_true_iff in h as [mode rel].
     apply negb_true_iff in rel.
-    eapply check_apply; [exact mode|exact rel|exact idx|
+    eapply check_apply; [exact mode|exact rel|exact kind|exact idx|
       exact (ih _ _ _ _ _ _ _ ok sub)|exact (ih _ _ _ _ _ _ _ ok fn)].
 Qed.
 
@@ -663,9 +664,7 @@ Proof.
     2: { unfold visit_callback. destruct src; try reflexivity.
          destruct t; try reflexivity. f_equal. apply agree. cbn [weight]. lia. }
     unfold visit_method. destruct src; try reflexivity.
-    match goal with |- context [match ?fn with Ast.tRel _ => _ | _ => _ end] =>
-      destruct fn; try reflexivity end.
-    destruct t; try reflexivity. destruct (nth_error _ _); [|reflexivity].
+    destruct t; try reflexivity. f_equal. destruct (nth_error _ _); [|reflexivity].
     f_equal. f_equal.
     + destruct (avoids_binders #|mf| _ _); [reflexivity|]. f_equal. apply agree. cbn [weight]. lia.
     + apply agree. cbn [weight]. lia.
@@ -903,6 +902,14 @@ Definition nonrecursive_obs (mf : mfixpoint) Δ t A s :=
   if variableb Δ b A && negb (Sort.is_propositional s) then []
   else [mk_fix_obligation Δ b A s].
 
+(** Classify only the application spine. The method obligation still
+    checks the lifted prefix, including the complete local fixpoint. *)
+Definition method_prefix h n head :=
+  match head with
+  | tRel j => (j <? h) || (h + n <=? j)
+  | tFix _ _ | tProj _ _ _ _ _ | tLetIn _ _ _ _ _ _ | tCase _ _ _ _ => true
+  | _ => false end.
+
 Fixpoint replay_branch_obs (mf : mfixpoint) (md : mutual_inductive_body)
     (fuel : nat) (Δ : context) t A s : list fix_obligation :=
   if avoids_binders #|mf| #|Δ| t then nonrecursive_obs mf Δ t A s else
@@ -923,17 +930,15 @@ Fixpoint replay_branch_obs (mf : mfixpoint) (md : mutual_inductive_body)
   | S n,tApp na sA sB U B f a =>
     match beta_step mf #|Δ| Δ t with
     | Some t' => replay_branch_obs mf md n Δ t' A s
-    | None => match fst (decompose_app t) with
-    | tRel j =>
-      if (j <? #|Δ|) || (#|Δ| + #|mf| <=? j) then
+    | None =>
+      if method_prefix #|Δ| #|mf| (fst (decompose_app t)) then
         let V := remove_binders #|mf| #|Δ| U in
         let b := method_body mf #|Δ| na sA sB U B f in
         (if avoids_binders #|mf| #|Δ| f then
            [mk_fix_obligation (vass na sA V :: Δ) b (lift0 1 A) s]
          else replay_branch_obs mf md n Δ f (tProd na sA sB V (lift0 1 A))
            (Sort.sort_of_product sA sB)) ++ replay_branch_obs mf md n Δ a V sA
-      else replay_leaf_obs mf Δ t A s
-    | _ => replay_leaf_obs mf Δ t A s end end
+      else replay_leaf_obs mf Δ t A s end
   | _,_ => replay_leaf_obs mf Δ t A s end.
 
 (** If a subterm is independent, its ordinary typing obligation alone
@@ -987,8 +992,7 @@ Proof.
   - cbn [replay_branch_obs].
     destruct (beta_step _ _ _ _) as [t'|] eqn:step.
     + have h := beta_weight _ _ _ _ _ step. apply ih; lia.
-    + destruct (fst (decompose_app _)); try reflexivity.
-      destruct (_ || _); [|reflexivity]. f_equal.
+    + destruct (method_prefix _ _ _); [|reflexivity]. f_equal.
       * destruct (avoids_binders #|mf| _ _); [reflexivity|]. apply ih; cbn [weight] in hn,hk; lia.
       * apply ih; cbn [weight] in hn,hk; lia.
   - match goal with |- context [tCase _ _ ?c _] => destruct c end; try reflexivity.
