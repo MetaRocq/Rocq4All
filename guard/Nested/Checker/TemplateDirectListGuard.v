@@ -70,11 +70,13 @@ Definition computed_method (f : term) :=
 
 (** A five-argument constant with a recursive fourth argument can
     require the list-fold rule. In every other constant application,
-    inspect arguments as ordinary method inputs. *)
+    inspect arguments as ordinary method inputs. A constructor also
+    consumes ordinary inputs. Every argument is scanned, including a
+    recursive call wrapped in a constructor such as [xO (succ p)]. *)
 Definition ordinary_head k n (f : term) (args : list term) :=
   match f, args with
   | tConst _ _, [_; _; _; step; _] => noccur_between k n step
-  | tConst _ _, _ => true
+  | tConst _ _, _ | tConstruct _ _ _, _ => true
   | _, _ => computed_method f
   end.
 

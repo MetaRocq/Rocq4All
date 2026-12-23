@@ -1292,21 +1292,35 @@ Example reject_original_or_captured :
 Proof. vm_compute. split; reflexivity. Qed.
 End NestedMethod.
 
-(** The raw law quantifies over untyped blocks as well. This example
-    places a number in method position. It does not refute agreement on
-    typed blocks. *)
+(** The raw law quantifies over untyped blocks as well. Constructor
+    applications now check their arguments for descent. Use an inductive
+    type in method position instead. The substitution itself is typed,
+    while the resulting application is outside the typed fragment. *)
+Local Definition type_slot := vass g_name (Sort.super g_sort) (tSort g_sort).
+Local Definition replace_type : nat -> term := fun _ => natT.
+
+Lemma typed_type {gc : GuardChecker} : local_env ⨾ [] ⊢s replace_type : [type_slot].
+Proof.
+  split.
+  - intros [|[|x]] d atx; try discriminate. injection atx as <-.
+    change (local_env ⨾ [] ⊢ natT : tSort g_sort).
+    apply (ReplayObligations.check_sound _ 8); [constructor|vm_compute; reflexivity].
+  - intros [|[|x]] d atx; try discriminate. injection atx as <-.
+    intros b hb. discriminate.
+Qed.
+
 Section RawSynchronized.
 Local Instance raw_synchronized : GuardChecker := M.pcuic_lean_guard.
 Example synchronized_inst_fails (flags : checker_flags) :
   @GuardCheckerCorrect flags raw_synchronized -> False.
 Proof.
   intros correct.
-  have accepted : fix_guard local_env [number] via_method by vm_compute; reflexivity.
-  have rejected : ~ fix_guard local_env [] (inst_mfix via_method replace_zero)
+  have accepted : fix_guard local_env [type_slot] via_method by vm_compute; reflexivity.
+  have rejected : ~ fix_guard local_env [] (inst_mfix via_method replace_type)
     by vm_compute; discriminate.
   apply rejected.
   exact (@guard_inst flags raw_synchronized correct sprop_checker_flags _ Fix local_env
-    prefix_wf [] [number] via_method replace_zero typed_zero accepted).
+    prefix_wf [] [type_slot] via_method replace_type typed_type accepted).
 Qed.
 End RawSynchronized.
 
@@ -1330,15 +1344,15 @@ Theorem callback_coincidence_impossible {gc : GuardChecker}
     (flags : checker_flags) : @GuardCheckerCorrect flags gc -> False.
 Proof.
   intros correct. destruct same as [iff].
-  have accepted : fix_guard local_env [number] via_method.
-  { apply (proj1 (iff local_env staged_numbers [number] via_method numbers_translation)).
+  have accepted : fix_guard local_env [type_slot] via_method.
+  { apply (proj1 (iff local_env staged_numbers [type_slot] via_method numbers_translation)).
     vm_compute. reflexivity. }
-  have rejected : ~ fix_guard local_env [] (inst_mfix via_method replace_zero).
+  have rejected : ~ fix_guard local_env [] (inst_mfix via_method replace_type).
   { intro yes. apply (proj2 (iff local_env staged_numbers [] _ numbers_translation)) in yes.
     vm_compute in yes. discriminate. }
   apply rejected.
   exact (@guard_inst flags gc correct sprop_checker_flags _ Fix local_env
-    prefix_wf [] [number] via_method replace_zero typed_zero accepted).
+    prefix_wf [] [type_slot] via_method replace_type typed_type accepted).
 Qed.
 
 Example erased_callback_inst_fails obs (flags : checker_flags) :
@@ -1353,8 +1367,8 @@ Qed.
     rule. No callback registration is needed, even after substitution. *)
 Example callback_inst_preserved evidence :
   let gc := CertifiedCallbacks.CertifiedCallbacks.checker evidence in
-  @fix_guard gc local_env [number] via_method /\
-  @fix_guard gc local_env [] (inst_mfix via_method replace_zero).
+  @fix_guard gc local_env [type_slot] via_method /\
+  @fix_guard gc local_env [] (inst_mfix via_method replace_type).
 Proof.
   cbn zeta. split; left; vm_compute; reflexivity.
 Qed.

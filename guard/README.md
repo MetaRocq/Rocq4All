@@ -515,11 +515,20 @@ literals.
 2. If reconstruction rejects, [ScopedDescent](Nested/Model/ScopedDescent.v)
    checks the **whole environment again** using the direct checker's own
    annotated signatures and bodies. This handles projected fields and
-   local callbacks such as those in `Tree.rec`. Every block must pass
-   the Lean guard, the original fixpoint shape test and a separate
-   `DirectList.guard` scan at the actual local depth. The scan certifies
-   strict decrease and well-foundedness of the source block's call
-   relation. The policy records the certified block and its transformations
+   local callbacks such as those in `Tree.rec`. For binary induction,
+   `positive_peano_ind` binds a partial recursive application to `twice`
+   before matching on its major argument. The guard expands one such
+   binding under the leading lambdas and checks the argument at each
+   use. It also checks calls inside constructor arguments, as in
+   `xO (succ p)`. The original syntax is retained for export.
+   `expose_sound` proves that the inspected body is convertible to the
+   original at the same type.
+
+   Every block must pass the original fixpoint shape and scope checks.
+   The Lean guard and a separate `DirectList.guard` scan check the
+   inspected block at the actual local depth. The scan certifies strict
+   decrease and well-foundedness of its call relation. The policy
+   records the certified block and its transformations
    under substitution, renaming and environment changes. It does not
    assume that scanning a substituted block produces the same verdict.
 
@@ -539,9 +548,9 @@ pipeline/checker.exe --readback --rocq out.ndjson
 
 `--readback` requires `readback_checker.exe` beside `checker.exe` and
 supports `--prop`, `--sprop`, `--lean`, `--rocq` and optional output.
-Both passes reject cofixpoints. Some Rocq fixpoints, including the
-`recursive_aliases`, `natural_induction` and `positive_induction` fixtures,
-remain unsupported. No rejection is retried with the unguarded checker.
+Both passes reject cofixpoints. The Rocq fixtures `cofix` and
+`recursive_aliases` both contain cofixpoints and remain unsupported.
+No rejection is retried with the unguarded checker.
 The ordinary checker remains the default.
 
 ### Constant checking with an annotated prefix

@@ -77,6 +77,26 @@ Definition direct_scan i :=
 Example checked_descent : direct_scan 0 = true /\ direct_scan 1 = false.
 Proof. vm_compute. split; reflexivity. Qed.
 
+(** The fixed parameter is captured by the alias. Under the successor
+    binder, 0 denotes the predecessor, 1 the alias and 2 the major. *)
+Definition through_alias i : mfixpoint :=
+  [{| dname := g_name; rarg := 1; dsort := g_sort;
+      dtype := tProd g_name g_sort g_sort natT arrow;
+      dbody := tLambda g_name g_sort g_sort natT arrow
+        (tLambda g_name g_sort g_sort natT natT
+          (tLetIn g_name g_sort
+            (tApp g_name g_sort g_sort natT arrow (tRel 2) (tRel 1)) arrow
+            (case_nat_at (pred_of nat_kn) (tRel 1)
+              (tConstruct (mkInd nat_kn 0) 1 g_inst [apply_nat (tRel 1) (tRel i)]))
+            natT)) |}].
+
+Definition alias_scan i :=
+  ScopedDescent.test 0 (stage_completed inputs)
+    (ScopedDescent.view (map template_erased_definition (through_alias i))).
+
+Example alias_descent : alias_scan 0 = true /\ alias_scan 2 = false.
+Proof. vm_compute. split; reflexivity. Qed.
+
 (** The guard inspects the method applied to the predecessor. Validation
     still checks the original application, including its type. *)
 Definition wrapped i := fix1 0 (tLambda g_name g_sort g_sort natT natT
