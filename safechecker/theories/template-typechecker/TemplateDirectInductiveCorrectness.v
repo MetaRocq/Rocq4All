@@ -93,8 +93,18 @@ Proof.
     exact (on_ind_body_constructor_surface Σ kn md wfAr hNorm hInj k b' ob).
 Qed.
 
-Theorem direct_inductive_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
-    (resources : direct_inductive_resources guard) (Σ : global_env_ext) decls
+(** Only two environments can occur during this call. The second
+    exposes the new arities while the bodies are checked. *)
+Theorem direct_inductive_sound_at {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (guard : direct_staged_guard)
+    (Σ : global_env_ext) decls
+    (injectivity : forall Θ : global_env_ext, wf Θ -> ∥ DeepTypeCtorInjStatement Θ ∥)
+    (normalization : forall Θ : global_env_ext, wf Θ -> ∥ TypingCertificates.DeepNormalizationIn Θ ∥)
+    (comparison : forall Θ : global_env_ext, wf Θ -> ∥ DeclarativeComparisonInjectivity Θ ∥)
+    (guarded : forall (Θ : global_env_ext) ds,
+      (Θ = Σ \/ exists name md, Θ = arities_env Σ name md) ->
+      wf Θ -> staged_declarations_translation Θ.1.(declarations) ds ->
+      direct_recursive_guard_spec (Σ := Θ)
+        (guard Θ.1.(universes) Θ.2 Θ.1.(retroknowledge) ds))
     (wfΣ : wf Σ) (translated : trans_global_decls Σ.1.(declarations) = Some decls)
     kn raw (own : raw.(Ast.Env.ind_universes) = Σ.2) {hretroW : RetroknowledgeWellformed Σ} :
   exists result, direct_inductive use_sprop guard (direct_raw_ext Σ decls) kn raw ↦ result /\
@@ -106,12 +116,11 @@ Theorem direct_inductive_sound {cf : checker_flags} {gc : GuardChecker} {gcc : P
         inductive_surface completed ∥
     end.
 Proof.
-  destruct resources as [injectivity normalization comparison guarded].
   destruct (injectivity Σ wfΣ) as [hInj], (normalization Σ wfΣ) as [hNorm],
     (comparison Σ wfΣ) as [hComparison].
   pose proof (hHeads := comparison_neutral_injectivity hComparison).
   pose proof (prefix := staged_translation_completed _ _ translated).
-  pose proof (guarded Σ _ wfΣ prefix) as guardPrefix.
+  pose proof (guarded Σ _ (or_introl eq_refl) wfΣ prefix) as guardPrefix.
   unfold direct_inductive, direct_raw_ext, direct_prefix. cbn.
   unfold direct_arities_worker, direct_prepared_arities_worker. rw direct_arities_with_prepared_universes. rw own.
   destruct (direct_arities_correct wfΣ hInj hHeads hNorm hComparison translated
@@ -125,7 +134,7 @@ Proof.
   pose proof (pending := stage_arities_translation Σ decls kn md translated).
   destruct (injectivity _ wfAr) as [hInjAr], (normalization _ wfAr) as [hNormAr],
     (comparison _ wfAr) as [hComparisonAr].
-  pose proof (guarded _ _ wfAr pending) as guardPending.
+  pose proof (guarded _ _ (or_intror (ex_intro _ kn (ex_intro _ md eq_refl))) wfAr pending) as guardPending.
   pose proof (hQuotAr := comparison_neutral_injectivity hComparisonAr).
   destruct (direct_inductive_bodies_correct Σ kn md wfΣ wfAr sameUniverses
     hInjAr hQuotAr hNormAr hComparisonAr _ pending
@@ -155,6 +164,24 @@ Proof.
     + exact finished.
     + exact sameUniverses.
     + exact (direct_finished_block_surface Σ kn md completed wfAr hNormAr hInjAr surfaceMd same formed).
+Qed.
+
+Theorem direct_inductive_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
+    (resources : direct_inductive_resources guard) (Σ : global_env_ext) decls
+    (wfΣ : wf Σ) (translated : trans_global_decls Σ.1.(declarations) = Some decls)
+    kn raw (own : raw.(Ast.Env.ind_universes) = Σ.2) {hretroW : RetroknowledgeWellformed Σ} :
+  exists result, direct_inductive use_sprop guard (direct_raw_ext Σ decls) kn raw ↦ result /\
+    match result with
+    | None => True
+    | Some checked => ∥ ∑ completed,
+        on_inductive (lift_typing typing) Σ kn completed *
+        (trans_minductive_body kn completed = Some checked) * (completed.(ind_universes) = Σ.2) *
+        inductive_surface completed ∥
+    end.
+Proof.
+  destruct resources as [inj norm cmp guarded].
+  exact (direct_inductive_sound_at guard Σ decls inj norm cmp
+    (fun Θ ds _ => guarded Θ ds) wfΣ translated kn raw own).
 Qed.
 
 Inductive direct_inductive_certificate {gc : GuardChecker} sprop guard env raw : Prop :=

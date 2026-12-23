@@ -222,6 +222,38 @@ Definition with_prefix (prefix : global_declarations) : TemplateGuardChecker :=
          N.validate Σ (decide Σ) [] raw
        end |}.
 
+Theorem prefix_sound_agree (Σ : global_env_ext) prefix ds Γ raw :
+  lookup_agree (mk_global_env Σ.1.(universes) prefix Σ.1.(retroknowledge)) Σ.1 ->
+  wf Σ -> wf_local Σ Γ ->
+  @template_recursive_guard (with_prefix prefix)
+    Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds false (trans_local Γ) raw = true ->
+  ∥ ∑ out : mfixpoint, ProofProduct
+    (map template_erased_definition out = raw)
+    (forall n d, nth_error out n = Some d -> Σ ⨾ Γ ⊢ tFix out n : d.(dtype)) ∥.
+Proof.
+  intros agree well local ok.
+  apply andb_prop in ok as [guard _]. apply andb_prop in guard as [_ valid].
+  destruct Σ as [[u decls retro] φ].
+  destruct (N.validate_sound _ _ (sound _) [] _ ltac:(constructor) valid)
+    as [out [same ready]].
+  constructor. exists out. split; [exact same|].
+  intros i member sel. apply (closed_member _ Γ _ _ well local).
+  exact (weakening_env_typing_lookup _ _ _ _ (ready i member sel) _ agree).
+Qed.
+
+Theorem prefix_spec_agree (Σ : global_env_ext) prefix ds :
+  lookup_agree (mk_global_env Σ.1.(universes) prefix Σ.1.(retroknowledge)) Σ.1 ->
+  wf Σ ->
+  direct_recursive_guard_spec (Σ := Σ)
+    (@template_recursive_guard (with_prefix prefix)
+      Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds).
+Proof.
+  intros agree well. apply direct_recursive_guard_blocks.
+  intros Γ co raw initial erased local _ _ ok.
+  destruct co; [discriminate|]. unfold direct_recursive_representative.
+  rewrite erased. exact (prefix_sound_agree Σ prefix ds Γ raw agree well local ok).
+Qed.
+
 Theorem prefix_sound (Σ : global_env_ext) ds Γ raw :
   wf Σ -> wf_local Σ Γ ->
   @template_recursive_guard (with_prefix Σ.1.(declarations))
@@ -230,13 +262,8 @@ Theorem prefix_sound (Σ : global_env_ext) ds Γ raw :
     (map template_erased_definition out = raw)
     (forall n d, nth_error out n = Some d -> Σ ⨾ Γ ⊢ tFix out n : d.(dtype)) ∥.
 Proof.
-  intros well local ok.
-  apply andb_prop in ok as [guard _]. apply andb_prop in guard as [_ valid].
-  destruct Σ as [[u decls retro] φ].
-  destruct (N.validate_sound _ _ (sound _) [] _ ltac:(constructor) valid)
-    as [out [same ready]].
-  constructor. exists out. split; [exact same|].
-  intros i member sel. exact (closed_member _ Γ _ _ well local (ready i member sel)).
+  intro well. apply prefix_sound_agree; [|exact well].
+  split; cbn; [apply incl_cs_refl|auto|auto|apply Retroknowledge.extends_refl].
 Qed.
 
 Theorem prefix_spec (Σ : global_env_ext) ds :

@@ -340,7 +340,27 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   (resources : direct_environment_resources guard check_ind)
   (univs : ContextSet.t) (retro : MetaRocq.Common.Environment.Retroknowledge.t) (hunivs : on_global_univs univs).
 
-Lemma direct_global_declaration_correct ds decls
+(** The worker needs its guard and inductive contracts only at the
+    prefix being extended. This lets a client retain annotations. *)
+Lemma direct_global_declaration_at (ds : global_declarations) decls
+    (inj : forall (Σ : global_env_ext), wf Σ -> ∥ DeepTypeCtorInjStatement Σ ∥)
+    (norm : forall (Σ : global_env_ext), wf Σ -> ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
+    (cmp : forall (Σ : global_env_ext), wf Σ -> ∥ DeclarativeComparisonInjectivity Σ ∥)
+    (guard_at : forall (Σ : global_env_ext) decls, Σ.1 = mk_global_env univs ds retro -> wf Σ ->
+    trans_global_decls Σ.1.(declarations) = Some decls ->
+    direct_recursive_guard_spec (Σ := Σ) (guard (direct_raw_ext Σ decls)))
+    (ind_at : forall (Σ : global_env_ext) decls,
+    Σ.1 = mk_global_env univs ds retro ->
+    wf Σ -> trans_global_decls Σ.1.(declarations) = Some decls ->
+    forall kn raw, raw.(Ast.Env.ind_universes) = Σ.2 ->
+    exists result, check_ind (direct_raw_ext Σ decls) kn raw ↦ result /\
+      match result with
+      | None => True
+      | Some checked => ∥ ∑ m,
+          on_inductive (lift_typing typing) Σ kn m *
+          (trans_minductive_body kn m = Some checked) * (m.(ind_universes) = Σ.2) *
+          mutual_inductive_adaptation template_adaptation raw checked * inductive_surface m ∥
+      end)
     (wfds : on_global_decls (lift_typing typing) univs retro ds)
     (translated : trans_global_decls ds = Some decls)
     (hretro : retroknowledge_wellformed_env (mk_global_env univs ds retro))
@@ -364,12 +384,12 @@ Proof.
   2: { exists None. split; [apply hasdef_ret|exact I]. }
   pose (Σ := (mk_global_env univs ds retro, raw_universes_decl raw) : global_env_ext).
   assert (wfΣ : wf Σ) by exact (box hunivs, wfds).
-  destruct (resources.(direct_env_injectivity) _ wfΣ) as [hInj].
+  destruct (inj _ wfΣ) as [hInj].
   pose proof (retroI := retroknowledge_wellformed_of_env Σ hretro).
-  destruct (resources.(direct_env_normalization) _ wfΣ) as [hNorm].
-  destruct (resources.(direct_env_comparison) _ wfΣ) as [hComparison].
+  destruct (norm _ wfΣ) as [hNorm].
+  destruct (cmp _ wfΣ) as [hComparison].
   pose proof (hHeads := comparison_neutral_injectivity hComparison).
-  pose proof (guarded := resources.(direct_env_guard) _ _ wfΣ translated).
+  pose proof (guarded := guard_at Σ _ eq_refl wfΣ translated).
   pose proof (eq_surface := surface_inductives_quot_eq _ (Retroknowledge.retro_eq retro) surface).
   destruct raw as [rawc|rawm].
   - destruct (direct_registered_tags retro kn) as [|tag tags] eqn:registered.
@@ -415,7 +435,7 @@ Proof.
            rw direct_primitive_constant_env in hc.
            apply (proj2 (direct_registered_tags_spec _ _ _)) in hc. rw registered in hc. exact hc.
     + exists None. try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_summary_translated _ _ translated). split; [now apply direct_bind_none|exact I].
-  - destruct (resources.(direct_env_inductive) Σ decls wfΣ translated kn rawm eq_refl)
+  - destruct (ind_at Σ decls eq_refl wfΣ translated kn rawm eq_refl)
       as [[checked|] [computed sound]].
     + exists (Some (Ast.Env.InductiveDecl checked)). split.
       * try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_summary_translated _ _ translated). eapply direct_bind_some; [exact computed|apply hasdef_ret].
@@ -429,6 +449,28 @@ Proof.
         -- exact adapted.
         -- apply (retroknowledge_wellformed_cons _ _ _ _ _ hretro). intros tag' cdecl _ e. discriminate e.
     + exists None. split; [now apply direct_bind_none|exact I].
+Qed.
+
+Lemma direct_global_declaration_correct ds decls
+    (wfds : on_global_decls (lift_typing typing) univs retro ds)
+    (translated : trans_global_decls ds = Some decls)
+    (hretro : retroknowledge_wellformed_env (mk_global_env univs ds retro))
+    (surface : surface_inductives (mk_global_env univs ds retro)) kn raw :
+  exists result, direct_global_declaration use_sprop guard check_ind univs retro decls kn raw ↦ result /\
+    match result with
+    | None => True
+    | Some checked => ∥ ∑ d,
+        on_global_decls_data (lift_typing typing) univs retro ds kn d *
+        (trans_global_decl kn d = Some checked) *
+        global_decl_adaptation template_adaptation raw checked *
+        retroknowledge_wellformed_env (mk_global_env univs ((kn, d) :: ds) retro) *
+        surface_inductives (mk_global_env univs ((kn, d) :: ds) retro) ∥
+    end.
+Proof.
+  refine (direct_global_declaration_at ds decls
+    resources.(direct_env_injectivity) resources.(direct_env_normalization)
+    resources.(direct_env_comparison) (fun Σ raws _ => resources.(direct_env_guard) Σ raws)
+    (fun Σ raws _ => resources.(direct_env_inductive) Σ raws) wfds translated hretro surface kn raw).
 Qed.
 
 Theorem direct_global_declarations_correct raws :

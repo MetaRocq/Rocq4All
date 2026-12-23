@@ -418,6 +418,73 @@ environment's constructor telescope. For a reflexive universe lift,
 replay checks the inner sort before applying the kernel's lowering
 rule. The descent proof uses the same recursive field through the lift.
 
+### Checking a complete Template environment
+
+[ReadbackEnvironment.run](Nested/Model/ReadbackEnvironment.v) takes a
+Template environment and starts with an empty annotation cache. It
+checks global universes, then checks each declaration against the
+previously checked prefix. Constants and inductive bodies use the same
+Nested decision. The guard validates both closed and open fixpoint
+blocks and rejects cofixpoints. The provisional arities used during
+constructor checking are visible to the Template checker.
+
+For example, the following block captures the variable `x` from the
+enclosing lambda.
+
+```coq
+fun x : nat =>
+  fix f (n : nat) : nat :=
+    match n with
+    | O => x
+    | S m => f m
+    end
+```
+
+The guard first tries validation in the empty context so a closed
+block can still be checked under unsupported binders. For open blocks,
+[ReadbackContext.validate](Nested/Model/ReadbackContext.v) reconstructs
+the local binder types from oldest to newest, checks their erasures and
+well-formedness, then validates the block in that context. The proof
+`context_ids` uses type conversion to show that each original variable
+can stand for the reconstructed variable at the same position, even
+when erasure hides a universe lift. It treats local definitions as
+assumptions. Blocks that need to unfold those definitions or whose
+enclosing context cannot be reconstructed may be rejected. The usual
+Nested restrictions on recursive calls still apply.
+
+[ReadbackCache.select](Nested/Model/ReadbackCache.v) tries to reconstruct
+each accepted inductive block before later declarations can use it. It
+supports mutual blocks with constructor fields and without parameters,
+indices or projections. It checks the erasure, constructor types and
+sorts. The proof reuses the successful formation and positivity checks
+on the same Template block. This lets the environment proof choose a
+validated annotation even when erasure has several well-typed preimages.
+
+Constants and blocks that cannot be reconstructed stay in the checked
+Template prefix. The cache omits them, so a later fixpoint that needs
+their annotations may be rejected. The declaration fold maintains
+agreement between successful cache lookups and the full PCUIC prefix.
+`guard_spec` uses that agreement to transfer block typing to the full
+prefix, including during the temporary arities extension.
+
+Under `direct_kernel_assumptions`, `run_sound` proves that a successful
+run returns the translation of a well-formed PCUIC environment with
+well-formed retroknowledge. `run_view` identifies that result with
+`kernel_env_view` and proves `kernel_env_ok` for the input. The computation
+is partial. `check_sound` covers the value wrapper given termination.
+This is a separate entry point from the fixed erased guard below.
+
+The [regressions](Nested/Regressions/ReadbackEnvironmentTests.v)
+exercise a recursive successor field, captured variables and functions,
+and method application after nested case splits. After building the
+guard, run the full extracted examples with the patched
+arena extraction plugin and the project's Rocq switch active.
+
+```sh
+ROCQ_EXTRACTION_FINDLIB=/path/to/lean-arena-pipeline/findlib \
+  guard/Nested/Regressions/check-readback.sh
+```
+
 ### Constant checking with an annotated prefix
 
 `StagedReadback.check_constant` runs the direct constant checker with
