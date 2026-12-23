@@ -3720,3 +3720,132 @@ takes about five minutes; `chain_lagree` results must be destructed with
 explicit patterns (order prod, core, var); Ltac definitions cannot name
 run time hypotheses (pass the names as arguments); `Show.` prints only
 focused goals.
+
+## Set model stage, session one: design check negative, stopped before any source change
+
+State: branch `explore/prop-le-type-spec`, no setmodel source touched, `setmodel`
+NOT rebuilt on this branch (still stale against the new common/pcuic, so there
+is no "first red file" yet). The only new file is a scratch outside the tree,
+`/home/rocq4lean/metalean-handoff-20261204/r188/prople/AczelCheck.v` (copy of
+`Aczel.v` plus three lemmas, compiles against the existing Core set theory
+objects). No `wip-model1.patch` was written since the diff is empty.
+
+SProp precondition: `leq_sort_` (common/theories/Universes.v) has the cases
+`sSProp, sSProp | sProp, sProp => True`, `sProp, sType _ => True`,
+`sType u, sType u' => leq_universe u u'`, everything else `False`. SProp <= Type
+is not derivable. Nothing on the SProp side of the model was touched.
+
+### Outcome of the design check (plan step 0)
+
+The plan was to replace graphs by Aczel's encoding for non propositional
+products and to repair the three "the value is ∅, hence the position is
+propositional" families (`dead_spine`/`close_prop`, `uncn_lambdas`,
+`typed_singleton_unfold`). Reading the clients showed that the graph layer
+provides a second, more basic fact, and that this one is used in genuinely
+non propositional positions:
+
+    lam A' f ∈ setPi n A B  ->  a ∈ A  ->  a ∈ A'        (domain recovery)
+
+Clients (all in the unconditional route, none in Legacy only):
+
+- Core/ModelSound.v, case `conv_beta`, branch where both sorts are non
+  propositional: `lam_node_dom` turns `⟦a⟧ ∈ ⟦A⟧` (node annotation) into
+  `⟦a⟧ ∈ ⟦A'⟧` (the lambda's own annotation) before `app_lam`. The rule
+  `conv_beta` of PCUICCumulativitySpec.v has the premises `a : A` and
+  `tLambda na' sA' sB' A' B' t : tProd na sA sB A B`, and neither `a : A'`
+  nor `A ≡ A'`.
+- Core/ModelSound.v `spine_pi_lam` (quotient rules `conv_quot_lift`,
+  `conv_quot_ind`): node annotations against the declared telescope.
+- Inductive/ModelFix.v `uncn_lambdas` through `lam_dom`: lambdas of a fix
+  body against the `relprods` products of the fix type.
+- Guard/ModelNestedFix.v `typed_singleton_unfold`.
+
+Over the Aczel layer domain recovery is false, and so is the semantic
+statement of the `conv_beta` case. Machine checked in `AczelCheck.v`:
+
+    Lemma foreign_beta_hyps :
+      alam ∅ (fun _ => oneS) ∈ aPi oneS (fun _ => 𝒫 oneS) ∧
+      (∀ x ∈ oneS, oneS ∈ 𝒫 oneS) ∧ ∅ ∈ oneS.
+    Lemma foreign_beta_false :
+      aapp (alam ∅ (fun _ => oneS)) ∅ ≡ (fun _ : ZFSet => oneS) ∅ -> FalseS.
+    Lemma lam_dom_false :
+      (forall A B D f x, alam D f ∈ aPi A B -> x ∈ A -> x ∈ D) -> FalseS.
+
+Read syntactically: `fun (x : Empty) => True` and `fun (x : Unit) => False`
+both denote ∅, and ∅ is an element of the interpretation of `Unit -> Prop`.
+So every semantic induction hypothesis of the `conv_beta` case holds for the
+node `tApp _ Unit Prop (fun (x : Empty) => True) tt`, and its conclusion
+(value `True`, that is `oneS`) fails, the application being ∅. The instance
+is not derivable in PCUIC (presumably), but the soundness induction only has
+the semantic hypotheses.
+
+### It is not specific to Aczel's encoding (hand argument, not machine checked)
+
+Take any interpretation with
+(i) proofs of propositions interpreted by ∅ (the interpretation shared by Prop
+and SProp, which the constraint asks to keep),
+(ii) `conv_prod_up_out` sound with the lift as the identity,
+(iii) lambda extensional in its domain and body (needed for the congruence
+rule),
+(iv) beta for well annotated redexes.
+Then `fun (x : Unit) => I`, annotated with codomain `tUp Prop s True`, lies in
+`⟦Π Unit (Up True)⟧ = ⟦Up (Π Unit True)⟧ = {∅}`, hence `lam 1 (fun _ => ∅) = ∅`,
+which is also `⟦fun (x : Unit) => False⟧` since `⟦False⟧ = ∅`. In the same way
+`lam ∅ f = lam ∅ (fun _ => ∅) = ∅` for every `f`. So
+`⟦fun (x : Empty) => True⟧ = ⟦fun (x : Unit) => False⟧ ∈ ⟦Unit -> Prop⟧` and
+beta with foreign annotations has a false semantic instance. More generally
+`⟦Π A (Up True)⟧ = {∅}` for every `A`, so no semantic injectivity of product
+domains can hold in a model of the rule, whereas graphs had it for free.
+
+Ideas considered and discarded: a hybrid encoding recording the domain (then
+the rule is false, see `current_differs`); a semantic principal type invariant
+carried through `type_Conv` (conversion soundness only gives equality of
+sets, which forgets the domain); universes à la Tarski (the rule is false on
+codes unless codes are quotiented, and then injectivity of codes fails for
+the same reason; this would also be a rewrite of the whole model); changing
+the interpretation of Prop only (loses impredicativity as it is proved today
+and rewrites the propositional layer).
+
+### What is needed, and why this session stopped
+
+The soundness of `conv_beta` as stated needs a syntactic fact: from
+`tLambda na' sA' sB' A' B' t : tProd na sA sB A B` and `a : A` obtain
+`a : A'` (product domain injectivity up to lifts). In pcuic this exists only
+as the ASSUMED `DeepTypeCtorInjStatement` (constructor `dtca_Prod`,
+Conversion/PCUICNormalInjectivity.v). The unconditional consistency theorems
+do not depend on it today (in setmodel it is mentioned in Legacy/Pipeline
+only). The task rules say: no pcuic edit, no weakening of a public theorem,
+stop if a pcuic side fact is missing. Hence the stop.
+
+Alternatives, all respecting "Prop only, not SProp" (none touches the SProp
+side of the model), for a decision:
+
+A. Spec change in pcuic: add to `conv_beta` the premise `Σ ;;; Γ |- a : A'`
+   (or domain agreement `A ≡ A'`), and the analogous agreement of the fix
+   body lambdas with the fix type and of quotient spine annotations with the
+   declared type. With `a ∈ ⟦A'⟧` the Aczel beta `aapp_alam` applies and the
+   case closes. Cost: every producer of `conv_beta` in pcuic, template and
+   safechecker must supply the premise, which for the checkers is again
+   injectivity of products, now needed on the pcuic side (reduction of an
+   ill annotated redex). Not attempted, not sized.
+B. Keep the spec, make the consistency theorems conditional on a product
+   domain injectivity statement. This weakens the public theorems and the
+   statement is itself only assumed. Not recommended.
+C. Give up `conv_prod_up_out` (keep Prop <= Type with the always stuck lift
+   on products, the state before the outward rule). Then graphs can stay,
+   `tUp` is the identity on values of sorts, `Π A (Up Q)` and `Up (Π A Q)`
+   are simply different sets, and the model change reduces to sort inclusion
+   lemmas (`leq_sort_propositional`, `lvl_product_up`, `conv_case_up`) plus
+   the kind premise of `conv_up_Prod`. This looks proportionate for the
+   model, but undoes the reason the rule was introduced (see "Outward lift
+   rule and Aczel encoding"). Not checked in detail: `type_Lower` from Type
+   to Prop on a lifted product would still need the lift to be reflected.
+D. Restrict the rule so that it is semantically an equation between graphs.
+   I found no such restriction: `setPi n A (fun _ => oneS)` is the set of
+   total graphs into `oneS`, a singleton whose element is not ∅ unless `A`
+   is empty, while proofs are ∅.
+
+Not examined, because the stop came before: whether `dead_spine`,
+`close_prop`, `empty_not_pi` (the "∅ value means propositional" family) can
+be restated from sort annotations alone. They become moot under A only if
+the annotations agree; they are still needed for the quotient rules.

@@ -19132,3 +19132,43 @@ file):
   (`application_guard_exceeds_a_sort`, the product tree certificate lemma about l.6470,
   `stored_function_motive_discharges_the_definition_residual`: `nf_prod` /
   `nf_up` cases).
+
+### Set model stage (session one): NOT DONE, design check negative
+
+Nothing in `setmodel/` was changed and `setmodel` was not rebuilt on this
+branch. Therefore, on branch `explore/prop-le-type-spec`:
+
+- NO consistency theorem (`theories/ConsistencySpec.v`,
+  `CheckerConsistencySpec.v`, `ConsistencyDirect.v`) covers the extended
+  specification. They are stated and were proved against the specification
+  WITHOUT Prop <= Type, `conv_prod_up_out` and the kind premise of
+  `conv_up_Prod`; the files do not compile against the current common/pcuic.
+- Changed definitions and statements in the model: none.
+- SProp report: `leq_sort_` gives no SProp <= Type (cases `sSProp, sSProp`,
+  `sProp, sProp`, `sProp, sType _`, `sType, sType` only). No SProp side
+  definition or lemma was touched, no case split on the sort was introduced.
+
+Reason for the stop. Replacing graphs by Aczel's encoding (needed for the
+lift to be the identity under `conv_prod_up_out`) loses the fact
+`lam A' f ∈ setPi n A B -> a ∈ A -> a ∈ A'`, which the present soundness
+proof uses in non propositional positions: case `conv_beta` (the lambda's own
+domain annotation `A'` is not related to the node's `A` by any premise),
+`spine_pi_lam` (quotient rules), `uncn_lambdas` (fix bodies), and
+`typed_singleton_unfold`. Machine checked counterexample to the semantic
+statement of the `conv_beta` case
+(`/home/rocq4lean/metalean-handoff-20261204/r188/prople/AczelCheck.v`,
+lemmas `foreign_beta_hyps`, `foreign_beta_false`, `lam_dom_false`):
+`fun (x : Empty) => True` and `fun (x : Unit) => False` both denote ∅, an
+element of the interpretation of `Unit -> Prop`. A hand argument (in
+pcuic/PROP_LE_TYPE_EXPLORATION.md, "Set model stage, session one") shows that
+this holds in every interpretation where proofs are ∅, the outward rule is
+sound with the identity lift, and lambda is extensional; it is not an
+artifact of the encoding.
+
+TO REVIEW, decision needed (details and costs in the exploration note):
+A. add a premise to `conv_beta` (`a : A'` or `A ≡ A'`) and annotation
+   agreement for fix bodies and quotient spines (specification change);
+B. make consistency conditional on product domain injectivity (weakens the
+   public theorems; the statement is only assumed today);
+C. drop `conv_prod_up_out` and keep graphs;
+D. no restriction of the rule compatible with graphs was found.
