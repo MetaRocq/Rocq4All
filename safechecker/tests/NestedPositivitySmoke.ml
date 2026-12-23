@@ -1,14 +1,12 @@
 (* Execute the typed worker after proof erasure; the domain witnesses certify
    that these inputs terminate, but do not replace their computed answers. *)
-let () = NestedKernelEnvironmentSmoke.run ()
-
 (* Every actual quoted PCUIC typing constructor must be accepted. This is an
    extracted run; the Rocq-level evidence that typing satisfies the comparison
    specification is in the PCUICNativeTyping*PositivityTests witness files. *)
 let rec check_typed_native index = function
   | Datatypes.Rocq_nil ->
-      if index <> 19 then
-        failwith (Printf.sprintf "expected 19 PCUIC typing constructors, found %d" index);
+      if index <> 21 then
+        failwith (Printf.sprintf "expected 21 PCUIC typing constructors, found %d" index);
       Printf.printf "PASS actual PCUIC typing block (all %d constructors)\n%!" index
   | Datatypes.Rocq_cons (input, rest) ->
       let t0 = Sys.time () in

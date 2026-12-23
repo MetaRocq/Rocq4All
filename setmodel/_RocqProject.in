@@ -1,21 +1,11 @@
 -R theories MetaRocq.SetModel
--R ../guard/CertifiedCallbacks/Model MetaRocq.SetModel.Guard
--R ../guard/ClosedReplay/Model MetaRocq.SetModel.Guard
--R ../guard/DirectList/Model MetaRocq.SetModel.Guard
 -R ../guard/Elimination/Instance MetaRocq.SetModel.Inductive.Instance
--R ../guard/Lean/Semantics MetaRocq.SetModel.Inductive
--R ../guard/LookupReplay/Model MetaRocq.SetModel.Guard
--R ../guard/MethodStructural/Instance MetaRocq.SetModel.Inductive.Instance
--R ../guard/Mutual/Model MetaRocq.SetModel.Guard
--R ../guard/NestedList/Instance MetaRocq.SetModel.Inductive.Instance
--R ../guard/NestedList/Model MetaRocq.SetModel.Guard
--R ../guard/NestedStructural/Instance MetaRocq.SetModel.Inductive.Instance
--R ../guard/OpenStructural/Instance MetaRocq.SetModel.Inductive.Instance
+-R ../guard/Nested/Instance MetaRocq.SetModel.Inductive.Instance
+-R ../guard/Nested/Model MetaRocq.SetModel.Guard
+-R ../guard/Nested/Semantics MetaRocq.SetModel.Inductive
 -R ../guard/Replay/Instance MetaRocq.SetModel.Inductive.Instance
 -R ../guard/Replay/Model MetaRocq.SetModel.Guard
 -R ../guard/Replay/Semantics MetaRocq.SetModel.Inductive
--R ../guard/ReplayFallback/Model MetaRocq.SetModel.Guard
--R ../guard/RepresentativeReplay/Model MetaRocq.SetModel.Guard
 -R ../guard/Structural/Instance MetaRocq.SetModel.Inductive.Instance
 
 theories/Core/SetLogic.v
@@ -427,30 +417,37 @@ theories/Legacy/NestedConsistency.v
 theories/Legacy/NestedEnvConsistency.v
 
 # Guard instances and their proofs
-../guard/CertifiedCallbacks/Model/CertifiedCallbacks.v
-../guard/ClosedReplay/Model/ClosedReplay.v
-../guard/DirectList/Model/ModelGuardedCalls.v
-../guard/DirectList/Model/ModelNestedFix.v
-../guard/DirectList/Model/ModelNestedListFix.v
-../guard/DirectList/Model/RecursorFamily.v
-../guard/DirectList/Model/RecursorListPlan.v
 ../guard/Elimination/Instance/PCUICFixElimGuardSemantics.v
 ../guard/Elimination/Instance/PCUICFixElimGuardSemanticsCorrect.v
-../guard/Lean/Semantics/ModelLeanGuard.v
-../guard/LookupReplay/Model/LookupReplay.v
-../guard/MethodStructural/Instance/ListMethodDirect.v
-../guard/Mutual/Model/ModelMutualGuard.v
-../guard/NestedList/Instance/NestedListSem.v
-../guard/NestedList/Model/NestedListGuard.v
-../guard/NestedStructural/Instance/NestedListGuardDirect.v
-../guard/OpenStructural/Instance/NestedMatchesDirect.v
+../guard/Nested/Instance/ListMethodDirect.v
+../guard/Nested/Instance/NestedListGuardDirect.v
+../guard/Nested/Instance/NestedProduction.v
+../guard/Nested/Instance/NestedListSem.v
+../guard/Nested/Instance/NestedMatchesDirect.v
+../guard/Nested/Model/Nonrecursive.v
+../guard/Nested/Model/CertifiedCallbacks.v
+../guard/Nested/Model/NestedCertificate.v
+../guard/Nested/Model/AutomaticNested.v
+../guard/Nested/Instance/NestedPlain.v
+../guard/Nested/Model/AmbientMethods.v
+../guard/Nested/Model/MultipleBlocks.v
+../guard/Nested/Model/ModelGuardedCalls.v
+../guard/Nested/Model/ModelMutualGuard.v
+../guard/Nested/Model/ModelNestedFix.v
+../guard/Nested/Model/ModelNestedListFix.v
+../guard/Nested/Model/NestedListGuard.v
+../guard/Nested/Model/RecursorFamily.v
+../guard/Nested/Model/RecursorListPlan.v
+../guard/Nested/Semantics/ModelLeanGuard.v
 ../guard/Replay/Instance/LeanReplayDirect.v
+../guard/Replay/Model/ClosedReplay.v
+../guard/Replay/Model/LookupReplay.v
 ../guard/Replay/Model/ReplayCases.v
 ../guard/Replay/Model/ReplayDepth.v
+../guard/Replay/Model/ReplayFallback.v
 ../guard/Replay/Model/ReplayObligations.v
 ../guard/Replay/Model/ReplaySelection.v
 ../guard/Replay/Model/ReplayWitness.v
+../guard/Replay/Model/RepresentativeReplay.v
 ../guard/Replay/Semantics/ModelReplayGuard.v
-../guard/ReplayFallback/Model/ReplayFallback.v
-../guard/RepresentativeReplay/Model/RepresentativeReplay.v
 ../guard/Structural/Instance/GuardInst.v

@@ -36,7 +36,7 @@ runs. No constant or index lookup fell back. The audits did not compare
 the translated terms for equality.
 
 The guard restricts functional access after a
-[checked counterexample](../../../../guard/DirectList/Checker/TemplateFunctionalFieldAccessibility.v)
+[checked counterexample](../../../../guard/Nested/Checker/TemplateFunctionalFieldAccessibility.v)
 showed how a fully applied field could return the unchanged major.
 The [proofs](../../../../safechecker/theories/README.md#list-elimination)
 cover structural descent and immediate forcing of unit thunks. PCUIC
@@ -134,7 +134,7 @@ on this branch extracts the guards directly from Rocq and exposes both modes.
 The measurements above apply to the experimental binaries.
 
 The direct guard has a [soundness theorem for typed blocks](../../../../guard/Structural/Checker/TemplateStructuralGuardTyping.v)
-under staged translation and the kernel assumptions. The [nested guard](../../../../guard/TemplateNestedStructural/Checker/TemplateNestedStructuralGuard.v)
+under staged translation and the kernel assumptions. The [nested guard](../../../../guard/Nested/Checker/TemplateNestedStructuralGuard.v)
 proves a local property of recursive calls. The
 [formal analysis](../../../../safechecker/theories/README.md#structural-template-guards)
 shows why a nested success after direct failure cannot certify the unchanged

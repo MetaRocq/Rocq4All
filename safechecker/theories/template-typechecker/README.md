@@ -15,7 +15,7 @@ Entry points and principal proofs:
 - [TemplateStaged.v](TemplateStaged.v)
 - [TemplateDirectInductiveCorrectness.v](TemplateDirectInductiveCorrectness.v)
 - [PCUICStructuralGuardCorrect.v](../../../guard/Structural/Checker/PCUICStructuralGuardCorrect.v)
-- [TemplateLeanGuard.v](../../../guard/Lean/Checker/TemplateLeanGuard.v) selects
+- [TemplateLeanGuard.v](../../../guard/Nested/Checker/TemplateLeanGuard.v) selects
   the structural and nested guard for Lean recursors in both executables.
 - [PCUICUncheckedGuard.v](../../../guard/Unchecked/Checker/PCUICUncheckedGuard.v)
   supplies the PCUIC guard used in tests and in the Rocq self-check specification.

@@ -20,6 +20,7 @@ with tempfile.TemporaryDirectory(prefix="rocq4all-direct-env-") as scratch:
     source = work / "DirectEnvironmentExtraction.v"
     source.write_text('''From Stdlib Require Import Extraction ExtrOCamlInt63 ExtrOCamlFloats ExtrOCamlPString.
 From MetaRocq.SafeChecker Require Import TemplateDirectInductiveTests.
+From MetaRocq.SafeChecker Require Import TemplateGuardTestRuns.
 Extraction Language OCaml.
 Separate Extraction inductive_test_run inductive_test_run_environment
   inductive_test_environment inductive_test_block inductive_test_kn inductive_test_nullary
@@ -32,7 +33,7 @@ Separate Extraction inductive_test_run inductive_test_run_environment
                               ("safechecker", "SafeChecker")]:
         mappings.extend(project_flags(root, folder, namespace))
     subprocess.run([*prefix, "rocq", "compile", *mappings, str(source)], cwd=work, env=env, check=True)
-    (work / "DirectInductiveSmoke.ml").write_text((root / "safechecker/tests/DirectInductiveSmoke.ml").read_text())
+    (work / "DirectInductiveSmoke.ml").write_text((root / "guard/Tests/Checker/DirectInductiveSmoke.ml").read_text())
     sources = sorted(p.name for p in work.iterdir() if p.suffix in (".ml", ".mli"))
     ordered = subprocess.check_output([*prefix, "ocamldep", "-sort", *sources], cwd=work, env=env, text=True).split()
     compiler = [*prefix, "ocamlfind", "ocamlc", "-package", "rocq-runtime.kernel", "-rectypes"]

@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import shlex
 from pathlib import Path
 from checker_layout import project_flags, template_dir
 import subprocess
@@ -35,6 +36,7 @@ with tempfile.TemporaryDirectory(prefix="rocq4all-nested-positivity-") as scratc
     source = work / "NestedPositivityExtraction.v"
     extraction = '''From Stdlib Require Import Extraction ExtrOCamlInt63 ExtrOCamlFloats ExtrOCamlPString.
 From MetaRocq.SafeChecker Require Import TemplateNestedKernelTests TemplateUniformityPublicTests TemplateNestedKernelNonuniformTests TemplateNestedNonuniformCounterexample.
+From MetaRocq.SafeChecker Require Import TemplateGuardTestRuns.
 Extraction Language OCaml.
 Separate Extraction nte_run nte_cases nnc_cases nte_native_run nte_native_cases nte_block_run nte_block_cases
  nested_env_run nested_env_positive nested_env_repeated nested_env_negative nested_env_bad_type nested_env_mutual nested_env_sprop_run nested_env_sprop_uniform
@@ -49,6 +51,7 @@ Separate Extraction nte_run nte_cases nnc_cases nte_native_run nte_native_cases 
     if args.environment_only:
         extraction = '''From Stdlib Require Import Extraction ExtrOCamlInt63 ExtrOCamlFloats ExtrOCamlPString.
 From MetaRocq.SafeChecker Require Import TemplateNestedKernelTests TemplateUniformityPublicTests TemplateNestedKernelNonuniformTests.
+From MetaRocq.SafeChecker Require Import TemplateGuardTestRuns.
 Extraction Language OCaml.
 Separate Extraction nested_env_run nested_env_positive nested_env_repeated nested_env_negative
  nested_env_bad_type nested_env_mutual nested_env_sprop_run nested_env_sprop_uniform
@@ -71,13 +74,19 @@ Separate Extraction nested_env_run nested_env_positive nested_env_repeated neste
         mappings.extend(project_flags(root, folder, namespace))
     print("Extracting nested checker and regressions", flush=True)
     if args.model_environments:
-        for folder in ("theories", "tests"):
-            mappings.extend(["-R", str(root / "setmodel" / folder), "MetaRocq.SetModel"])
+        # Include the guard instances built under the SetModel namespace.
+        for manifest in ("_RocqProject.in", "_RocqTests.in"):
+            for line in (root / "setmodel" / manifest).read_text().splitlines():
+                fields = shlex.split(line, comments=True)
+                if fields and fields[0] in ("-R", "-Q"):
+                    flag, folder, namespace = fields
+                    mappings.extend([flag, str(root / "setmodel" / folder), namespace])
     subprocess.run([*prefix, "rocq", "compile", *mappings, str(source)], cwd=work, env=env, check=True, timeout=60)
     (work / "NestedKernelEnvironmentSmoke.ml").write_text(
-        (root / "safechecker/tests/NestedKernelEnvironmentSmoke.ml").read_text())
-    harness_source = ("let () = NestedKernelEnvironmentSmoke.run ()\n" if args.environment_only
-                      else (root / "safechecker/tests/NestedPositivitySmoke.ml").read_text())
+        (root / "guard/Tests/Checker/NestedKernelEnvironmentSmoke.ml").read_text())
+    harness_source = "let () = NestedKernelEnvironmentSmoke.run ()\n"
+    if not args.environment_only:
+        harness_source += (root / "safechecker/tests/NestedPositivitySmoke.ml").read_text()
     if args.model_environments:
         # rc_notin exclusions: a recursive constructor argument is captured as a
         # uniform parameter of an inner nested container (paper, pos_arg_is_nested).
@@ -85,7 +94,7 @@ Separate Extraction nested_env_run nested_env_positive nested_env_repeated neste
                                ("beta-dependent recursive value rejected (rc_notin)", "ngm_beta_public_environment"),
                                ("neutral projection capture rejected (rc_notin)", "ngp_public_environment")]:
             harness_source += (f"let () = NestedKernelEnvironmentSmoke.check \"{label}\" false "
-                               f"(TemplateNestedKernelTests.nested_env_run NestedGenericMaterialCapturesTests.{fixture})\n")
+                               f"(TemplateGuardTestRuns.nested_env_run NestedGenericMaterialCapturesTests.{fixture})\n")
         harness_source += "let () = if !NestedKernelEnvironmentSmoke.failures <> 0 then failwith \"model environment checks failed\"\n"
     (work / "NestedPositivitySmoke.ml").write_text(harness_source)
     sources = sorted(p.name for p in work.iterdir() if p.suffix in (".ml", ".mli"))

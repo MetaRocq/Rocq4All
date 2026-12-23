@@ -264,10 +264,9 @@ Proof.
 Qed.
 
 Section Derivation.
-Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
-  (g : genv) (good : genv_ok g) (Γ : context) (mf : mfixpoint) (hp : obligation_prems (cf:=cf) Σ g Γ mf)
-  (v : valuation) (γ : nat -> ZFSet)
-  (hv : satisfies v (global_ext_constraints Σ)) (hγ : sat_ctx g v γ Γ)
+Context {gc : GuardChecker} (Σ : global_env_ext)
+  (g : genv) (good : genv_ok g) (mf : mfixpoint)
+  (v : valuation) (γ : nat -> ZFSet) (evidence : entries Σ g mf v γ)
   (ds : template_staged_declarations) (defs : B.mfixpoint Ast.term)
   (kn : kername) (md : mutual_inductive_body) (u : Instance.t)
   (n : nat) (nest : nest_ann n) (names : kername -> bool)
@@ -305,7 +304,7 @@ Proof.
       try discriminate.
     + injection hd as ->. destruct sat as [_ hit]. rw ass in hit. exact hit.
     + exact (ih (fun z => E (S z)) (fstS sat) i hd).
-  - exact (entry_mem Σ g Γ mf hp v γ hv hγ true Δ t A E ht shape sat tail).
+  - exact (entry_mem Σ g mf v γ evidence true Δ t A E ht shape sat tail).
 Qed.
 
 Lemma spine_sat Δ E args telescope :
@@ -427,7 +426,7 @@ Proof.
     |l ctx Δ ci0 p0 src bs0 j a c strict ci p bs cs left right A atc key ui pp sub rel meta arms ih];
     intros root R E shape sat tail scope.
   - eapply ty_change; [exact (ih root R E shape sat tail scope)|exact (interp_nl_eq _ _ _ _ _ names_eq)].
-  - apply ty_const. exact (entry_mem Σ g Γ mf hp v γ hv hγ data Δ t A E leaf shape sat tail).
+  - apply ty_const. exact (entry_mem Σ g mf v γ evidence data Δ t A E leaf shape sat tail).
   - apply ty_const. rw mode. exact (argument_mem Δ E t A shape sat tail var).
   - eapply ty_change.
     + eapply ty_recur; [exact hd|exact hk|exact strip|exact len|exact rel| |].
@@ -453,7 +452,7 @@ Proof.
     intros x hx h hh. cbn [interp] in hh. rw nr in hh.
     refine (transpS (fun z => app h x ∈ z) (interp_lift0 g v 1 B (scons x E)) _).
     exact (InformativeProducts.app_in_pi _ _ _ _ hh hx).
-  - exact (checked_method Σ g Γ mf hp v γ hv hγ ds defs md u n nest m family params major data
+  - exact (checked_method Σ g mf v γ evidence ds defs md u n nest m family params major data
       root R ctx E j args i src a na s Δ A b B idx (ih root R E shape sat tail scope)
       meth shape sat tail).
   - refine (ty_case ds defs g md u v n nest γ mf m family params major data root R ctx E

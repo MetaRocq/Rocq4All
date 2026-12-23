@@ -1115,6 +1115,54 @@ Proof.
     intros b hb. discriminate.
 Qed.
 
+(** The higher-order identity returns the first-order identity while
+    the decreasing recursive result is still pending. *)
+Local Definition returned_method :=
+  tApp g_name g_sort g_sort fn fn
+    (tLambda g_name g_sort g_sort fn fn (tRel 0)) identity_method.
+Local Definition replace_returned : nat -> term := fun _ => returned_method.
+
+Lemma typed_returned : local_env ⨾ [] ⊢s replace_returned : ambient.
+Proof.
+  split.
+  - intros [|[|x]] d atx; try discriminate. injection atx as <-.
+    change (local_env ⨾ [] ⊢ returned_method : tProd g_name g_sort g_sort natT natT).
+    verify (@localenv_nil).
+  - intros [|[|x]] d atx; try discriminate. injection atx as <-.
+    intros b hb. discriminate.
+Qed.
+
+(** The checked head binds and returns the identity. Neither the binding
+    nor its body can refer to the enclosing recursive function. *)
+Local Definition let_method := tLetIn g_name g_sort identity_method fn (tRel 0) fn.
+Local Definition replace_let : nat -> term := fun _ => let_method.
+
+Lemma typed_let : local_env ⨾ [] ⊢s replace_let : ambient.
+Proof.
+  split.
+  - intros [|[|x]] d atx; try discriminate. injection atx as <-.
+    change (local_env ⨾ [] ⊢ let_method : fn).
+    verify (@localenv_nil).
+  - intros [|[|x]] d atx; try discriminate. injection atx as <-.
+    intros b hb. discriminate.
+Qed.
+
+(** The substitution law also quantifies over open substitutions. *)
+Local Definition capture_method := tLambda g_name g_sort g_sort natT natT (tRel 1).
+Local Definition replace_capture : nat -> term := fun _ => capture_method.
+
+Lemma typed_capture : local_env ⨾ [number] ⊢s replace_capture : ambient.
+Proof.
+  have w : wf_local local_env [number] by
+    (constructor 2; [constructor|binder (@localenv_nil)]).
+  split.
+  - intros [|[|x]] d atx; try discriminate. injection atx as <-.
+    change (local_env ⨾ [number] ⊢ capture_method : fn).
+    verify w.
+  - intros [|[|x]] d atx; try discriminate. injection atx as <-.
+    intros b hb. discriminate.
+Qed.
+
 End TypedMethod.
 
 (** Unlike an application to an ordinary constructor, [via_method] passes a
@@ -1136,17 +1184,22 @@ End Lookup.
 
 Section Synchronized.
 Local Instance synchronized : GuardChecker := M.pcuic_lean_guard.
-Example synchronized_inst_fails (flags : checker_flags) :
-  @GuardCheckerCorrect flags synchronized -> False.
-Proof.
-  intros correct.
-  have accepted : fix_guard local_env ambient via_method by vm_compute; reflexivity.
-  have rejected : ~ fix_guard local_env [] (inst_mfix via_method replace_method)
-    by vm_compute; discriminate.
-  apply rejected.
-  exact (@guard_inst flags synchronized correct sprop_checker_flags _ Fix local_env
-    prefix_wf [] ambient via_method replace_method typed_method accepted).
-Qed.
+Example synchronized_identity :
+  fix_guard local_env ambient via_method /\
+  fix_guard local_env [] (inst_mfix via_method replace_method).
+Proof. vm_compute. split; reflexivity. Qed.
+
+Example synchronized_returned :
+  fix_guard local_env [] (inst_mfix via_method replace_returned).
+Proof. vm_compute. reflexivity. Qed.
+
+Example synchronized_let :
+  fix_guard local_env [] (inst_mfix via_method replace_let).
+Proof. vm_compute. reflexivity. Qed.
+
+Example synchronized_capture :
+  fix_guard local_env [number] (inst_mfix via_method replace_capture).
+Proof. vm_compute. reflexivity. Qed.
 End Synchronized.
 
 Section StructuralExtension.
@@ -1230,6 +1283,24 @@ Proof.
   - intros [|[|x]] d atx; try discriminate. injection atx as <-.
     intros b hb. discriminate.
 Qed.
+
+(** The raw law quantifies over untyped blocks as well. This example
+    places a number in method position. It does not refute agreement on
+    typed blocks. *)
+Section RawSynchronized.
+Local Instance raw_synchronized : GuardChecker := M.pcuic_lean_guard.
+Example synchronized_inst_fails (flags : checker_flags) :
+  @GuardCheckerCorrect flags raw_synchronized -> False.
+Proof.
+  intros correct.
+  have accepted : fix_guard local_env [number] via_method by vm_compute; reflexivity.
+  have rejected : ~ fix_guard local_env [] (inst_mfix via_method replace_zero)
+    by vm_compute; discriminate.
+  apply rejected.
+  exact (@guard_inst flags raw_synchronized correct sprop_checker_flags _ Fix local_env
+    prefix_wf [] [number] via_method replace_zero typed_zero accepted).
+Qed.
+End RawSynchronized.
 
 Local Definition staged_numbers :=
   stage_completed (match trans_global_decls prefix.(declarations) with

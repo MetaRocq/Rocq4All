@@ -243,6 +243,13 @@ Qed.
 Lemma bodies : All (on_def_body (lift_typing1 (typing Σ)) (fix_context bad) []) bad.
 Proof. exact (All_def_body_of_c (body_of _ hidden_branch)). Qed.
 
+Lemma canonical_bodies :
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context good) []) good.
+Proof.
+  apply All_def_body_of_c. apply body_of.
+  apply (ReplayObligations.check_sound Σ 5); [exact wf_body|vm_compute; reflexivity].
+Qed.
+
 Lemma translated : staged_declarations_translation Σ.1.(declarations) ds.
 Proof.
   unfold ds. generalize (staged_translation_completed env.(declarations)).
@@ -298,7 +305,7 @@ Proof.
   - reflexivity.
   - econstructor 2 with (s:=g_sort); [repeat constructor| |constructor].
     apply (ReplayObligations.check_sound Σ 4); [constructor|vm_compute; reflexivity].
-  - apply body_of. apply (ReplayObligations.check_sound Σ 5); [exact wf_body|vm_compute; reflexivity].
+  - exact (All_def_body_c_of canonical_bodies).
   - vm_compute. reflexivity.
   - apply (ReplayObligations.complete_pending Σ); [constructor|rw obs; constructor].
 Qed.

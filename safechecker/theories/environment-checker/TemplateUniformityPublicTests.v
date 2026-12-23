@@ -52,10 +52,6 @@ Definition uniform_out_of_bounds := uniform_first_count 3 uniform_nonuniform_env
 
 Definition uniform_zero_count := uniform_first_count 0 uniform_nonuniform_environment.
 
-Definition uniform_direct_run := @run_template_kernel_environment inductive_test_template_guard false.
-
-Definition uniform_nested_run := @run_template_nested_kernel_environment inductive_test_template_guard false.
-
 Definition uniform_conservative_box := inductive_test_environment
   [(nested_env_box_kn,Ast.Env.InductiveDecl(uniform_annotate 0 nested_env_box_block))].
 
@@ -63,12 +59,3 @@ Definition uniform_limited_nesting := inductive_test_environment
   [(nested_env_tree_kn,Ast.Env.InductiveDecl(arity_test_block [] 0
    [nested_env_tree_body 1 0(nested_env_box(nested_env_self 0))]));
   (nested_env_box_kn,Ast.Env.InductiveDecl(uniform_annotate 0 nested_env_box_block))].
-
-(** Run the base nested positivity checker for comparison with the uniformity refinement. *)
-Definition uniform_nested_core_run :=
-  nested_kernel_environment false (template_recursive_guard (tgc := inductive_test_template_guard))
-    TemplateNestedPositivityInstance.template_nested_positivity_check.
-
-Definition uniform_direct_core_run :=
-  @TemplateDirectKernelEnvironment.direct_base_kernel_environment
-    false (template_recursive_guard (tgc := inductive_test_template_guard)).

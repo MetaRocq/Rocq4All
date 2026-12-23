@@ -1,13 +1,11 @@
 -R tests MetaRocq.SetModel
--R ../guard/DirectList/Regressions MetaRocq.SetModel.Inductive
--R ../guard/DirectList/Tests MetaRocq.SetModel.Guard
--R ../guard/Global/Tests MetaRocq.SetModel.Guard
--R ../guard/MethodStructural/Tests MetaRocq.SetModel.Guard
--R ../guard/Mutual/Tests MetaRocq.SetModel.Guard
+-R ../guard/Nested/Regressions MetaRocq.SetModel.Inductive
+-R ../guard/Nested/Tests MetaRocq.SetModel.Guard
 -R ../guard/Replay/Regressions MetaRocq.SetModel.Inductive
--R ../guard/Rose/Tests MetaRocq.SetModel.Guard
--R ../guard/Tree/Tests MetaRocq.SetModel.Guard
--R ../guard/Walk/Tests MetaRocq.SetModel.Guard
+-R ../guard/Tests/Global MetaRocq.SetModel.Guard
+-R ../guard/Tests/Rose MetaRocq.SetModel.Guard
+-R ../guard/Tests/Tree MetaRocq.SetModel.Guard
+-R ../guard/Tests/Walk MetaRocq.SetModel.Guard
 
 tests/Core/ModelAccessTests.v
 tests/Core/ModelContextInsertionTests.v
@@ -73,21 +71,25 @@ tests/Legacy/ModelNestedProjectionMutual.v
 tests/Legacy/NestedRepeatedSpecializationTests.v
 
 # Guard instances and their proofs
-../guard/DirectList/Regressions/ModelNestedGuardTests.v
-../guard/DirectList/Tests/ModelListCallback.v
-../guard/DirectList/Tests/ModelRecursorFamily.v
-../guard/Global/Tests/ModelGlobalGuard.v
-../guard/Global/Tests/ModelGlobalGuardTests.v
-../guard/Global/Tests/ModelGuardEnvironment.v
-../guard/MethodStructural/Tests/RoseSizeGuardTests.v
-../guard/Mutual/Tests/ModelMutualGuardTests.v
+../guard/Nested/Regressions/ModelNestedGuardTests.v
+../guard/Nested/Regressions/NestedMethodTyping.v
+../guard/Nested/Regressions/AutomaticNestedTests.v
+../guard/Nested/Regressions/AmbientMethodsTests.v
+../guard/Nested/Regressions/MultipleBlocksTests.v
+../guard/Nested/Tests/ModelListCallback.v
+../guard/Nested/Tests/ModelMutualGuardTests.v
+../guard/Nested/Tests/ModelRecursorFamily.v
+../guard/Nested/Tests/RoseSizeGuardTests.v
 ../guard/Replay/Regressions/GuardNonrecursiveBranches.v
 ../guard/Replay/Regressions/LeanGuardBoundary.v
 ../guard/Replay/Regressions/LeanGuardReconstruction.v
 ../guard/Replay/Regressions/ModelLeanGuardTests.v
-../guard/Rose/Tests/ModelClosedRecursor.v
-../guard/Rose/Tests/ModelClosedRecursorTests.v
-../guard/Rose/Tests/ModelRoseGuard.v
-../guard/Rose/Tests/ModelRosePlan.v
-../guard/Tree/Tests/ModelNestedListFixTests.v
-../guard/Walk/Tests/ModelWalkGuard.v
+../guard/Tests/Global/ModelGlobalGuard.v
+../guard/Tests/Global/ModelGlobalGuardTests.v
+../guard/Tests/Global/ModelGuardEnvironment.v
+../guard/Tests/Rose/ModelClosedRecursor.v
+../guard/Tests/Rose/ModelClosedRecursorTests.v
+../guard/Tests/Rose/ModelRoseGuard.v
+../guard/Tests/Rose/ModelRosePlan.v
+../guard/Tests/Tree/ModelNestedListFixTests.v
+../guard/Tests/Walk/ModelWalkGuard.v

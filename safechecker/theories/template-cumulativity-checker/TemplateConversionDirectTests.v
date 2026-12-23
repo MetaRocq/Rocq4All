@@ -9,7 +9,6 @@ From MetaRocq.PCUIC Require PCUICAst PCUICTyping PCUICReflect.
 From MetaRocq.PCUIC.Typing Require PCUICContextConversionTyp.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComparisonInduction.
 From MetaRocq.SafeChecker Require PCUICSafeConversionComplete PCUICComponentRefutationTests PCUICSafeConversionViewTests TemplateConversion PCUICSafeConversionAttemptTests.
-From MetaRocq.SafeChecker.GuardChecker Require PCUICUncheckedGuard.
 From MetaRocq.TemplatePCUIC Require PCUICToTemplate.
 Module TemplateConversionParityTests.
 

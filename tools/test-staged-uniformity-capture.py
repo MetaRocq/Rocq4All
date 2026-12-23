@@ -23,18 +23,40 @@ capture = capture_file.read_text().split("Module PrimitiveCaptureKernelTests.", 
 scratch = tempfile.TemporaryDirectory(prefix="rocq-staged-projection-")
 work = Path(scratch.name)
 env=os.environ.copy(); env['PATH']='/opt/opam/rocq-dev/bin:'+env['PATH']; env['OCAMLPATH']=str(template_dir(root))
+# The comparison checkout can predate the relocation of the runners.
+runs = ("TemplateGuardTestRuns" if (root / "guard/Tests/Checker/TemplateGuardTestRuns.v").is_file()
+        else "TemplateUniformityPublicTests")
 source='''From Stdlib Require Import Extraction ExtrOCamlInt63 ExtrOCamlFloats ExtrOCamlPString.
 From MetaRocq.Template Require Import Loader Ast.
-From MetaRocq.SafeChecker Require Import TemplateUniformityPublicTests TemplateDeclarationUniformityEnvironment.
+From MetaRocq.Utils Require Import utils.
+From Partial Require Import Util Partial.
+From MetaRocq.SafeChecker Require Import __RUN_MODULE__
+  TemplateDeclarationUniformity TemplateDirectKernelEnvironment.
 Module PrimitiveCapture.
 __CAPTURE_SOURCE__
 MetaRocq Quote Recursively Definition quoted := Tree.
 Definition environment := fst quoted.
 End PrimitiveCapture.
+
+(* The public checker now validates uniformity during positivity checking.
+   Exercise the same block check independently on each completed prefix. *)
+Fixpoint validate_prefix environment (ds : Ast.Env.global_declarations) : partial bool :=
+  match ds with
+  | [] => p_ret true
+  | (kn, decl) :: prefix =>
+    p_bind (validate_prefix environment prefix) (fun ok =>
+      if ok then match decl with
+      | Ast.Env.ConstantDecl _ => p_ret true
+      | Ast.Env.InductiveDecl md => declaration_uniform_block prefix environment kn md
+      end else p_ret false)
+  end.
+Definition validate_declaration_uniformity (env : Ast.Env.global_env) :=
+  p_bind (validate_prefix (direct_uniform_environment env) env.(Ast.Env.declarations))
+    (fun ok => p_ret (if ok then Some env else None)).
 Extraction Language OCaml.
 Separate Extraction PrimitiveCapture.environment uniform_nested_core_run uniform_nested_run validate_declaration_uniformity.
 '''
-(work/'ProjectionExtraction.v').write_text(source.replace('__CAPTURE_SOURCE__', capture))
+(work/'ProjectionExtraction.v').write_text(source.replace('__RUN_MODULE__', runs).replace('__CAPTURE_SOURCE__', capture))
 mappings=[]
 for folder,ns in [('utils','Utils'),('common','Common'),('pcuic','PCUIC'),('template','Template'),('template','TemplatePCUIC'),('safechecker','SafeChecker')]: mappings+=project_flags(root, folder, ns)
 def run(cmd,timeout=60): return subprocess.run(cmd,cwd=work,env=env,check=True,timeout=timeout)
@@ -51,17 +73,17 @@ run(['rocq','compile',*mappings,str(work/'ProjectionExtraction.v')])
 let report name p = let ok = match execute p with Datatypes.Some _ -> true | Datatypes.None -> false in Printf.printf "%s: %b\\n%!" name ok; ok
 let () =
  let raw = ProjectionExtraction.PrimitiveCapture.environment in
- if not (report "staged declaration validation" (TemplateDeclarationUniformityEnvironment.validate_declaration_uniformity raw)) then failwith "primitive capture failed staged validation";
- ignore (report "nested core" (TemplateUniformityPublicTests.uniform_nested_core_run raw));
- ignore (report "nested public" (TemplateUniformityPublicTests.uniform_nested_run raw));
+ if not (report "staged declaration validation" (ProjectionExtraction.validate_declaration_uniformity raw)) then failwith "primitive capture failed staged validation";
+ ignore (report "nested core" (__RUN_MODULE__.uniform_nested_core_run raw));
+ ignore (report "nested public" (__RUN_MODULE__.uniform_nested_run raw));
  let next = ref 0 in
  let rec prefixes ds = match ds with
  | Datatypes.Rocq_nil -> ()
  | Datatypes.Rocq_cons (_, tail) -> prefixes tail; incr next;
    ignore (report (Printf.sprintf "nested core prefix %d" !next)
-     (TemplateUniformityPublicTests.uniform_nested_core_run { raw with Ast.Env.declarations = ds }))
+     (__RUN_MODULE__.uniform_nested_core_run { raw with Ast.Env.declarations = ds }))
  in prefixes raw.Ast.Env.declarations
-''')
+'''.replace('__RUN_MODULE__', runs))
 sources=sorted(p.name for p in work.iterdir() if p.suffix in ('.ml','.mli'))
 ordered=subprocess.check_output(['ocamldep','-sort',*sources],cwd=work,env=env,text=True).split()
 compiler=['ocamlfind','ocamlc','-package','rocq-runtime.kernel','-rectypes']
