@@ -77,6 +77,7 @@ tests/Legacy/NestedRepeatedSpecializationTests.v
 ../guard/Nested/Regressions/AutomaticNestedTests.v
 ../guard/Nested/Regressions/AmbientMethodsTests.v
 ../guard/Nested/Regressions/MultipleBlocksTests.v
+../guard/Nested/Regressions/RegistryBoundary.v
 ../guard/Nested/Tests/ModelListCallback.v
 ../guard/Nested/Tests/ModelMutualGuardTests.v
 ../guard/Nested/Tests/ModelRecursorFamily.v

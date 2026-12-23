@@ -1500,12 +1500,16 @@ as a whole. Equal expressions use the same parameter. The resulting
 family may include additional instances, so Replay checks the generalized
 source. `prepared_matches` proves membership of the original source.
 
-`certified_run` checks candidate erasures and the combined guard
-in the current environment and context. Given typed candidates,
-`certified_blocks` supplies the direct recursive witnesses and
-`inference` gives direct inference correctness. `original_inference`
-uses a successful certificate with the unchanged executable. Both
-inference proofs inherit proof irrelevance from
+The per-block checker `certified_run` uses previously typed candidates.
+The alternative `validated_run` uses
+[CandidateTyping](../guard/Nested/Model/CandidateTyping.v) to check
+their typings in the current PCUIC environment and local context.
+It checks the complete erasure and discharges the guard obligations
+for the same candidate. `validated_blocks` supplies the shared witness
+for every success. `validated_inference` proves direct inference
+correctness for that check. `validated_original_inference` justifies
+the original Lean decision given a successful `validates` result for
+that input. The inference proofs inherit proof irrelevance from
 `ReplayWitness.direct_recursive_correct_at`. The shared witness and
 coverage theorems do not require it.
 
@@ -1513,11 +1517,13 @@ For the unchanged executable, `kernel_blocks_iff` characterizes
 `direct_kernel_blocks` by coverage of all nonempty accepted blocks with
 typed signatures and bodies. Each needs one representative with the
 same erasure, the required shape, guard acceptance and proofs of any
-remaining obligations. `coverage_from_checks` gives a sufficient test
-using typed candidates. `environment` packages coverage with the usual
-kernel assumptions. The empty registry violates coverage at every
-search depth under those assumptions, as shown by `no_kernel_blocks`
-in the combined tests.
+remaining obligations. `environment` packages that condition with the
+kernel assumptions. [RegistryBoundary](../guard/Nested/Regressions/RegistryBoundary.v)
+proves that this condition fails under those assumptions for every
+fixed finite `MultipleBlocks` registry, regardless of search depth.
+An open block can have more members than any entry and be rejected
+by both fallback routes. The production set-model results for blocks
+accepted by the PCUIC guard remain valid.
 
 The pair `NestedStructural.checker` and `NestedStructural.template` in
 [PCUICNestedStructural.v](../guard/Nested/Checker/PCUICNestedStructural.v)
