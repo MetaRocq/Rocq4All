@@ -184,4 +184,57 @@ Proof.
   exact (eq_trans (eq_sym (complete _ a)) (eq_trans (f_equal read same) (complete _ b))).
 Qed.
 End Typed.
+
+Section Compatible.
+Local Instance policy : GuardChecker := NestedCertificate.policy (fun _ _ => False).
+Local Instance laws : PCUICGuardSpecification.GuardCheckerCorrect :=
+  NestedCertificate.C.correct (fun _ _ => False) sprop_checker_flags.
+Local Definition staged := GuardStage.stage prefix.(declarations).
+Local Definition chain := fix1 0 (R.lam_nat natT
+  (R.X.target_case 1 (R.X.target_case 2 (R.apply_nat (tRel 3) (tRel 0))))).
+Local Definition source := map template_erased_definition chain.
+Local Definition run (Σ : global_env_ext) :=
+  @template_recursive_guard (StagedReadback.annotated (fun _ _ => False) Σ.1.(declarations))
+    Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) staged false [].
+
+Example compatible :
+  run Original.local_env source = true /\ run local_env source = true.
+Proof. vm_compute. split; reflexivity. Qed.
+
+Local Definition pred := fix1 0 (R.lam_nat natT (R.X.target_case 1 (tRel 0))).
+Local Definition wrapped method arg := map template_erased_definition
+  (fix1 0 (R.lam_nat natT (R.X.target_case 1 (R.X.target_case 2
+    (R.apply_nat method (R.apply_nat (tRel 3) (tRel arg))))))).
+Local Definition local_method := wrapped (tFix pred 0) 0.
+Local Definition loop := fix1 0 (R.lam_nat natT (R.apply_nat (tRel 1) (tRel 0))).
+
+Example compatible_method :
+  run Original.local_env local_method = true /\ run local_env local_method = true.
+Proof. vm_compute. split; reflexivity. Qed.
+
+Example reject_bad_calls :
+  run local_env (wrapped (tFix pred 0) 2) = false /\
+  run local_env (wrapped (tFix loop 0) 0) = false.
+Proof. vm_compute. split; reflexivity. Qed.
+
+Definition represents (Σ : global_env_ext) raw :=
+  ∥ ∑ out : mfixpoint, ProofProduct
+    (map template_erased_definition out = raw)
+    (forall n d, nth_error out n = Some d -> Σ ⨾ [] ⊢ tFix out n : d.(dtype)) ∥.
+
+Lemma typed (Σ : global_env_ext) raw : wf Σ -> run Σ raw = true -> represents Σ raw.
+Proof.
+  intro well. exact (StagedReadback.prefix_sound _
+    (StagedReadback.decision_sound (fun _ _ => False))
+    Σ staged [] raw well ltac:(constructor)).
+Qed.
+
+Theorem both_typed :
+  represents Original.local_env local_method /\ represents local_env local_method.
+Proof.
+  split.
+  - exact (typed _ _ Original.prefix_wf (proj1 compatible_method)).
+  - exact (typed _ _ prefix_wf (proj2 compatible_method)).
+Qed.
+End Compatible.
 End HiddenField.

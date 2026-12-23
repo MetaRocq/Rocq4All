@@ -145,7 +145,7 @@ Proof.
         (tApp g_name g_sort g_sort U U (tRel (4+n)) u) U = true).
     repeat (apply andb_true_iff; split; try reflexivity).
     change (match nth_error ([method_arg] ,,, Δ) (2+n) with
-      | Some d => lift0 (S (4+n)) d.(decl_type) == fn
+      | Some d => ReplayObligations.field_type Σ (lift0 (S (4+n)) d.(decl_type)) fn
       | None => false end = true).
     rw arg_at (lift_closed (S (4+n)) 0 fn eq_refl). reflexivity.
 Qed.

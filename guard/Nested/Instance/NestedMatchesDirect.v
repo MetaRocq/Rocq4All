@@ -55,7 +55,7 @@ Proof.
   - refine (transpS (fun z => z ∈ U) (sym lookup) _).
     have hr : nth_error (ctel s) 0 = Some a by now unfold ctel; rw args.
     pose proof (tsat_nth _ _ _ _ _ _ _ tel hr hb) as member.
-    unfold ctel in member. rw args ht in member.
+    unfold ctel in member. rw args -interp_strip_up ht in member.
     unfold F, ctel. rw args. refine (transpS (fun X => _ ∈ X) _ member).
     exact (sym (interp_subst_instance g v [] _ _ (ge_ok Σ g env))).
   - refine (transpS (P j []) (sym lookup) _).

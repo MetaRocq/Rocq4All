@@ -12,7 +12,6 @@ From MetaRocq.SetModel Require Import CandidateTyping NestedCertificate NestedRe
 Import TemplateConversionContexts.
 Set Default Goal Selector "!".
 
-
 From MetaRocq.Common Require Import Kernames.
 From MetaRocq.PCUIC Require Import PCUICWeakeningEnv PCUICWeakeningEnvTyp
   PCUICGuardSpecification PCUICPositivityDefault PCUICGlobalEnv.
@@ -23,10 +22,15 @@ From MetaRocq.SafeChecker.GuardChecker Require Import TemplateLeanGuard.
 
 From MetaRocq.PCUIC.Typing Require Import PCUICWeakeningTyp PCUICClosedTyp.
 
+From MetaRocq.SafeChecker Require Import TemplateConversion TemplateNatStagedContext TemplateDirectCheck
+  TemplateDirectDeclarationCheck TemplateDirectUniverseLevels TemplateDirectEnvCheck.
+From MetaRocq.PCUIC Require Import PCUICPrimitiveFree PCUICWfUniverses PCUICConversionBoundary.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction.
+From Partial Require Import Util Partial.
+
 Module StagedReadback.
 Module E := Ast.Env.
 Module N := NestedReadback.
-
 
 (** The erased interface hides binder sorts and universe lifts. For an
     enumeration the arity and constructor equations determine the missing
@@ -135,6 +139,31 @@ Definition validate_at u decl retro ds raw kn :=
     | None => false end
   | _ => false end.
 
+Local Lemma transfer_member (Σ : global_env_ext) kn md t T :
+  lookup_env Σ.1 kn = Some (InductiveDecl md) ->
+  single Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) kn md ⨾ [] ⊢ t : T ->
+  Σ ⨾ [] ⊢ t : T.
+Proof.
+  intros found typed.
+  destruct Σ as [env φ].
+  refine (weakening_env_typing_lookup _ _ _ _ typed env _).
+  split; cbn.
+  - apply incl_cs_refl.
+  - intros c decl. destruct (eqb_spec c kn) as [->|]; [now intros [= <-]|discriminate].
+  - intros x [<-|bad]; [now apply lookup_global_Some_if_In|contradiction].
+  - apply Retroknowledge.extends_refl.
+Qed.
+
+Local Lemma closed_member (Σ : global_env_ext) Γ t T :
+  wf Σ -> wf_local Σ Γ -> Σ ⨾ [] ⊢ t : T -> Σ ⨾ Γ ⊢ t : T.
+Proof.
+  intros well local typed.
+  assert (wf_local Σ ([] ,,, Γ)) as ctx by (now rewrite app_context_nil_l).
+  pose proof (weakening Σ [] Γ _ _ well ctx typed) as lifted.
+  rewrite app_context_nil_l, (lift_closed _ _ _ (subject_closed (wfΣ := well) typed)),
+    (lift_closed _ _ _ (type_closed (wfΣ := well) typed)) in lifted. exact lifted.
+Qed.
+
 Lemma validate_at_sound (Σ : global_env_ext) ds raw kn :
   wf Σ -> staged_declarations_translation Σ.1.(declarations) ds ->
   validate_at Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds raw kn = true ->
@@ -155,13 +184,7 @@ Proof.
   destruct (N.validate_sound small _ (sound small) [] raw ltac:(constructor) ok)
     as [out [same ready]].
   constructor. exists out. split; [exact same|]. intros i d sel.
-  destruct Σ as [env φ].
-  refine (weakening_env_typing_lookup small _ _ _ (ready i d sel) env _).
-  split; cbn.
-  - apply incl_cs_refl.
-  - intros c decl. destruct (eqb_spec c kn) as [->|]; [now intros [= <-]|discriminate].
-  - intros x [<-|bad]; [now apply lookup_global_Some_if_In|contradiction].
-  - apply Retroknowledge.extends_refl.
+  exact (transfer_member Σ kn md _ _ found (ready i d sel)).
 Qed.
 
 Definition template : TemplateGuardChecker :=
@@ -183,10 +206,59 @@ Proof.
   destruct (validate_at_sound Σ ds _ kn well tr valid) as [[out [same ready]]].
   constructor. exists out. split; [now rewrite erased|].
   intros i member sel. pose proof (ready i member sel) as typed.
-  assert (wf_local Σ ([] ,,, Γ)) as ctx by (now rewrite app_context_nil_l).
-  pose proof (weakening Σ [] Γ _ _ well ctx typed) as lifted.
-  rewrite app_context_nil_l, (lift_closed _ _ _ (subject_closed (wfΣ := well) typed)),
-    (lift_closed _ _ _ (type_closed (wfΣ := well) typed)) in lifted. exact lifted.
+  exact (closed_member Σ Γ _ _ well local typed).
+Qed.
+
+(** The checker retains the annotated declarations for readback. The
+    original decision still runs on the staged input. [prefix_sound]
+    checks the generated block in the same environment as its uses. *)
+Definition with_prefix (prefix : global_declarations) : TemplateGuardChecker :=
+  {| template_guard := fun u decl retro ds co ctx raw =>
+       match co with
+       | true => false
+       | false =>
+         let Σ := (mk_global_env u prefix retro, decl) in
+         @template_guard lean_template_guard u decl retro ds false ctx raw &&
+         N.validate Σ (decide Σ) [] raw
+       end |}.
+
+Theorem prefix_sound (Σ : global_env_ext) ds Γ raw :
+  wf Σ -> wf_local Σ Γ ->
+  @template_recursive_guard (with_prefix Σ.1.(declarations))
+    Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds false (trans_local Γ) raw = true ->
+  ∥ ∑ out : mfixpoint, ProofProduct
+    (map template_erased_definition out = raw)
+    (forall n d, nth_error out n = Some d -> Σ ⨾ Γ ⊢ tFix out n : d.(dtype)) ∥.
+Proof.
+  intros well local ok.
+  apply andb_prop in ok as [guard _]. apply andb_prop in guard as [_ valid].
+  destruct Σ as [[u decls retro] φ].
+  destruct (N.validate_sound _ _ (sound _) [] _ ltac:(constructor) valid)
+    as [out [same ready]].
+  constructor. exists out. split; [exact same|].
+  intros i member sel. exact (closed_member _ Γ _ _ well local (ready i member sel)).
+Qed.
+
+Theorem prefix_spec (Σ : global_env_ext) ds :
+  wf Σ ->
+  direct_recursive_guard_spec (Σ := Σ)
+    (@template_recursive_guard (with_prefix Σ.1.(declarations))
+      Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds).
+Proof.
+  intro well. apply direct_recursive_guard_blocks.
+  intros Γ co raw initial erased local _ _ ok.
+  destruct co; [discriminate|]. unfold direct_recursive_representative.
+  rewrite erased. exact (prefix_sound Σ ds Γ raw well local ok).
+Qed.
+
+Theorem prefix_blocks (Σ : global_env_ext) ds :
+  wf Σ ->
+  forall Γ co raw, direct_recursive_witness_at (Σ:=Σ)
+    (@template_recursive_guard (with_prefix Σ.1.(declarations))
+      Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds) Γ co raw.
+Proof.
+  intro well. apply direct_recursive_guard_blocks.
+  exact (prefix_spec Σ ds well).
 Qed.
 End Kernel.
 
@@ -216,6 +288,14 @@ Definition decision (Σ : global_env_ext) (_ : context) := NestedCertificate.Bas
 Lemma decision_sound Σ Γ mf : decision Σ Γ mf = true -> fix_guard Σ Γ mf.
 Proof. intro ok. left. exact ok. Qed.
 
+Definition annotated := with_prefix decision.
+Theorem annotated_blocks (Σ : global_env_ext) ds :
+  wf Σ ->
+  forall Γ co raw, direct_recursive_witness_at (Σ:=Σ)
+    (@template_recursive_guard (annotated Σ.1.(declarations))
+      Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds) Γ co raw.
+Proof. exact (prefix_blocks decision decision_sound Σ ds). Qed.
+
 Definition nested := template decision.
 Theorem nested_blocks : @direct_kernel_blocks cf policy _ nested.
 Proof. exact (blocks decision decision_sound). Qed.
@@ -226,5 +306,44 @@ Theorem nested_environment sprop :
 Proof. exact (environment decision decision_sound sprop). Qed.
 
 End Nested.
+
+Section Constant.
+Context {cf : checker_flags} (evidence : global_env -> mfixpoint -> Prop).
+Local Instance nested_policy : GuardChecker := NestedCertificate.policy evidence.
+Local Instance nested_laws : GuardCheckerCorrect := NestedCertificate.C.correct evidence cf.
+
+Definition prefix_guard (Σ : global_env_ext) decls :=
+  @template_recursive_guard (annotated evidence Σ.1.(declarations))
+    Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) (stage_completed decls).
+
+Definition check_constant (Σ : global_env_ext) decls :=
+  direct_arithmetic_constant_check decls (template_universes Σ)
+    (direct_sortb use_sprop (global_ext_levels Σ))
+    (direct_instanceb (global_ext_levels Σ) Σ) (prefix_guard Σ decls)
+    Σ.1.(retroknowledge).
+
+Theorem check_constant_sound (kernel : direct_kernel_assumptions)
+    (Σ : global_env_ext) decls (well : wf Σ)
+    (translated : trans_global_decls Σ.1.(declarations) = Some decls)
+    {retro : RetroknowledgeWellformed Σ}
+    (surface : quot_eq_surface Σ.1 Σ.1.(retroknowledge).(Retroknowledge.retro_eq)) kn raw :
+  exists result, check_constant Σ decls kn raw ↦ result /\
+    match result with
+    | None => True
+    | Some c => ∥ ∑ d, on_constant_decl (lift_typing typing) Σ kn d *
+        (trans_constant_body d = c) ∥ /\
+        c = direct_constant_view decls (direct_instanceb (global_ext_levels Σ) Σ) raw
+    end.
+Proof.
+  destruct (kernel_injectivity kernel Σ well) as [inj].
+  destruct (kernel_normalization kernel Σ well) as [norm].
+  destruct (kernel_comparison kernel Σ well) as [cmp].
+  refine (direct_arithmetic_constant_check_correct well inj
+    (comparison_neutral_injectivity cmp) norm cmp decls translated
+    _ _ (direct_sortb_spec Σ) (direct_instanceb_spec _ _)
+    (prefix_guard Σ decls) _ surface kn raw).
+  apply direct_recursive_guard_blocks. apply annotated_blocks. exact well.
+Qed.
+End Constant.
 
 End StagedReadback.
