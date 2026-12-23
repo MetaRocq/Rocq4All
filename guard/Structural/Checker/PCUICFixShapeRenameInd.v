@@ -5,10 +5,10 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICCases
      PCUICLiftSubst PCUICUnivSubst PCUICReflect PCUICInductiveRenaming PCUICNamelessDef
-     PCUICAnnotationSkeleton.
+     PCUICAnnotationSkeleton PCUICRecursionSyntaxLemmas.
 From MetaRocq.PCUIC Require Import PCUICInductiveRenamingFacts.
 From MetaRocq.SafeChecker Require Import PCUICNestedRenamingCases.
-From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape PCUICFixShapeSubst
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape
      PCUICFixShapeNameless PCUICFixShapeSkeletonCheck.
 Import FixShape.
 

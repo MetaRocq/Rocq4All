@@ -4,9 +4,10 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICInduction PCUICAst PCUICTyping PCUICClosed PCUICLiftSubst PCUICSigmaCalculus.
 From MetaRocq.PCUIC Require Import PCUICGuardSpecification PCUICPositivityDefault.
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICNestedListGuard.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ConsistencySpec.
 From MetaRocq.SetModel Require Import NestedDirectConsistency NestedGuardDirect NestedProduction.
-From MetaRocq.SetModel Require Import NestedListGuard ModelSpine ModelCaseAcc NestedFixedPoint ModelNestedFix.
+From MetaRocq.SetModel Require Import ModelSpine ModelCaseAcc NestedFixedPoint ModelNestedFix.
 
 (** * Semantics of the guard for recursion through [list] (run 294)
 

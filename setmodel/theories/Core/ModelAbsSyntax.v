@@ -3,8 +3,8 @@ From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst
-  PCUICSigmaCalculus.
-From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape PCUICFixShapeSubst.
+  PCUICSigmaCalculus PCUICRecursionSyntaxLemmas.
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape.
 From MetaRocq.PCUIC.Conversion Require Import PCUICInstConv PCUICWeakeningConv.
 From MetaRocq.SetModel Require Import ModelPCUICLemmas.
 Import FixShape.

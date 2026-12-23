@@ -331,6 +331,14 @@ can fail for more general policies, including [lookup-based replay](Replay/Model
 
 ## Building
 
+Import the guard and substitution lemmas directly. The [list checker](Nested/Checker/PCUICNestedListGuard.v)
+still defines the module `NestedListGuard`.
+
+| Former import | Direct import |
+| --- | --- |
+| `NestedListGuard` from SetModel | `From MetaRocq.SafeChecker.GuardChecker Require Import PCUICNestedListGuard.` |
+| `PCUICFixShapeSubst` from SafeChecker | `From MetaRocq.PCUIC Require Import PCUICRecursionSyntaxLemmas.` |
+
 When migrating a built checkout, run `make clean` before switching to this
 layout. Leftover `.vo` files in the former directories can cause Rocq to
 find two copies of a module.

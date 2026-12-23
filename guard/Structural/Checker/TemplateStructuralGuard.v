@@ -9,7 +9,7 @@ From MetaRocq.SafeChecker Require Import TemplateStaged TemplateConversion
   TemplateGuardSpecification TemplateConversionFoundations TemplateBlockReadback
   TemplateCheckCompleteness TemplateRecovery.
 Import TemplateConversionContexts TemplateConversionBlock.
-From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard PCUICGuardCorrectProofs PCUICFixShapeSubst.
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard PCUICGuardCorrectProofs.
 
 Module B := TemplateBasicAst.
 Module E := Ast.Env.

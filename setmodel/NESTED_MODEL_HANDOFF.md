@@ -1,8 +1,8 @@
 **RESUME HERE (run 308, 2026-12-17).** Base 2fb4949ed. **Done: `nested_list_semantics` is PROVED
-(`nested_list_semantics_holds`, theories/Mutual/Instance/NestedListGuardDirect.v) and is no longer a premise of
+(`nested_list_semantics_holds`, ../guard/Nested/Instance/NestedListGuardDirect.v) and is no longer a premise of
 `list_nested_solutions`, `env_model_list_nested`, `direct_model_guard`, `direct_consistency_guard_gen`,
 `direct_empty_inductive_guard`, `NestedListGuardDirect.direct_{sprop,prop}_consistency_guard`, nor of the rose test
-(`rose_size_model`, `rose_size_consistency`).** The checker `nested_listb` (../guard/Nested/Model/NestedListGuard.v) gained
+(`rose_size_model`, `rose_size_consistency`).** The checker `nested_listb` (../guard/Nested/Checker/PCUICNestedListGuard.v) gained
 `outer_sideb`: empty outer universe instance, no parameters (`pparams = []`, `ind_npars = 0`), one branch per constructor,
 all leaves on the same list type `tInd lst pu' [T]`, and — NOT derivable, ADDED AS A CHECK, needs user sign-off —
 `closedu_instance 0 pu'` on that list type. Full description: design/R308-nested-guard-done.md; PA: design/r308/PA-guard.out.txt;
@@ -10,8 +10,8 @@ verification: design/r308/verify-final.txt. Commits (author tabareau, no trailer
 
 **RESUME HERE (run 294, 2026-12-16).** Base 75da96b7b. **Partial: `list_nested_guard` now generates guard obligations on the
 nested class (`nested_obligations`: per inner list fixpoint a nil obligation `⊢ nb : Q` and a cons obligation
-`l':L, a:T, y:Q, xa:P ⊢ cb↓ : Q` with the calls abstracted; ../guard/Nested/Model/NestedListGuard.v), rose `size_obligations` updated;
-N1 abstraction lemmas `calls_only_interp`/`repl_interp` (theories/Mutual/Instance/NestedListSem.v, included by
+`l':L, a:T, y:Q, xa:P ⊢ cb↓ : Q` with the calls abstracted; ../guard/Nested/Checker/PCUICNestedListGuard.v), rose `size_obligations` updated;
+N1 abstraction lemmas `calls_only_interp`/`repl_interp` (../guard/Nested/Instance/NestedListSem.v, included by
 `NestedListGuardDirectCore`); N2 set level: Section `ListRec` of ../guard/Nested/Model/ModelNestedListFix.v (`list_rec_eq`,
 `list_rec_exists`, `lfold_in`). `nested_list_semantics` is STILL a premise of `list_nested_solutions`, `direct_*_guard` and the
 rose test (N2 model part, N3, N4, T2 not done; stopped on context budget, no failing goal).**
@@ -21,9 +21,9 @@ first strengthen `list_shapedb` with the exact `cstr_args` of `cons` (gap found:
 Statement changes: design/r294/stmts.txt. Verification: design/r294/verify-final.txt.
 
 **RESUME HERE (run 292, 2026-12-16).** Base 58faa371f. **The direct route accepts definitions typed under a second guard:
-`env_model_wf_nestedc_guard` (theories/Mutual/Instance/NestedGuardDirect.v; inductive blocks in `bottom` at the base guard,
+`env_model_wf_nestedc_guard` (theories/Inductive/Instance/NestedGuardDirect.v; inductive blocks in `bottom` at the base guard,
 definitions in `top` under `other`, through `sound_in_guard` with Σ0 = the empty env). `list_nested_guard`
-(../guard/Nested/Model/NestedListGuard.v) = structural guard ∨ the decidable class `nested_listb` (recursion through an inner
+(../guard/Nested/Checker/PCUICNestedListGuard.v) = structural guard ∨ the decidable class `nested_listb` (recursion through an inner
 fixpoint on a `list`-shaped field), `list_nested_guardb_spec`. `list_nested_solutions` and the direct public theorems
 `direct_*_guard` (NestedListGuardDirect.v) hold UNDER THE OPEN PREMISE `nested_list_semantics` (unique fixpoint solution on
 the nested class; not proved). Rose-tree `size` end to end: ../guard/Nested/Tests/RoseSizeGuardTests.v (`size_nested`,
