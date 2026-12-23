@@ -433,6 +433,9 @@ theories/Legacy/NestedEnvConsistency.v
 ../guard/Nested/Model/CandidateTyping.v
 ../guard/Nested/Model/NestedReadback.v
 ../guard/Nested/Model/StagedReadback.v
+../guard/Nested/Model/ReadbackCache.v
+../guard/Nested/Model/ReadbackContext.v
+../guard/Nested/Model/ReadbackEnvironment.v
 ../guard/Nested/Model/MultipleBlocks.v
 ../guard/Nested/Model/ModelGuardedCalls.v
 ../guard/Nested/Model/ModelMutualGuard.v
