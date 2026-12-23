@@ -14,6 +14,7 @@ tests/Inductive/ModelBlockGTests.v
 tests/Inductive/ModelFamTests.v
 tests/Inductive/ModelFamExtTests.v
 tests/Inductive/LeanAccTests.v
+tests/Inductive/ReplayClosedNat.v
 tests/Inductive/ModelNestedShapeTests.v
 tests/Inductive/ModelContPolyTests.v
 tests/Inductive/ModelContNooccTests.v
