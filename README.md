@@ -721,6 +721,12 @@ checks that every selected source has a successful build artifact matching its
 current contents. Omit `--local` to check just the default theory build.
 Runtime pipeline tests are separate: `make -C pipeline test`.
 
+For the [annotated Nested guard](guard/README.md#checking-a-file), build
+`make -C pipeline readback` with the patched extraction plugin and run
+`pipeline/checker.exe --readback INPUT.ndjson [OUTPUT.ndjson]`.
+This optional mode checks both dialects and currently rejects some generated
+Lean recursors. Run `make -C pipeline readback-test` for CLI regressions.
+
 To build the experimental native checker for large Lean exports, run
 `make -j 4 fast-checker`. The resulting executable runs with
 `pipeline/fast_checker.exe --lean --template-first INPUT.ndjson`.

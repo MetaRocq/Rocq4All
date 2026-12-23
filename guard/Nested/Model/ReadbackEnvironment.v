@@ -2,10 +2,10 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Kernames.
 From MetaRocq.Template Require Ast.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification
+From MetaRocq.PCUIC Require Import PCUICAst PCUICSize PCUICTyping PCUICGuardSpecification
   PCUICWeakeningEnv PCUICPrimitiveFree PCUICWfUniverses PCUICGuard PCUICGlobalEnv PCUICEnvUniverses
   PCUICPositivityDefault PCUICComparisonPositivity PCUICUniformPositivity PCUICCumulativitySpec.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
+From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate TemplateSyntaxEquality.
 From MetaRocq.SafeChecker Require Import TemplateStaged TemplateDirectCheck
   TemplateDirectInductive TemplateDirectInductiveCorrectness TemplateDirectDeclarationCheck
   TemplateDirectEnvCheck TemplateNestedInductive TemplateNestedKernel TemplateInductiveCheck
@@ -13,9 +13,9 @@ From MetaRocq.SafeChecker Require Import TemplateStaged TemplateDirectCheck
   TemplateGuardSpecification TemplateSyntaxSharingScope TemplateRecursiveWellformed
   TemplateDirectKernelEnvironment TemplateKernelView.
 From MetaRocq.SafeChecker Require Import TemplateDirectCheckEliminations.
-From MetaRocq.SafeChecker.GuardChecker Require Import TemplateLeanGuard.
+From MetaRocq.SafeChecker.GuardChecker Require Import TemplateLeanGuard TemplateStructuralGuard.
 From MetaRocq.SetModel Require Import NestedCertificate StagedReadback ReadbackCache
-  NestedReadback ReadbackContext.
+  NestedReadback ReadbackContext CandidateTyping ReplayObligations Nonrecursive.
 From Partial Require Import Util Partial.
 Set Default Goal Selector "!".
 
@@ -35,12 +35,15 @@ Variable univs : ContextSet.t.
 Variable retro : Retroknowledge.t.
 
 (** Try the empty context first. This also handles a closed block inside
-    an enclosing binder whose type the reader does not support. *)
+    an enclosing binder whose type the reader does not support. The
+    preliminary filter also admits blocks with no calls. Both routes
+    require the same annotated typing and obligation checks. *)
 Definition with_context cache : TemplateGuardChecker :=
   {| template_guard := fun u decl r ds co ctx raw =>
        if co then false else
        let Σ := (mk_global_env u cache r, decl) in
-       @template_guard lean_template_guard u decl r ds false ctx raw &&
+       (@template_guard lean_template_guard u decl r ds false ctx raw ||
+        Nonrecursive.free (map template_guard_definition raw)) &&
        (NestedReadback.validate Σ (decide Σ) [] raw ||
         match ctx with
         | [] => false
@@ -54,6 +57,36 @@ Definition declaration cache :=
   direct_global_declaration use_sprop (direct_completed_guard (guard cache))
     (check_inductive use_sprop (guard cache) positivity) univs retro.
 
+(** A constant enters the cache only with a checked type and, for
+    definitions, a checked body. The body may contain fixpoints. *)
+Definition value_check Σ b A :=
+  let fuel := size b in
+  CandidateTyping.body_with Σ (CandidateTyping.certificate Σ (decide Σ) fuel)
+    fuel [] b A.
+
+Definition constant (cache : global_env) (raw : E.constant_body) :=
+  let Σ := (cache,raw.(E.cst_universes)) in
+  let build A b :=
+    Some {| cst_type := A; cst_body := b; cst_universes := raw.(E.cst_universes);
+      cst_relevance := raw.(E.cst_relevance); cst_quot := None;
+      cst_height := raw.(E.cst_height); cst_abbrev := raw.(E.cst_abbrev);
+      cst_opaque := raw.(E.cst_opaque) |} in
+  match raw.(E.cst_quot), C.read Σ [] raw.(E.cst_type) with
+  | None, Some (A,tSort s) =>
+    if (relevance_of_sort s == raw.(E.cst_relevance)) &&
+       eqb_template_term (trans A) raw.(E.cst_type) &&
+       ReplayObligations.exactb Σ [] A (tSort s) then
+      match raw.(E.cst_body) with
+      | None => build A None
+      | Some b =>
+        match NestedReadback.read Σ (size (template_guard_skeleton b)) [] b (Some A) with
+        | Some (a,_) => if eqb_template_term (trans a) b && value_check Σ a A
+                        then build A (Some a) else None
+        | None => None end
+      end
+    else None
+  | _, _ => None end.
+
 Definition extend cache kn (checked : E.global_decl) :=
   match checked with
   | E.InductiveDecl m =>
@@ -61,7 +94,13 @@ Definition extend cache kn (checked : E.global_decl) :=
     | Some a => (kn,InductiveDecl a) :: cache
     | None => cache
     end
-  | _ => cache
+  | E.ConstantDecl c =>
+    match direct_registered_tags retro kn with
+    | [] =>
+      match constant (mk_global_env univs cache retro) c with
+      | Some a => (kn,ConstantDecl a) :: cache
+      | None => cache end
+    | _ => cache end
   end.
 
 Fixpoint declarations (raws : E.global_declarations) :
@@ -106,6 +145,41 @@ Hypothesis hunivs : on_global_univs univs.
 Definition agrees cache ds :=
   lookup_agree (mk_global_env univs cache retro) (mk_global_env univs ds retro).
 
+Lemma constant_sound cache env kn c a :
+  lookup_agree cache env -> constant cache c = Some a ->
+  on_constant_decl (lift_typing typing) (env,c.(E.cst_universes)) kn a *
+  (trans_constant_body a = c) * (a.(cst_universes) = c.(E.cst_universes)).
+Proof.
+  intros agree. destruct c as [T b u rel q h ab op]. unfold constant. cbn [E.cst_universes E.cst_type E.cst_body E.cst_relevance E.cst_quot E.cst_height E.cst_abbrev E.cst_opaque].
+  destruct q; [discriminate|].
+  destruct (C.read (cache,u) [] T) as [[A U]|]; [|discriminate].
+  destruct U; try discriminate.
+  match goal with |- context [if ?test then _ else _] =>
+    destruct test eqn:ok; [|discriminate] end.
+  apply andb_prop in ok as [[relevant erased]%andb_prop sorted].
+  apply eqb_eq in relevant.
+  assert (trans A = T) by (destruct (eqb_template_term_spec (trans A) T); congruence). subst T.
+  pose proof (C.transfer (cache,u) (env,u) [] A _ agree eq_refl
+    (ReplayObligations.exactb_sound _ _ _ _ ltac:(constructor) sorted)) as ty.
+  destruct b as [b|].
+  - destruct (NestedReadback.read (cache,u) (size (template_guard_skeleton b)) [] b (Some A)) as [[a' _]|]; [|discriminate].
+    destruct (eqb_template_term (trans a') b && value_check (cache,u) a' A) eqn:body; [|discriminate].
+    apply andb_prop in body as [same valid].
+    assert (back : trans a' = b) by (destruct (eqb_template_term_spec (trans a') b); congruence).
+    intro e. injection e as <-.
+    split; [split|reflexivity].
+    + split; [split|constructor; exact I].
+      * refine (C.transfer (cache,u) (env,u) [] a' A agree eq_refl _).
+        exact (CandidateTyping.body_with_sound _ _
+          (CandidateTyping.certificate_sound _ _ (sound _) (size a')) _ _ _ _ ltac:(constructor) valid).
+      * eexists. split; [exact ty|constructor; split; [exact I|exact relevant]].
+    + unfold trans_constant_body. cbn. now rewrite back.
+  - intro e. injection e as <-. split; [split|reflexivity].
+    + split; [split; [exact tt|]|constructor; exact I].
+      eexists. split; [exact ty|constructor; split; [exact I|exact relevant]].
+    + reflexivity.
+Qed.
+
 Lemma skip cache ds kn d :
   agrees cache ds -> fresh_global kn ds -> agrees cache ((kn,d)::ds).
 Proof.
@@ -126,12 +200,15 @@ Proof.
   intros Γ co raw initial erased local _ _ ok.
   destruct co; [discriminate|]. unfold direct_recursive_representative.
   rewrite erased.
-  apply andb_prop in ok as [checked shape].
-  apply andb_prop in checked as [lean valid].
+  apply andb_prop in ok as [checked _].
+  apply andb_prop in checked as [_ valid].
   apply orb_prop in valid as [closed|captured].
-  - refine (S.prefix_sound_agree decide sound Σ cache stage Γ raw agree well local _).
-    apply andb_true_intro. split; [|exact shape].
-    apply andb_true_intro. exact (conj lean closed).
+  - destruct Σ as [[u decls rk] φ].
+    destruct (NestedReadback.validate_sound _ _ (sound _) [] _ ltac:(constructor) closed)
+      as [out [same ready]].
+    constructor. exists out. split; [exact same|].
+    intros i member sel. apply (S.closed_member _ Γ _ _ well local).
+    exact (weakening_env_typing_lookup _ _ _ _ (ready i member sel) _ agree).
   - destruct Γ; [discriminate|].
     exact (ReadbackContext.validate_sound decide sound kernel Σ _ _ raw agree well local captured).
 Qed.
@@ -204,7 +281,22 @@ Proof.
     surface_inductives (mk_global_env univs ((kn,d)::ds) retro) *
     agrees cache ((kn,d)::ds) ∥).
   { constructor. exists d. exact ((((typed,back),ready'),fields'),skip _ _ _ _ agree typed.(kn_fresh)). }
-  destruct head as [c|m]; [exact fallback|]. unfold extend.
+  destruct head as [c|m]; unfold extend.
+  { destruct (direct_registered_tags retro kn) eqn:tags; [|exact fallback].
+    destruct (constant (mk_global_env univs cache retro) c) as [a|] eqn:selected; [|exact fallback].
+    destruct d as [old|]; [|cbn in back; destruct (trans_minductive_body _ _); discriminate].
+    injection back as <-.
+    destruct (constant_sound (mk_global_env univs cache retro) (mk_global_env univs ds retro) kn _ _ agree selected) as [[valid erased] own].
+    constructor. exists (ConstantDecl a). split; [|exact (lookup_agree_add _ _ _ agree)].
+    split; [split; [split|]|].
+    - refine {| kn_fresh := typed.(kn_fresh); on_udecl_udecl := _; on_global_decl_d := _ |}.
+      + cbn. rewrite own. exact typed.(on_udecl_udecl).
+      + cbn. rewrite own. exact valid.
+    - cbn. now rewrite erased.
+    - apply (retroknowledge_wellformed_cons _ _ _ _ _ ready). intros tag cd hc _. exfalso.
+      rewrite direct_primitive_constant_env in hc.
+      apply (proj2 (direct_registered_tags_spec _ _ _)) in hc. now rewrite tags in hc.
+    - apply surface_inductives_cons; [exact fields|discriminate]. }
   destruct (C.select _ _ _) as [a|] eqn:selected; [|exact fallback].
   destruct d as [c|md]; [discriminate|].
   cbn [trans_global_decl] in back.
@@ -215,11 +307,9 @@ Proof.
   assert (fresh : lookup_env Σ kn = None).
   { apply fresh_global_iff_lookup_global_None. exact typed.(kn_fresh). }
   assert (well : wf Σ) by exact (box hunivs,wfds).
-  pose proof (wf_arities_env (mdecl := md) hunivs wfds typed.(kn_fresh)
-    typed.(on_udecl_udecl) typed.(on_global_decl_d)) as ar.
   destruct (C.select_sound _ Σ kn md m a positivity psound kernel decls agree eq_refl
-    well (retroknowledge_wellformed_of_env Σ ready) tr fresh eq_refl ar
-    typed.(on_global_decl_d) body tests pos selected) as [[[[valid erased] own] surface]].
+    well (retroknowledge_wellformed_of_env Σ ready) tr fresh eq_refl
+    typed.(on_udecl_udecl) body tests pos selected) as [[[[valid erased] own] surface]].
   constructor. exists (InductiveDecl a). split; [|exact (lookup_agree_add _ _ _ agree)].
   split; [split; [split|]|].
   - refine {| kn_fresh := typed.(kn_fresh); on_udecl_udecl := _; on_global_decl_d := _ |}.

@@ -32,9 +32,11 @@ use Unchecked.
 | [Unchecked](Unchecked/) | Skip termination and productivity checks. The [direct checker](Unchecked/Checker/TemplateDirectUnguardedGuard.v) still checks block shape. |
 | [Tests](Tests/) | Examples and regressions, including [proof loops](Tests/Irrelevant/PCUICIrrelevantGuardBoundaryTests.v) and [tree traversal](Tests/Tree/ModelNestedListFixTests.v) |
 
-The [executable driver](../pipeline/Driver.v) uses `lean_template_guard`
+By default the [executable driver](../pipeline/Driver.v) uses `lean_template_guard`
 for Lean input in both builds. It selects `direct_unguarded_template_guard`
-only for Rocq input. The [unchecked PCUIC guard](Unchecked/Checker/PCUICUncheckedGuard.v)
+only for Rocq input. The optional [readback mode](#checking-a-complete-template-environment)
+checks both dialects with the annotated Nested guard.
+The [unchecked PCUIC guard](Unchecked/Checker/PCUICUncheckedGuard.v)
 satisfies `GuardCheckerCorrect` because its decision is always true and its
 obligation list is empty. A [typed loop](Unchecked/Boundary/PCUICConstantTrueGuardRefutationTests.v)
 shows why this is insufficient for normalization.
@@ -425,8 +427,10 @@ Template environment and starts with an empty annotation cache. It
 checks global universes, then checks each declaration against the
 previously checked prefix. Constants and inductive bodies use the same
 Nested decision. The guard validates both closed and open fixpoint
-blocks and rejects cofixpoints. The provisional arities used during
-constructor checking are visible to the Template checker.
+blocks and rejects cofixpoints. The preliminary filter accepts either
+the Lean guard's structural patterns or blocks with no calls. Both
+paths require the same annotated typing and guard checks. The Template
+checker sees the provisional arities during constructor checking.
 
 For example, the following block captures the variable `x` from the
 enclosing lambda.
@@ -447,22 +451,28 @@ the local binder types from oldest to newest, checks their erasures and
 well-formedness, then validates the block in that context. The proof
 `context_ids` uses type conversion to show that each original variable
 can stand for the reconstructed variable at the same position, even
-when erasure hides a universe lift. It treats local definitions as
-assumptions. Blocks that need to unfold those definitions or whose
-enclosing context cannot be reconstructed may be rejected. The usual
-Nested restrictions on recursive calls still apply.
+when erasure hides a universe lift. Validation first treats local
+definitions as assumptions. If that fails, it unfolds local definitions
+in the binder types, including under products, preserving all binder
+positions. `resolve_sound` justifies that step by substitution congruence.
+The original fixpoint must still erase exactly to the input. This
+does not perform arbitrary reduction inside the fixpoint body.
 
 [ReadbackCache.select](Nested/Model/ReadbackCache.v) tries to reconstruct
 each accepted inductive block before later declarations can use it. It
-supports mutual blocks with constructor fields and without parameters,
-indices or projections. It checks the erasure, constructor types and
-sorts. The proof reuses the successful formation and positivity checks
+supports mutual blocks, parameters, indices, and record projections.
+It checks parameter and argument telescopes, canonical arities, constructor
+types, index instantiations, sorts, projection generation and exact erasure.
+The proof reuses the successful formation and positivity checks
 on the same Template block. This lets the environment proof choose a
 validated annotation even when erasure has several well-typed preimages.
 
-Constants and blocks that cannot be reconstructed stay in the checked
-Template prefix. The cache omits them, so a later fixpoint that needs
-their annotations may be rejected. The declaration fold maintains
+Ordinary constants can enter the cache after checking their type,
+relevance, optional body and erasure. Their bodies can include recursive
+blocks. The cache omits registered primitives, quotient declarations
+and declarations that cannot be reconstructed. These stay in the checked
+Template prefix, but a later fixpoint that needs their annotations may
+be rejected. The declaration fold maintains
 agreement between successful cache lookups and the full PCUIC prefix.
 `guard_spec` uses that agreement to transfer block typing to the full
 prefix, including during the temporary arities extension.
@@ -476,7 +486,8 @@ This is a separate entry point from the fixed erased guard below.
 
 The [regressions](Nested/Regressions/ReadbackEnvironmentTests.v)
 exercise a recursive successor field, captured variables and functions,
-and method application after nested case splits. After building the
+local aliases, projected fields, indexed families, earlier recursive
+constants and method application after nested case splits. After building the
 guard, run the full extracted examples with the patched
 arena extraction plugin and the project's Rocq switch active.
 
@@ -484,6 +495,33 @@ arena extraction plugin and the project's Rocq switch active.
 ROCQ_EXTRACTION_FINDLIB=/path/to/lean-arena-pipeline/findlib \
   guard/Nested/Regressions/check-readback.sh
 ```
+
+### Checking a file
+
+[ReadbackPipeline.main_sound](Nested/Model/ReadbackPipeline.v) connects
+streaming import, the checked prefix and the ordinary exporter. Under
+the kernel assumptions an accepted result has the kernel view of the
+imported input and satisfies `exported_check`. The OCaml shell uses the
+same byte strings and native literals as the ordinary pipeline.
+
+Build the optional executable and run its CLI regressions from the
+repository root with the patched extraction plugin.
+
+```sh
+ROCQ_EXTRACTION_FINDLIB=/path/to/lean-arena-pipeline/findlib \
+  make -C pipeline readback-test
+pipeline/checker.exe --readback --lean pipeline/fixtures/lean/QuotProp32.ndjson out.ndjson
+pipeline/checker.exe --readback --rocq out.ndjson
+```
+
+`--readback` requires `readback_checker.exe` beside `checker.exe` and
+supports `--prop`, `--sprop`, `--lean`, `--rocq` and optional output.
+It never falls back to the default guard on rejection. Acceptance is
+conservative. In particular, generated Lean recursors such as `Nat.rec`
+in `DirectImport.ndjson` and `Tree.rec` in `NestedPipeline.ndjson`
+fall outside the current annotated policy and candidate checks.
+Some Rocq induction principles, including `le_ind`, are also unsupported.
+The ordinary checker remains the default.
 
 ### Constant checking with an annotated prefix
 

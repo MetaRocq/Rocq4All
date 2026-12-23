@@ -226,7 +226,7 @@ incremental-test: all
 	python3 test_hidden_arity.py ./checker.exe
 
 clean:
-	rm -rf extracted extracted_ref extracted_recent extracted_natlit _build _build_ref tests checker.exe fast_checker.exe export_tests.exe structural_callbacks_tests.exe \
+	rm -rf _build_readback readback_checker.exe extracted extracted_ref extracted_recent extracted_natlit _build _build_ref tests checker.exe fast_checker.exe export_tests.exe structural_callbacks_tests.exe \
 	  whnf_evidence_tests.exe whnf_memo_tests.exe argument_memo_tests.exe ln_comparison_memo_tests.exe nightly_decision_tests.exe declaration_index_tests.exe syntax_sharing_tests.exe syntax_summary_tests.exe cached_term_hashes_tests.exe exact_sharing_tests.exe environment_preparation_tests.exe runtime_tests.exe natlit_tests.exe legacy_checker.exe lean_name_key_tests.exe numeral_candidate_tests.exe hoist_bytestring_literals.exe cache_term_hashes.exe \
 	  *.vo *.vok *.vos *.glob .*.aux
 
@@ -244,3 +244,23 @@ test-whnf-memo-check: all
 structural_callbacks_tests.exe: _build/.stamp structural_callbacks_tests.ml
 	cp structural_callbacks_tests.ml _build/
 	cd _build && ocamlfind ocamlopt -w -a -package $(PKGS) -linkpkg pipeline.cmxa structural_callbacks_tests.ml -o ../$@
+
+# Opt-in file checker with a verified per-prefix Nested guard. The setmodel
+# project and the normal pipeline use the same relative source paths.
+.PHONY: readback-model readback readback-test
+readback: checker.exe readback_checker.exe
+
+readback-test: readback export_tests.exe
+	./test_readback.sh
+
+readback-model:
+	$(MAKE) -C ../setmodel Makefile.rocq
+	$(MAKE) -C ../setmodel -f Makefile.rocq ../guard/Nested/Model/ReadbackPipeline.vo
+
+readback_checker.exe: readback-model ReadbackExtract.v NatLitExtract.vo readback_main.ml byte_string.ml lean_string_runtime.ml natlit_glue.ml
+	rm -rf _build_readback && mkdir _build_readback
+	rocq compile $(if $(ROCQ_EXTRACTION_FINDLIB),-I "$(ROCQ_EXTRACTION_FINDLIB)") \
+	  $$(sed -n '/^-[RQ] /{ s| theories | ../setmodel/theories |g; p; }' ../setmodel/_RocqProject) -R . MetaRocq.Pipeline ReadbackExtract.v
+	cp byte_string.ml lean_string_runtime.ml natlit_glue.ml readback_main.ml _build_readback/
+	cd _build_readback && ocamlfind ocamlopt -rectypes -w -a -package $(PKGS) -linkpkg \
+	  $$(ocamlfind ocamldep -sort *.mli *.ml) -o ../$@

@@ -130,6 +130,41 @@ Definition valid (test : context -> mfixpoint -> bool) :=
   forall Γ mf, wf_local Σ Γ -> test Γ mf = true ->
     forall i d, nth_error mf i = Some d -> Σ ⨾ Γ ⊢ tFix mf i : d.(dtype).
 
+Definition projection_check (rec : ReplayCases.test) Γ p u args s c T :=
+  node Σ p.(proj_ind) u (fun md id =>
+    match nth_error id.(ind_ctors) 0, nth_error id.(ind_projs) p.(proj_arg) with
+    | Some _, Some field =>
+      let R := subst0 (c :: List.rev args) (subst_instance u field.(proj_type)) in
+      (md.(ind_npars) == p.(proj_npars)) && (#|args| == md.(ind_npars)) &&
+      (subst_instance_sort u field.(proj_sort) == s) &&
+      rec Γ c (tInd p.(proj_ind) u args) &&
+      actuals (exactb Σ Γ) args (List.rev (subst_instance u (md.(ind_params) : context))) &&
+      exactb Σ Γ R (tSort s) && ReplayCases.matches Σ Γ R T
+    | _, _ => false end).
+
+Lemma projection_sound rec Γ p u args s c T :
+  ReplayCases.sound Σ rec -> wf_local Σ Γ ->
+  projection_check rec Γ p u args s c T = true ->
+  Σ ⨾ Γ ⊢ tProj p u args s c : T.
+Proof.
+  intros ok local hit. unfold projection_check in hit.
+  destruct (node_sound Σ _ _ _ hit) as [md [id [decl [inst test]]]].
+  destruct (nth_error id.(ind_ctors) 0) as [cd|] eqn:ctor; [|discriminate].
+  destruct (nth_error id.(ind_projs) p.(proj_arg)) as [field|] eqn:proj; [|discriminate].
+  apply andb_prop in test as [[[[[[pars len]%andb_prop sorteq]%andb_prop
+    scrut]%andb_prop params]%andb_prop sorted]%andb_prop same].
+  apply eqb_eq in pars, len, sorteq.
+  eapply ReplayCases.matches_sound; [exact local| |exact same].
+  eapply type_Proj with (mdecl:=md) (idecl:=id) (cdecl:=cd) (pdecl:=field).
+  - exact (conj (conj decl ctor) (conj proj pars)).
+  - exact inst.
+  - exact (ok _ _ _ local scrut).
+  - exact len.
+  - exact (actuals_sound Σ Γ _ _ _ (fun x A => exactb_sound Σ Γ x A local) params).
+  - exact (exactb_sound Σ _ _ _ local sorted).
+  - rewrite sorteq. apply eq_sort_refl.
+Qed.
+
 Section WithMethods.
 Variable methods : context -> mfixpoint -> bool.
 Hypothesis checked : valid methods.
@@ -151,6 +186,7 @@ Fixpoint body_with fuel Γ t T :=
        exactb Σ Γ A (tSort s) && exactb Σ (vass na s A :: Γ) B (tSort r) &&
        body_with k Γ f (tProd na s r A B) && body_with k Γ x A &&
        ReplayCases.matches Σ Γ (B{0 := x}) T)
+    | tProj p u args s c => projection_check (body_with k) Γ p u args s c T
     | tFix mf i =>
       match nth_error mf i with
       | Some d => methods Γ mf && ReplayCases.matches Σ Γ d.(dtype) T
@@ -185,6 +221,7 @@ Proof.
       eapply type_App; [exact bind|eapply exactb_sound; [now constructor|exact cod]|
         exact (ih _ _ _ local fn)|exact (ih _ _ _ local arg)].
   - now apply case_sound.
+  - now apply projection_sound.
   - destruct (nth_error _ _) as [d|] eqn:sel; [|discriminate].
     intros [ok eq]%andb_prop. exact (ReplayCases.matches_sound Σ _ _ _ _ local
       (checked _ _ local ok _ _ sel) eq).

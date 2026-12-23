@@ -2,7 +2,7 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Kernames.
 From MetaRocq.Template Require Ast.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICReflect.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICTelescopeType PCUICReflect.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuardTests.
 From MetaRocq.SafeChecker Require Import TemplateStaged TemplateDirectEnvCheck
   TemplateConversionFoundations.
@@ -30,7 +30,7 @@ Definition raw := trans_global_decl nat_kn (InductiveDecl numbers).
 Definition u := empty_global_env.(universes).
 Definition r := empty_global_env.(retroknowledge).
 Definition cache := match raw with
-  | Some d => R.extend u r [] nat_kn d
+  | Some d => R.extend StagedReadback.decision u r [] nat_kn d
   | None => []
   end.
 
@@ -133,4 +133,82 @@ Definition variable_run i := enclosing_run natT (capture (tRel 2) i).
 Definition method_run i := enclosing_run arrow (capture use_method i).
 Definition mismatch_run i := enclosing_run arrow (capture (tRel 2) i).
 Definition nested_run i := enclosing_run arrow (nested_method i).
+(** The parameter and index are both natural numbers. The constructor
+    uses its field as the index, under the parameter binder. *)
+Definition family_kn : kername := (MPfile ["StructuralGuard"], "Family").
+Definition record_kn : kername := (MPfile ["StructuralGuard"], "Box").
+Definition family kn (idx : context) xs projs finite : mutual_inductive_body :=
+  let args := [vass {| binder_name := nNamed "get"; binder_relevance := Relevant |} g_sort natT] in
+  let ty := tInd (mkInd kn 0) [] (tRel 1 :: xs) in
+  let c := {| cstr_name := "make"; cstr_args := args; cstr_indices := xs;
+    cstr_type := it_mkProd_or_LetIn [field] (it_sort_of_prod args g_sort)
+      (it_mkProd_or_LetIn args g_sort ty); cstr_arity := 1 |} in
+  let b := {| ind_name := kn.2; ind_indices := idx; ind_sort := g_sort;
+    ind_type := ind_arity [field] idx g_sort; ind_type_sort := ind_arity_sort [field] idx g_sort;
+    ind_kelim := Some IntoAny; ind_ctors := [c]; ind_projs := projs; ind_relevance := Relevant |} in
+  {| ind_finite := finite; ind_npars := 1; ind_npars_rec := 1;
+     ind_params := [field]; ind_bodies := [b]; ind_universes := Monomorphic_ctx;
+     ind_variance := None |}.
+
+Definition indexed := family family_kn [field] [tRel 0] [] Finite.
+Definition record := family record_kn [] []
+  [{| proj_name := "get"; proj_type := natT; proj_sort := g_sort; proj_relevance := Relevant |}]
+  BiFinite.
+Definition add kn md := match trans_global_decl kn (InductiveDecl md) with
+  | Some d => R.extend StagedReadback.decision u r cache kn d
+  | None => cache end.
+Example indexed_cache : (add family_kn indexed == (family_kn,InductiveDecl indexed) :: cache) = true.
+Proof. vm_compute. reflexivity. Qed.
+Example record_cache : (add record_kn record == (record_kn,InductiveDecl record) :: cache) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Definition alias T := vdef g_name (Sort.super g_sort) T (tSort g_sort).
+Definition via_alias := vass g_name g_sort (tRel 0).
+Example aliased : captured [via_alias; alias natT] (tRel 2) 0 = true.
+Proof. vm_compute. reflexivity. Qed.
+Example alias_chain : captured [via_alias; alias (tRel 0); alias natT] (tRel 2) 0 = true.
+Proof. vm_compute. reflexivity. Qed.
+Example wrong_alias : captured [via_alias; alias arrow] (tRel 2) 0 = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** Resolve a local alias under the product binder of a captured method. *)
+Definition via_product := tProd g_name g_sort g_sort (tRel 0) (tRel 1).
+Example alias_under_product :
+  captured [vass g_name g_sort via_product; alias natT] use_method 0 = true.
+Proof. vm_compute. reflexivity. Qed.
+Example wrong_alias_under_product :
+  captured [vass g_name g_sort via_product; alias arrow] use_method 0 = false.
+Proof. vm_compute. reflexivity. Qed.
+Definition product_run i := check_body (tProd g_name g_sort g_sort arrow arrow)
+  (tLetIn g_name (Sort.super g_sort) natT (tSort g_sort)
+    (tLambda g_name g_sort g_sort via_product arrow (tFix (capture use_method i) 0))
+    (tProd g_name g_sort g_sort via_product arrow)).
+Definition alias_run i := check_body (tProd g_name g_sort g_sort natT arrow)
+  (tLetIn g_name (Sort.super g_sort) natT (tSort g_sort)
+    (tLambda g_name g_sort g_sort (tRel 0) arrow (tFix (capture (tRel 2) i) 0))
+    (tProd g_name g_sort g_sort (tRel 0) arrow)).
+Definition family_run kn md ty body :=
+  let ds := match trans_global_decl kn (InductiveDecl md) with
+    | Some d => (kn,d) :: inputs | None => inputs end in
+  R.run (fun _ _ => False) (direct_prefix u r (named ty body :: ds)).
+Definition box_ind := mkInd record_kn 0.
+Definition boxT := tInd box_ind [] [zero].
+Definition get n := tProj {| proj_ind := box_ind; proj_npars := 1; proj_arg := n |}
+  [] [zero] g_sort (tRel 2).
+Definition record_run n := family_run record_kn record (tProd g_name g_sort g_sort boxT arrow)
+  (tLambda g_name g_sort g_sort boxT arrow (tFix (capture (get n) 0) 0)).
+Definition indexed_run i :=
+  let I := tInd (mkInd family_kn 0) [] [zero;zero] in
+  let F := tProd g_name g_sort g_sort I natT in
+  let T := tProd g_name g_sort g_sort I arrow in
+  family_run family_kn indexed (tProd g_name g_sort g_sort F T)
+    (tLambda g_name g_sort g_sort F T (tLambda g_name g_sort g_sort I arrow
+      (tFix (capture (tApp g_name g_sort g_sort I natT (tRel 3) (tRel 2)) i) 0))).
+(** A later fixpoint can use a previously checked recursive constant. *)
+Definition helper_kn : kername := (MPfile ["StructuralGuard"], "helper").
+Definition helper := (helper_kn, (constant 0).2).
+Definition call := apply_nat (tConst helper_kn []) zero.
+Definition helper_run i := R.run (fun _ _ => False)
+  (direct_prefix u r (named arrow (tFix (capture call i) 0) :: helper :: inputs)).
+Definition missing_helper i := check_body arrow (tFix (capture call i) 0).
 End EnvironmentTests.
