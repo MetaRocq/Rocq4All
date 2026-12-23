@@ -1,0 +1,2 @@
+14:Finished transaction in 118.22 secs (117.736u,0.459s) (successful)
+rc=0 wall=141s

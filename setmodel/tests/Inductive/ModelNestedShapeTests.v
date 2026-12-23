@@ -164,7 +164,7 @@ Proof.
 Qed.
 
 Theorem list_rose_env_model_auto {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
-  {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} {psh : PositivityShape} :
+  {pst : PositivityStable} {gsh : GuardShape} {psh : PositivityShape} :
   on_global_decls (lift_typing typing) r_univs Retroknowledge.empty env_lr ->
   env_model (mk_global_env r_univs env_lr Retroknowledge.empty).
 Proof.
@@ -175,7 +175,7 @@ Proof.
 Qed.
 
 Theorem list_ale_tk_env_model_auto {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
-  {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} {psh : PositivityShape} :
+  {pst : PositivityStable} {gsh : GuardShape} {psh : PositivityShape} :
   on_global_decls (lift_typing typing) r_univs Retroknowledge.empty env_lat ->
   env_model (mk_global_env r_univs env_lat Retroknowledge.empty).
 Proof.

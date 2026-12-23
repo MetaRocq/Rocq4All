@@ -1,0 +1,10 @@
+More precisely: 
+- ?pst: Cannot infer this placeholder of type "PositivityStable" (no type
+  class instance found) in environment:
+  cf : checker_flags
+  find : LR.R.hints
+More precisely: 
+- ?psh: Cannot infer this placeholder of type
+  "PositivityShape.PositivityShape" (no type class instance found) in
+  environment:
+  cf : checker_flags

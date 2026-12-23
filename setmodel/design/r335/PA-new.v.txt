@@ -1,0 +1,13 @@
+From MetaRocq.SetModel Require Import SetTheory GuardInterface LeanReplayDirect.
+Declare Module Z : IZFU.
+Declare Module Ch : ChoiceOp Z.
+Module G := GuardInterface.GuardInterfaceCore Z Ch.
+Module LR := LeanReplayDirect.LeanReplayDirect Z Ch.
+Print Assumptions G.guard_solves_consistency.
+Print Assumptions G.guard_solves_env_model.
+Print Assumptions G.guard_solves_empty_inductive.
+Print Assumptions LR.replay_guard_solves.
+Print Assumptions LR.replay_env_model_one.
+Print Assumptions LR.replay_consistency_one.
+Print Assumptions LR.replay_empty_inductive_one.
+About LR.replay_consistency_one.

@@ -140,7 +140,7 @@ Definition prefix_typing_sound {cf : checker_flags} {gc : GuardChecker} (Σ : gl
     Pty (Σ, φ) (genv_of Σ.(declarations)) Γ t T.
 
 Section Axioms.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect} (Σr : global_env) (hm : env_model Σr) (wfr : wf Σr)
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} (Σr : global_env) (hm : env_model Σr) (wfr : wf Σr)
   (prefix_sound : prefix_typing_sound Σr).
 Local Abbreviation g := (genv_of Σr.(declarations)).
 
@@ -1074,7 +1074,7 @@ End Axioms.
 
 (** Specialization for the structural guard proof route. *)
 Theorem safe_axiom_ok {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
-    {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape}
+    {pst : PositivityStable} {gsh : GuardShape}
     (Σr : global_env) (hm : env_model Σr) (wfr : wf Σr)
     em ac (hem : em = true -> em_hyp) (hac : ac = true -> ac_hyp) φ T s :
   safe_axiom_type em ac Σr.(declarations) T ->

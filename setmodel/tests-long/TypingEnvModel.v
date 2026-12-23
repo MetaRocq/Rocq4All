@@ -29,7 +29,7 @@ Proof.
 Qed.
 
 Theorem typing_env_model {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
-  {gcc : GuardCheckerCorrect} {gsh : GuardShape} {psh : PositivityShape} (P : global_declarations -> term -> Prop) :
+  {gsh : GuardShape} {psh : PositivityShape} (P : global_declarations -> term -> Prop) :
   (forall Σr φ T s, env_model Σr -> wf Σr -> P Σr.(declarations) T ->
      (Σr, φ) ⨾ [] ⊢ T : tSort s -> axiom_ok Σr φ T) ->
   on_global_univs tyunivs ->

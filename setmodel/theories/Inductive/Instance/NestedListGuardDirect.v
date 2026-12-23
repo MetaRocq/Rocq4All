@@ -355,7 +355,7 @@ Qed.
 
 (** The guard facts of [list_nested_guard]: structural off the nested class. *)
 Theorem list_nested_solutions {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
-    {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} :
+    {pst : PositivityStable} {gsh : GuardShape} :
   guard_solutions_at list_nested_guard.
 Proof.
   intros Σ φ hm hpb hbm hu Γ mfix hp.
@@ -369,7 +369,7 @@ Qed.
 
 (** [env_model_wf_nestedc_guard] at [list_nested_guard]. *)
 Theorem env_model_list_nested {cf : checker_flags} {base : GuardChecker} {pc : PositivityCriterion}
-    {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} {psh : PositivityShape}
+    {pst : PositivityStable} {gsh : GuardShape} {psh : PositivityShape}
     (P : global_declarations -> term -> Prop) univs retro top bottom :
   retro = Retroknowledge.empty ->
   (forall Σr φ T s, env_model Σr -> wf Σr -> P Σr.(declarations) T ->
@@ -383,9 +383,9 @@ Theorem env_model_list_nested {cf : checker_flags} {base : GuardChecker} {pc : P
   env_model (mk_global_env univs (top ++ bottom) retro).
 Proof.
   intros hretro hval hu hbot hn hax hdef htop.
-  exact (@env_model_wf_nestedc_guard list_nested_guard cf base pc pst gcc gsh psh P univs retro top bottom
+  exact (@env_model_wf_nestedc_guard list_nested_guard cf base pc pst gsh psh P univs retro top bottom
     hretro hval hu hbot hn hax hdef htop list_nested_rejects_cofix
-    (@list_nested_solutions cf base pc pst gcc gsh)).
+    (@list_nested_solutions cf base pc pst gsh)).
 Qed.
 
 (** The model of a checked environment: inductive blocks and axioms in
@@ -465,11 +465,11 @@ Proof.
   pose proof (direct_params_below Σ top bottom hretro hdecls hbot haf hok hdef) as hpb.
   pose proof (direct_blocks_mono Σ top bottom hretro hdecls hbot haf hok hdef) as hbm.
   destruct Σ as [Σ1 φ]. destruct hwfe as [[hu _] hud]. destruct hu as [hu]. cbn in *.
-  destruct (@sound_in_guard cf structural_guard_checker _ _ _ Σ1 φ
+  destruct (@sound_in_guard cf structural_guard_checker _ _ Σ1 φ
     (mk_global_env Σ1.(universes) [] Retroknowledge.empty) hm
     (wf_univs (cf:=cf) (gc:=structural_guard_checker) (pc:=@pcuic_positivity_criterion cf structural_guard_checker) _ _ hu)
     eq_refl list_nested_guard (list_nested_rejects_cofix _)
-    (@list_nested_solutions cf structural_guard_checker _ _ _ _ Σ1 φ hm hpb hbm hu)) as [_ snd].
+    (@list_nested_solutions cf structural_guard_checker _ _ _ Σ1 φ hm hpb hbm hu)) as [_ snd].
   destruct (snd [] _ _ ht) as [[_ [hsem']] _].
   destruct hud as [[_ [_ [v hv]]]].
   pose proof (hsem' v (fun _ => ∅) hv ttS) as h. cbn in h. rw hs in h.
@@ -496,11 +496,11 @@ Proof.
   pose proof (direct_params_below Σ top bottom hretro hdecls hbot haf hok hdef) as hpb.
   pose proof (direct_blocks_mono Σ top bottom hretro hdecls hbot haf hok hdef) as hbm.
   destruct Σ as [Σ1 φ]. destruct hwfe as [[hu _] hud]. destruct hu as [hu]. cbn in *.
-  destruct (@sound_in_guard cf structural_guard_checker _ _ _ Σ1 φ
+  destruct (@sound_in_guard cf structural_guard_checker _ _ Σ1 φ
     (mk_global_env Σ1.(universes) [] Retroknowledge.empty) hm
     (wf_univs (cf:=cf) (gc:=structural_guard_checker) (pc:=@pcuic_positivity_criterion cf structural_guard_checker) _ _ hu)
     eq_refl list_nested_guard (list_nested_rejects_cofix _)
-    (@list_nested_solutions cf structural_guard_checker _ _ _ _ Σ1 φ hm hpb hbm hu)) as [_ snd].
+    (@list_nested_solutions cf structural_guard_checker _ _ _ Σ1 φ hm hpb hbm hu)) as [_ snd].
   destruct (snd [] _ _ ht) as [[_ [hsem']] _].
   destruct hud as [[_ [_ [v hv]]]].
   enough (hF : FalseS) by destruct hF.

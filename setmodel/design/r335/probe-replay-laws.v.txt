@@ -1,0 +1,11 @@
+From MetaRocq.Common Require Import config.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICPositivityDefault.
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard.
+From MetaRocq.SetModel Require Import SetTheory GuardInst PositivityInst GuardInterface LeanReplayDirect.
+Declare Module Z : IZFU.
+Declare Module Ch : ChoiceOp Z.
+Module LR := LeanReplayDirect.LeanReplayDirect Z Ch.
+(* production criterion at the replay guard: psh resolves, pst needs replay gcc *)
+Definition probe_a cf find := @LR.replay_consistency_one cf (@pcuic_positivity_criterion cf (LR.R.replay_guard find)) _ find _. Print probe_a.
+(* production criterion at the structural guard (the old [typed]): pst resolves, psh? *)
+Definition probe_b cf find := @LR.replay_consistency_one cf (@pcuic_positivity_criterion cf structural_guard_checker) _ find _. Print probe_b.
