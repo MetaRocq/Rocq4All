@@ -3528,3 +3528,195 @@ tips: the safechecker makefile is `Makefile.safechecker`; the Rocq MCP
 does not load here (Dynlink error), goals are read with a `Show.`
 sentence in the build log; new certificate cases go in extra bullets at
 the end of an induction, never in a trailing `all:`.
+
+## Fifteenth session: principal readers done, safechecker red in one file
+
+State: tree clean at the commit of this note; the work is in
+`/home/rocq4lean/metalean-handoff-20261204/r188/prople/wip-safe2.patch`
+(`git diff d33355879`, 49 files, applies to this commit with `git apply`;
+it contains `wip-safe1.patch`). With it `bk.sh safechecker` has exactly ONE
+`^Error`:
+
+    File "./theories/template-typechecker/TemplateLNKernelConversion.v", line 22399, characters 9-10:
+    Error: This proof is focused, but cannot be unfocused this way
+
+(lemma `ranked_nonproduct_simple_heads`). Every other safechecker file
+compiles, except the files that import TemplateLNKernelConversion
+(TemplateLNKernelTyping, TemplateLNInductiveArities, TemplateLNEnvironment,
+TemplateLNReferenceLeaves, TemplateLNConstantCheck, TemplateLNNatShortcut,
+TemplateLNConversionTests), which were not attempted. TemplateStaged, all
+Untyped*, all Split*, the Direct* and the nested positivity files are
+green. No Axiom, Admitted, Parameter or Extract Constant was added.
+Leftover of the fourteenth session still in the patch: a harmless `Show.`
+at PCUICSafeConversionAttemptTotal.v l.439 (remove it at the next full
+rebuild).
+
+### Task 1: design adopted for the principal readers (machine checked)
+
+- `template_principal_source` has two new constructors,
+  `principal_application_lower` and `principal_application_up`: the type of
+  the head reduces (`C.whred`) to `tUp p S (tProd nb sc pB D Q)`, a
+  `C.whnf` witness of that stuck lift is stored, and the result type is
+  `subst0 [a] Q` when `Sort.is_propositional sb = true`, respectively
+  `tUp pB sb (subst0 [a] Q)` when it is `false` (certificate rules N1, N2).
+  `template_principal_spine` has the twins `principal_spine_cons_lower`
+  and `principal_spine_cons_up` (branching on
+  `Sort.is_propositional a.(aa_scod)`).
+- `principal_exposure` keeps its two cases: in N1 and N2 the certified
+  type and the source type coincide by `whnf_reduct_unique`.
+- `Record template_reader_model` has four new fields, `reader_cons_lower`,
+  `reader_cons_up`, `reader_app_lower`, `reader_app_up`, whose head premise
+  is `reader_head Γ T (tUp p S (tProd nb sc pB D Q))`. All instances
+  (`template_split_reader_model`, `staged_principal_reader_model`, the two
+  carrier readers and the rebased reader of TemplateLNKernelConversion,
+  `template_trace_model`) prove them with the proofs of `reader_cons` and
+  `reader_app`: `trans` erases `tUp` (PCUICToTemplate.v l.28), so the
+  Template request is the same. No executable function is touched by this.
+- The false lemmas `template_lagree_product_shape`,
+  `template_principal_product_exposure`, `template_principal_app_source`
+  and `template_principal_spine_source` are deleted (they had no user
+  outside the file). `template_principal_source_exists` builds the source
+  of a fixpoint application from the certified spine
+  (`template_spine_principal_source`, `template_principal_mkApps`).
+- Views that exposed a product keep exposing one, but the reduction may
+  end at a term `W` with `trans W = trans (tProd ..)`: for the "up" twin
+  the product is `tProd na sA scod A (tUp pB scod Q)` at sort
+  `sort_of_product sA scod` (`cod_raise_out`), for the "lower" twin the
+  core product at sort `p` (`type_Lower`).
+
+### Executable changes
+
+- `template_sort_join` (TemplateConversionTwoContexts.v, used by
+  `template_join_step` of the Template split checker) gained the two mixed
+  cases `sProp, sType v => Some (sType v)` and
+  `sType u, sProp => Some (sType u)`, mirroring `PCUICArityRaise.sort_join`
+  (anticipated in step 0 (a) of the fourteenth session).
+- No other executable Template or LN function changed. No root theorem was
+  restated so far (the LN root theorems are not reached yet).
+
+### Changed statements in the patch (beyond the fourteenth session list)
+
+All internal unless said otherwise.
+- PrincipalReaders: the inductives and the record above; new
+  `template_principal_mkApps`, `template_spine_principal_source`; four
+  lemmas deleted (above).
+- SplitNeutrals: `Record template_split_spine_view` (new fields
+  `spine_product_sort`, `spine_end`, `spine_stop` on the end,
+  `spine_end_trans`; product typed at its own sort); new
+  `Record template_split_application_step` replacing
+  `template_application_certificates` in
+  `template_split_retained_application`, which takes a new first argument
+  `wfΣ`; new `template_stuck_lift_lower`, `template_stuck_lift_up`.
+- SplitValues: `ordinary_walk_cons` (end term `W`, stop witness, `trans`
+  equation, product sort, bound `csize red + csize stop < bound`);
+  `Record template_split_ordinary_step` likewise.
+- SplitTotality: new `template_lifted_product_chain` (a stopped type whose
+  lift core is a product is Chain related to a product with the same
+  Template translation). `template_backend_reader_product`,
+  `template_backend_reader_sort`, `template_backend_reader_inductive`
+  keep their statements.
+- SplitTypes: `template_split_inductive_conversion_iff` takes `hNorm`.
+- SplitInferred: `sort_family_of` has two families (Prop with Type, SProp);
+  the step lemmas `template_join_step_complete`,
+  `template_cumul_step_complete`, `template_cumul_step_total` take the
+  induction hypothesis `forall m, nf_core_size m < nf_core_size n -> goal m`
+  instead of the `nfProd` shaped one (the three theorems keep their
+  statements, by strong induction on `nf_core_size`); new
+  `nf_core_size_nf_up`, `nf_core_size_nf_prod`, `product_core_parts`.
+- UntypedHeadCompleteness: `product_normal_parts` concludes
+  `n = nf_prod ..`; `form_prod` also accepts `nfUp _ _ (nfProd ..)`;
+  `whnf_form_shape` takes `unlifted t`; field `case_neutral` of
+  `untyped_head_case_obligations`, `nonproduct_not_upA`,
+  `neutral_case_goal`, the `top` hypothesis of `eta_descent` and the
+  hypothesis in UntypedRecordCompleteness l.283 say
+  `lift_core H <> tProd ..` instead of `H <> tProd ..`.
+- UntypedNeutralCompleteness: `whnf_up_inner` has a fourth case (the body
+  of a stopped lift may be a product).
+- TemplateDirectInductive: `direct_below_propositional` is the implication
+  `is_propositional s = true -> is_propositional r = true`;
+  `direct_propositional_sorts_below` likewise;
+  `direct_prop_elimination_sorts_below` is the implication between the two
+  `ind_eliminations_subset` facts (new argument `kelim`).
+  `direct_block_sorts_complete_below` (public) is unchanged.
+- TemplateLNKernelConversion (Local lemmas): `encoded_cumul_progress_step`
+  and `encoded_cumul_complete_step` take the `nf_core_size` induction
+  hypothesis.
+- Statements unchanged with new proofs (twin bullets, `lagree` case order
+  prod, core, var, `type_ctor_inj_prod_free` with an explicit freeness
+  proof instead of the direct `hInj`): SplitMovable
+  `template_split_arity_side` (`tower_arity_whnf`), DeltaFreeQuotSoundness
+  `up_not_quot`, `arity_not_neutral`, UntypedRecordSoundness
+  `raise_prod_split`, UntypedNeutralSoundness `up_not_ind`,
+  UntypedCompletenessSteps `lift_core_whnf`, `values_complete`,
+  UntypedNeutralCompleteness `spine_certificates`, `eta_descent` (new eta
+  step below a stuck lift of a product), UntypedFixCompleteness
+  `spine_arg_certificates`, `fix_spine_certificates`,
+  TemplateDirectCheckCompleteness `direct_product_view_accepts`,
+  `direct_projection_accepts`, PCUICNestedPositivityNormalization
+  (`nested_positive_size_nf_prod`), and in TemplateLNKernelConversion
+  `counted_product_carrier`, `coupled_certified_product_progress`,
+  `coupled_inductive_chain`, `coupled_ordinary_inductive_agreement`,
+  `coupled_inductive_argument_bounds`, `neutral_core_certificate`,
+  `stopped_raised_product_erasure`, `simple_type_head_chain`,
+  `ranked_sorted_whnf_transport`.
+- The mass replacement `type_ctor_inj_X wfΣ hNorm hInj` was checked by
+  compilation at every site reached (all files but the LN ones after
+  l.22399).
+
+### The blocker: head dispatch of the LN completeness proof
+
+`ranked_nonproduct_simple_heads Γ lhs rhs` (l.22378) assumes
+`isProd lhs && isProd rhs = false` and derives that the lift cores are not
+both products. This is false now: a stopped head may be
+`tUp p S (tProd ..)` (`dn_whnf_up_prod`), which is not `isProd` although
+its core is a product and its Template translation is a product. The same
+dispatch on `PCUICAstUtils.isProd l && PCUICAstUtils.isProd h` is used
+from l.21816 to l.56163 (`ranked_rigid_sorted_heads` l.27898 and about 40
+statements: the `= false` side at l.27931, 30172, 34142, 35286, 35319,
+35528, 39602, 41901, 45757, 45851; the `= true` side at l.28206, 28256,
+28425, 29744, 30139, 35400, 36154, 36246, 36331, 36374, 36494, 39613,
+42099, 42159, 45906).
+
+The executable checker needs no change (hand argument): it sees the erased
+terms, so on a stuck lift of a product against a product (or two stuck
+lifts) it runs the product comparison, which is what `lagree_prod` asks
+(domain chain, codomain chains of the cores). The proof must follow:
+1. dispatch on `isProd (lift_core l) && isProd (lift_core h)` everywhere
+   (including `ranked_rigid_sorted_heads`), so that the "non product"
+   side keeps its proofs;
+2. on the product side, each lemma that does
+   `destruct l; try discriminate products` gets `tUp` cases. They cannot
+   be reduced to the plain case by replacing the head: the product with
+   the lift pushed into the codomain is only Chain related to the stuck
+   lift (different sort when `sort_of_product sA S <> S`), not convertible
+   at the same sort, and these lemmas carry `convSpec0 a l (tSort u)`,
+   `deep_type_whnf` certificates and rank bounds
+   (`case_product_children_fit`, `nf_core_size`) that are read off the
+   product certificate. Each of them (`ranked_ordinary_product_children`,
+   `ranked_sorted_progress_or_wait` with the constructor
+   `sorted_path_product`, `counted_product_heads_progress`,
+   `counted_split_product_residual`, `ranked_case_product_endpoints`, and
+   the ones behind l.36154 to 45906) has to be restated on the lift core
+   (typing through `lift_core_typing`, relation through
+   `lift_core_chain`, observation through `trans_lift_core`, certificate
+   through `deep_type_whnf_up_cases` / `deep_type_whnf_lift_core`).
+   Tools ready: `related_at_heads`, `sorted_related_chain`,
+   `template_lifted_product_chain`, `coupled_residual_answer` and
+   `carried_head` depend on heads only through `quote Γ _`, hence through
+   `trans`.
+This is a redesign of the product side of the LN completeness proof, not
+a local repair; it was not started. Whether the public LN theorems keep
+their statements is expected (no executable change) but not yet checked.
+
+### Remaining list
+
+TemplateLNKernelConversion from l.22399 (the dispatch above; the known
+later sites `chain_prod_core_absurd` about l.35619 and 50994,
+`tower_prod_whnf` about l.43798, `raise_prod_*` about l.44658),
+TemplateLNKernelTyping l.4244, TemplateLNInductiveArities and the other
+LN files, then task 3 (TO_REVIEW.md, `bk.sh pipeline`, `chain.sh i66
+i65`). Build tips: one rebuild of TemplateLNKernelConversion up to l.22399
+takes about five minutes; `chain_lagree` results must be destructed with
+explicit patterns (order prod, core, var); Ltac definitions cannot name
+run time hypotheses (pass the names as arguments); `Show.` prints only
+focused goals.
