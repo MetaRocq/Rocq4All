@@ -536,6 +536,7 @@ theories/template-typechecker/TemplateRecursiveInstancesTests.v
 ../guard/Nested/Checker/TemplateDirectContainerTyping.v
 ../guard/Nested/Checker/TemplateDirectListGuard.v
 ../guard/Nested/Checker/TemplateDirectListGuardSoundness.v
+../guard/Nested/Checker/TemplateMethodSubstitution.v
 ../guard/Nested/Checker/TemplateFunctionalFieldAccessibility.v
 ../guard/Nested/Checker/TemplateLeanGuard.v
 ../guard/Nested/Checker/TemplateListClosureSoundness.v

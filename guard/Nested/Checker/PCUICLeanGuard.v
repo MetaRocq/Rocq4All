@@ -201,10 +201,10 @@ Proof.
     { apply forallb_ext. intro a. unfold accessible. now rewrite access_view. }
     assert (obs : map (observe ds ctx) l = map (observe ds' ctx) l).
     { apply map_ext. intro a. apply seen. }
-    assert (checked : forallb (scan outer ds ar heads ctx []) l =
-                      forallb (scan outer ds' ar heads ctx []) l).
-    { clear args obs. induction X; [reflexivity|]. cbn [forallb]. now rewrite p, IHX. }
-    destruct (computed_method t); [now rewrite checked|].
+    assert (checked : forallb (actual outer #|ctx| #|ar| (scan outer ds ar heads ctx [])) l =
+                      forallb (actual outer #|ctx| #|ar| (scan outer ds' ar heads ctx [])) l).
+    { clear args obs. induction X; [reflexivity|]. cbn [forallb]. unfold actual at 1 3. now rewrite p, IHX. }
+    destruct (ordinary_head #|ctx| #|ar| t l); [now rewrite checked|].
     destruct t; try reflexivity.
     + now rewrite calls, checked.
     + rewrite checked, IHt. f_equal.
@@ -219,7 +219,7 @@ Proof.
     unfold tCaseBrsType in X0. generalize 0. induction X0 as [|br bs ih tail step]; intro i.
     + reflexivity.
     + cbn -[branch_slots observe scan]. f_equal; [|apply step].
-      unfold branch_slots. now rewrite known, seen, ih.
+      unfold actual, branch_slots. now rewrite known, seen, ih.
   - destruct m as [|d [|d' rest]]; try reflexivity. destruct n; [|reflexivity].
     unfold tFixType in X. inversion X as [|? ? [ty body] rest eq]; subst.
     now rewrite guarded, major, !body.

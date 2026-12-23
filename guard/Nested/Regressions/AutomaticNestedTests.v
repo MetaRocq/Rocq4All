@@ -202,7 +202,7 @@ Local Instance open_policy : GuardChecker := A.F.lookup_replay ReplayDepth.bound
 Example open_alignment :
   A.F.lookup_replayb ReplayDepth.bound E R.ambient captured = true /\
   ReplayCases.remaining E R.ambient captured (@guard_obligations open_policy E captured) = [] /\
-  A.F.lookup_replayb ReplayDepth.bound E [] (inst_mfix captured M.replace_method) = false.
+  A.F.lookup_replayb ReplayDepth.bound E [] (inst_mfix captured M.replace_method) = true.
 Proof. vm_compute. repeat split; reflexivity. Qed.
 
 Theorem open_witness :
@@ -222,11 +222,11 @@ Qed.
 Theorem substitution_failure flags : ~ @GuardCheckerCorrect flags open_policy.
 Proof.
   intro correct.
-  have ok : @fix_guard open_policy E R.ambient captured by vm_compute; reflexivity.
+  have ok : @fix_guard open_policy E [M.number] captured by vm_compute; reflexivity.
   pose proof (@guard_inst flags open_policy correct sprop_checker_flags _
-    Fix E M.prefix_wf [] R.ambient captured M.replace_method M.typed_method ok) as after.
-  change (A.F.lookup_replayb ReplayDepth.bound E [] (inst_mfix captured M.replace_method) = true) in after.
-  rw (proj2 (proj2 open_alignment)) in after. discriminate.
+    Fix E M.prefix_wf [] [M.number] captured M.replace_zero M.typed_zero ok) as after.
+  change (A.F.lookup_replayb ReplayDepth.bound E [] (inst_mfix captured M.replace_zero) = true) in after.
+  vm_compute in after. discriminate.
 Qed.
 End Open.
 End MutualCalls.

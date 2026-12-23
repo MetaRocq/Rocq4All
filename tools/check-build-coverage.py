@@ -62,6 +62,8 @@ EXTERNAL = {
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "guard/Nested/Regressions/MultipleBlocksTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "guard/Nested/Regressions/NestedReadbackTests.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "guard/Nested/Regressions/RegistryBoundary.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "guard/Nested/Regressions/AutomaticNestedTests.v":

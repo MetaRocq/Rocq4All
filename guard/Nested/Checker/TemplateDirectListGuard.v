@@ -68,11 +68,27 @@ Definition computed_method (f : term) :=
   | _ => false
   end.
 
-Definition method_head (f : term) :=
-  match f with tFix _ _ => true | _ => computed_method f end.
+(** A five-argument constant with a recursive fourth argument can
+    require the list-fold rule. In every other constant application,
+    inspect arguments as ordinary method inputs. *)
+Definition ordinary_head k n (f : term) (args : list term) :=
+  match f, args with
+  | tConst _ _, [_; _; _; step; _] => noccur_between k n step
+  | tConst _ _, _ => true
+  | _, _ => computed_method f
+  end.
 
-Definition replay_head (f : term) :=
-  match f with tRel _ => true | _ => method_head f end.
+Definition method_head k n (f : term) args :=
+  match f with tFix _ _ => true | _ => ordinary_head k n f args end.
+
+Definition replay_head k n (f : term) args :=
+  match f with tRel _ | tLambda _ _ _ => true | _ => method_head k n f args end.
+
+(** Erasure flattens a partially applied method into the same argument
+    list as the recursive result. Captured inputs may mention ambient
+    binders, but they must be in scope and avoid the mutual block. *)
+Definition actual outer k n (check : term -> bool) (x : term) :=
+  check x || independent_application outer k n x.
 
 (** [ctx] counts exactly the local binders, with the recursive block
     immediately outside them. Closed subterms cannot name a member.
@@ -102,19 +118,19 @@ Fixpoint scan outer ds arities (heads : bool) ctx pending (t : term) : bool :=
     independent_application outer k (length arities) ty && scan outer ds arities heads (Unknown :: ctx) [] b
   | [], tApp f args =>
     if independent_application outer k (length arities) t then true else
-    if computed_method f then
+    if ordinary_head k (length arities) f args then
       independent_application outer k (length arities) f &&
-      forallb (scan outer ds arities heads ctx []) args
+      forallb (actual outer k (length arities) (scan outer ds arities heads ctx [])) args
     else match f, args with
     | tRel n, _ =>
-      call_ok outer ds arities ctx n args && forallb (scan outer ds arities heads ctx []) args
+      call_ok outer ds arities ctx n args && forallb (actual outer k (length arities) (scan outer ds arities heads ctx [])) args
     | tLambda _ _ _, _ =>
-      forallb (scan outer ds arities heads ctx []) args &&
+      forallb (actual outer k (length arities) (scan outer ds arities heads ctx [])) args &&
       (independent_application outer k (length arities) f ||
        scan outer ds arities heads ctx (map (lambda_mark ds ctx) args) f)
     | tFix _ _, _ =>
       if independent_application outer k (length arities) f
-      then forallb (scan outer ds arities heads ctx []) args
+      then forallb (actual outer k (length arities) (scan outer ds arities heads ctx [])) args
       else forallb (accessible ds k) args &&
            scan outer ds arities heads ctx (map (observe ds ctx) args) f
     | tConst _ _, [a; q; b; s; xs] =>
@@ -133,7 +149,11 @@ Fixpoint scan outer ds arities (heads : bool) ctx pending (t : term) : bool :=
       | [] => true
       | b :: rest =>
         let fields := branch_slots ds ci.(ci_ind) i b (observe ds ctx c) in
-        scan outer ds arities heads (fields ++ ctx) [] b.(bbody) && branches (S i) rest
+        (* Rule instantiation can expose a captured value directly.
+           It must be scoped and cannot mention any member of this block. *)
+        let locals := fields ++ ctx in
+        actual outer (length locals) (length arities)
+          (scan outer ds arities heads locals []) b.(bbody) && branches (S i) rest
       end in branches 0 bs
   | [], _ => closedn k t
   end.

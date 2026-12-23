@@ -115,7 +115,9 @@ Lambdas referring to the block still need the descent check.
 `certificate_inst` transports a certificate for any nonempty block
 through a typed substitution between well-formed contexts.
 `witness_inst` supplies the resulting witness at the substituted
-block's erasure. Neither proof requires rerunning the executable.
+block's erasure. `NestedCertificate.validate` checks a single annotated
+block using the built-in routes of the stable policy. `validated_inst`
+transports its successful result without checking the instance again.
 [The typed regressions](Nested/Regressions/NestedMethodTyping.v) cover
 the ambient method, direct and higher-order identities, a let-bound
 identity and a lambda returning an outer variable.
@@ -136,6 +138,54 @@ emits exactly the substituted obligations. `replaced_typed` proves typing
 under the synchronized guard, while `stable_typed` transports the
 certificate under the separate stable policy. General substitution for
 arbitrary heads and blocks is a stronger property.
+
+[Method substitution](Nested/Checker/TemplateMethodSubstitution.v)
+also covers partially applied methods. Template flattens
+`((fun x y => x) captured) (f k)` into one argument list. The checker
+accepts the captured input when it is in scope and avoids the mutual
+block. It still checks descent for `f k`. The proof of
+`scan_subst_method` shows that only the substituted source arguments
+determine the decision for a supported head. These heads include
+variables, lambdas, local fixpoints, computed methods and constants.
+Five-argument constant applications whose fourth argument refers to
+the mutual block still go through the list eliminator check.
+
+`chain_scan` proves equality of the decisions before and after a
+simultaneous substitution for nested method applications built from
+local variables, captures and recursive calls of arbitrary arity. The
+selected major argument must be unchanged by substitution. This
+preserves rejection of calls on the original major.
+The [typed regression](Nested/Regressions/NestedMethodTyping.v) proves
+that substituting the partially applied function above preserves the
+exact obligations and gives a well-typed fixpoint.
+
+For complete mutual blocks, `guard_subst` proves that the direct descent
+decision is unchanged for the fragment described by `block`. Each member
+takes its major from a product telescope with a visible inductive head
+and matches on that major. Lambda domains and independent arguments may
+depend on the substituted context. Case predicates and scrutinees must
+be fixed by the substitution. The proof follows each branch under its
+own binders, including successive matches.
+
+`shape_subst` separately preserves the fixpoint shape test. With uniform
+relevance, successful direct and shape checks, and scoped methods with
+normalized application spines, `executable_subst` proves acceptance by
+`template_recursive_guard lean_template_guard`. `ErasedMethods.executable_inst`
+derives normalization automatically for methods erased from PCUIC.
+
+Rule expansion can change after substitution. For example, replacing
+`m` in a branch `m k` by `fun _ => captured` exposes the ambient variable
+`captured`. The checker accepts an independent branch result only when
+it is in scope and avoids the recursive binders. `branch_rule` proves
+that newly enabled expansions in this fragment preserve acceptance.
+`instantiate_subst` handles rules that already expanded before substitution.
+The
+[sibling regressions](Nested/Checker/TemplateNestedStructuralGuardTests.v)
+exercise two mutually recursive definitions under two matches. Replacing
+the method preserves acceptance on the smaller field and the direct
+guard rejects recursion on the original major. These results concern
+the guard decision. Recovering all typed PCUIC obligations for arbitrary
+accepted definitions remains open.
 
 ### Nonrecursive mutual blocks
 
@@ -319,6 +369,50 @@ a maximum, coincident operands, an offset and a concrete instance.
 
 ### Certificates for the Nested executable
 
+[NestedReadback](Nested/Model/NestedReadback.v) builds an annotated
+candidate from the erased block, the PCUIC prefix and the local context.
+It reads the signatures first, extends the context with all mutual
+members, and checks lambda bodies against the expected result type.
+Application annotations come from the function type. For cases, the
+reader uses the declaration to rebuild the predicate and branch contexts.
+It applies the same procedure to local fixpoints.
+
+The reader can fail or guess an incorrect annotation. `validate_sound`
+checks equality of the entire erasure and uses `CandidateTyping.certificate`
+to establish typing of every member. In [MultipleBlocks](Nested/Model/MultipleBlocks.v),
+`automatic_run` combines this validation with the Lean guard. It needs
+the registry but no list of candidate blocks. `automatic_blocks` and
+`automatic_inference` prove the witness and direct inference results for
+that decision. The [tests](Nested/Regressions/NestedReadbackTests.v)
+exercise an open mutual block, a second mutual block in method position,
+a local predecessor and rejection of a looping method.
+
+The erased kernel interface has no PCUIC prefix or annotated local
+context. [StagedReadback](Nested/Model/StagedReadback.v) implements a
+restricted guard for this interface. It reads the major argument's
+declaration and reconstructs a block of enumerations with no parameters,
+indices, projections or constructor arguments. `recover_exact` proves
+the reconstructed declaration agrees with the original using the arity
+and constructor equations of a well-formed environment. The validator
+checks a closed candidate in that single-declaration environment.
+Lookup agreement and weakening then transfer the proof to the original
+environment and local context. `nested_blocks` proves `direct_kernel_blocks`
+and `nested_environment` constructs the environment certificate given
+the standard kernel assumptions and flag agreement.
+
+This restricted guard accepts local fixpoints over enumerations.
+It rejects the natural-number examples at the declaration check because
+the successor constructor has a field. Those examples use the annotated
+prefix through `automatic_run`. Neither result proves universal coverage
+of the original erased Lean guard.
+
+[HiddenField.no_inverse](Nested/Regressions/NestedReadbackTests.v)
+shows why exact declaration recovery cannot extend to every field.
+Adding a reflexive universe lift to the type of the successor field gives
+a different well-formed PCUIC prefix with the same staged declarations.
+An erased guard accepting both would need a way to justify a representative
+in each environment. The two representatives may have different annotations.
+
 [CandidateTyping](Nested/Model/CandidateTyping.v) checks untrusted
 PCUIC annotations. It checks every signature, the extended fixpoint
 context, and each body against its lifted type. For cases it checks
@@ -328,10 +422,16 @@ It uses exact typing and selected beta conversions. Failure can mean
 that the annotation needs a conversion or term form outside this fragment.
 
 In [MultipleBlocks](Nested/Model/MultipleBlocks.v), `validates` looks
-for one candidate with exactly the requested erasure that passes both
-`CandidateTyping.block` and the guard and obligation checks. It skips
-invalid candidates. `validated_run` also requires the original Lean
-guard to accept. `validated_blocks` and `validated_inference` justify
+for one candidate with exactly the requested erasure that passes
+`CandidateTyping.certificate`. This checks the guard, fixpoint shape,
+annotations and obligations. It recursively checks local fixpoints in
+applications and in the obligations left by case replay, using the
+same guard policy in their local contexts. The size of the annotated
+fixpoint bounds the nesting depth. Exhausting the bound fails the check.
+`certificate_sound` gives a typing derivation for every member and
+`certificate_obligations` recovers the full obligation list. The
+validator skips invalid candidates. `validated_run` also requires the
+original Lean guard to accept. `validated_blocks` and `validated_inference` justify
 this check without assuming that any supplied candidate is typed.
 `validated_original_inference` applies to the unchanged executable on
 an input for which `validates` succeeds. The existing `certified_run`
@@ -343,7 +443,9 @@ Template syntax and does not run this validator.
 [The combined tests](Nested/Regressions/MultipleBlocksTests.v) cover
 an open mutual block with a captured method, rejection of a wrong
 sort and a corrupt predicate cache with the same erasure, and a
-successful search after an invalid candidate.
+successful search after an invalid candidate. `validated_nested_witness`
+checks a registered block used as a local method by another registered
+block, including the obligations of both.
 
 [RegistryBoundary](Nested/Regressions/RegistryBoundary.v) proves
 `FiniteRegistries.no_certificate` for every fixed finite registry

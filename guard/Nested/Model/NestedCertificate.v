@@ -4,7 +4,7 @@
 From Equations Require Import Equations.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
+From MetaRocq.PCUIC Require Import PCUICAst PCUICSize PCUICTyping PCUICCumulativitySpec
   PCUICContextInsertion PCUICFixObligation PCUICGuardSpecification PCUICPositivityDefault PCUICInstDef PCUICInstTyp.
 From MetaRocq.Template Require Ast.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
@@ -17,7 +17,7 @@ From MetaRocq.SafeChecker.GuardChecker Require Import TemplateLeanGuard
   PCUICGuardCorrectProofs PCUICFixShape
   TemplateStructuralGuard.
 From MetaRocq.SafeChecker Require Import TemplateGuardReadback TemplateRecursiveWellformed.
-From MetaRocq.SetModel Require Import CertifiedCallbacks ReplayCases.
+From MetaRocq.SetModel Require Import CertifiedCallbacks ReplayCases CandidateTyping.
 From MetaRocq.SetModel Require Import ReplayWitness.
 From MetaRocq.Template Require TemplateSyntaxSharing.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
@@ -136,6 +136,28 @@ Proof.
   - split; [constructor; now apply All_def_type_of_c|constructor; now apply All_def_body_of_c].
 Qed.
 
+
+(** Validate a single annotated block without requiring pre-typed
+    candidates. The executable only uses the built-in routes. The
+    resulting certificate transports under the full stable policy. *)
+Definition validate (Σ : global_env_ext) Γ mf :=
+  CandidateTyping.certificate Σ (fun _ => Base.accepts Σ.1) (size (tFix mf 0)) Γ mf.
+
+Lemma validate_members (Σ : global_env_ext) Γ mf :
+  wf_local Σ Γ -> validate Σ Γ mf = true ->
+  forall i d, nth_error mf i = Some d -> Σ ⨾ Γ ⊢ tFix mf i : d.(dtype).
+Proof.
+  exact (CandidateTyping.certificate_sound Σ (fun _ => Base.accepts Σ.1)
+    (fun _ _ h => or_introl h) (size (tFix mf 0)) Γ mf).
+Qed.
+
+Lemma validated_certificate (Σ : global_env_ext) Γ mf :
+  wf_local Σ Γ -> mf <> [] -> validate Σ Γ mf = true -> certificate Σ Γ mf.
+Proof.
+  intros local ne ok. destruct mf as [|d rest]; [contradiction|].
+  exact (necessary Σ Γ _ 0 _ (validate_members Σ Γ _ local ok 0 d eq_refl)).
+Qed.
+
 (** The typed representative can differ from the initial annotations,
     but its entire erasure, including all bodies, must be identical. *)
 Definition covers (Σ : global_env_ext) Γ raw :=
@@ -203,6 +225,17 @@ Proof.
   intros src dst sub ne cert. apply witness_at.
   exists (inst_mfix mf σ). split; [reflexivity|].
   exact (certificate_inst Σ Γ Δ σ mf src dst sub ne cert).
+Qed.
+
+
+Corollary validated_inst (Σ : global_env_ext) {wfΣ : wf Σ} ds Γ Δ σ mf :
+  wf_local Σ Γ -> wf_local Σ Δ -> Σ ⨾ Δ ⊢s σ : Γ ->
+  mf <> [] -> validate Σ Γ mf = true ->
+  direct_recursive_witness_at (Σ := Σ) (run Σ ds) Δ false
+    (map template_erased_definition (inst_mfix mf σ)).
+Proof.
+  intros src dst sub ne ok.
+  exact (witness_inst Σ ds Γ Δ σ mf src dst sub ne (validated_certificate Σ Γ mf src ne ok)).
 Qed.
 
 (** The same domain that fails for Structural is sufficient here.
