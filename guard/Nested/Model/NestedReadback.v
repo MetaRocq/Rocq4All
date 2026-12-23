@@ -132,6 +132,15 @@ Fixpoint read fuel : reader :=
     | Ast.tApp (Ast.tConstruct i j u) xs => construct rec Γ i j u xs
     | Ast.tApp f xs => fold_left (apply_one rec Γ) xs (rec Γ f None)
     | Ast.tCase ci p c bs => read_case rec Γ ci p c bs
+    | Ast.tProj p c =>
+      let? (a,T) := rec Γ c None in
+      match T with
+      | tInd _ u args =>
+        let? (_,id) := find p.(proj_ind) in
+        let? field := nth_error id.(ind_projs) p.(proj_arg) in
+        Some (tProj p u args (subst_instance_sort u field.(proj_sort)) a,
+          subst0 (a :: List.rev args) (subst_instance u field.(proj_type)))
+      | _ => None end
     | Ast.tFix raw i =>
       let? defs := block rec Γ raw in
       let? d := nth_error defs i in Some (tFix defs i,d.(dtype))

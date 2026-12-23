@@ -31,6 +31,7 @@ LOCAL = {
     "safechecker/benchmarks/ConversionBenchmarks.v": "conversion-benchmarks",
 }
 EXTERNAL = {
+    "pipeline/ReadbackExtract.v": "pipeline/Makefile readback_checker.exe (opt-in extraction)",
     "guard/Tests/Tree/ModelNestedListFixTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "tools/lean-arena-pipeline/extraction/Extract.v":
