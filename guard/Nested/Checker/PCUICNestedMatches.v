@@ -74,7 +74,7 @@ Definition unary i (m : mutual_inductive_body) :=
     | Some _, [z;s] =>
       (#|z.(cstr_args)| == 0) &&
       match s.(cstr_args) with
-      | [a] => (match a.(decl_body) with None => true | Some _ => false end) && (a.(decl_type) == ty i)
+      | [a] => (match a.(decl_body) with None => true | Some _ => false end) && (RecursionSyntax.strip_up a.(decl_type) == ty i)
       | _ => false
       end
     | _, _ => false
@@ -217,7 +217,7 @@ Lemma unary_view i m : unary i m = true ->
     nth_error m.(ind_bodies) i.(inductive_ind) = Some id /\
     Sort.is_propositional id.(ind_sort) = false /\ id.(ind_kelim) <> None /\
     id.(ind_ctors) = [z;s] /\ #|z.(cstr_args)| = 0 /\ s.(cstr_args) = [a] /\
-    a.(decl_body) = None /\ a.(decl_type) = ty i.
+    a.(decl_body) = None /\ RecursionSyntax.strip_up a.(decl_type) = ty i.
 Proof.
   unfold unary. intros ok. apply andb_prop in ok as [p ok].
   apply andb_prop in p as [p q]. apply eqb_eq in p,q. split; [assumption|]. split; [assumption|].

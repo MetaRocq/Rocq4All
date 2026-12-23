@@ -410,8 +410,32 @@ of the original erased Lean guard.
 shows why exact declaration recovery cannot extend to every field.
 Adding a reflexive universe lift to the type of the successor field gives
 a different well-formed PCUIC prefix with the same staged declarations.
-An erased guard accepting both would need a way to justify a representative
-in each environment. The two representatives may have different annotations.
+[HiddenField.both_typed](Nested/Regressions/NestedReadbackTests.v)
+proves that the same erased function, including a local predecessor
+applied to the recursive result, has a typed representative in each
+environment. The reader fills in the case contexts using each
+environment's constructor telescope. For a reflexive universe lift,
+replay checks the inner sort before applying the kernel's lowering
+rule. The descent proof uses the same recursive field through the lift.
+
+### Constant checking with an annotated prefix
+
+`StagedReadback.check_constant` runs the direct constant checker with
+the Nested guard. It takes the PCUIC prefix and its translated Template
+declarations. The Lean guard checks the staged input. The reader then
+rebuilds the block against the annotated prefix and validates the whole
+candidate, including local fixpoints. Validation runs in the empty
+context, so accepted blocks can appear under binders but cannot capture
+them. `prefix_sound` transfers the closed representative to the actual
+context. `annotated_blocks` supplies the pointwise kernel witnesses.
+`check_constant_sound` proves that successful checking returns the
+erasure of a well-typed constant under the kernel assumptions, prefix
+well-formedness, translation and retroknowledge conditions.
+
+The guard here depends on the annotated prefix. A fixed erased guard
+would have to work for every prefix translating to the same stage.
+The enumeration certificate above remains the one available to the
+fully erased environment checker.
 
 [CandidateTyping](Nested/Model/CandidateTyping.v) checks untrusted
 PCUIC annotations. It checks every signature, the extended fixpoint
