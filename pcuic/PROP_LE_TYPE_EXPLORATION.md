@@ -3060,3 +3060,92 @@ further rule is open.
 No certificate rule was added in this session; no Axiom, Admitted or
 Parameter. Nothing compiled is a hand argument. Hand arguments: lemma (i)
 (plan above) and the completeness for N1 to N5 (not examined).
+
+## Twelfth session: lemma (i) proved, twin determinism and producer complete for N1 to N5; first red file is PCUICErasureNormalDeterminism.v
+
+Work in progress patch: `metalean-handoff-20261204/r188/prople/wip-cprime4.patch`
+(diff against a832ec40f; apply with
+`git apply --exclude=pcuic/PROP_LE_TYPE_EXPLORATION.md`). It supersedes
+`wip-cprime3.patch`. The tree was restored to HEAD after saving the patch.
+
+### What compiles (single file harness builds, in build order)
+
+- PCUICNormalStructuralComplete.v: `BUILD OK pcuic (1 compiled) 23:53:43`
+- PCUICNormalComplete.v: `BUILD OK pcuic (1 compiled) 00:54:35`
+- PCUICNormalValueInjectivity.v, PCUICConstructorObserver.v (class (a) call sites)
+- PCUICNormalComparisonSteps.v: `BUILD OK pcuic (1 compiled) 01:16:40`
+- PCUICNormalComparisonInduction.v: `BUILD OK pcuic (1 compiled) 01:36:07`
+- PCUICNormalCaseComplete.v and the files between, without further change
+- PCUICComputationalNormalCertification.v: `BUILD OK pcuic (1 compiled) 01:45:09`
+
+First red file: PCUICErasureNormalDeterminism.v, last build
+`FAILED pcuic (1 errors) 01:48:35`, error in `up_code_clash`
+("Expected a single focused goal but 2 goals are focused", in the bullet
+after `depelim w`).
+
+### Lemma (i): PROVED
+
+`el_eqb_strict_at_sort` compiles with its statement unchanged, by the plan of
+the eleventh section: `whnf_form_cases` classifies the form of a weak head
+normal type, `el_kind_out_r` / `el_kind_out_l` are lemmas (ii) and (ii')
+(an `el_gen` equality between a form at a non propositional sort and one at a
+propositional sort forces the former to be outward), `whnf_prod_form_parts`
+is the body lemma, then a case analysis. It is no longer a risk.
+
+### N1 to N5: determinism and completeness done, no further rule
+
+- Twin determinism (`normal_derivation_determinism` in PCUICNormalComplete.v)
+  has the cases for the five rules, ported from the plain twin.
+- The comparison induction (`certified_neutral_whne_bridge`,
+  `certified_neutral_comparison_step`, `certified_constant_spine_type`)
+  handles the five rules; the internal inductive `whred_instantiate` got two
+  constructors for an application at a lifted propositional product.
+- The producer `computational_derivation_certification` emits the five
+  certified rules from the five plain ones. The head is lowered with
+  `type_Lower`, then `chain_product_collapse` on the two products gives the
+  chains of the components; for N2 and N4 the result is raised with
+  `type_Raise`, the needed `leq_sort pB sB` coming from
+  `certification_up_leq`. No further certificate rule was forced.
+- All use sites that the eighth section called class (c) in
+  PCUICNormalComparisonInduction.v and PCUICNormalValueInjectivity.v turned
+  out to have a neutral or core left type, so class (a)
+  (`type_ctor_inj_prod_free`) was enough. The only genuine mixed case is in
+  `type_product_declarative_comparison_step`, refuted with `el_kind_out_l`.
+
+### Open point found: `up_code_clash` is false as stated
+
+`up_code_clash {Δ t S s1 s2 A1 S2}` says that a weak head normal stuck lift
+`tUp s1 s2 A1` cannot have a body with the erasure of a non lift value former
+`t` typed at a sort equal to `s2`. With `dn_whnf_up_prod` the body can be a
+propositional product, and `t` can be the product at the larger sort whose
+codomain is lifted: both have the same erasure. This is exactly
+`conv_prod_up_out`, and the two forms agree (`nf_prod` moves the lift
+outward), so the erasure theorem is not threatened, but the lemma must get a
+product alternative (conclusion `False` replaced by: `A1` and `t` are
+products), and its two callers (about l.3346 and l.3623 of the patched file)
+must close the product case by comparing forms through
+`el_gen_nf_prod_intro` (new, in the same file) instead of by absurdity. This
+is the next step and it is a hand argument for now.
+
+### Remaining list, in build order
+
+1. PCUICErasureNormalDeterminism.v: `up_code_clash` and its two callers as
+   above; then the statements still mentioning `nfProd` (patched file
+   l.3441 of the original numbering, the `nj_normal_whnf` product lemma;
+   l.3728; helpers l.4601 and l.5282, to restate with `nf_prod` as was done
+   for `type_prod_erasure` and `certification_app_compatible`); the main
+   induction needs cases for N1 to N5 (`type_prod_erasure` already compiles
+   with `nf_prod`; `out_form_relevance` gives the side conditions).
+2. PCUICNormalComparisonEquivalence.v, PCUICTemplateVarianceTests.v and the
+   rest of pcuic until `bk.sh pcuic` is green; then template and export.
+
+### Trust and hand argument
+
+No certificate rule added, no change to `DeepTypeCtorInjStatement`,
+`deep_type_ctor_agree` or `DeepNormalizationIn`, no Axiom, Admitted or
+Parameter, no public theorem restated (`chain_conversion_at_sort` compiles
+unchanged). Changed internal statements are recorded, old and new text, in
+the twelfth subsection of the Prop <= Type section of TO_REVIEW.md inside
+the patch. Everything listed under "What compiles" is machine checked.
+Hand arguments: the repair of `up_code_clash` and the remaining cases of the
+erasure determinism proof for N1 to N5 (not examined beyond the first error).
