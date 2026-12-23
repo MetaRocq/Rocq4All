@@ -3188,3 +3188,343 @@ are blocked behind it.
   lines in the build artifact TemplateConversionFoundations.glob). 24 source
   files are newer than their objects from the earlier patch, among them
   TemplateConversionFoundations.v.
+
+## Fourteenth session: safechecker stage, step 0 (paper) and repair log
+
+Base: d33355879. "Read" means read in the sources, "hand" an argument made
+here and not compiled. This first part was written BEFORE any edit of the
+safechecker.
+
+### Step 0 (a): consumers of `leq_sort_kind` and `chain_sort_kind`
+
+Read (grep on `safechecker/theories`): `leq_sort_kind` is used only at
+l.71 and l.75 of PCUICSafeConversionElChains.v, both inside
+`chain_sort_kind`; `chain_sort_kind` has ONE consumer, `product_chain`
+(same file, l.418), in the branch where the codomain sorts `sb`, `sb'` are
+not `normal_sort_eqb`. There it is used to exclude mixed kinds, so that both
+codomain sorts are `sType` and the chain between the two products goes
+through `conv_up_Prod` on both sides at a common upper sort.
+
+Replacement (hand): both lemmas are deleted, nothing replaces them as a
+statement. `product_chain` keeps its statement and gets a case split on
+`Sort.is_propositional sb`, `Sort.is_propositional sb'`:
+- both false: the old proof, with the kind premise of `conv_up_Prod`
+  discharged by "both sorts are `sType`";
+- both true: the sorts are `sProp`/`sProp` or `sSProp`/`sSProp` (equal, so
+  this is the `normal_sort_eqb` branch) or `sProp`/`sSProp`; the last pair
+  is refuted by `chain_upper_conversion`-style common lower sort, or more
+  simply by the weak form `chain_sort_family` below;
+- mixed, say `sb = sProp`, `sb' = sType u'`: NEW derivable case. With
+  `U` a type sort above `sb'` and `sop sa' sb'`:
+  `Π A B` raises to `tUp sProp (sop sa U) (Π A B)`, which is
+  `Π A (tUp sProp U B)` by `conv_prod_up_out` (symmetric), then
+  `Π A' (tUp sb' U B')` by `conv_Prod` and the conversion of the lifted
+  codomains (`chain_conversion_at_sort`, unchanged), then
+  `tUp (sop sa' sb') U (Π A' B')` by `conv_up_Prod` (kinds agree: both
+  type sorts), then lowers to `Π A' B'`. The two outer sorts `sop sa U`
+  and `U` are equal universes (`sort_of_product_up`), so one retyping.
+The only kind fact still needed is the weak one: along a chain, being
+`sSProp` is preserved (`leq_sort` relates `sSProp` only to itself). I state
+it as `chain_sort_family` with `sort_family s := match s with sSProp => 0 |
+_ => 1 end` (proof: the old proof of `chain_sort_kind`).
+
+The other "false" lemmas of the earlier scratch work:
+- `sort_family_of` (TemplateConversionSplitInferred.v l.695): coarsen to
+  two families (`sSProp` against `sProp`/`sType`). Then `sort_join_family`,
+  `sort_family_join`, `leq_sort_family`, `eq_sort_family` are all TRUE
+  again with their texts unchanged, since `sort_join a b = None` iff
+  exactly one of the two is `sSProp`. Their consumer
+  `infer_template_conversion_backend_types` keeps its statement.
+- `template_sort_join` must mirror `PCUICArityRaise.sort_join` (two added
+  cases): the proofs use `change (template_sort_join a b) with (sort_join a b)`.
+- `direct_below_propositional` (TemplateDirectInductive.v l.556, equality
+  of kinds for a declared sort and a smaller inferred sort): replaced by
+  the implication "declared propositional implies inferred propositional"
+  (`leq_prop_is_propositonal`). Its consumers: (1)
+  `direct_smaller_sorts_below` uses exactly this direction and keeps its
+  statement; (2) `direct_prop_elimination_sorts_below` (equality of
+  `elim_sort_prop_ind` on declared and inferred sorts) becomes the
+  inclusion `ind_eliminations_subset (elim declared) (elim inferred)`;
+  (3) `direct_inductive_sorts_below` (the checker's sort test on declared
+  sorts implies the test on inferred sorts) keeps its statement by
+  transitivity of `ind_eliminations_subset`; (4) the public
+  `direct_block_sorts_complete_below` keeps its statement.
+
+### Step 0 (b): the executable side
+
+Template syntax has no `tUp`, so the outward rule is invisible in every
+checker input and in every executable comparison of Template terms; it only
+appears in the correctness proofs, where the PCUIC elaboration of a
+Template term carries lifts. Functions whose behaviour changes:
+
+1. Sort comparison. `template_prepared_leq_sort_dec`
+   (TemplateConversion.v l.186) is a decision of the spec `leq_sort`
+   written by `destruct s, s'` with `left; exact I` first: with the new
+   `leq_sort_` it answers "yes" on `sProp, sType _` with NO source change
+   (its comment "relates sorts of the same kind only" is stale). It feeds
+   `template_sort_leq`, used by the cumulativity worker
+   (`template_cumul_step`, TemplateConversionCumul.v l.103), the LN kernel
+   (`cumul_heads_sorts`, TemplateLNKernelConversion.v l.3005 and 4118) and
+   the spine interpolant (TemplateDirectCheck.v l.336). `leqb_sort_`
+   (common) already has the case. So `P : Prop` used where a `Type` is
+   expected is accepted by the sort head rule of the cumulativity check.
+2. Sort join. `template_sort_join` (TemplateConversionTwoContexts.v l.322)
+   gains `sProp, sType v => Some (sType v)` and the symmetric case
+   (inference mode comparison of two terms whose types are `Prop` and
+   `Type`: before, "no join", answer false; now compared at the type sort).
+3. Erased comparison of a product with lifted codomain and the lifted
+   product: nothing executable. Both elaborations erase to the same
+   Template product; the identification lives in `normal_form_eqb` /
+   `nf_prod` (pcuic, green) and in the chain lemmas (`product_chain`).
+4. Least sort. Inference already returns `sort_of_product sA sB`, which is
+   `sProp` for a `Prop` codomain; with (1) this least sort is accepted at
+   any `Type`. No change.
+5. Inductive declarations. `direct_prepared_inductive_sorts` is unchanged.
+   It is run on the INFERRED argument sorts; a declaration whose PCUIC
+   elaboration declares an argument at a type sort through a lift out of
+   `Prop` is inferred at `sProp`, so the checker can allow more
+   eliminations than that particular elaboration; soundness is unaffected
+   because the checker's own elaboration uses the inferred sorts
+   (`direct_constructor_encoding`: `map decl_sort = direct_constructor_sorts`),
+   and completeness holds by the inclusion of step 0 (a).
+6. NOT changed, flagged: the guard checker compares kinds with boolean
+   equality (`PCUICFixShape.v` l.525, 613, 637:
+   `Sort.is_propositional .. == Sort.is_propositional ..`) and
+   `TemplateLNNatShortcut.v` tests `negb (Sort.is_propositional s)`. These
+   are run on what the checker infers; they cannot reject an input that
+   was accepted before (see below), but a fixpoint whose branches mix a
+   proposition used at a `Type` may be rejected: possible incompleteness
+   on NEW inputs only, to be confirmed by the completeness proofs.
+
+Rejection of currently accepted inputs (hand): the two behaviour changes
+are monotone (`leq` false to true on one pair of sort shapes, `join` none
+to some on the same pairs). An answer of the sort comparison is consumed
+negatively in one place, `direct_spine_interpolant` (TemplateDirectCheck.v
+l.336: keep the inferred sort `X` if it is below the expected `A`, else
+`A`): on `Prop` against `Type` it now keeps `Prop` where it kept `Type`;
+before the change that input was then rejected by the final comparison
+(`Prop` against `Type` had no relation), so no accepted input changes.
+I found no input accepted before and rejected now.
+
+Statements against the spec: soundness is existential over the
+elaboration ("accepted implies some annotated derivation"), completeness
+is "the erasure of every derivable PCUIC judgment is accepted". With the
+feature both keep their texts; the new derivations (lifts out of `Prop`,
+`conv_prod_up_out`) enlarge the completeness obligation, which is where
+the repairs are expected.
+
+### Step 0 (c): counterexample hunt (soundness), hand
+
+- `F : Set := forall A : Prop, A`. Checker: body type inferred `sProp`
+  (`sort_of_product`), `leq_sort sProp (sType Set)`: accepted. Spec:
+  `tUp sProp Set (Π A:Prop. A) : tSort Set` by `type_Up`. Derivable.
+- A function `f : Π D. B'` with `B'` a proposition, expected at
+  `Π D. A'` with `A'` a type whose erasure is convertible to that of `B'`
+  (for instance a constant `c : Type := True`): the worker recurses under
+  the product and accepts by erased conversion. Spec: `A'` reduces to
+  `tUp sProp s True`, `Π D (tUp sProp s True)` is
+  `tUp sProp (sop sD s) (Π D True)` by `conv_prod_up_out`, and `f` is
+  retyped by `type_Up`. Derivable, and this is exactly the rule's purpose.
+- `Prop : Prop`: the type of `tSort sProp` is `tSort (super sProp)`, a
+  type sort, and `leq_sort (sType _) sProp` is still `False`. Rejected.
+- SProp target: `leq_sort sProp sSProp`, `leq_sort sSProp (sType _)` and
+  the join with `sSProp` are unchanged. Rejected.
+- `sort_of_product` with a `Prop` codomain used at a `Type`, then
+  eliminated: an inductive `I : Prop` with one constructor
+  `c : (forall A : Prop, A) -> I`. Inferred argument sort `sProp`, all
+  propositional, large elimination allowed, as in Rocq. If the user wrote
+  the argument at a type sort, Template syntax cannot express it (no
+  lift), so the checker still sees a proposition; the elaboration it
+  returns declares `sProp`. Sound. An argument that is a proposition only
+  after unfolding a constant declared in `Type` is inferred at the type
+  sort: conservative.
+- `elim_sort_prop_ind` reads stored sorts: in a `tCase` the checker reads
+  the stored `ind_kelim` of the environment, never recomputes it, and the
+  stored value was validated at declaration time against the elaboration's
+  own sorts. The return sort of the predicate is inferred (least), the
+  result is lifted outside the match. No gap found.
+- Universe polymorphism: `leq_sort sProp (sType u)` is `True` for every
+  `u` and every constraint set, and instantiation preserves the shape of a
+  sort (no sort variables in this tree; read:
+  `subst_instance_arity_relevant`). A check accepted at a polymorphic
+  declaration stays derivable at every instance.
+- Two types with the same erasure and different kinds, for instance
+  `id Prop P` and `id Type0 P`: the erasures differ in the argument
+  (`Prop` against `Type0`), the comparison rejects unless `id` unfolds, in
+  which case both sides reduce to `P` and the spec has the chain.
+
+Verdict of step 0: no soundness problem found; no public root theorem is
+expected to change; the repair proceeds. All of (b), (c) is a hand
+argument; the machine check is the recompilation of the unchanged
+soundness and completeness statements.
+
+### Repair log (fourteenth session): NOT green, stopped on a design point
+
+State: the tree is restored to d33355879 for safechecker; the work is in
+`/home/rocq4lean/metalean-handoff-20261204/r188/prople/wip-safe1.patch`
+(`git diff d33355879 -- safechecker`, 37 files, +1219 -168, no new file;
+apply with `git apply`). With the patch, 447 of 478 files compile. No
+Axiom, Admitted, Parameter or Extract Constant was added; the texts of
+`DeepTypeCtorInjStatement`, `deep_type_ctor_agree`, `DeepNormalizationIn`,
+the spec rules and the certificate rules are untouched.
+
+FIRST RED FILE (with the patch):
+`safechecker/theories/template-cumulativity-checker/TemplateConversionPrincipalReaders.v`
+l.665, `template_lagree_product_shape`
+(`lagree Γ (tProd na sa sb A B) H -> {nb sc sd D E & H = tProd nb sc sd D E}`).
+It is FALSE under `conv_prod_up_out`: `lagree_prod` only gives
+`lift_core H = tProd ..`, and `H` can be the stuck lift
+`tUp sProp S (tProd ..)`.
+
+This is not a script repair. The consumer
+`template_principal_product_exposure` (l.670: a term with two types, one
+of them a product, has an inferred type that weak head reduces to a
+product) is false too: a variable `h : tUp sProp S (tProd na sA sProp A Q)`
+is typable at the product `tProd na sA s'' A (tUp sProp s'' Q)`. Such a
+head is reachable from Template input, for instance `x : id Type1 F`
+with `F := forall A : Prop, A` (the elaboration lifts `F` in the argument
+of `id`), then `x P`. Hence `template_principal_app_source`,
+`template_principal_spine_source` and
+`Theorem template_principal_source_exists` (every certified neutral has a
+`template_principal_source`) fail for the present inductive
+`template_principal_source` (l.49), whose application constructors demand
+`C.whred Σ Γ T (tProd ..)`.
+
+Design needed (NOT done, to be decided before resuming):
+1. new constructors of `template_principal_source` and
+   `template_principal_spine` exposing a product through a stuck lift
+   (`C.whred Σ Γ T (tUp p S (tProd nb sc pB D Q))`; result `Q{0:=a}` when
+   the annotated codomain sort is propositional, `tUp pB sb (Q{0:=a})`
+   otherwise, as in `dn_neutral_app_lower` / `dn_neutral_app_up` and the
+   two spine twins);
+2. a third case of `principal_exposure` (l.244) or a statement through
+   `lift_core`, since the certificate type and the source type then
+   differ by a lift of a non inductive;
+3. matching fields in `Record template_reader_model` (l.117). On the
+   Template side they should be provable with no executable change: the
+   translation erases lifts, so `trans (tUp p S (tProd nb sc pB D Q))` is
+   the Template product and `trans (tUp pB sb X) = trans X`. This is
+   exactly where "the outward rule is invisible in Template syntax" has
+   to be PROVED. Instances to extend: `template_split_reader_model`
+   (TemplateConversionSplitNeutrals.v l.1354), `staged_principal_reader_model`
+   (TemplateStaged.v l.2413), three in TemplateLNKernelConversion.v
+   (l.19181, 19270, 42530), `template_trace_model`;
+4. the two absurd bullets written in the patch for the twin rules in
+   `template_model_reader_in_context` and
+   `template_model_spine_reader_in_context` become real cases; other users:
+   TemplateConversionSplitValues.v l.2963, 3014, 3034, 3325,
+   TemplateConversionSplitTotality.v l.591, TemplateStaged.v l.2465 to 2530.
+No public root theorem has been seen to need weakening so far, but this
+point decides it for the Template checkers, and it is not reached yet.
+
+Remaining files (stale with the patch, in build order; most are only
+downstream of the red file, the known real sites are marked):
+TemplateConversionPrincipalReaders (RED), TemplateConversionSplitTotality
+(`raise_prod_target` l.1567, `whnf_conv_sort` needs `hNorm` l.1519 to
+1538), TemplateConversionSplitTypes (direct `hInj` l.2611),
+TemplateConversionSplitValues (two `positive_head_tags_agree` calls
+already patched, not compiled), TemplateConversionSplitInferred and
+TemplateConversionTwoContexts if rebuilt (`template_sort_join`,
+`sort_family_of`: planned in step 0 (a), NOT yet edited; they compiled
+because nothing upstream forced the false lemmas yet: check),
+TemplateConversionSplitMovable l.229 (`tower_prod_whnf` is a sum now),
+TemplateDirectArityCheck, TemplateDirectArityCheckCompleteness,
+TemplateNatZeroHead, TemplateNatSuccessorNumeral,
+TemplateDirectCheckCompleteness (`raise_prod_*` l.600), TemplateDirectInductive
+(`direct_below_propositional`, plan in step 0 (a), not edited),
+TemplateDirectInductiveCorrectness, TemplateStaged,
+TemplateNestedPositivityLinks, TemplateNestedPositivitySoundness,
+TemplateKernelView, TemplateNestedInductive, TemplateNestedKernel,
+TemplateNestedPositivityTests, UntypedCompletenessSteps,
+UntypedConversionSoundness, UntypedFixSoundness, UntypedMovableInductives,
+UntypedMovableConstructors, UntypedGlobalCompleteness,
+UntypedHeadCompleteness (`raise_prod_*` l.820), UntypedNeutralSoundness
+(direct `hInj` l.218), UntypedNeutralCompleteness (l.751),
+UntypedRecordCompleteness, UntypedRecordSoundness,
+TemplateLNKernelConversion (`raise_prod_*` l.11613, 18749, 44658;
+`chain_prod_core_absurd` l.35619, 50994; `tower_prod_whnf` l.43798),
+TemplateLNKernelTyping (l.4244), TemplateLNInductiveArities, then the
+pipeline package. The mass replacement
+`type_ctor_inj_X hInj` to `type_ctor_inj_X wfΣ hNorm hInj` (about 27 sites)
+guessed the local names and is unverified in the files above.
+
+Correction of step 0. Two claims above were wrong or incomplete:
+- (a) the kind lemmas were not deleted: `sort_kind` was made coarse
+  (SProp 0, Prop and Type 1) and `leq_sort_kind`, `chain_sort_kind` keep
+  their texts;
+- (b) "the erased comparison is not executable" holds for the Template
+  checkers only. The PCUIC view checker (pcuic-typechecker, terms with
+  `tUp`, with a totality proof) needed EXECUTABLE changes, all in
+  PCUICSafeConversionView.v unless said otherwise:
+  1. `recursive_computational_head_body`: a lift of a product steps
+     inside the product only when the two sorts have the same kind;
+  2. `guarded_whnf_head_using`: a lift of a product out of the
+     propositions is recognized as a whnf (`dn_whnf_up_prod`);
+  3. `el_dispatch`: dispatches on `is_prod (lift_core X)`; two sides whose
+     cores are products are compared after peeling the stuck lift
+     (new measure lemma `el_side_peel`), instead of being rejected;
+  4. `try_origin_head_rejection`: a product against a lift is no longer
+     rejected by head tags;
+  5. new stage `try_origin_mixed_optional` (after the head rejection in
+     `try_origin_value_heads`): a product against a lifted product at a
+     sort is decided by the chain comparison, with totality lemma
+     `try_origin_mixed_optional_total` and a new field `stopped_mixed`;
+  6. PCUICNormalization.v: the normalizer returns `nf_prod` forms and
+     tests the head type of an application against `nf_prod`. Open: it
+     only accepts a head whose type is a raw product, so it may be
+     incomplete on the twin application rules (not examined).
+  These are all behaviour changes on terms containing a lifted product
+  only; no input accepted before was seen to be rejected.
+
+Changed statements in the patch (to be copied into TO_REVIEW.md when
+the package is green; none is a public root theorem):
+- ElChains `sort_kind`: `sType _ => 2` became `sType _ => 1`.
+- ElChains `chain_prod_core_absurd`: `is_prod W <> is_prod Z` became
+  `is_prod (lift_core W) <> is_prod (lift_core Z)` (old one false).
+- ElChains `chain_cores`: hypothesis `is_prod W = false` became
+  `is_prod (lift_core W) = false`.
+- ElChains `stuck_lifts_conversion`: same text, now after
+  `Context hComp` (extra section argument).
+- ElChains new: `is_prod_core_false`, `whnf_up_prod_kinds`,
+  `whnf_up_prod_source`, `same_sort_family`, `product_chain_lifted_kind`,
+  `product_chain_out`. `product_chain`, `product_chain_lifted`,
+  `deep_type_core`: statements unchanged, new proofs (mixed kinds
+  through `conv_prod_up_out`).
+- PCUICConversionCongruence `prod_components_conversion_inverse` and View
+  `sort_conversion_universe_agreement`, `reject_disagreeing_types`: same
+  text, now depend on the section variable `hNorm`.
+- View `el_cores`: new parameter `cX : is_prod (lift_core X) = false`.
+- View `positive_normal_head_tag`: conclusion gains the disjunct
+  `source_head_tag t = 2 /\ form_head_tag n = 8`.
+- View `positive_head_tags_agree`: new hypothesis `unmixed` excluding the
+  tag pairs (2,8) and (8,2).
+- View new: `nf_prod_eqb_codomains`, `el_side_peel`,
+  `try_origin_mixed_optional`.
+- HeadComparison `try_origin_head_rejection_total`: new hypothesis
+  `unmixed` (boolean form). `failed_head_tags_agree`: conclusion became
+  equal tags or the pair (2,8) or (8,2). `tower_head_total`: new
+  hypothesis `up_core C = tSort l`. New `try_origin_mixed_optional_total`.
+- HeadProgress `ordinary_body_up_prod`: new hypothesis
+  `Sort.is_propositional s = Sort.is_propositional s'`.
+- AttemptTotal record `value_dispatch_stopped`: new field `stopped_mixed`.
+- PCUICNormalization `normalize_term_function`,
+  PCUICNormalizationCompleteness `normalize_application_neutral_success`,
+  PCUICNormalizationCertificateTypes `certified_inferred_product_cache`:
+  `nfProd ..` became `nf_prod ..`.
+- PCUICCertifiedNormalComputation new: `el_nf_prod_unfold`,
+  `computational_lift_prod_type`.
+- TemplateConversionHeadRanks `template_wrap_frame_stops`: the shape
+  hypothesis also excludes `tProd`.
+- PCUICNativeTypingPositivityTests: new
+  `native_conv_prod_up_out_constructor_positive`, indices from 37 shifted.
+- Statements unchanged with new proofs: `product_codomain_raise`
+  (Foundations), `disagreeing_type_formers_refuted`,
+  `value_former_neutral_refuted`, `el_dispatch_total`,
+  `positive_dispatch_not_stopped`, `certified_deep_derivation_computation`
+  (five twin bullets), the `retained_*_requests` lemmas (twin bullets).
+
+Not done: `bk.sh pipeline`, step 2 (chain.sh i66 i65, new tests). Build
+tips: the safechecker makefile is `Makefile.safechecker`; the Rocq MCP
+does not load here (Dynlink error), goals are read with a `Show.`
+sentence in the build log; new certificate cases go in extra bullets at
+the end of an induction, never in a trailing `all:`.
