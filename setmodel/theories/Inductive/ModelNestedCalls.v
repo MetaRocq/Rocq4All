@@ -136,7 +136,7 @@ Lemma selected_mark outer ds defs ctx k d actuals heads :
 Proof.
   intros hd check.
   assert (bound : k < length defs) by (apply nth_error_Some; congruence).
-  cbn [DirectList.scan DirectList.computed_method] in check. unfold DirectList.independent_application in check.
+  cbn [DirectList.scan DirectList.ordinary_head DirectList.computed_method] in check. unfold DirectList.independent_application in check.
   rewrite (reference_occurs ctx defs k d actuals hd) in check. cbn [andb] in check.
   apply andb_true_iff in check as [check _].
   unfold DirectList.call_ok, reference, arities in check.
@@ -253,11 +253,12 @@ Qed.
 Lemma scan_arm outer ds ars ctx ci p c brs k br :
   DirectList.scan outer ds ars true ctx [] (Ast.tCase ci p c brs) = true ->
   nth_error brs k = Some br ->
-  DirectList.scan outer ds ars true
-    (branch_slots ds ci.(BasicAst.ci_ind) k br (observe ds ctx c) ++ ctx) [] br.(Ast.bbody) = true.
+  let locals := branch_slots ds ci.(BasicAst.ci_ind) k br (observe ds ctx c) ++ ctx in
+  DirectList.actual outer (length locals) (length ars)
+    (DirectList.scan outer ds ars true locals []) br.(Ast.bbody) = true.
 Proof.
-  cbn [DirectList.scan DirectList.computed_method]. intros h lookup. apply andb_true_iff in h as [_ h].
-  revert h. replace k with (0 + k) at 1 by reflexivity. generalize 0 as start.
+  cbn [DirectList.scan DirectList.ordinary_head DirectList.computed_method]. intros h lookup. apply andb_true_iff in h as [_ h].
+  revert h. replace k with (0 + k) by reflexivity. generalize 0 as start.
   induction brs as [|b rest ih] in k, lookup |- *; intros start h; destruct k; try discriminate.
   - injection lookup as ->. rewrite Nat.add_0_r. now apply andb_true_iff in h as [h _].
   - rewrite Nat.add_succ_r. apply (ih k lookup (S start)).
@@ -393,7 +394,7 @@ Inductive aligned : list guard_slot -> list guard_slot -> Ast.term -> rhs -> ZFS
     (∀ x ∈ A, aligned ctx [] (Ast.tApp f args) (K x) C) ->
     aligned ctx [] (Ast.tApp f args) (fun rec => K (F rec) rec) C
 | al_arg ctx j args i a F A (K : ZFSet -> rhs) C :
-    DirectList.replay_head j = true -> nth_error args i = Some a -> aligned ctx [] a F A ->
+    DirectList.replay_head #|ctx| #|arities defs| j args = true -> nth_error args i = Some a -> aligned ctx [] a F A ->
     (∀ x ∈ A, aligned ctx [] (Ast.tApp j args) (K x) C) ->
     aligned ctx [] (Ast.tApp j args) (fun rec => K (F rec) rec) C
 (** A local singleton fix has its own major. For the inner induction
@@ -464,23 +465,29 @@ Qed.
 (** The three application rules all inspect the actuals unless the
     entire application is independent of the recursive block. *)
 Local Lemma checked_actual ctx f args i a :
-  (match f with Ast.tLambda _ _ _ | Ast.tRel _ | Ast.tFix _ _ => true
-                | _ => DirectList.computed_method f end) = true ->
+  DirectList.replay_head #|ctx| #|arities defs| f args = true ->
   nth_error args i = Some a ->
   checked_or_free ctx [] (Ast.tApp f args) -> checked_or_free ctx [] a.
 Proof.
   intros kind ha [scan|free].
-  - cbn [DirectList.scan] in scan.
+  - assert (inputs : forallb (DirectList.actual outer #|ctx| #|arities defs|
+        (DirectList.scan outer ds (arities defs) true ctx [])) args = true ->
+        checked_or_free ctx [] a).
+    { intro all. pose proof (proj1 (forallb_forall _ _) all a (nth_error_In _ _ ha)) as h.
+      apply orb_true_iff in h as [h|h]; [now left|right].
+      now apply andb_true_iff in h as [h _]. }
+    cbn [DirectList.scan] in scan.
     destruct (DirectList.independent_application _ _ _ _) eqn:free.
     + right. apply andb_true_iff in free as [free _]. apply andb_true_iff in free as [_ all].
       exact (proj1 (forallb_forall _ _) all a (nth_error_In _ _ ha)).
-    + destruct f; try discriminate;
-        try (apply andb_true_iff in scan as [left_scan right_scan]);
-        try solve [left; first [exact (proj1 (forallb_forall _ _) left_scan a (nth_error_In _ _ ha))|exact (proj1 (forallb_forall _ _) right_scan a (nth_error_In _ _ ha))]].
-      cbn [DirectList.computed_method] in scan.
-      match type of scan with context [if ?test then _ else _] => destruct test eqn:head end.
-      * left. exact (proj1 (forallb_forall _ _) scan a (nth_error_In _ _ ha)).
-      * apply andb_true_iff in scan as [paths _]. right. apply accessible_free.
+    + destruct (DirectList.ordinary_head _ _ _ _) eqn:ordinary.
+      { apply andb_true_iff in scan as [_ checks]. now apply inputs. }
+      destruct f; cbn [DirectList.replay_head DirectList.method_head] in kind;
+        try congruence.
+      * apply andb_true_iff in scan as [_ checks]. now apply inputs.
+      * apply andb_true_iff in scan as [checks _]. now apply inputs.
+      * destruct (DirectList.independent_application _ _ _ (Ast.tFix _ _)); [now apply inputs|].
+        apply andb_true_iff in scan as [paths _]. right. apply accessible_free.
         exact (proj1 (forallb_forall _ _) paths a (nth_error_In _ _ ha)).
   - right. apply andb_true_iff in free as [_ all].
     exact (proj1 (forallb_forall _ _) all a (nth_error_In _ _ ha)).
@@ -501,7 +508,11 @@ Local Lemma checked_arm ctx ci p c brs k br :
   checked_or_free (branch_slots ds ci.(BasicAst.ci_ind) k br (observe ds ctx c) ++ ctx)
     [] br.(Ast.bbody).
 Proof.
-  intros [h|h] member; [left; eapply scan_arm; eauto|right].
+  intros [h|h] member.
+  { pose proof (scan_arm _ _ _ _ _ _ _ _ _ _ h member) as ok.
+    apply orb_true_iff in ok as [ok|ok]; [now left|right].
+    now apply andb_true_iff in ok as [ok _]. }
+  right.
   apply andb_true_iff in h as [_ arms].
   apply forallb_forall with (x := br) in arms; [|exact (nth_error_In _ _ member)].
   rewrite length_app. unfold branch_slots.
@@ -570,14 +581,14 @@ Proof.
     exact (use (dst k) single ht (ih id k cd pv iv bs hi hk hp hv hf ea ex fields
       (checked_arm _ _ _ _ _ _ _ scan hs))).
   - apply ih. destruct scan as [scan|free].
-    + cbn [DirectList.scan DirectList.computed_method] in scan.
+    + cbn [DirectList.scan DirectList.ordinary_head DirectList.computed_method] in scan.
       destruct (DirectList.independent_application _ _ _ _) eqn:free.
       * right. apply andb_true_iff in free as [free _]. now apply andb_true_iff in free as [free _].
       * destruct f; try discriminate.
         -- apply andb_true_iff in scan as [_ scan]. apply orb_true_iff in scan as [free_head|checked].
            ++ right. now apply andb_true_iff in free_head as [absent _].
            ++ now left.
-        -- cbn [DirectList.computed_method] in scan.
+        -- cbn [DirectList.ordinary_head DirectList.computed_method] in scan.
       match type of scan with context [if ?test then _ else _] => destruct test eqn:head end.
            ++ right. now apply andb_true_iff in head as [absent _].
            ++ left. now apply andb_true_iff in scan as [_ scan].
@@ -592,9 +603,9 @@ Proof.
   - refine (branch_bind D T F A K C (ih _) (fun x hx => cont x hx scan)).
     eapply checked_actual; [|exact ha|exact scan]. reflexivity.
   - refine (branch_bind D T F A K C (ih _) (fun x hx => cont x hx scan)).
-    eapply checked_actual; [|exact ha|exact scan]. now destruct f.
+    eapply checked_actual; [|exact ha|exact scan]. now destruct f; try discriminate.
   - refine (branch_bind D T F A K C (ih _) (fun x hx => cont x hx scan)).
-    eapply checked_actual; [|exact ha|exact scan]. now destruct j.
+    eapply checked_actual; [|exact ha|exact scan]. assumption.
   - refine (nested_induction g key decl ui v level ann ind
       (fun i b y => forall r, valid i b y r -> branch_ih D T (F i b y r) (C i b y r))
       _ j a x mem e dom).
@@ -606,7 +617,7 @@ Proof.
   - destruct scan as [scan|free].
     2: { cbn [Ast.noccur_between forallb] in free. rewrite rec_cb in free.
          repeat rewrite andb_true_iff in free. intuition discriminate. }
-    cbn [DirectList.scan DirectList.computed_method] in scan. unfold DirectList.independent_application in scan.
+    cbn [DirectList.scan DirectList.ordinary_head DirectList.computed_method] in scan. unfold DirectList.independent_application in scan.
     cbn [Ast.noccur_between forallb] in scan. rewrite rec_cb, open_cb in scan.
     repeat rewrite andb_false_r in scan.
     cbn [andb orb] in scan. apply andb_true_iff in scan as [h body].

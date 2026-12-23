@@ -366,11 +366,24 @@ Proof.
     cbn [canonical]. now rw - (ix cx) - (iy cy).
 Qed.
 
+Local Lemma emitted_actual ds h out zero p :
+  actual 1 5 1 (scan 1 ds [0] true (scope h) []) (trans (emit out zero p)) =
+  checked ds h out zero p.
+Proof.
+  unfold actual, checked. destruct p; try reflexivity;
+    cbn [emit ap trans PCUICToTemplate.trans Ast.mkApps scan scope length];
+    match goal with |- context [if ?c then _ else _] =>
+      destruct c; [reflexivity|now rw orb_false_r] end.
+Qed.
+
 Lemma checked_join ds h out zero x y :
   checked ds h out zero (Join x y) =
   if independent_application 1 5 1 (trans (emit out zero (Join x y))) then true
   else checked ds h out zero x && (checked ds h out zero y && true).
-Proof. reflexivity. Qed.
+Proof.
+  rw - (emitted_actual ds h out zero x) - (emitted_actual ds h out zero y).
+  reflexivity.
+Qed.
 
 Lemma scan_canonical ds h out zero p :
   admissible p = true -> checked ds h out zero p = true -> p = canonical p.
@@ -392,6 +405,32 @@ Proof.
   - discriminate.
 Qed.
 
+Local Definition folded out zero recursor p :=
+  Ast.tApp (Ast.tConst recursor [])
+    [trans tree; Ast.tConst out []; Ast.tConst zero [];
+     trans (make_callback out zero p); Ast.tRel 0].
+
+(** A recursive callback must take the eliminator route. *)
+Local Lemma scan_fold ds out zero recursor p :
+  Ast.noccur_between 5 1 (trans (emit out zero p)) = false ->
+  let ctx := [Subterm [] [0]; Subterm [0] []] in
+  let h := list_fold_head ds ctx (Ast.tConst recursor []) (Ast.tRel 0) in
+  scan 1 ds [0] true ctx [] (folded out zero recursor p) =
+  (Ast.closedn 5 (trans (emit out zero p)) && true ||
+   descends 0 h && checked ds h out zero p).
+Proof.
+  intros absent ctx h.
+  have free : independent_application 1 2 1 (folded out zero recursor p) = false.
+  { unfold independent_application. apply andb_false_iff. left.
+    change (Ast.noccur_between 5 1 (trans (emit out zero p)) && (true && true) = false).
+    now rw absent. }
+  unfold folded in *. cbn [scan].
+  match goal with |- context [ordinary_head ?k ?n ?f ?args] =>
+    assert (step : ordinary_head k n f args = false) by exact absent;
+    rw step free end.
+  reflexivity.
+Qed.
+
 Lemma guarded_canonical ds out zero recursor p :
   staged_completed_lookup ds nm_target =
     PCUICToTemplate.trans_global_decl nm_target (InductiveDecl (finite_target nm_target nft_list_families)) ->
@@ -407,20 +446,23 @@ Proof.
     | _ => {| Ast.bcontext := []; Ast.bbody := Ast.tRel 0 |}
     end).
   pose (fields := branch_slots ds (mkInd nm_target 0) 0 arm (Subterm [0] [])).
-  change (scan 1 ds [0] true (fields ++ [Subterm [0] []]) [] arm.(Ast.bbody)
+  change (actual 1 (length (fields ++ [Subterm [0] []])) 1
+      (scan 1 ds [0] true (fields ++ [Subterm [0] []]) []) arm.(Ast.bbody)
     && true = true) in g.
   assert (field : fields = [Subterm [] [0]]).
   { unfold fields, branch_slots, known_inductive. cbn [inductive_mind]. rw target. reflexivity. }
   rw field in g. apply andb_true_iff in g as [g _].
+  apply orb_true_iff in g as [g|free].
+  2: { apply andb_true_iff in free as [absent _].
+       change (Ast.noccur_between 5 1 (trans (emit out zero p)) && (true && true) = true) in absent.
+       apply andb_true_iff in absent as [absent _]. exact (independent_canonical _ _ _ absent). }
   pose (h := list_fold_head ds [Subterm [] [0]; Subterm [0] []]
     (Ast.tConst recursor []) (Ast.tRel 0)).
-  change ((if independent_application 1 2 1 arm.(Ast.bbody) then true else
-    Ast.closedn 5 (trans (emit out zero p)) && true ||
-    descends 0 h && checked ds h out zero p) = true) in g.
-  destruct (independent_application _ _ _ _) eqn:free.
-  { apply andb_true_iff in free as [free _].
-    change (Ast.noccur_between 5 1 (trans (emit out zero p)) && (true && true) = true) in free.
-    repeat rw andb_true_r in free. exact (independent_canonical _ _ _ free). }
+  destruct (Ast.noccur_between 5 1 (trans (emit out zero p))) eqn:absent.
+  { exact (independent_canonical _ _ _ absent). }
+  change (scan 1 ds [0] true [Subterm [] [0]; Subterm [0] []] []
+    (folded out zero recursor p) = true) in g.
+  rw (scan_fold _ _ _ _ _ absent) in g.
   apply orb_true_iff in g as [a|a]; apply andb_true_iff in a as [l r].
   - exact (closed_canonical _ _ _ l).
   - exact (scan_canonical _ _ _ _ _ good r).
@@ -509,6 +551,15 @@ Context (ds : template_staged_declarations)
   (declared : staged_completed_lookup ds recursor =
     PCUICToTemplate.trans_global_decl recursor (ConstantDecl fold_decl)).
 
+Local Lemma generated_scope out zero p :
+  Ast.closedn 7 (trans (emit out zero (canonical p))) = true.
+Proof.
+  induction p as [n| | |x ix y iy]; try reflexivity.
+  change (Ast.closedn 7 (trans (emit out zero (canonical x))) &&
+      (Ast.closedn 7 (trans (emit out zero (canonical y))) && true) = true).
+  now rw ix iy.
+Qed.
+
 Theorem guard_generated out zero p :
   guard 1 ds (map template_erased_definition (block out zero recursor (canonical p))) = true.
 Proof.
@@ -522,17 +573,24 @@ Proof.
       | _ => {| Ast.bcontext := []; Ast.bbody := Ast.tRel 0 |}
       end).
     pose (fields := branch_slots ds (mkInd nm_target 0) 0 arm (Subterm [0] [])).
-    change (scan 1 ds [0] true (fields ++ [Subterm [0] []]) [] arm.(Ast.bbody)
+    change (actual 1 (length (fields ++ [Subterm [0] []])) 1
+      (scan 1 ds [0] true (fields ++ [Subterm [0] []]) []) arm.(Ast.bbody)
       && true = true).
     assert (field : fields = [Subterm [] [0]]).
     { unfold fields, branch_slots, known_inductive. cbn [inductive_mind]. rw target. reflexivity. }
-    rw field. apply andb_true_iff. split; [|reflexivity].
+    rw field. apply andb_true_iff. split; [|reflexivity]. apply orb_true_iff. left.
     pose (h := list_fold_head ds [Subterm [] [0]; Subterm [0] []]
       (Ast.tConst recursor []) (Ast.tRel 0)).
-    change ((if independent_application 1 2 1 arm.(Ast.bbody) then true else
-      Ast.closedn 5 (trans (emit out zero (canonical p))) && true ||
-      descends 0 h && checked ds h out zero (canonical p)) = true).
-    destruct (independent_application _ _ _ _); [reflexivity|].
+    change (scan 1 ds [0] true [Subterm [] [0]; Subterm [0] []] []
+      (folded out zero recursor (canonical p)) = true).
+    destruct (Ast.noccur_between 5 1 (trans (emit out zero (canonical p)))) eqn:absent.
+    { have free : independent_application 1 2 1 (folded out zero recursor (canonical p)) = true.
+      { change ((Ast.noccur_between 5 1 (trans (emit out zero (canonical p))) && (true && true)) &&
+                (Ast.closedn 7 (trans (emit out zero (canonical p))) && (true && true)) = true).
+        now rw absent generated_scope. }
+      unfold folded in *. cbn [scan]. now rw free. }
+    rw (scan_fold _ _ _ _ _ absent).
+    fold h.
     apply orb_true_iff. right.
     assert (head : h = Subterm [] [0]).
     { unfold h, list_fold_head. rw declared. lazy -[known_inductive branch_slots].

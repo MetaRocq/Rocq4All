@@ -124,7 +124,17 @@ Proof.
   - apply case_branch_typing_c_of. exact (branches_sound rec _ _ _ _ _ _ _ ok local wb brs).
 Qed.
 
-Fixpoint body fuel Γ t T :=
+(** A local method is usable only after checking every member of its
+    block in the context in which the method occurs. *)
+Definition valid (test : context -> mfixpoint -> bool) :=
+  forall Γ mf, wf_local Σ Γ -> test Γ mf = true ->
+    forall i d, nth_error mf i = Some d -> Σ ⨾ Γ ⊢ tFix mf i : d.(dtype).
+
+Section WithMethods.
+Variable methods : context -> mfixpoint -> bool.
+Hypothesis checked : valid methods.
+
+Fixpoint body_with fuel Γ t T :=
   match fuel with
   | 0 => false
   | S k =>
@@ -133,16 +143,26 @@ Fixpoint body fuel Γ t T :=
       let Δ := vass na s A :: Γ in
       (relevance_of_sort s == na.(binder_relevance)) &&
       exactb Σ Γ A (tSort s) && exactb Σ Δ B (tSort r) &&
-      body k Δ b B && ReplayCases.matches Σ Γ (tProd na s r A B) T
-    | tCase ci p c bs => case_check (body k) Γ ci p c bs T
+      body_with k Δ b B && ReplayCases.matches Σ Γ (tProd na s r A B) T
+    | tCase ci p c bs => case_check (body_with k) Γ ci p c bs T
+    | tApp na s r A B f x =>
+      exactb Σ Γ t T || beta_target Σ Γ t T ||
+      ((relevance_of_sort s == na.(binder_relevance)) &&
+       exactb Σ Γ A (tSort s) && exactb Σ (vass na s A :: Γ) B (tSort r) &&
+       body_with k Γ f (tProd na s r A B) && body_with k Γ x A &&
+       ReplayCases.matches Σ Γ (B{0 := x}) T)
+    | tFix mf i =>
+      match nth_error mf i with
+      | Some d => methods Γ mf && ReplayCases.matches Σ Γ d.(dtype) T
+      | None => false end
     | _ => exactb Σ Γ t T || beta_target Σ Γ t T
     end
   end.
 
-Lemma body_sound fuel : ReplayCases.sound Σ (body fuel).
+Lemma body_with_sound fuel : ReplayCases.sound Σ (body_with fuel).
 Proof.
   induction fuel as [|k ih]; intros Γ t T local; [discriminate|].
-  destruct t; cbn [body];
+  destruct t; cbn [body_with];
     try solve [destruct (exactb Σ Γ _ T) eqn:hit;
       [intros _; exact (exactb_sound Σ _ _ _ local hit)|exact (beta_target_sound Σ _ _ _ local)]].
   - intros [[[[rel dom]%andb_prop cod]%andb_prop term]%andb_prop eq]%andb_prop.
@@ -151,22 +171,38 @@ Proof.
     eapply ReplayCases.matches_sound; [exact local| |exact eq].
     apply type_Lambda; [exact bind|eapply exactb_sound; [now constructor|exact cod]|
       eapply ih; [now constructor|exact term]].
+  - match goal with |- ?test || _ = true -> _ => destruct test eqn:leaf end.
+    + intro. match type of leaf with ?test || _ = true => destruct test eqn:hit end.
+      * exact (exactb_sound Σ _ _ _ local hit).
+      * exact (beta_target_sound Σ _ _ _ local leaf).
+    + intro app. cbn [orb] in app. apply andb_prop in app as [parts eq].
+      apply andb_prop in parts as [parts arg].
+      apply andb_prop in parts as [parts fn].
+      apply andb_prop in parts as [parts cod].
+      apply andb_prop in parts as [rel dom]. apply eqb_eq in rel.
+      have bind := checked_binder Σ _ _ _ _ rel (exactb_sound Σ _ _ _ local dom).
+      eapply ReplayCases.matches_sound; [exact local| |exact eq].
+      eapply type_App; [exact bind|eapply exactb_sound; [now constructor|exact cod]|
+        exact (ih _ _ _ local fn)|exact (ih _ _ _ local arg)].
   - now apply case_sound.
+  - destruct (nth_error _ _) as [d|] eqn:sel; [|discriminate].
+    intros [ok eq]%andb_prop. exact (ReplayCases.matches_sound Σ _ _ _ _ local
+      (checked _ _ local ok _ _ sel) eq).
 Qed.
 
-Definition member Γ Δ (d : def sort term) :=
+Definition member_with Γ Δ (d : def sort term) :=
   let T := lift0 #|Δ| d.(dtype) in
   (relevance_of_sort d.(dsort) == d.(dname).(binder_relevance)) &&
   exactb Σ Γ d.(dtype) (tSort d.(dsort)) &&
   exactb Σ (Γ ,,, Δ) T (tSort d.(dsort)) &&
-  body (size d.(dbody)) (Γ ,,, Δ) d.(dbody) T.
+  body_with (size d.(dbody)) (Γ ,,, Δ) d.(dbody) T.
 
-Definition block Γ mf :=
+Definition block_with Γ mf :=
   let Δ := fix_context mf in
-  ReplayCases.extend Σ Γ Δ && forallb (member Γ Δ) mf.
+  ReplayCases.extend Σ Γ Δ && forallb (member_with Γ Δ) mf.
 
-Theorem block_sound Γ mf :
-  wf_local Σ Γ -> block Γ mf = true ->
+Theorem block_with_sound Γ mf :
+  wf_local Σ Γ -> block_with Γ mf = true ->
   All (PCUICTyping.on_def_type (lift_typing1 (typing Σ)) Γ) mf ×
   All (PCUICTyping.on_def_body (lift_typing1 (typing Σ)) (fix_context mf) Γ) mf.
 Proof.
@@ -182,7 +218,75 @@ Proof.
     destruct (andb_prop _ _ h') as [rel sig]; apply eqb_eq in rel;
     econstructor 2 with (s:=d.(dsort)); try (constructor; now split);
     try exact (ih tail ext); try exact (exactb_sound Σ _ _ _ local sig);
-    try exact (exactb_sound Σ _ _ _ ext ty); exact (body_sound _ _ _ _ ext tm).
+    try exact (exactb_sound Σ _ _ _ ext ty); exact (body_with_sound _ _ _ _ ext tm).
 Qed.
+
+End WithMethods.
+
+Definition plain (_ : context) (_ : mfixpoint) := false.
+Lemma plain_valid : valid plain.
+Proof. intros Γ mf w. discriminate. Qed.
+
+Definition body := body_with plain.
+Definition member := member_with plain.
+Definition block Γ mf :=
+  let Δ := fix_context mf in
+  ReplayCases.extend Σ Γ Δ && forallb (member Γ Δ) mf.
+
+Definition body_sound := body_with_sound plain plain_valid.
+Definition block_sound := block_with_sound plain plain_valid.
+
+(** [depth] counts nested fixpoint blocks. A method appearing in an
+    obligation is checked in its own local context, with the same guard
+    and obligation generator as the enclosing block. *)
+Definition resolves methods Γ ob :=
+  body_with methods (size (ob_lambda ob)) Γ (ob_lambda ob) (ob_pi ob) &&
+  exactb Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob)).
+
+Lemma resolve_all methods (ok : valid methods) Γ obs :
+  wf_local Σ Γ -> forallb (resolves methods Γ) obs = true ->
+  All (on_obligation (typing Σ) Γ) obs.
+Proof.
+  intro local. induction obs as [|ob obs ih]; [constructor|].
+  cbn [forallb resolves]. intros [[tm ty]%andb_prop tail]%andb_prop.
+  constructor; [|exact (ih tail)]. split.
+  - exact (body_with_sound methods ok _ _ _ _ local tm).
+  - exact (exactb_sound Σ _ _ _ local ty).
+Qed.
+
+Variable decision : context -> mfixpoint -> bool.
+Hypothesis accepted : forall Γ mf, decision Γ mf = true -> fix_guard Σ Γ mf.
+
+Fixpoint certificate depth Γ mf :=
+  match depth with
+  | O => false
+  | S k =>
+    let nested := certificate k in
+    wf_fixpoint Σ mf && decision Γ mf && block_with nested Γ mf &&
+    forallb (resolves nested Γ)
+      (ReplayCases.remaining Σ Γ mf (guard_obligations Σ mf))
+  end.
+
+Theorem certificate_sound depth : valid (certificate depth).
+Proof.
+  induction depth as [|k ih]; intros Γ mf w; [discriminate|].
+  cbn [certificate]. intros [[[shape ok]%andb_prop test]%andb_prop obs]%andb_prop i d sel.
+  destruct (block_with_sound _ ih Γ mf w test) as [sigs bodies].
+  refine (type_Fix Σ Γ mf i d w (accepted Γ mf ok) sel
+    (All_def_type_c_of sigs) (All_def_body_c_of bodies) shape _).
+  exact (ReplayCases.complete Σ Γ mf _ w bodies (resolve_all _ ih Γ _ w obs)).
+Qed.
+
+Lemma certificate_obligations depth Γ mf :
+  wf_local Σ Γ ->
+  certificate (S depth) Γ mf = true ->
+  All (on_obligation (typing Σ) Γ) (guard_obligations Σ mf).
+Proof.
+  intro w. have ih := certificate_sound depth. cbn [certificate].
+  intros [[_ test]%andb_prop obs]%andb_prop.
+  destruct (block_with_sound _ ih Γ mf w test) as [_ bodies].
+  exact (ReplayCases.complete Σ Γ mf _ w bodies (resolve_all _ ih Γ _ w obs)).
+Qed.
+
 End Check.
 End CandidateTyping.

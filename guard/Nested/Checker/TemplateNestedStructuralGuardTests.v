@@ -1,10 +1,10 @@
 (* Distributed under the terms of the MIT license. *)
-From Stdlib Require Import List Bool.
+From Stdlib Require Import List Bool Arith.PeanoNat Lia.
 From MetaRocq.PCUIC Require Import PCUICAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateStaged TemplateConversionFoundations.
+From MetaRocq.SafeChecker Require Import TemplateStaged TemplateConversionFoundations TemplateGuardSpecification.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuardTests.
-From MetaRocq.SafeChecker.GuardChecker Require Import TemplateNestedStructuralGuard TemplateDirectListGuard TemplateLeanGuard.
+From MetaRocq.SafeChecker.GuardChecker Require Import TemplateNestedStructuralGuard TemplateDirectListGuard TemplateLeanGuard TemplateMethodSubstitution.
 Import ListNotations.
 
 Local Definition run defs :=
@@ -263,6 +263,143 @@ Example fix_method_actuals :
   scan (Ast.tFix [unary (Ast.tRel 5)] 0) [recursive_actual 0] = false /\
   scan (Ast.tFix [id; unary (Ast.tRel 5)] 0) [recursive_actual 0] = false.
 Proof. vm_compute. repeat split; reflexivity. Qed.
+
+(** A partial method contributes captured arguments before the call.
+    Neither an unbound capture nor a bare mutual reference is safe. *)
+Example partial_method_actuals :
+  let scan f args := DirectList.scan 1 (stage_completed []) [0] true
+    [Subterm [] [0]; Subterm [0] []] [] (Ast.tApp f args) in
+  let first := lambda (lambda (Ast.tRel 1)) in
+  let c := Ast.tConst ivec_kn [] in
+  scan first [Ast.tRel 3; recursive_actual 0] = true /\
+  scan first [Ast.tRel 4; recursive_actual 0] = false /\
+  scan first [Ast.tRel 2; recursive_actual 0] = false /\
+  scan first [Ast.tRel 3; recursive_actual 1] = false /\
+  scan c [Ast.tRel 3; recursive_actual 0] = true /\
+  scan c [recursive_actual 1] = false /\
+  scan c [Ast.tRel 2; recursive_actual 0] = false /\
+  scan c [dummy; dummy; dummy; dummy; recursive_actual 0] = true /\
+  scan c [dummy; dummy; dummy; lambda (lambda (lambda (Ast.tRel 5))); Ast.tRel 0] = false.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+(** The second argument controls descent. Substitution changes the
+    first argument and flattens the surrounding method's captured input. *)
+Local Definition slots := [Subterm [] [0]; Subterm [0] []].
+Local Definition replacements :=
+  [Ast.tApp (lambda (lambda (Ast.tRel 1))) [Ast.tRel 0]; dummy].
+Local Definition wrapped h :=
+  Ast.tApp (Ast.tRel 3) [Ast.tApp (Ast.tRel 2) [Ast.tRel 4; Ast.tRel h]].
+
+Lemma second_major_preserved h : h < 2 ->
+  DirectList.scan 1 (stage_completed []) [1] true slots [] (Ast.subst replacements 3 (wrapped h)) =
+  DirectList.scan 2 (stage_completed []) [1] true slots [] (wrapped h).
+Proof.
+  intro local. unfold wrapped.
+  apply (MethodSubstitution.chain_scan (stage_completed []) [1] true slots replacements 1).
+  apply (MethodSubstitution.method [1] slots replacements 1 0 (hd dummy replacements)); try reflexivity.
+  constructor; [|constructor].
+  apply (MethodSubstitution.recursive [1] slots replacements 1 0 1); [reflexivity| |].
+  - change (Some (Ast.subst replacements 3 (Ast.tRel h)) = Some (Ast.tRel h)).
+    cbn [Ast.subst]. now rewrite (proj2 (Nat.leb_gt 3 h) (Nat.lt_lt_succ_r _ _ local)).
+  - constructor; [apply (MethodSubstitution.captured [1] slots replacements 1 1 dummy); reflexivity|].
+    constructor; [apply MethodSubstitution.local; exact local|constructor].
+Qed.
+
+Example second_major_decisions :
+  DirectList.scan 1 (stage_completed []) [1] true slots [] (Ast.subst replacements 3 (wrapped 0)) = true /\
+  DirectList.scan 1 (stage_completed []) [1] true slots [] (Ast.subst replacements 3 (wrapped 1)) = false.
+Proof. vm_compute. split; reflexivity. Qed.
+
+(** A two-member block with two successive cases. At the second
+    successor the locals occupy slots 0..2, the mutual definitions
+    3 and 4, and the ambient method 5. Each member calls its sibling. *)
+Local Definition siblings h :=
+  let arm callee := unary (split_field (Ast.tRel 0)
+    (split_field (Ast.tRel 0) (Ast.tApp (Ast.tRel 5)
+      [Ast.tApp (Ast.tRel callee) [Ast.tRel h]]))) in
+  [arm 3; arm 4].
+Local Definition captured_method_args :=
+  [Ast.tApp (lambda (lambda (Ast.tRel 1))) [Ast.tRel 0]].
+Local Definition numbers := stage_completed
+  (match trans_global_decls g_env.(declarations) with Some env => env | None => [] end).
+Local Definition ambient_number := [Ast.Env.vass g_name dummy].
+
+Module MS := MethodSubstitution.
+
+Local Ltac split_arms :=
+  apply MS.cases; [reflexivity|reflexivity|];
+  intros [|[|[|i]]] br idx; try discriminate; injection idx as <-;
+  [apply MS.leaf; reflexivity|].
+
+Lemma sibling_fragment h : h < 3 ->
+  MS.block numbers captured_method_args 1 (LeanGuard.block (siblings h)).
+Proof.
+  intro lt. unfold MS.block. constructor; [|constructor; [|constructor]].
+  all: unfold MS.member; split; [reflexivity|]; split; [apply MS.bare|];
+    split; [apply MS.here|]; apply MS.bind; [reflexivity|].
+  all: split_arms.
+  all: split_arms.
+  all: apply MS.calls; apply (MS.method [0;0]
+      [Subterm [] [0]; Subterm [] [0]; Subterm [0] []]
+      captured_method_args 1 0 (hd dummy captured_method_args));
+      [reflexivity|reflexivity|reflexivity|]; constructor; [|constructor].
+  - apply (MS.recursive [0;0] [Subterm [] [0]; Subterm [] [0]; Subterm [0] []]
+      captured_method_args 1 0 0); [reflexivity| |].
+    + destruct h as [|[|[|h]]]; try reflexivity; lia.
+    + constructor; [apply MS.local; exact lt|constructor].
+  - apply (MS.recursive [0;0] [Subterm [] [0]; Subterm [] [0]; Subterm [0] []]
+      captured_method_args 1 1 0); [reflexivity| |].
+    + destruct h as [|[|[|h]]]; try reflexivity; lia.
+    + constructor; [apply MS.local; exact lt|constructor].
+Qed.
+
+
+(** Substitution turns a variable-headed branch into an enabled rule.
+    Reduction exposes the captured ambient variable. The two views differ
+    even though the guard accepts the result. *)
+Local Definition branch_method :=
+  [unary (split_field (Ast.tRel 0) (Ast.tApp (Ast.tRel 3) [Ast.tRel 0]))].
+Local Definition return_capture := [lambda (Ast.tRel 1)].
+
+Example fresh_expansion :
+  LeanGuard.block (MS.substitute return_capture branch_method) <>
+    MS.substitute return_capture (LeanGuard.block branch_method) /\
+  LeanGuard.rule 2 (Ast.subst return_capture 3 (Ast.tApp (Ast.tRel 3) [Ast.tRel 0])) = Ast.tRel 3.
+Proof. vm_compute. split; congruence. Qed.
+
+Example fresh_expansion_accepted u decl retro :
+  @template_recursive_guard lean_template_guard u decl retro numbers false ambient_number
+    (MS.substitute return_capture branch_method) = true.
+Proof.
+  apply MS.executable_subst; try reflexivity.
+  unfold MS.block. constructor; [|constructor].
+  unfold MS.member. split; [reflexivity|]. split; [apply MS.bare|].
+  split; [apply MS.here|]. apply MS.bind; [reflexivity|]. split_arms.
+  apply MS.calls. apply (MS.method [0] [Subterm [] [0]; Subterm [0] []]
+    return_capture 1 0 (hd dummy return_capture)); try reflexivity.
+  constructor; [apply MS.local; cbn; lia|constructor].
+Qed.
+
+Example branch_capture_limits :
+  let test i := DirectList.guard 1 numbers
+    [unary (split_field (Ast.tRel 0) (Ast.tRel i))] in
+  test 2 = false /\ test 3 = true /\ test 4 = false.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+Example sibling_accept u decl retro :
+  @template_recursive_guard lean_template_guard u decl retro numbers false ambient_number
+    (MS.substitute captured_method_args (siblings 0)) = true.
+Proof.
+  apply MS.executable_subst; try reflexivity.
+  apply sibling_fragment. lia.
+Qed.
+
+Example sibling_reject :
+  DirectList.guard 1 numbers (MS.substitute captured_method_args (siblings 2)) = false.
+Proof.
+  rewrite (MS.guard_subst numbers captured_method_args 1 eq_refl (siblings 2)
+    (sibling_fragment 2 ltac:(lia))). reflexivity.
+Qed.
 
 Example lambda_actuals :
   applied_scan (Ast.tRel 0) [recursive_actual 0] = true /\

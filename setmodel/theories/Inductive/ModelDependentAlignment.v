@@ -375,12 +375,12 @@ Inductive checked : labels -> list guard_slot -> context -> Ast.term -> term -> 
     checked l ctx Δ src (mkApps (tLambda na sA sB (lift #|mf| #|ctx| U) V b) (a :: rest)) T
 | check_apply l ctx Δ j args i src na s r U V f a A B :
     data = true -> Sort.is_propositional r = false ->
-    DirectList.replay_head j = true -> nth_error args i = Some src ->
+    DirectList.replay_head #|ctx| #|arities defs| j args = true -> nth_error args i = Some src ->
     checked l ctx Δ src a A ->
     checked l ctx Δ (Ast.tApp j args) f (tProd na s r A (lift0 1 B)) ->
     checked l ctx Δ (Ast.tApp j args) (tApp na s r U V f a) B
 | check_method l ctx Δ j args i src a na s A b B :
-    DirectList.replay_head j = true -> nth_error args i = Some src -> checked l ctx Δ src a A ->
+    DirectList.replay_head #|ctx| #|arities defs| j args = true -> nth_error args i = Some src -> checked l ctx Δ src a A ->
     entry Σ mf data (vass na s A :: Δ) b (lift0 1 B) ->
     checked l ctx Δ (Ast.tApp j args) ((lift #|mf| (S #|ctx|) b) {0 := a}) B
 | check_case (l : labels) ctx Δ ci0 p0 src bs0 j a c strict ci p bs cs

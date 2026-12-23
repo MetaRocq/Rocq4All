@@ -441,12 +441,11 @@ establishes semantic soundness for this policy.
 
 The [tests](../guard/Replay/Regressions/ModelLeanGuardTests.v) show that the
 previously lost nested match remains accepted with unchanged obligations
-when an unrelated arity is added. `MethodSubstitution.method_inst_fails`
-isolates a different issue with `ReplayDepth.bound`. A recursive result
-can be passed to an ambient method variable. Substituting the well-typed
-identity function for that variable changes the head of the application
-and causes this policy to refuse it. Thus lookup stability alone does
-not supply `GuardCheckerCorrect`.
+when an unrelated arity is added. `MethodSubstitution.lookup_identity`
+also proves acceptance after substituting the identity function for an
+ambient method applied to a recursive result. The raw law still fails.
+`MethodSubstitution.method_inst_fails` uses a number in function position
+in an untyped source, then substitutes zero for that number.
 
 ### Closed recursive blocks
 
@@ -555,11 +554,24 @@ and the latter by the absence of recursive references in accessible paths.
 
 Replay checks the method prefix with the recursive result abstracted by
 a fresh binder. `obligations_preserved` verifies the exact instantiated
-obligation list for predecessor. `replaced_obs` types the remaining
-application using the local fixpoint's own typing proof. `replaced_typed`
-and `stable_typed` establish typing under the synchronized and certificate
-policies respectively. This example does not establish unrestricted
-guard stability or a global certificate for the Lean executable.
+obligation list for predecessor. The [annotation checker](../guard/Nested/Model/CandidateTyping.v)
+recursively checks the predecessor block in both the body and the
+remaining obligation. `replaced_obs` and `replaced_typed` recover the
+obligations and typing under the synchronized guard by computation.
+`invalid_inner` checks that substituting a looping method fails validation
+even when the enclosing guard accepts it. Under the stable policy,
+`stable_direct` checks the substituted block and `stable_typed` transports
+the source certificate. These are per-block results. The raw Lean
+decision alone does not provide a global certificate.
+
+In `partial_preserved` the replacement is a function already applied to
+an ambient number. Template moves that number into the argument list.
+The [scanner proof](../guard/Nested/Checker/TemplateMethodSubstitution.v)
+shows why lifting these captured arguments under the local and mutual
+binders preserves scope and prevents references to the recursive block.
+Replay recognizes the lambda head, checks the entire prefix and emits
+exactly the instantiated obligations. `partial_typed` derives the
+substituted fixpoint's typing under the synchronized policy.
 
 ### Replay in the direct model
 

@@ -535,7 +535,7 @@ From MetaRocq.SafeChecker Require Import TemplateDirectCheckEliminations Templat
 From MetaRocq.Template Require Ast TemplateSyntaxSharing.
 From MetaRocq.TemplatePCUIC Require TemplateSyntaxEquality.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SetModel Require Import ReplayWitness.
+From MetaRocq.SetModel Require Import ReplayWitness NestedReadback.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity PCUICNormalComparisonInduction.
 From MetaRocq.SafeChecker Require Import TemplateDirectCheck TemplateRecursiveTyping
@@ -940,7 +940,7 @@ Definition validates Σ Γ choices raw :=
   existsb (fun out =>
     if TemplateSyntaxEquality.eqb_template_term (Ast.tFix (map template_erased_definition out) 0)
          (Ast.tFix raw 0)
-    then CandidateTyping.block Σ Γ out && check Σ Γ out
+    then CandidateTyping.certificate Σ (fun _ => verified Σ) (size (tFix out 0)) Γ out
     else false) choices.
 
 Definition validated_run Σ ds Γ choices co ctx raw :=
@@ -954,10 +954,10 @@ Proof.
   apply existsb_exists in ok as [out [_ ok]].
   destruct (TemplateSyntaxEquality.eqb_template_term_spec
     (Ast.tFix (map template_erased_definition out) 0) (Ast.tFix raw 0)) as [eq|]; [|discriminate].
-  apply andb_prop in ok as [typed valid].
-  destruct (CandidateTyping.block_sound Σ Γ out local typed) as [sigs defs].
   injection eq as eq. constructor. exists out.
-  split; [now rw erased|exact (members Σ Γ out local sigs defs valid)].
+  split; [now rw erased|].
+  exact (CandidateTyping.certificate_sound Σ (fun _ => verified Σ)
+    (fun _ => verified_sound Σ) _ Γ out local ok).
 Qed.
 
 Theorem validated_blocks Σ ds Γ choices co raw :
@@ -966,6 +966,18 @@ Proof.
   intros initial erased local sigs defs [[run fixonly]%andb_prop ok]%andb_prop.
   destruct co; [discriminate|].
   exact (validated_witness Σ ds Γ choices raw ok initial erased local sigs defs run).
+Qed.
+
+(** Reconstruct annotations from the erased block and the current
+    PCUIC prefix. Validation remains part of acceptance. *)
+Definition automatic_run (Σ : global_env_ext) ds Γ :=
+  NestedReadback.run Σ (fun _ => verified Σ) ds Γ.
+
+Theorem automatic_blocks Σ ds Γ co raw :
+  direct_recursive_witness_at (Σ:=Σ) (automatic_run Σ ds Γ) Γ co raw.
+Proof.
+  exact (NestedReadback.blocks Σ (fun _ => verified Σ)
+    (fun _ => verified_sound Σ) ds Γ co raw).
 Qed.
 
 (** Characterize coverage of the unmodified executable. The
@@ -1087,6 +1099,22 @@ Proof.
   exact (ReplayWitness.direct_recursive_correct_at well inj norm cmp translated conversion
     (NestedCertificate.run Σ ds) Γ false inputs n
     (certified_witness Σ ds Γ choices _ typed certified) local types bodies).
+Qed.
+
+Theorem automatic_inference ds Γ inputs n
+    (local : wf_local Σ Γ)
+    (types : All (fun i => direct_inference_correct (Σ := Σ) Γ
+      i.1.(TemplateBasicAst.dtype) (i.2.1 tt)) inputs)
+    (bodies : forall Ξ, wf_local Σ (Γ ,,, Ξ) ->
+      All (fun i => direct_check_contract (Σ := Σ) (Γ ,,, Ξ)
+        i.1.(TemplateBasicAst.dbody) (i.2.2 (trans_local (Γ ,,, Ξ)))) inputs) :
+  direct_inference_correct (Σ := Σ) Γ (Ast.tFix (direct_recursive_definitions inputs) n)
+    (direct_recursive declarations (template_universes Σ) (automatic_run Σ ds Γ)
+       (trans_local Γ) false inputs n).
+Proof.
+  exact (ReplayWitness.direct_recursive_correct_at well inj norm cmp translated conversion
+    (automatic_run Σ ds Γ) Γ false inputs n
+    (automatic_blocks Σ ds Γ false _) local types bodies).
 Qed.
 
 Theorem validated_inference ds Γ choices inputs n

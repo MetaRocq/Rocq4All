@@ -269,13 +269,13 @@ Inductive derives : AC.fam -> list guard_slot -> env -> Ast.term -> term -> ZFSe
     Each actual is authorized by its own occurrence in the source scan. *)
 | ty_apply R ctx E j args i src na s r U V f a A F B :
     data = true -> Sort.is_propositional r = false ->
-    DirectList.replay_head j = true -> nth_error args i = Some src ->
+    DirectList.replay_head #|ctx| #|arities defs| j args = true -> nth_error args i = Some src ->
     derives R ctx E src a A ->
     derives R ctx E (Ast.tApp j args) f F ->
     (∀ x ∈ A, (∀ h ∈ F, app h x ∈ B)) ->
     derives R ctx E (Ast.tApp j args) (tApp na s r U V f a) B
 | ty_method R ctx E j args i src a A b B :
-    DirectList.replay_head j = true -> nth_error args i = Some src -> derives R ctx E src a A ->
+    DirectList.replay_head #|ctx| #|arities defs| j args = true -> nth_error args i = Some src -> derives R ctx E src a A ->
     (∀ x ∈ A, result (interp g v (scons x E) b) ∈ B) ->
     derives R ctx E (Ast.tApp j args)
       ((lift #|mf| (S #|ctx|) b) {0 := a}) B
@@ -327,7 +327,7 @@ Context (P : AC.fam) (D : fnode -> SProp)
 Local Abbreviation checks := (aligned ds defs g kn md u v n nest γ mf m family params major data P D).
 
 Lemma lift_method h E ρ a b A B src j args i ctx :
-  h = #|ctx| -> live h E ρ -> DirectList.replay_head j = true -> nth_error args i = Some src ->
+  h = #|ctx| -> live h E ρ -> DirectList.replay_head #|ctx| #|arities defs| j args = true -> nth_error args i = Some src ->
   checks ctx [] src (run_term ρ a) A ->
   (∀ x ∈ A, result (interp g v (scons x E) b) ∈ B) ->
   checks ctx [] (Ast.tApp j args)
@@ -643,7 +643,7 @@ Proof. intros ht shape sat tail. apply ty_const. exact (entry_mem _ _ _ _ _ ht s
 (** Discharge the extra binder for an IH result, including when the
     surrounding method computes a proof. *)
 Lemma checked_method R ctx E j args i src a na s Δ A b B :
-  DirectList.replay_head j = true -> nth_error args i = Some src ->
+  DirectList.replay_head #|ctx| #|arities defs| j args = true -> nth_error args i = Some src ->
   body R ctx E src a (interp g v E A) ->
   entry data (vass na s A :: Δ) b (lift0 1 B) ->
   outer_assumption Δ -> sat_ass g v E Δ -> (forall q, E (#|Δ| + q) ≡ γ q) ->

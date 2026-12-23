@@ -1165,20 +1165,41 @@ Qed.
 
 End TypedMethod.
 
+(** Instantiation in [GuardCheckerCorrect] assumes a typed substitution,
+    but no typing derivation for the guarded block. A constructor in
+    function position is thus a relevant test of erasure. *)
+Local Definition replace_zero : nat -> term := fun _ => zero.
+Lemma typed_zero {gc : GuardChecker} : local_env ⨾ [] ⊢s replace_zero : [number].
+Proof.
+  split.
+  - intros [|[|x]] d atx; try discriminate. injection atx as <-.
+    change (local_env ⨾ [] ⊢ zero : natT).
+    apply (ReplayObligations.check_sound _ 8); [constructor|vm_compute; reflexivity].
+  - intros [|[|x]] d atx; try discriminate. injection atx as <-.
+    intros b hb. discriminate.
+Qed.
+
 (** Unlike an application to an ordinary constructor, [via_method] passes a
     recursive result. The application still needs the descent scan. *)
 Section Lookup.
 Local Instance gc : GuardChecker := Select.lookup_replay ReplayDepth.bound.
+Example lookup_identity :
+  fix_guard local_env ambient via_method /\
+  fix_guard local_env [] (inst_mfix via_method replace_method).
+Proof. vm_compute. split; reflexivity. Qed.
+
+(** The unrestricted law would also have to handle an untyped source
+    using a number as a function. *)
 Example method_inst_fails (flags : checker_flags) :
   @GuardCheckerCorrect flags gc -> False.
 Proof.
   intros correct.
-  have accepted : fix_guard local_env ambient via_method by vm_compute; reflexivity.
-  have rejected : ~ fix_guard local_env [] (inst_mfix via_method replace_method)
+  have accepted : fix_guard local_env [number] via_method by vm_compute; reflexivity.
+  have rejected : ~ fix_guard local_env [] (inst_mfix via_method replace_zero)
     by vm_compute; discriminate.
   apply rejected.
   exact (@guard_inst flags gc correct sprop_checker_flags _ Fix local_env
-    prefix_wf [] ambient via_method replace_method typed_method accepted).
+    prefix_wf [] [number] via_method replace_zero typed_zero accepted).
 Qed.
 End Lookup.
 
@@ -1270,19 +1291,6 @@ Example reject_original_or_captured :
   decisions (three_matches (tRel 4) 0) = (false,false).
 Proof. vm_compute. split; reflexivity. Qed.
 End NestedMethod.
-(** Instantiation in [GuardCheckerCorrect] assumes a typed substitution,
-    but no typing derivation for the guarded block. A constructor in
-    function position is thus a relevant test of erasure. *)
-Local Definition replace_zero : nat -> term := fun _ => zero.
-Lemma typed_zero {gc : GuardChecker} : local_env ⨾ [] ⊢s replace_zero : [number].
-Proof.
-  split.
-  - intros [|[|x]] d atx; try discriminate. injection atx as <-.
-    change (local_env ⨾ [] ⊢ zero : natT).
-    apply (ReplayObligations.check_sound _ 8); [constructor|vm_compute; reflexivity].
-  - intros [|[|x]] d atx; try discriminate. injection atx as <-.
-    intros b hb. discriminate.
-Qed.
 
 (** The raw law quantifies over untyped blocks as well. This example
     places a number in method position. It does not refute agreement on
