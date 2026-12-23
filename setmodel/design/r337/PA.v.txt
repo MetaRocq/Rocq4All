@@ -1,0 +1,14 @@
+From MetaRocq.SetModel Require Import SetTheory GuardPositivity LeanReplayDirect.
+Declare Module Z : IZFU.
+Declare Module Ch : ChoiceOp Z.
+Module G := GuardPositivity.GuardPositivityF Z Ch.
+Module LR := LeanReplayDirect.LeanReplayDirect Z Ch.
+Print Assumptions G.guard_solves_consistency.
+Print Assumptions G.production_consistency.
+Print Assumptions G.production_env_model.
+Print Assumptions G.production_typing_model.
+Print Assumptions G.production_empty_inductive.
+Print Assumptions LR.replay_env_model_production.
+Print Assumptions LR.replay_consistency_production.
+Print Assumptions LR.replay_empty_inductive_production.
+About LR.replay_consistency_production.

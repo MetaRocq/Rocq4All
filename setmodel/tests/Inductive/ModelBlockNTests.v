@@ -587,7 +587,7 @@ Lemma r_env0 {cf : checker_flags} : env_model (mk_global_env r_univs [] Retrokno
 Proof. constructor; try reflexivity; intros *; intros hc; exfalso; first [exact hc|exact (proj1 hc)]. Qed.
 
 Theorem list_env_model {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
-  {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} :
+  {pst : PositivityStable} {gsh : GuardShape} :
   env_model (mk_global_env r_univs [(list_kn, InductiveDecl list_mdecl)] Retroknowledge.empty).
 Proof.
   refine (env_model_cons r_univs Retroknowledge.empty list_kn (InductiveDecl list_mdecl) [] r_Σ0
@@ -598,7 +598,7 @@ Qed.
 (** The environment [list; rose]: [rose] is nested through [list] at the
     level of [list] itself, without the nested-to-mutual encoding. *)
 Theorem list_rose_env_model {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
-  {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} :
+  {pst : PositivityStable} {gsh : GuardShape} :
   env_model (mk_global_env r_univs [(rose_kn, InductiveDecl rose_mdecl); (list_kn, InductiveDecl list_mdecl)]
                Retroknowledge.empty).
 Proof.

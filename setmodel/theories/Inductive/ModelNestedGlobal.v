@@ -83,7 +83,7 @@ Qed.
     [route] chooses a solver for each block, never for individual calls. *)
 Section Mixed.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
-  {pst : PositivityStable} {gcc : GuardCheckerCorrect}
+  {pst : PositivityStable}
   (Sp : global_env -> universes_decl -> valuation -> Prop)
   (hS : forall Σ φ v, satisfies v (global_ext_constraints (Σ, φ)) -> Sp Σ φ v)
   (Σ : global_env) (g : genv) (φ : universes_decl)

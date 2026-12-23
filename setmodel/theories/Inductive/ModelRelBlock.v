@@ -2113,7 +2113,7 @@ Context {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} 
   {spines : bool} {cf : checker_flags} (GS : semantic_guard_sound_with_induction cf gc pc spines).
 
 Section RelOk.
-Context {gcc : GuardCheckerCorrect} {psh : ModelPositivityShape} (univs : ContextSet.t) (retro : Retroknowledge.t)
+Context {psh : ModelPositivityShape} (univs : ContextSet.t) (retro : Retroknowledge.t)
   (kn : kername) (mdecl : mutual_inductive_body) (rest : global_declarations).
 Context (wfr : wf (mk_global_env univs rest retro)) (hfresh : fresh_global kn rest).
 Context (IH : genv_model Sp (mk_global_env univs rest retro) g).
@@ -2507,7 +2507,7 @@ Lemma rel_small_le R (hRi : vfam_inv R) (hRl : vfam_le R L) i idecl k cdecl v pv
   tsmall (gV g0 kn mdecl R) v (lvl v idecl.(ind_sort)) (ctel cdecl) (penv (gV g0 kn mdecl R) v mdecl pv).
 Proof.
   intros hn hk hv hps hpv hs.
-  have hsR := GM.arities_rec_sound_source_semantic (gcc:=gcc) (pst:=pst) Sp hS GS false univs retro kn mdecl rest _ R wfr hfresh IH hma hsp hRi
+  have hsR := GM.arities_rec_sound_source_semantic (pst:=pst) Sp hS GS false univs retro kn mdecl rest _ R wfr hfresh IH hma hsp hRi
                 ro_wf_arities (ro_hX_le R hRl).
   have hq := ro_hq i idecl k cdecl v hn hk hv hps.
   destruct (ro_hctor i idecl k cdecl hn hk) as [hb [cunivs [hcu oc]]]. cbn in hq.
@@ -2568,7 +2568,7 @@ Proof.
   exact (comparison_model_postel _ _ _ _ _ _ _ formed body ctor plain).
 Qed.
 
-Lemma ro_hX {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} {psh : PositivityShape} univs retro kn mdecl rest :
+Lemma ro_hX {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gsh : GuardShape} {psh : PositivityShape} univs retro kn mdecl rest :
   wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
   env_model (mk_global_env univs rest retro) ->
   on_udecl univs mdecl.(ind_universes) ->

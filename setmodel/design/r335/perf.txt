@@ -1,0 +1,25 @@
+before ModelGlobal 1 rc=0 7.690192699432373
+after ModelGlobal 1 rc=0 7.693943977355957
+before ModelBlocks 1 rc=0 6.0891149044036865
+after ModelBlocks 1 rc=0 6.1278250217437744
+before ModelRelBlock 1 rc=0 6.9664590358734131
+after ModelRelBlock 1 rc=0 6.747882604598999
+before NestedDirectConsistency 1 rc=0 9.8058986663818359
+after NestedDirectConsistency 1 rc=0 10.178008317947388
+before ModelGlobal 2 rc=0 7.6853432655334473
+after ModelGlobal 2 rc=0 7.8602590560913086
+before ModelBlocks 2 rc=0 5.8203003406524658
+after ModelBlocks 2 rc=0 6.1857893466949463
+before ModelRelBlock 2 rc=0 6.9789941310882568
+after ModelRelBlock 2 rc=0 7.0865287780761719
+before NestedDirectConsistency 2 rc=0 10.228360652923584
+after NestedDirectConsistency 2 rc=0 10.186886310577393
+before ModelGlobal 3 rc=0 7.7371454238891602
+after ModelGlobal 3 rc=0 7.6552484035491943
+before ModelBlocks 3 rc=0 5.8692636489868164
+after ModelBlocks 3 rc=0 6.1512627601623535
+before ModelRelBlock 3 rc=0 6.9747550487518311
+after ModelRelBlock 3 rc=0 7.0884342193603516
+before NestedDirectConsistency 3 rc=0 10.159851789474487
+after NestedDirectConsistency 3 rc=0 10.143421173095703
+DONE
