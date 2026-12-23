@@ -46,6 +46,25 @@ Definition result_sort fallback (A : term) :=
   | _ => fallback
   end.
 
+(** A constructor field may carry a chain of reflexive universe
+    lifts that disappeared on erasure. Check the sort at each layer.
+    The terminal inductive must be saturated with no arguments. *)
+Fixpoint field_sort (A : term) (s : sort) :=
+  match A with
+  | tInd i u [] => node i u (fun md id =>
+      match ind_telescope md id u with
+      | [] => subst_instance u id.(ind_sort) == s
+      | _ => false end)
+  | tUp r q B => (r == q) && (q == s) && wf_sortb Σ q && field_sort B r
+  | _ => false end.
+
+Fixpoint field_type (A T : term) :=
+  match A with
+  | tUp r q B => (A == T) ||
+    ((r == q) && wf_sortb Σ q && field_sort B r && field_type B T)
+  | _ => A == T
+  end.
+
 Fixpoint check (fuel : nat) (Γ : context) (t T : term) : bool :=
   match fuel with
   | 0 => false
@@ -56,9 +75,10 @@ Fixpoint check (fuel : nat) (Γ : context) (t T : term) : bool :=
     match t with
     | tRel i =>
       match nth_error Γ i with
-      | Some d => lift0 (S i) d.(decl_type) == T
+      | Some d => field_type (lift0 (S i) d.(decl_type)) T
       | None => false end
     | tSort s => wf_sortb Σ s && (tSort (Sort.super s) == T)
+    | tUp s r A => (s == r) && wf_sortb Σ r && rec Γ A (tSort s) && (tSort r == T)
     | tProd na s r A B =>
       binder na s A && rec (vass na s A :: Γ) B (tSort r) &&
       (tSort (Sort.sort_of_product s r) == T)
@@ -145,8 +165,10 @@ Lemma check_bound fuel n Γ t T :
   size t <= n -> check fuel Γ t T = true -> check n Γ t T = true.
 Proof.
   induction fuel as [|k ih] in n, Γ, t, T |- *; [discriminate|].
-  destruct t as [i| | |s| |na s r A B|na s r A B b|na s x A b B|na s r A B f x|kn u|i u xs|i j u xs| | | | | | | | ];
+  destruct t as [i| | |s|s r A|na s r A B|na s r A B b|na s x A b B|na s r A B f x|kn u|i u xs|i j u xs| | | | | | | | ];
     destruct n as [|n]; cbn [size check]; try lia; try discriminate; try tauto.
+  - intros le h. apply andb_true_iff in h as [h eq].
+    apply andb_true_iff in h as [ok ty]. now rw ok (ih n _ A _ ltac:(lia) ty) eq.
   - intros le h. apply andb_true_iff in h as [h eq].
     apply andb_true_iff in h as [h cod]. apply andb_true_iff in h as [rel dom].
     now rw rel (ih n _ A _ ltac:(lia) dom) (ih n _ B _ ltac:(lia) cod) eq.
@@ -238,17 +260,49 @@ Proof.
   constructor. split; [reflexivity|exact rel].
 Qed.
 
+Lemma field_sort_sound Γ A s :
+  wf_local Σ Γ -> field_sort A s = true -> Σ ⨾ Γ ⊢ A : tSort s.
+Proof.
+  intro w. induction A in s |- *; cbn [field_sort]; try discriminate.
+  - intros [[[e f]%andb_prop ok]%andb_prop ty]%andb_prop.
+    apply eqb_eq in e,f. subst. apply type_Up; [now apply IHA| |apply leq_sort_refl].
+    destruct (wf_sort_reflect Σ (s:=s)); congruence.
+  - match goal with |- context [match ?args with [] => _ | _ => _ end] =>
+      destruct args; [|discriminate] end.
+    intro h. destruct (node_sound _ _ _ h) as [md [id [decl [hu hty]]]].
+    destruct (ind_telescope _ _ _) eqn:tel in hty; [|discriminate].
+    apply eqb_eq in hty. subst.
+    eapply type_Ind; [exact w|exact decl|exact hu|rw tel; constructor].
+Qed.
+
+Lemma field_type_sound Γ A t T :
+  wf_local Σ Γ -> Σ ⨾ Γ ⊢ t : A -> field_type A T = true -> Σ ⨾ Γ ⊢ t : T.
+Proof.
+  intro w. induction A; cbn [field_type]; intros ty;
+    try solve [intro eq; apply eqb_eq in eq; now subst].
+  match goal with |- ?test || _ = true -> _ => destruct test eqn:hit end.
+  - intro. apply eqb_eq in hit. now subst.
+  - intros [[[e ok]%andb_prop sorted]%andb_prop rest]%andb_prop.
+    apply eqb_eq in e. subst. apply IHA; [|exact rest].
+    eapply type_Lower; [exact ty|exact (field_sort_sound _ _ _ w sorted)| |apply leq_sort_refl].
+    match goal with |- wf_sort _ ?s => destruct (wf_sort_reflect Σ (s:=s)); congruence end.
+Qed.
+
 Theorem check_sound fuel Γ t T :
   wf_local Σ Γ -> check fuel Γ t T = true -> Σ ⨾ Γ ⊢ t : T.
 Proof.
   induction fuel as [|k ih] in Γ, t, T |- *; [discriminate|].
   intro wfΓ.
-  destruct t as [i| | |s| |na s r A B|na s r A B b|na s x A b B|na s r A B f x|kn u|i u xs|i j u xs| | | | | | | | ];
+  destruct t as [i| | |s|s r A|na s r A B|na s r A B b|na s x A b B|na s r A B f x|kn u|i u xs|i j u xs| | | | | | | | ];
     cbn [check]; try discriminate.
   - destruct (nth_error Γ i) as [d|] eqn:idx; [|discriminate].
-    intros h. apply eqb_eq in h. subst T. exact (type_Rel _ _ i d wfΓ idx).
+    exact (field_type_sound _ _ _ _ wfΓ (type_Rel _ _ i d wfΓ idx)).
   - intros h. apply andb_true_iff in h as [valids eq]. apply eqb_eq in eq. subst T.
     apply type_Sort; [exact wfΓ|]. destruct (wf_sort_reflect Σ (s:=s)); congruence.
+  - intros [[[e ok]%andb_prop ty]%andb_prop eq]%andb_prop.
+    apply eqb_eq in e,eq. subst.
+    apply type_Up; [exact (ih _ _ _ wfΓ ty)| |apply leq_sort_refl].
+    destruct (wf_sort_reflect Σ (s:=r)); congruence.
   - intros h. apply andb_true_iff in h as [h eq].
     apply andb_true_iff in h as [h cod].
     apply andb_true_iff in h as [rel dom].

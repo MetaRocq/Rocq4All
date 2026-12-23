@@ -77,8 +77,20 @@ Context (g : genv) (kn : kername) (md : mutual_inductive_body)
   (u : Instance.t) (v : valuation).
 Let w := subst_instance_valuation u v.
 
+(** The recursive-field decomposition already traverses universe
+    lifts. Use the same head when recovering a direct induction
+    hypothesis from the constructor telescope. *)
+Lemma direct_field_head t s ind ui args :
+  strip_up t = tInd ind ui args ->
+  exists r, FixShape.decompose_prods t s = ([], tInd ind ui args, r).
+Proof.
+  induction t in s |- *; cbn [strip_up]; try discriminate.
+  - apply IHt.
+  - injection 1 as -> -> ->. now exists s.
+Qed.
+
 Definition direct_field (q : nat) (d : context_decl) : option (nest_occ 0) :=
-  match d.(decl_body), d.(decl_type) with
+  match d.(decl_body), strip_up d.(decl_type) with
   | None, tInd ind _ args =>
       if eqb ind.(inductive_mind) kn then
         Some (hole_occ 0 (fun E => AC.fcode ind.(inductive_ind)
@@ -113,13 +125,12 @@ Proof.
   unfold direct_fields in h. rw hi hk in h.
   destruct (nth_error cd.(cstr_args) q) as [d|] eqn:hd; [|discriminate].
   unfold direct_field in h. destruct (decl_body d) eqn:hb; [discriminate|].
-  destruct (decl_type d) eqn:ht; try discriminate.
+  destruct (strip_up (decl_type d)) eqn:ht; try discriminate.
   match type of ht with _ = tInd ?i ?ui ?a => rename i into ind, ui into ui0, a into args end.
   destruct (eqb_spec ind.(inductive_mind) kn) as [key|]; [|discriminate].
   injection h as <-.
-  have dec : FixShape.decompose_prods d.(decl_type) sProp = ([], tInd ind ui0 args, sProp).
-  { rw ht. reflexivity. }
-  have ui0' := ge_recinst Σ g env (mkInd kn i) md id k cd q d [] ind ui0 args sProp
+  destruct (direct_field_head _ sProp _ _ _ ht) as [r dec].
+  have ui0' := ge_recinst Σ g env (mkInd kn i) md id k cd q d [] ind ui0 args r
     (conj decl hi) hk hd hb dec key.
   unfold ctor_fits in fit. rw hk in fit. destruct fit as [_ [sat _]].
   have lt := nth_error_Some_length hd.
@@ -127,10 +138,10 @@ Proof.
   { unfold ctel. rw -nth_error_rev; assumption. }
   have mem := tsat_nth _ _ _ _ _ _ _ sat atq hb.
   have len : #|ctel cd| = #|cd.(cstr_args)| by (unfold ctel; now rw List.length_rev).
-  rw len ht ui0' in mem.
+  rw len -interp_strip_up ht ui0' in mem.
   replace (#|cd.(cstr_args)| - S (#|cd.(cstr_args)| - S q)) with q in mem by lia.
   replace (#|cd.(cstr_args)| - (#|cd.(cstr_args)| - S q)) with (S q) in mem by lia.
-  have direct := ih q d [] ind ui0 args sProp hd hb dec key ∅ empty_in_oneS
+  have direct := ih q d [] ind ui0 args r hd hb dec key ∅ empty_in_oneS
     (transpS (fun X => _ ∈ X) (g_ind_abstract g (ge_ok Σ g env) md u v ind _ hu) mem).
   intros p hp j a eq.
   destruct (AC.fcode_inj _ _ _ _ (trans (sym (AC.pfst_pair _ _)) eq)) as [ej ea].
@@ -228,7 +239,7 @@ Proof.
     exists q, args. split; [exact (nth_error_Some_length hd)|].
     split; [reflexivity|]. split; [reflexivity|]. split.
     + exact (proj2 (forallb_Forall _ _) scope).
-    + unfold direct_fields. rw hj hk hd. unfold direct_field. rw hb ht key. reflexivity.
+    + unfold direct_fields. rw hj hk hd. unfold direct_field. rw hb ht. cbn [strip_up]. rw key. reflexivity.
   - destruct (r _) as [[[a fields] strict]|] eqn:old; [|discriminate].
     injection 1 as <- <- <-. right. apply nth_error_None in hd.
     exists fields, (tRel (q - #|cd.(cstr_args)|)). split; [exact (prev _ _ _ _ old)|].
