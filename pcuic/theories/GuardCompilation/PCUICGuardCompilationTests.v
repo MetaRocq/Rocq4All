@@ -132,6 +132,8 @@ Proof.
     rewrite translate_environment_identity in translated. injection translated as <-.
     exact (guard_inclusion_fixpoint_specification reject_to_elim (fun _ _ => eq_refl) Σ).
   - intros Σ _ Γ defs hguard. contradiction.
+  - intros Σ'. apply identity_tFix_lift.
+  - intros Σ'. apply identity_tFix_subst.
   - reflexivity.
   - reflexivity.
 Qed.
