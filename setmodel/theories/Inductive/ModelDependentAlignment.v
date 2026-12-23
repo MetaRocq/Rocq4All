@@ -375,14 +375,14 @@ Inductive checked : labels -> list guard_slot -> context -> Ast.term -> term -> 
     checked l ctx Δ src (mkApps (tLambda na sA sB (lift #|mf| #|ctx| U) V b) (a :: rest)) T
 | check_apply l ctx Δ j args i src na s r U V f a A B :
     data = true -> Sort.is_propositional r = false ->
-    nth_error args i = Some src ->
+    DirectList.replay_head j = true -> nth_error args i = Some src ->
     checked l ctx Δ src a A ->
-    checked l ctx Δ (Ast.tApp (Ast.tRel j) args) f (tProd na s r A (lift0 1 B)) ->
-    checked l ctx Δ (Ast.tApp (Ast.tRel j) args) (tApp na s r U V f a) B
+    checked l ctx Δ (Ast.tApp j args) f (tProd na s r A (lift0 1 B)) ->
+    checked l ctx Δ (Ast.tApp j args) (tApp na s r U V f a) B
 | check_method l ctx Δ j args i src a na s A b B :
-    nth_error args i = Some src -> checked l ctx Δ src a A ->
+    DirectList.replay_head j = true -> nth_error args i = Some src -> checked l ctx Δ src a A ->
     entry Σ mf data (vass na s A :: Δ) b (lift0 1 B) ->
-    checked l ctx Δ (Ast.tApp (Ast.tRel j) args) ((lift #|mf| (S #|ctx|) b) {0 := a}) B
+    checked l ctx Δ (Ast.tApp j args) ((lift #|mf| (S #|ctx|) b) {0 := a}) B
 | check_case (l : labels) ctx Δ ci0 p0 src bs0 j a c strict ci p bs cs
     (left : nat -> Ast.branch Ast.term) (right : nat -> branch term) A :
     l j a c strict -> ci.(ci_ind) = mkInd kn j -> p.(puinst) = u ->
@@ -421,8 +421,8 @@ Proof.
     |l ctx Δ actuals k d args tel U hd hk strip len rel typed child
     |l ctx Δ na0 A0 src na s r A B b mode nr cod sub ih
     |l ctx Δ src na sA sB U V b x a rest T lr ar eq arg sub ih
-    |l ctx Δ j args i src na s r U V f a A B mode nr idx _ ia _ ihf
-    |l ctx Δ j args i src a na s A b B idx sub ih meth
+    |l ctx Δ j args i src na s r U V f a A B mode nr kind idx _ ia _ ihf
+    |l ctx Δ j args i src a na s A b B kind idx sub ih meth
     |l ctx Δ ci0 p0 src bs0 j a c strict ci p bs cs left right A atc key ui pp sub rel meta arms ih];
     intros root R E shape sat tail scope.
   - eapply ty_change; [exact (ih root R E shape sat tail scope)|exact (interp_nl_eq _ _ _ _ _ names_eq)].
@@ -447,13 +447,13 @@ Proof.
           (fun t => interp_lift0 g v 1 t (scons x E)) scope)).
   - eapply ty_beta; [exact lr|exact ar|exact eq| |exact (ih root R E shape sat tail scope)].
     exact (argument_mem Δ E x U shape sat tail arg).
-  - eapply ty_apply; [exact mode|exact nr|exact idx|exact (ia root R E shape sat tail scope)|
+  - eapply ty_apply; [exact mode|exact nr|exact kind|exact idx|exact (ia root R E shape sat tail scope)|
       exact (ihf root R E shape sat tail scope)|].
     intros x hx h hh. cbn [interp] in hh. rw nr in hh.
     refine (transpS (fun z => app h x ∈ z) (interp_lift0 g v 1 B (scons x E)) _).
     exact (InformativeProducts.app_in_pi _ _ _ _ hh hx).
   - exact (checked_method Σ g mf v γ evidence ds defs md u n nest m family params major data
-      root R ctx E j args i src a na s Δ A b B idx (ih root R E shape sat tail scope)
+      root R ctx E j args i src a na s Δ A b B kind idx (ih root R E shape sat tail scope)
       meth shape sat tail).
   - refine (ty_case ds defs g md u v n nest γ mf m family params major data root R ctx E
       ci0 p0 src bs0 j (map (interp g v E) a) c ci p bs left right _ rel _ _ _).

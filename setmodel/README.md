@@ -543,7 +543,23 @@ substitution. A failed sort guess leaves an obligation for the caller.
 transports a whole block certificate through a typed substitution.
 `MethodSubstitution.synchronized_inst_fails` concerns the stronger raw
 guard law. It substitutes zero for a variable used as a function in an
-untyped block. This distinguishes the raw law from agreement on typed blocks.
+untyped block.
+
+[The typed example](../guard/Nested/Regressions/NestedMethodTyping.v)
+substitutes predecessor written as a local fixpoint for a method applied
+to a recursive result. The enclosing guard checks all actuals when the
+whole local fixpoint is independent and in scope. Helpers that refer to
+the enclosing block still require accessible arguments. In the model,
+`checked_actual` justifies the former by the individual argument checks
+and the latter by the absence of recursive references in accessible paths.
+
+Replay checks the method prefix with the recursive result abstracted by
+a fresh binder. `obligations_preserved` verifies the exact instantiated
+obligation list for predecessor. `replaced_obs` types the remaining
+application using the local fixpoint's own typing proof. `replaced_typed`
+and `stable_typed` establish typing under the synchronized and certificate
+policies respectively. This example does not establish unrestricted
+guard stability or a global certificate for the Lean executable.
 
 ### Replay in the direct model
 

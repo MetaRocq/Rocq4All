@@ -214,7 +214,7 @@ Proof.
     + destruct l as [|a [|q [|b [|s [|xs [|extra rest]]]]]]; try reflexivity.
       assert (ins : In s [a;q;b;s;xs]) by (cbn; tauto). destruct (All_In _ _ _ ins X) as [ih].
       unfold accessible. now rewrite access_view, fold_view, ih.
-    + now rewrite args, obs, IHt.
+    + now rewrite checked, args, obs, IHt.
   - unfold accessible. rewrite access_view. f_equal.
     unfold tCaseBrsType in X0. generalize 0. induction X0 as [|br bs ih tail step]; intro i.
     + reflexivity.
