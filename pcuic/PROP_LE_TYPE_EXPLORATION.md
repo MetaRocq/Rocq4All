@@ -4116,3 +4116,261 @@ premise) and the route for the quotient producers (`spine_step` in
 `Conversion/PCUICQuotReductRetyping.v`, both producers have the assumed
 statements) are in `optA2-design-notes.txt`. No producer was edited. No
 executable function, root theorem or assumed statement was changed.
+
+## Option A, fixpoints: bounded depth check
+
+Read-only design check (no tracked source edited, no package build). Each
+claim is tagged READ (read in the sources at 7bdda2d5b), HAND (argument on
+paper, not compiled) or COMPILED (scratch file
+`/home/rocq4lean/metalean-handoff-20261204/r188/prople/DepthCheck.v`,
+compiled against the pcuic syntax objects only; the safechecker objects are
+stale and do not load).
+
+### 1. How many lambdas the model reads
+
+READ. The number is not `rarg + 1` and it is not one number: it is a
+parameter `m : nat -> nat` of the model's fixpoint construction, chosen by
+each guard.
+
+- `setmodel/theories/Inductive/ModelFix.v`, section `FixRec`: parameters
+  `m`, `inner`; hypotheses `hrel : relprods (m k) (fdty k)` and
+  `hstrip : strip_lambdas (m k) (fdbody k) = Some (inner k)`. Nodes are
+  pairs `(k, e)` with `e ∈ dsetn (m k) (fdty k) γ`, a tuple taken in the
+  domains of the TYPE. `finner_body` is the only caller of
+  `uncn_lambdas` (l.414), which is the one lemma that reads lambdas
+  against products (`lam_dom`, `empty_not_in_pi`, then `app_lam`).
+  `strip_lambdas` (safechecker
+  `template-typechecker/GuardChecker/PCUICFixShape.v` l.109) reads
+  syntactic `tLambda` only, it does not look through `tUp` or `tUpA`;
+  `relprods`/`strip_prods` read products through `strip_up` and stop on
+  anything else, `tLetIn` included.
+- Structural guard: `def_shape_lk` (PCUICFixShape.v l.259) strips
+  `S rarg` lambdas, then `peel_lambdas` counts ALL the remaining ones
+  (`nrest`) and requires the core to be `tCase _ _ (tRel nrest) _`. The
+  model uses `m = S rarg + #|fs_rest|` (ModelFixOk.v `sf_body` l.110, l.622;
+  ModelFixType.v `tm` l.560, `fix_sol_rec` call l.2080; ModelFixSol.v
+  l.54, 288, 889). `fs_rest` and `fs_tele` are both taken from the TYPE,
+  and every branch obligation is typed in
+  `ih_context ++ brctx ++ fs_rest ++ fs_tele`.
+- Lean replay guard: `m k = S rarg` exactly
+  (ModelLeanGuard.v `memberb` l.663 to 667, `member_obs` l.889).
+- Nested list guard: `rarg = 0` and `m = 1`
+  (Guard/NestedListGuard.v l.144, 258; Instance/NestedListSem.v l.2134).
+- Generic clients keep `m` abstract: `fix_sol_of_nodes`,
+  `fix_sol_nested` (Guard/ModelNestedFix.v l.169),
+  ModelGuardedCalls.v l.184/240, ModelNestedGuard.v l.638,
+  ModelNestedGlobal.v l.42/361.
+- `typed_singleton_unfold` (ModelNestedFix.v l.129) reads no lambda: it
+  extracts a solution from `f ∈ setPi n X Y` and `a ∈ X`. It needs a model
+  side restatement for the Aczel encoding, not a premise.
+
+So the depth can exceed `rarg + 1`: exactly for the structural guard, when
+lambdas sit between the recursive argument and the `match` (accumulator
+style, `nrest > 0`).
+
+HAND. Reading only `rarg + 1` levels is not enough for the structural
+guard as the model stands. After `rarg + 1` levels the remaining body is
+`λ Δ_rest^L. match`, an Aczel function over the LAMBDA's domains, while the
+branch obligations give membership of the `match` only at tuples of the
+TYPE's `fs_rest`. Membership of that function in `Π fs_rest. B'` at a
+tuple `a` of the type's domains needs `a` in the lambda's domains (else the
+application is `∅`, which is not in `B' a` in general): this is domain
+agreement again at each `Δ_rest` level. Treating the rest "as an ordinary
+term through the beta argument" does not help, since no application node
+with its own premises is present; the reader is the model's recursion.
+Moving `fs_rest` in the obligations to the body's annotations only moves
+the same gap to `hmem`. Conclusion: the premise must cover the depth
+the guard reads, `m`, and `m` is guard data.
+
+Lemmas that change (model side): `uncn_lambdas` (takes the obligations (i)
+and (ii) of session two in semantic form in place of `lam_dom` and
+`empty_not_in_pi`; statement as `fix_read_sem` of `AczelFix.v`),
+`finner_body`, the `FixRec` hypotheses and hence `fix_sol_of_nodes`,
+`fix_sol_rec`, `fix_sol_nested`, and each guard's caller listed above,
+which must hand over the semantic obligations for its own `m`;
+`ModelSound.v` `fix_prems` (l.2260, used l.3465, 3638, 3639, 4320) gains
+the new premise as one more component.
+
+### 2. Option 1: k := rarg + 1, boolean test plus k obligations
+
+(a) Stability.
+
+COMPILED (`DepthCheck.v`). For
+`depth_ok n b T` := `b` has `n` syntactic leading lambdas and `T` has `n`
+leading products read through `tUp`:
+`depth_ok_inst : depth_ok n b T -> depth_ok n (inst σ b) (inst τ T)`.
+Substitution cannot break the test nor change which binders are the first
+`n`, because `inst` only acts at `tRel` and the test passes no `tRel`. The
+same file has `count_unstable`: the unbounded count of leading lambdas goes
+from 0 to 1 under substitution of a free variable core.
+READ. The same facts exist in the (stale) safechecker objects:
+`strip_lambdas_inst`, `strip_prods_inst`, `relprods_inst`,
+`peel_lambdas_inst` (PCUICFixShapeInst.v l.40, 62, 71, 164), the last one
+only for a `tCase` core.
+
+HAND. With the test as a premise, the obligation list of a bounded walk
+commutes with `inst`, `rename`, universe instantiation
+(`map inst_ob`, etc.), so transport is a `map` over an `All` and uses no
+injectivity: the `tRel` cases that blocked `dom_agree_inst` are excluded by
+the test. Context conversion and environment weakening only change the
+ambient context and environment of each open judgement and go through the
+induction hypotheses as for `All_def_body_c`. `tLetIn`: both walks stop on
+it; the test is false, so a body or a type with a let among its first `n`
+binders is rejected. `check_one_fix` reads the type with
+`decompose_prod_assum_up`, through lets, so this is a restriction of the
+type side (none of the three model guards accepts such a type today, since
+they all go through `strip_prods`).
+
+Is `rarg + 1` syntactic lambdas a restriction of `type_Fix`? READ: yes.
+`wf_fixpoint_gen` (PCUICCumulativitySpec.v l.718) only asks `isLambda_up`,
+one lambda, read through `tUp` and `tUpA` at the root. TO_REVIEW note 107
+(ruled 2026-11-10) introduced this precisely because the checker elaborates
+`fix F (n : nat) : Type@{1} := nat` with body
+`tUpA (nat -> Type@{0}) Type@{1} (fun n => nat)`. Such a body fails the
+test. So the test cannot be an unconditional premise of `type_Fix` without
+reverting note 107 and breaking `direct_wf_fixpoint_sound` /
+`template_guard_sound` again. The same holds below a first lambda: a body
+`λ x. tUpA .. (λ n. ..)` or `λ x. g` with `g` a variable is typable today.
+Importers: READ, the Lean replay guard already demands
+`strip_lambdas (S rarg)` and `strip_prods (S rarg)` (ModelLeanGuard.v
+l.663 to 667), and the structural guard demands more; HAND, Rocq's kernel
+asks `rarg + 1` abstractions of the body up to weak head reduction, and
+exported `Fixpoint`s have them syntactically. So the test restricts
+nothing that a model guard accepts, but it does restrict `type_Fix` with
+`accept_all_guard` and the elaborated bodies of note 107.
+
+(b) Producers. HAND: unchanged from the session two classification, the
+walk being a prefix of the unbounded one: carriers (PCUICFixTyping.v:76,
+PCUICNormalSound.v 6671 and 7761, TemplateDirectCheckCompleteness.v:1597,
+TemplateAnnotationSearch.v:143) transport it; `fix_up_assembly` needs
+invariance under `up_def` (the type walk reads through `tUp`, bodies are
+the same); fresh producers have `hInj` and `hNorm` in scope and use
+`annotated_lambda_parts` plus `chain_product_collapse`; the open point
+"lambda typed at `tUp s s' T'`" of session two remains.
+
+(c) Sufficiency. HAND: with obligations (i) at each level and (ii) where
+the lambda's own codomain sort is propositional, `fix_read_sem`
+(`AczelFix.v`) gives the read at depth `k`, mixed case included
+(`relprods` makes all the type's codomain sorts non propositional, so a
+propositional lambda side sort is exactly the mixed case and (ii) covers
+it). This suffices for the Lean replay guard and the nested list guard
+(`m = rarg + 1`). It does NOT suffice for the structural guard when
+`nrest > 0` (item 1).
+
+Verdict on option 1: stable, but the wrong depth, and as an unconditional
+test it contradicts note 107.
+
+### 3. Alternatives
+
+No syntactic depth larger than `rarg + 1` works. HAND, two counterexamples
+to stability of "walk while lambda meets product", both legitimate today:
+`fix f (n : nat) : A -> A := λ n. g` with `g` a free variable, and
+`fix f (n : nat) : X := λ n. λ a. t` with `X` a free type variable;
+substituting `g := λ a. a` or `X := A -> B` lengthens the common prefix and
+creates an obligation that only product injectivity can discharge.
+Requiring instead that the type has as many products as the body has
+lambdas rejects `Fixpoint f (n : nat) : relation nat := fun x y => ..`
+style definitions. So the depth must be data.
+
+- Depth stored in `def`. Syntax change in `def` (shared with Template and
+  with every `map_def`, quoting, the exporters and the Lean readback
+  `export/theories/LeanBack.v`, `LeanReadback*.v`); the Template
+  translation would have to invent the number. Cost high, and the number is
+  guard knowledge anyway. Not recommended.
+- Depth through `GuardChecker`. One new field, for instance
+  `guard_depth : global_env_ext -> def sort term -> nat`. READ: the class
+  (PCUICGuard.v l.12) already carries `guard_obligations`, and
+  `GuardObligationsCorrect` (PCUICGuardObligations.v l.112) already has the
+  matching transport laws under `fix_guard` (`_inst`, `_rename`,
+  `_subst_instance`, `_raise`, `_arities_swap`, `_rename_inductives`).
+  Depth laws of the same shape are needed and are equalities of numbers.
+  HAND: instances are `S rarg + nrest` read off `def_shape` for the
+  structural guard (stable by `def_shape_inst`, PCUICFixShapeInst.v l.260,
+  and `peel_lambdas_inst`), `S rarg` for the replay guards and the nested
+  list guard, `0` for `accept_all_guard` and the test guards (about twenty
+  instances, list in the session notes). Depth `0` gives no obligation, so
+  note 107 bodies and `accept_all_guard` are untouched. Root theorems keep
+  their statements: they are already parametric in `GuardChecker` and its
+  correctness classes; what changes is the class definition, its instances
+  and the law proofs for the structural guard.
+- Syntactic agreement of annotations (body lambda domains equal to the fix
+  type's product domains up to `tUp`, lifted by `#|mfix|`, for the first k
+  binders). Stable: both sides are substituted alike (HAND, with
+  `inst_lift0_up`). But: (1) it still needs k, so it does not remove the
+  depth question; (2) it is false for legitimate typed blocks, since a
+  lambda domain may be convertible and not equal to the product domain, and
+  two elaborations of one Template term may differ in sort annotations and
+  `tUp` placement; `direct_recursive_guard_spec` quantifies over every
+  typed block whose erasure the Template guard accepts, so the Template
+  guard would have to test agreement on erased terms and the model would
+  then need a coherence theorem (equal erasure plus typed implies equal
+  interpretation), which we do not have; (3) it conflicts with the
+  reannotation law of `GuardFixCofixCorrect` (guard invariant along equal
+  `skeleton_def`) and with `guard_eq_term_condition` unless stated up to
+  `eq_term`; (4) normal form producers (PCUICNormalSound.v 7761) reduce
+  inside annotations independently and cannot maintain it; (5) it does not
+  give obligation (ii): the mixed case still needs the body typed at the
+  lambda's own codomain. As a typing premise it fails on (2) and (4). It
+  remains usable as a sufficient check INSIDE a producer (equal annotations
+  give obligation (i) by the variable rule), nothing more.
+
+### 4. Verdict and recommendation
+
+Keep the open obligations of session two, bound the walk by a depth
+supplied by the guard, and guard the walk by the decidable test.
+
+Rule text (last premises of `type_Fix`; the same pair for `mfix` and
+`mfix'` in `conv_Fix`):
+
+    forallb (fun d => depth_ok (guard_depth Σ d) d.(dbody) d.(dtype)) mfix ->
+    All (fun ob => Σ ⨾ Γ ,,, fix_context mfix ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+        (domain_obligations Σ mfix) ->
+
+with `depth_ok` as in `DepthCheck.v`,
+`domain_obligations Σ mfix := flat_map (fun d => dom_obligations (guard_depth Σ d) [] d.(dbody) (lift0 #|mfix| d.(dtype))) mfix`,
+and `dom_obligations n Δ b T` the walk of the wip patch with fuel `n`: at
+`tLambda _ s1L s2L AL BL b'` against `strip_up T = tProd na s1 _ A B`,
+with `Δ' := Δ ,, vass na s1 A`, it emits `Δ ⊢ A : tSort s1`,
+`Δ' ⊢ tRel 0 : lift0 1 AL`, `Δ' ⊢ BL : tSort s2L`, `Δ' ⊢ b' : BL`, and
+continues with `n - 1`; it emits nothing at fuel `0` or at any other shape
+(unreachable under the test). Emitting the last two only when `s2L` is
+propositional is possible and smaller; emitting them always keeps the walk
+independent of sorts.
+
+Files to change: `pcuic/theories/PCUICGuard.v` (field),
+`PCUICGuardObligations.v` (depth laws), `PCUICFixObligation.v` (bounded
+walk, `depth_ok`), `PCUICTyping.v` (rule, size, two induction principles),
+`PCUICCumulativitySpec.v` and `PCUICCumulSize.v` (`conv_Fix` and
+principles), the transports already green with the unbounded premise
+(`Typing/PCUICWeakeningEnvTyp.v`, `PCUICCompletion.v`,
+`PCUICBodyWeakeningEnv.v`, `Conversion/PCUICOnFreeVarsSpec.v`,
+`Typing/PCUICRenameTyp.v`), then `Typing/PCUICInstTyp.v`,
+`Typing/PCUICContextConversionTyp.v`, `Typing/PCUICUnivSubstitutionTyp.v`;
+the producers of session two; the guard instances and, for the structural
+guard, `PCUICFixShapeInst.v` and its rename, universe and nameless
+siblings; in setmodel `ModelFix.v` (`uncn_lambdas`, `FixRec`),
+`ModelFixOk.v`, `ModelFixType.v`, `ModelFixSol.v`, `ModelNestedGuard.v`,
+`ModelNestedGlobal.v`, `ModelLeanGuard.v`, `Guard/ModelNestedFix.v`,
+`Guard/ModelGuardedCalls.v`, `Guard/NestedListGuard.v`,
+`Instance/NestedListSem.v`, `Core/ModelSound.v` (`fix_prems`).
+
+Smallest decisive compiled step: in the wip patch, replace `dom_agree_inst`
+of `Typing/PCUICInstTyp.v` (about l.292) by the fuelled statement
+
+    depth_ok n b T ->
+    dom_obligations n (inst_context σ Δ) b.[up #|Δ| σ'] T.[up #|Δ| σ]
+      = map (inst_ob ..) (dom_obligations n Δ b T)
+
+with `guard_depth` a section variable assumed invariant under `inst`, and
+close the `type_Fix` case of the substitution lemma. `DepthCheck.v` settles
+the boolean half; the list half is the same induction. If that case
+closes without injectivity, the remaining two red files follow the same
+pattern and the design is settled; the second check, on the model side, is
+`uncn_lambdas` restated with semantic obligations for an arbitrary `m`.
+
+Open points: the producer case "lambda typed at `tUp s s' T'`" (session
+two); whether `guard_depth` should rather be a list returned for the block
+(needed only if a guard's depth depends on the other definitions; none
+does today); the fallback if the class change is refused is option 1 with
+the structural guard restricted to `nrest = 0`, which rejects accumulator
+style definitions.
