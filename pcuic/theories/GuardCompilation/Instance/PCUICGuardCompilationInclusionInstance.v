@@ -298,8 +298,10 @@ Theorem guard_inclusion_fixpoint_specification :
   FixpointCompilationSpecification cf gc_source gc_target identity_tFix Σ Σ.
 Proof.
   constructor.
-  - exact (compilation_fixpoint_lift _ _ _ identity).
-  - exact (compilation_fixpoint_substitution _ _ _ identity).
+  - intros Γ source_defs translated_defs index compiled amount depth _ _.
+    apply identity_tFix_lift.
+  - intros Γ source_defs translated_defs index compiled values values' depth _ _.
+    apply identity_tFix_subst.
   - exact (compilation_fixpoint_instance _ _ _ identity).
   - intros Γ Γ' defs defs' hΓ hdefs hs hctx htypes hbodies.
       exact (compilation_fixpoint_typing _ _ _ identity Γ Γ' defs defs'

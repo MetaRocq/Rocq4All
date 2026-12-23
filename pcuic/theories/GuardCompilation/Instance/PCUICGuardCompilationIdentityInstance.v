@@ -133,14 +133,24 @@ Local Lemma typed_fixpoint_types Γ defs index T :
   All_def_type_c (@typing cf gc Σ) Γ defs.
 Proof. intros h. depind h; eauto. Qed.
 
+Lemma identity_tFix_lift : compile_tFix_lift identity_tFix Σ.
+Proof. intros defs i out n k h. injection h as <-. reflexivity. Qed.
+
+Lemma identity_tFix_subst : compile_tFix_subst identity_tFix Σ.
+Proof.
+  intros defs i out values values' k hvalues hout.
+  rewrite translate_list_identity in hvalues by apply identity_fixpoint_translation.
+  injection hvalues as <-. injection hout as <-. reflexivity.
+Qed.
+
 Theorem identity_fixpoint_specification :
   FixpointCompilationSpecification cf gc gc identity_tFix Σ Σ.
 Proof.
   constructor.
-  - intros defs i out n k h. injection h as <-. reflexivity.
-  - intros defs i out values values' k hvalues hout.
-    rewrite translate_list_identity in hvalues by apply identity_fixpoint_translation.
-    injection hvalues as <-. injection hout as <-. reflexivity.
+  - intros Γ source_defs translated_defs index compiled amount depth _ _.
+    apply identity_tFix_lift.
+  - intros Γ source_defs translated_defs index compiled values values' depth _ _.
+    apply identity_tFix_subst.
   - intros defs i out u h. injection h as <-. reflexivity.
   - intros Γ Γ' defs defs' hΓ hdefs hs _ _ _.
       apply forall_nth_error_Alli. intros i d hi.

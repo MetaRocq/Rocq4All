@@ -116,6 +116,8 @@ Qed.
 
 Lemma compiled_fixpoint_unfolding
     (spec : FixpointCompilationSpecification cf gc_source gc_target compile_tFix Σ Σ')
+    (lift_ok : compile_tFix_lift compile_tFix Σ')
+    (subst_ok : compile_tFix_subst compile_tFix Σ')
     Γ Γ' defs defs' i args args' narg fn arg Targ T T' out :
   translate_context f Γ = Some Γ' ->
   translate_mfixpoint f defs = Some defs' ->
@@ -150,8 +152,8 @@ Proof.
   exists (mkApps (subst0 values d'.(dbody)) args'). split.
   - apply translate_fixpoints_mkApps; auto.
     eapply translate_fixpoints_subst.
-    + exact (compilation_fixpoint_substitution _ _ _ spec).
-    + exact (compilation_fixpoint_lift _ _ _ spec).
+    + exact subst_ok.
+    + exact lift_ok.
     + exact hvalues.
     + exact (translate_def_inv _ _ _ hd').2.1.
   - eapply extend_unfolding; [|exact hargs|exact hsrc|exact ht|exact harg].
@@ -249,6 +251,7 @@ Qed.
 
 Lemma translate_fixpoint_rule
     (spec : FixpointCompilationSpecification cf gc_source gc_target compile_tFix Σ Σ')
+    (lift_ok : compile_tFix_lift compile_tFix Σ')
     Γ Γ' defs defs' :
   translate_context f Γ = Some Γ' ->
   translate_mfixpoint f defs = Some defs' ->
@@ -262,8 +265,7 @@ Proof.
   assert (htypes' : All_def_type_c target_typing Γ' defs').
   { eapply translate_fixpoint_types; eassumption. }
   assert (hbodies' : All_def_body_c target_typing (fix_context defs') Γ' defs').
-  { eapply translate_fixpoint_bodies; try eassumption.
-    exact (compilation_fixpoint_lift _ _ _ spec). }
+  { eapply translate_fixpoint_bodies; eassumption. }
   exact (compilation_fixpoint_typing _ _ _ spec Γ Γ' defs defs'
     hΓ hdefs hsrc hwf htypes' hbodies').
 Qed.
@@ -293,6 +295,7 @@ Qed.
 
 Lemma translate_type_Fix
     (spec : FixpointCompilationSpecification cf gc_source gc_target compile_tFix Σ Σ')
+    (lift_ok : compile_tFix_lift compile_tFix Σ')
     Γ Γ' Δ' defs i d :
   translate_context f Γ = Some Γ' ->
   translate_context f (Γ ,,, fix_context defs) = Some Δ' ->
@@ -308,7 +311,7 @@ Lemma translate_type_Fix
 Proof.
   intros hΓ hΔ hwf hs htypes hbodies hi.
   destruct (translate_mfixpoint_defined _ _ _ _ _ hΓ hΔ htypes hbodies) as [defs' hdefs].
-  pose proof (translate_fixpoint_rule spec _ _ _ _ hΓ hdefs hs hwf htypes hbodies) as compiled.
+  pose proof (translate_fixpoint_rule spec lift_ok _ _ _ _ hΓ hdefs hs hwf htypes hbodies) as compiled.
   split.
   - eapply compiled_fixpoint_typing; eassumption.
   - exists defs'. exact (hdefs, compiled).
@@ -1053,7 +1056,7 @@ Qed.
 
 Context (spec : FixpointCompilationSpecification cf gc_source gc_target compile_tFix Σ Σ').
 
-Lemma compile_type_Fix Γ defs i d :
+Lemma compile_type_Fix (lift_ok : compile_tFix_lift compile_tFix Σ') Γ defs i d :
   All_local_env (lift_typing1 Pt) Γ ->
   All_local_env (lift_typing1 Pt) (Γ ,,, fix_context defs) ->
   @typed_fixpoint_block cf gc_source Σ Γ defs ->
@@ -1070,7 +1073,7 @@ Proof.
     × (∑ defs', (translate_mfixpoint f defs = Some defs')
       × @typed_compiled_members cf gc_target compile_tFix Σ' Γ' defs')).
   { intros Γ' eΓ.
-    eapply (translate_type_Fix _ _ _ spec); try eassumption.
+    eapply (translate_type_Fix _ _ _ spec lift_ok); try eassumption.
     exact (translate_local_env_at _ _ _ _ hΓ eΓ). }
   split.
   - intros Γ' eΓ. exact (compiled _ eΓ).1.
@@ -1081,14 +1084,15 @@ Proof.
     exists ds. split; [exact translated|]. split; [exact hsrc|].
     split; [now exists selected|]. split; [exact (translate_local_env_at _ _ _ _ hΓ eΓ)|].
     split; [eapply translate_fixpoint_types; eassumption|].
-    split; [|exact members]. eapply translate_fixpoint_bodies; try eassumption.
-    exact (compilation_fixpoint_lift _ _ _ spec).
+    split; [|exact members]. eapply translate_fixpoint_bodies; eassumption.
 Qed.
 
 Context {pc : PositivityCriterion} {stable : @PositivityStable pc}
   {gcc_target : @GuardCheckerCorrect cf gc_target}
   (wfΣ' : @wf pc cf gc_target Σ'.1).
-Lemma compile_conv_fix Γ defs i args narg fn arg Targ T :
+Lemma compile_conv_fix
+    (lift_ok : compile_tFix_lift compile_tFix Σ')
+    (subst_ok : compile_tFix_subst compile_tFix Σ') Γ defs i args narg fn arg Targ T :
   @typing cf gc_source Σ Γ (mkApps (tFix defs i) args) T ->
   typing_compilation_motive Γ (mkApps (tFix defs i) args) T ->
   unfold_fix defs i = Some (narg, fn) ->
@@ -1106,7 +1110,7 @@ Proof.
   destruct (translate_fixpoints_mkApps_inv _ _ _ _ _ elhs)
     as [out [args' [ehead [eargs ->]]]].
   rewrite (translate_fixpoints_tFix _ _ _ _ _ hdefs) in ehead.
-  destruct (compiled_fixpoint_unfolding _ _ _ wfΣ' spec Γ Γ' defs defs' i args args' narg fn arg Targ T T' out
+  destruct (compiled_fixpoint_unfolding _ _ _ wfΣ' spec lift_ok subst_ok Γ Γ' defs defs' i args args' narg fn arg Targ T T' out
     eΓ hdefs eargs hcompiled ehead hsrc hunfold hcon harg htarg hrel eT ht)
     as [rhs [erhs hconv]].
   exists (mkApps out args'), rhs, T'. exact (elhs, (erhs, (eT, hconv))).
@@ -1613,7 +1617,7 @@ Local Abbreviation f := (translate_fixpoints compile_tFix Σ').
 Local Abbreviation Pc := (@translated_conversion cf gc_target compile_tFix Σ').
 Local Abbreviation Pt := (@translated_typing cf gc_target compile_tFix Σ').
 Local Abbreviation Cv := (@convSpec0 cf gc_target (@typing cf gc_target) Σ').
-Local Abbreviation lift_ok := (compilation_fixpoint_lift _ _ _ spec).
+Context (lift_ok : compile_tFix_lift compile_tFix Σ').
 
 Local Lemma translate_conv_defs_in Γ Γ' Δ Δ' defs defs2 defs' defs2' :
   translate_context f Γ = Some Γ' ->
@@ -3988,6 +3992,7 @@ Context (compile_tFix : global_env_ext -> mfixpoint -> nat -> option term)
   (Σ Σ' : global_env_ext)
   (env : translated_declarations (translate_fixpoints compile_tFix) Σ Σ')
   (spec : FixpointCompilationSpecification cf gc_source gc_target compile_tFix Σ Σ').
+Context (lift_ok : compile_tFix_lift compile_tFix Σ').
 Local Abbreviation Src := (@typing cf gc_source Σ).
 Local Abbreviation Pt := (@translated_typing cf gc_target compile_tFix Σ').
 Local Abbreviation Pc := (@translated_conversion cf gc_target compile_tFix Σ').
@@ -4020,7 +4025,7 @@ Proof.
   split; [exact hsrc|].
   enough (@typing_compilation_motive cf gc_source gc_target compile_tFix Σ Σ' Γ (tFix defs i) d.(dtype))
     as compiled by exact compiled.2.
-  eapply (compile_type_Fix _ _ _ spec); try eassumption.
+  eapply (compile_type_Fix _ _ _ spec lift_ok); try eassumption.
   - eapply All_local_env_impl; [exact hΓ|exact target_binder].
   - eapply All_local_env_impl; [exact hfixctx|exact target_binder].
   - eapply All_impl; [exact htypes|]. intros def. apply target_binder.
@@ -4054,7 +4059,7 @@ Proof.
   destruct (compile_fixpoint_head_from_pack _ _ _ _ other_index hΓ other_guard
     other_types other_bodies other_fixctx other_shape)
     as [other_src other_head].
-  eapply (translate_conv_Fix _ _ _ env spec wfΣ'); try eassumption.
+  eapply (translate_conv_Fix _ _ _ env spec lift_ok wfΣ'); try eassumption.
   eapply conv_mfixpoint_impl; [exact hconv|]. intros Δ t u T [_ ih]. exact ih.
 Qed.
 End FixpointCongruenceRule.

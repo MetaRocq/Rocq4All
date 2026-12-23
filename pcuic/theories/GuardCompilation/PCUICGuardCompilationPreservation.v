@@ -26,6 +26,11 @@ Context (compile_tFix : global_env_ext -> mfixpoint -> nat -> option term)
   (env : translated_declarations (translate_fixpoints compile_tFix) Σ Σ')
   (spec : FixpointCompilationSpecification cf gc_source gc_target compile_tFix Σ Σ')
   (reject_cofix : forall Γ defs, @cofix_guard gc_source Σ Γ defs -> False).
+(* The syntax lemmas used by this proof still commute with de Bruijn lifts
+   and substitutions on arbitrary terms. Keep these premises separate from
+   the local specification on typed source blocks. *)
+Context (lift_ok : compile_tFix_lift compile_tFix Σ')
+  (subst_ok : compile_tFix_subst compile_tFix Σ').
 Local Abbreviation F := (translate_fixpoints compile_tFix Σ').
 Local Abbreviation P := (@typing_compilation_motive cf gc_source gc_target compile_tFix Σ Σ').
 Local Abbreviation Pt := (@translated_typing cf gc_target compile_tFix Σ').
@@ -33,8 +38,6 @@ Local Abbreviation Pc := (@translated_conversion cf gc_target compile_tFix Σ').
 Local Abbreviation src := (@typing cf gc_source Σ).
 Local Abbreviation TP := (fun Γ t T => ((src Γ t T) × P Γ t T)%type).
 Local Abbreviation CP := (fun Γ t u T => ((@convSpec0 cf gc_source (@typing cf gc_source) Σ Γ t u T) × Pc Γ t u T)%type).
-Local Abbreviation lift_ok := (compilation_fixpoint_lift _ _ _ spec).
-Local Abbreviation subst_ok := (compilation_fixpoint_substitution _ _ _ spec).
 Local Abbreviation inst_ok := (compilation_fixpoint_instance _ _ _ spec).
 
 Local Lemma typing_ih_under_binder Γ j :
@@ -136,7 +139,7 @@ Proof.
       try eassumption; [exact ihc.1|now apply typing_ih_ctx_inst|exact ihs.1].
   (* Fixpoints and absence of source cofixpoints. *)
   - intros Γ defs i d hΓ hg hi htypes hbodies hfixctx hwf _.
-    eapply (compile_type_Fix _ _ _ spec); try eassumption.
+    eapply (compile_type_Fix _ _ _ spec lift_ok); try eassumption.
     + now apply typing_ih_context.
     + now apply typing_ih_context.
     + constructor; try eassumption.
@@ -245,7 +248,7 @@ Proof.
       try eassumption; [exact ihs.1|now apply conv_ih_ctx_inst].
   - intros Γ defs other i d selected ctx guard other_guard types bodies
       other_types other_bodies fix_ctx other_fix_ctx shape other_shape comparison _ _.
-    exact (compile_conv_Fix_rule _ _ _ env spec wfΣ' Γ defs other i d
+    exact (compile_conv_Fix_rule _ _ _ env spec lift_ok wfΣ' Γ defs other i d
       selected ctx guard other_guard types bodies other_types other_bodies
       fix_ctx other_fix_ctx shape other_shape comparison).
   - intros Γ defs defs' i d hi hΓ hg. contradiction (reject_cofix _ _ hg).
@@ -284,7 +287,7 @@ Proof.
     + exact ihret.1.
     + exact ihsort.1.
   - intros Γ defs i args narg fn arg Targ T ht iht hunf hcon ha hta _ hr.
-    eapply (compile_conv_fix _ _ _ spec wfΣ'); try eassumption.
+    eapply (compile_conv_fix _ _ _ spec wfΣ' lift_ok subst_ok); try eassumption.
     eapply (is_relevant_conj_impl (gc := gc_source)); [exact hr|intros Δ t A h _; exact h].
   - intros Γ p u pars s defs i args narg fn T ht.
     contradiction (reject_typed_cofix_projection reject_cofix Γ p u pars s defs i args T ht).
@@ -401,7 +404,9 @@ Context
   (local_spec : forall Σ Σ', @wf_ext pc cf gc_source Σ -> @wf_ext pc cf gc_target Σ' ->
     translate_environment compile Σ = Some Σ' ->
     Declarations Σ Σ' -> LocalSpec Σ Σ')
-  (reject_cofix : forall Σ, @wf_ext pc cf gc_source Σ -> RejectCofix Σ).
+  (reject_cofix : forall Σ, @wf_ext pc cf gc_source Σ -> RejectCofix Σ)
+  (lift_ok : forall Σ', compile_tFix_lift compile_tFix Σ')
+  (subst_ok : forall Σ', compile_tFix_subst compile_tFix Σ').
 
 Theorem fixpoint_compilation_preserves_typing :
   compilation_preserves_typing cf pc gc_source gc_target compile.
@@ -416,9 +421,9 @@ Proof.
   pose proof (translate_environment_declarations _ _ _ prefix_coherent henv names) as e_decls.
   pose proof (local_spec _ _ wf_source wf_target henv e_decls) as spec.
   pose proof (typing_conversion_compilation _ _ _ wf_source_env wf_target_env e_decls spec
-    (reject_cofix _ wf_source)).1 as translate_typing.
+    (reject_cofix _ wf_source) (lift_ok Σ') (subst_ok Σ')).1 as translate_typing.
   destruct (compile_well_formed_context _ _ _ wf_source_env wf_target_env
-    e_decls spec (reject_cofix _ wf_source) _ (typing_wf_local ht)) as [Γ' [eΓ _]].
+    e_decls spec (reject_cofix _ wf_source) (lift_ok Σ') (subst_ok Σ') _ (typing_wf_local ht)) as [Γ' [eΓ _]].
   destruct ((translate_typing _ _ _ ht).1 _ eΓ) as [t' [T' [et [eT ht']]]].
   exists Γ', t', T'. exact (eΓ, (et, (eT, ht'))).
 Qed.

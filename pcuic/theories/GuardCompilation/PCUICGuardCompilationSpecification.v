@@ -194,11 +194,38 @@ Record typed_fixpoint_block (Γ : context) (defs : mfixpoint) : Type := {
 (** Local obligations for proving that fixpoint compilation preserves
     typing and conversion in the translated environment. *)
 Record FixpointCompilationSpecification : Type := {
-  (** Successful compilation commutes with de Bruijn lifting, substitution
-      of translated terms and universe instantiation. *)
-  compilation_fixpoint_lift : compile_tFix_lift compile_tFix Σ';
-  compilation_fixpoint_substitution : compile_tFix_subst compile_tFix Σ';
-  compilation_fixpoint_instance : compile_tFix_instance compile_tFix Σ';
+  (** De Bruijn lifting commutes with compilation of a block obtained
+      from a well-typed source fixpoint. *)
+  compilation_fixpoint_lift :
+    forall Γ source_defs translated_defs member_index compiled_term
+        lift_amount binder_depth,
+      (* Source typing and guard, and translation of the block *)
+      typed_fixpoint_block Γ source_defs ->
+      translate_mfixpoint f source_defs = Some translated_defs ->
+      (* Compilation before and after the lift *)
+      compile_tFix Σ' translated_defs member_index = Some compiled_term ->
+      compile_tFix Σ' (lift_mfixpoint lift_amount binder_depth translated_defs) member_index =
+        Some (lift lift_amount binder_depth compiled_term);
+
+  (** Substitution commutes with compilation on the same domain. *)
+  compilation_fixpoint_substitution :
+    forall Γ source_defs translated_defs member_index compiled_term
+        source_substitution translated_substitution binder_depth,
+      (* Source typing and guard, and translation of the block and substitution *)
+      typed_fixpoint_block Γ source_defs ->
+      translate_mfixpoint f source_defs = Some translated_defs ->
+      translate_list f source_substitution = Some translated_substitution ->
+      (* Compilation before and after substitution *)
+      compile_tFix Σ' translated_defs member_index = Some compiled_term ->
+      compile_tFix Σ' (subst_mfixpoint translated_substitution binder_depth translated_defs)
+        member_index = Some (subst translated_substitution binder_depth compiled_term);
+
+  (** Universe instantiation commutes with every successful compilation. *)
+  compilation_fixpoint_instance :
+    forall translated_defs member_index compiled_term universe_instance,
+      compile_tFix Σ' translated_defs member_index = Some compiled_term ->
+      compile_tFix Σ' (instance_mfixpoint universe_instance translated_defs) member_index =
+        Some (subst_instance_constr universe_instance compiled_term);
 
   (** If the source block satisfies the fixpoint typing rule and the
       translated definitions type-check, compilation succeeds for each
