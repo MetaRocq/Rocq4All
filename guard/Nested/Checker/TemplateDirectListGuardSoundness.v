@@ -182,7 +182,7 @@ Inductive safe : list term -> list term -> term -> Prop :=
     safe (x :: values) rest body ->
     safe values (x :: rest) (tLambda na ty body)
 | apply_method values f args :
-    computed_method f = true ->
+    method_head f = true ->
     independent_application outer #|values| #|arities| f = true ->
     (forall x, In x args -> safe values [] x) ->
     safe values [] (tApp f args)
@@ -312,7 +312,7 @@ Proof.
       apply independent_app; now rewrite <- (env_length _ _ V). }
     destruct (computed_method t) eqn:method.
     { apply andb_true_iff in H as [head actuals].
-      apply apply_method; [exact method|now rewrite <- (env_length _ _ V)|].
+      apply apply_method; [destruct t; reflexivity || exact method|now rewrite <- (env_length _ _ V)|].
       intros x I. destruct (All_In _ _ _ I X) as [IH].
       eapply (IH ctx values []); [assumption|constructor|].
       now apply (proj1 (forallb_forall _ _) actuals). }
@@ -356,7 +356,13 @@ Proof.
           [exact V| |exact S].
         constructor; [eapply valid_head; [eapply observe_path; eauto|exact R]|].
         repeat constructor.
-    + apply andb_true_iff in H as [A H]. apply apply_fix.
+    + match goal with H : (if ?test then _ else _) = true |- _ =>
+        destruct test eqn:free end.
+      { apply apply_method; [reflexivity|now rewrite <- (env_length _ _ V)|].
+        intros x I. destruct (All_In _ _ _ I X) as [IH].
+        eapply (IH ctx values []); [assumption|constructor|].
+        now apply (proj1 (forallb_forall _ _) H). }
+      apply andb_true_iff in H as [A H]. apply apply_fix.
       * now rewrite <- (env_length _ _ V).
       * intros vs paths. eapply IHt; [exact V|now apply (actuals_ok _ _ _ _ V paths)|exact H].
   - apply andb_true_iff in H as [[A B]%andb_true_iff H].
@@ -428,15 +434,39 @@ Qed.
     head without changing how its actual arguments are checked. The
     ambient context can contain variables captured by the method. *)
 Lemma scan_method outer ds arities heads ctx f args :
-  (computed_method f || isLambda f) = true ->
+  (method_head f || isLambda f) = true ->
   independent_application outer #|ctx| #|arities| f = true ->
   forallb (scan outer ds arities heads ctx []) args = true ->
   scan outer ds arities heads ctx [] (tApp f args) = true.
 Proof.
   intros kind free actuals. cbn [scan].
   destruct (independent_application _ _ _ (tApp _ _)); [reflexivity|].
-  destruct (computed_method f); [now rewrite free, actuals|].
-  destruct f; try discriminate. now rewrite actuals, free.
+  destruct (computed_method f) eqn:kindf; [now rewrite free, actuals|].
+  destruct f; try discriminate; now rewrite actuals, free.
+Qed.
+
+(** Replacing an ambient variable by an independent local fixpoint
+    preserves the exact decision on the same actuals. This includes
+    the shortcut for a whole application independent of the block. *)
+Lemma scan_fix_substitution outer ds arities heads ctx j defs i args :
+  #|ctx| + #|arities| <= j ->
+  j < #|ctx| + #|arities| + outer ->
+  independent_application outer #|ctx| #|arities| (tFix defs i) = true ->
+  scan outer ds arities heads ctx [] (tApp (tFix defs i) args) =
+  scan outer ds arities heads ctx [] (tApp (tRel j) args).
+Proof.
+  intros outside bound free.
+  assert (call : call_ok outer ds arities ctx j args = true).
+  { unfold call_ok. rewrite (proj2 (Nat.ltb_ge j #|ctx|) ltac:(lia)).
+    rewrite (proj2 (nth_error_None arities (j - #|ctx|)) ltac:(lia)).
+    apply Nat.ltb_lt. lia. }
+  assert (same : independent_application outer #|ctx| #|arities| (tApp (tFix defs i) args) =
+                 independent_application outer #|ctx| #|arities| (tApp (tRel j) args)).
+  { unfold independent_application in *. apply andb_true_iff in free as [occ cl].
+    cbn [noccur_between closedn] in *.
+    now rewrite occ, cl, (proj2 (Nat.leb_le _ _) outside), orb_true_r,
+      (proj2 (Nat.ltb_lt _ _) bound). }
+  cbn [scan computed_method]. now rewrite same, free, call.
 Qed.
 
 (** The route exposes whether heads were needed. Both decisions must
@@ -494,7 +524,7 @@ Inductive invokes : list term -> list term -> term -> Prop :=
     invokes (v :: values) vs body ->
     invokes values (v :: vs) (tLambda na ty body)
 | method_argument values f args x :
-    computed_method f = true -> In x args -> invokes values [] x ->
+    method_head f = true -> In x args -> invokes values [] x ->
     invokes values [] (tApp f args)
 | lambda_argument values na ty body args x :
     In x args -> invokes values [] x ->
@@ -581,6 +611,12 @@ Proof.
     try solve [exfalso; eapply invokes_open; [econstructor; eauto|eassumption]].
   all: try solve [apply IHcall; eauto 9].
   all: try solve [exfalso; eapply invokes_mentions; [exact call|eassumption]].
+  all: try solve [exfalso; eapply invokes_mentions; [exact call|];
+    match goal with H : independent_application _ _ _ _ = true |- _ =>
+      exact (proj1 (andb_prop _ _ H)) end].
+  all: try solve [exfalso; eapply invokes_open; [exact call|];
+    match goal with H : forallb (accessible _ _) _ = true, h : In ?x _ |- _ =>
+      exact (proj1 (andb_prop _ _ (proj1 (forallb_forall _ _) H x h))) end].
   - destruct H6 as [lt|[[outside _]|(j & y & N & Y & _ & S)]].
     + lia.
     + congruence.

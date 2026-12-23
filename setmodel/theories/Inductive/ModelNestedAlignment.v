@@ -269,15 +269,15 @@ Inductive derives : AC.fam -> list guard_slot -> env -> Ast.term -> term -> ZFSe
     Each actual is authorized by its own occurrence in the source scan. *)
 | ty_apply R ctx E j args i src na s r U V f a A F B :
     data = true -> Sort.is_propositional r = false ->
-    nth_error args i = Some src ->
+    DirectList.replay_head j = true -> nth_error args i = Some src ->
     derives R ctx E src a A ->
-    derives R ctx E (Ast.tApp (Ast.tRel j) args) f F ->
+    derives R ctx E (Ast.tApp j args) f F ->
     (∀ x ∈ A, (∀ h ∈ F, app h x ∈ B)) ->
-    derives R ctx E (Ast.tApp (Ast.tRel j) args) (tApp na s r U V f a) B
+    derives R ctx E (Ast.tApp j args) (tApp na s r U V f a) B
 | ty_method R ctx E j args i src a A b B :
-    nth_error args i = Some src -> derives R ctx E src a A ->
+    DirectList.replay_head j = true -> nth_error args i = Some src -> derives R ctx E src a A ->
     (∀ x ∈ A, result (interp g v (scons x E) b) ∈ B) ->
-    derives R ctx E (Ast.tApp (Ast.tRel j) args)
+    derives R ctx E (Ast.tApp j args)
       ((lift #|mf| (S #|ctx|) b) {0 := a}) B
 | ty_case R ctx E ci0 p0 src bs0 j a c ci p bs
     (left : nat -> Ast.branch Ast.term) (right : nat -> branch term) A :
@@ -327,16 +327,16 @@ Context (P : AC.fam) (D : fnode -> SProp)
 Local Abbreviation checks := (aligned ds defs g kn md u v n nest γ mf m family params major data P D).
 
 Lemma lift_method h E ρ a b A B src j args i ctx :
-  h = #|ctx| -> live h E ρ -> nth_error args i = Some src ->
+  h = #|ctx| -> live h E ρ -> DirectList.replay_head j = true -> nth_error args i = Some src ->
   checks ctx [] src (run_term ρ a) A ->
   (∀ x ∈ A, result (interp g v (scons x E) b) ∈ B) ->
-  checks ctx [] (Ast.tApp (Ast.tRel j) args)
+  checks ctx [] (Ast.tApp j args)
     (run_term ρ ((lift #|mf| (S h) b) {0 := a})) B.
 Proof.
-  intros len ok idx arg meth.
+  intros len ok kind idx arg meth.
   eapply al_eq.
   - refine (al_arg _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ctx j args i src _ A
-      (fun x _ => result (interp g v (scons x E) b)) _ idx arg _).
+      (fun x _ => result (interp g v (scons x E) b)) _ kind idx arg _).
     intros x hx. apply al_value, meth, hx.
   - intro rec. unfold run_term. unfold result. destruct data; [|reflexivity].
     apply sym. refine (trans (interp_subst0 _ _ _ _ _) _).
@@ -391,8 +391,8 @@ Proof.
       unfold callback_code. apply al_beta, al_beta, al_beta.
       eapply al_eq; [|exact eq].
       refine (al_arg ds defs g kn md u v n nest γ mf m family params major data P D
-        (callback_ctx ctx name inst xs) j args pos _ _ _ (fun h rec =>
-          step i z h (F (AC.pfst (gY i z q)) (AC.psnd (gY i z q)) rec)) _ index call _).
+        (callback_ctx ctx name inst xs) (Ast.tRel j) args pos _ _ _ (fun h rec =>
+          step i z h (F (AC.pfst (gY i z q)) (AC.psnd (gY i z q)) rec)) _ eq_refl index call _).
       intros h hh. apply al_local; [exact local_j|].
       refine (branch_bind _ _ _ _ (fun acc _ => step i z h acc) _ (tails q hq) _).
       intros acc ha. apply branch_pure. exact (typed h hh acc ha).
@@ -410,8 +410,8 @@ Proof.
     |R ctx E actuals k d args Δ U H H0 H1 H2 H3 H4 H5
     |R ctx E na0 A0 src na s r A B b F mode nr sub ih
     |R ctx E src na sA sB U V b x a rest B lamrel apprel arg mem sub ih
-    |R ctx E j args i src na s r U V f a A F B mode nr idx _ ia _ iff0 sound
-    |R ctx E j args i src a A b B H sub IHderives H0
+    |R ctx E j args i src na s r U V f a A F B mode nr kind idx _ ia _ iff0 sound
+    |R ctx E j args i src a A b B kind H sub IHderives H0
     |R ctx E ci0 p0 src bs0 j a c ci p bs left right A ps shape sub arms access]; intros ρ ok old.
   - exact (fold_spec_aligned _ _ _ _ _ _ fold ρ ok old).
   - eapply al_eq; [apply al_value; exact H|].
@@ -453,11 +453,11 @@ Proof.
       (sym (live_lift _ _ _ _ rec ok)) (sym (live_lift _ _ _ _ rec ok)) mem).
   - eapply al_eq.
     + refine (al_arg _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ctx j args i src _ A
-        (fun x rec => app (run_term ρ f rec) x) _ idx (ia ρ ok old) _).
+        (fun x rec => app (run_term ρ f rec) x) _ kind idx (ia ρ ok old) _).
       intros x hx. exact (al_map _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ctx _ _ F
         (fun h => app h x) _ (iff0 ρ ok old) (sound x hx)).
     + intro rec. unfold run_term, result. cbn [interp]. now rw mode nr.
-  - eapply lift_method; [reflexivity|exact ok|exact H|exact (IHderives ρ ok old)|exact H0].
+  - eapply lift_method; [reflexivity|exact ok|exact kind|exact H|exact (IHderives ρ ok old)|exact H0].
   - assert (see : inspect g kn md u v n nest P j a (interp g v E c)).
     { destruct access as [child|[code val]].
       - exact (smaller _ _ _ (old _ _ _ child)).
@@ -643,15 +643,15 @@ Proof. intros ht shape sat tail. apply ty_const. exact (entry_mem _ _ _ _ _ ht s
 (** Discharge the extra binder for an IH result, including when the
     surrounding method computes a proof. *)
 Lemma checked_method R ctx E j args i src a na s Δ A b B :
-  nth_error args i = Some src ->
+  DirectList.replay_head j = true -> nth_error args i = Some src ->
   body R ctx E src a (interp g v E A) ->
   entry data (vass na s A :: Δ) b (lift0 1 B) ->
   outer_assumption Δ -> sat_ass g v E Δ -> (forall q, E (#|Δ| + q) ≡ γ q) ->
-  body R ctx E (Ast.tApp (Ast.tRel j) args)
+  body R ctx E (Ast.tApp j args)
     ((lift #|mf| (S #|ctx|) b) {0 := a}) (interp g v E B).
 Proof.
-  intros idx sub ht [Δ' [d [hd ass]]] sat tail.
-  eapply ty_method; [exact idx|exact sub|].
+  intros kind idx sub ht [Δ' [d [hd ass]]] sat tail.
+  eapply ty_method; [exact kind|exact idx|exact sub|].
   intros x hx. refine (transpS (fun X => _ ∈ X) (interp_lift0 g v 1 B (scons x E)) _).
   refine (entry_mem _ _ _ _ (scons x E) ht _ (mkAndS sat hx) _).
   - exists (vass na s A :: Δ'), d. split; [now rw hd|exact ass].
@@ -846,8 +846,8 @@ Proof.
     + unfold actual_values. cbn [map]. rw ea. exact (mkAndS mem ttS).
     + unfold actual_values. cbn [map]. rw ea.
       exact (transpS (R (target k) []) (sym (pfst_pair (E q) ∅)) smaller).
-  - refine (ty_method ds defs g md u v n nest γ mf ar key par arg data root R ctx E _
-      [src] 0 src t A (method_term #|ctx| r na s) A eq_refl (ih _ _ _ scoped tail) _).
+  - refine (ty_method ds defs g md u v n nest γ mf ar key par arg data root R ctx E (Ast.tRel (#|ctx| + #|mf| + r))
+      [src] 0 src t A (method_term #|ctx| r na s) A eq_refl eq_refl (ih _ _ _ scoped tail) _).
     intros x hx. pose proof (ambient_mem _ _ meth) as h.
     unfold method_term, result. cbn [interp scons] in h |- *. rw sort in h. rw sort.
     destruct data.
