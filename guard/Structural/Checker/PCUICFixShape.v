@@ -229,7 +229,10 @@ Record ih_entry := mk_ih_entry
 Definition ih_type (e : ih_entry) : term := it_mkProd_or_LetIn e.(ih_tele) e.(ih_sort) e.(ih_body).
 
 Definition ih_decl (na : aname) (e : ih_entry) : context_decl :=
-  vass na (it_sort_of_prod e.(ih_tele) e.(ih_sort)) (ih_type e).
+  (* The field supplies a name. The hypothesis has its own type and
+     may be irrelevant even when the constructor field is relevant. *)
+  let s := it_sort_of_prod e.(ih_tele) e.(ih_sort) in
+  vass (mkBindAnn na.(binder_name) (relevance_of_sort s)) s (ih_type e).
 
 Section IH.
   Context (kn : kername) (npars : nat) (* the number of uniform parameters *)

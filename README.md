@@ -724,8 +724,9 @@ Runtime pipeline tests are separate: `make -C pipeline test`.
 For the [annotated Nested guard](guard/README.md#checking-a-file), build
 `make -C pipeline readback` with the patched extraction plugin and run
 `pipeline/checker.exe --readback INPUT.ndjson [OUTPUT.ndjson]`.
-This optional mode checks both dialects and currently rejects some generated
-Lean recursors. Run `make -C pipeline readback-test` for CLI regressions.
+This optional mode checks both dialects, including indexed and nested Lean
+recursors. It rejects cofixpoints and some Rocq induction principles.
+Run `make -C pipeline readback-test` for CLI regressions.
 
 To build the experimental native checker for large Lean exports, run
 `make -j 4 fast-checker`. The resulting executable runs with

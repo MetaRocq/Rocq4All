@@ -113,6 +113,15 @@ Fixpoint read fuel : reader :=
         | _ => (level ta,Sort.type0,None) end in
       let? (body,T) := rec (vass na s a :: Γ) b cod in
       let B := match cod with Some B => B | _ => T end in
+      (* Imported rules are applied to their parameters without an
+         expected type. Recover the result sort from the inferred
+         codomain, including universe-polymorphic motives. *)
+      let r := match cod, B with
+        | Some _, _ => r
+        | None, tSort u => Sort.super u
+        | None, tApp _ _ _ _ (tSort u) _ _ => u
+        | None, tProd _ l h _ _ => Sort.sort_of_product l h
+        | _, _ => r end in
       Some (tLambda na s r a B body,tProd na s r a B)
     | Ast.tLetIn na x A b =>
       let? (a,ta) := rec Γ A None in

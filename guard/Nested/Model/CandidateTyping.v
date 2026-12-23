@@ -4,7 +4,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICGuard
   PCUICLiftSubst PCUICFixObligation PCUICReflect PCUICUnivSubst PCUICCases
-  PCUICSize PCUICCumulativitySpec PCUICEquality.
+  PCUICSize PCUICWfUniverses PCUICCumulativitySpec PCUICEquality.
 From MetaRocq.SetModel Require Import ReplayObligations ReplayCases.
 
 (** Check untrusted annotations independently of the guard. In contrast
@@ -36,6 +36,105 @@ Qed.
 Section Check.
 Context {cf : checker_flags} (Σ : global_env_ext).
 
+(** Reduce one redex on the left spine of an indexed motive. Each
+    application crossed by congruence is checked at its own product. *)
+Fixpoint head_step Γ t T : option term :=
+  match t with
+  | tApp na s r A B f x =>
+    let Δ := vass na s A :: Γ in
+    if (B{0 := x} == T) && (relevance_of_sort s == na.(binder_relevance)) &&
+       exactb Σ Γ A (tSort s) && exactb Σ Δ B (tSort r) && exactb Σ Γ x A then
+      match f with
+      | tLambda _ _ _ _ _ b =>
+        if exactb Σ Δ b B && exactb Σ Γ f (tProd na s r A B)
+        then Some (b{0 := x}) else None
+      | _ =>
+        if wf_sortb Σ s && wf_sortb Σ r then
+          option_map (fun g => tApp na s r A B g x) (head_step Γ f (tProd na s r A B))
+        else None
+      end
+    else None
+  | _ => None end.
+
+Lemma head_step_sound {gc : GuardChecker} Γ t T y :
+  wf_local Σ Γ -> head_step Γ t T = Some y -> convSpec0 typing Σ Γ t y T.
+Proof.
+  intros wfΓ. revert t T y. fix ih 1. intros t T y.
+  destruct t as [| | | | | | | |na s r A B f x| | | | | | | | | | | ]; try discriminate.
+  cbn [head_step]. destruct (_ && _) eqn:h; [|discriminate].
+  apply andb_prop in h as [[[[same rel]%andb_prop dom]%andb_prop cod]%andb_prop arg].
+  apply eqb_eq in same, rel. subst T.
+  have d := exactb_sound Σ _ _ _ wfΓ dom.
+  have bind := checked_binder Σ _ _ _ _ rel d.
+  have ext : wf_local Σ (vass na s A :: Γ) by now constructor.
+  have c := exactb_sound Σ _ _ _ ext cod.
+  have a := exactb_sound Σ _ _ _ wfΓ arg.
+  have congr : (if wf_sortb Σ s && wf_sortb Σ r then
+      option_map (fun g => tApp na s r A B g x) (head_step Γ f (tProd na s r A B))
+      else None) = Some y ->
+      convSpec0 typing Σ Γ (tApp na s r A B f x) y (B{0 := x}).
+  { destruct (_ && _) eqn:w; [|discriminate].
+    destruct (head_step _ _ _) as [g|] eqn:step; [|discriminate].
+    injection 1 as <-. apply andb_prop in w as [ws wr].
+    eapply conv_App; [apply eq_binder_annot_refl|apply eq_sort_refl| |apply eq_sort_refl| |
+      exact bind|apply conv_Refl; exact d|apply conv_Refl; exact c|exact (ih f _ g step)|apply conv_Refl; exact a].
+    all: match goal with |- wf_sort _ ?u => destruct (wf_sort_reflect Σ (s:=u)); congruence end. }
+  destruct f as [| | | | | |na' s' r' A' B' b| | | | | | | | | | | | | ]; try exact congr.
+  clear congr. match goal with |- (if ?test then _ else _) = _ -> _ => destruct test eqn:h; [|discriminate] end. injection 1 as <-.
+  apply andb_prop in h as [body fn].
+  exact (conv_beta _ _ _ na A b x B s r na' A' B' s' r' bind c
+    (exactb_sound Σ _ _ _ ext body) a (exactb_sound Σ _ _ _ wfΓ fn)).
+Qed.
+
+Definition motive_step Γ T :=
+  match T with
+  | tApp _ _ _ _ (tSort u) _ _ =>
+    if exactb Σ Γ T (tSort u) then
+      match head_step Γ T (tSort u) with
+      | Some R => if exactb Σ Γ R (tSort u) then Some (R,u) else None
+      | _ => None end
+    else None
+  | _ => None end.
+
+Fixpoint reduce_motive Γ fuel T :=
+  match fuel with
+  | 0 => T
+  | S k => match motive_step Γ T with
+           | Some (R,_) => reduce_motive Γ k R
+           | None => T end end.
+
+Lemma reduce_sound {gc : GuardChecker} Γ fuel t T :
+  wf_local Σ Γ -> ((Σ ⨾ Γ ⊢ t : T) -> (Σ ⨾ Γ ⊢ t : reduce_motive Γ fuel T)) ×
+    ((Σ ⨾ Γ ⊢ t : reduce_motive Γ fuel T) -> (Σ ⨾ Γ ⊢ t : T)).
+Proof.
+  intro wfΓ. induction fuel as [|k ih] in T |- *; [split; trivial|].
+  cbn [reduce_motive]. destruct (motive_step Γ T) as [[R u]|] eqn:h; [|split; trivial].
+  specialize (ih R). destruct T as [| | | | | | | |na s r A B f x| | | | | | | | | | | ]; try discriminate.
+  destruct B as [| | |v| | | | | | | | | | | | | | | | ]; try discriminate.
+  unfold motive_step in h. destruct (exactb _ _ _ _) eqn:source; [|discriminate].
+  destruct (head_step _ _ _) as [R'|] eqn:step; [|discriminate].
+  destruct (exactb Σ Γ R' (tSort v)) eqn:target; [|discriminate]. injection h as <- <-.
+  have conv := head_step_sound _ _ _ _ wfΓ step.
+  destruct ih as [forth back]. split; intro ty.
+  - apply forth. eapply type_Conv; [exact ty|exact (exactb_sound Σ _ _ _ wfΓ target)|exact conv].
+  - eapply type_Conv; [exact (back ty)|exact (exactb_sound Σ _ _ _ wfΓ source)|now apply conv_Sym].
+Qed.
+
+Definition compatible Γ A T :=
+  ReplayCases.matches Σ Γ A T ||
+  (reduce_motive Γ (size A) A == reduce_motive Γ (size T) T).
+
+Lemma compatible_sound {gc : GuardChecker} Γ t A T :
+  wf_local Σ Γ -> Σ ⨾ Γ ⊢ t : A -> compatible Γ A T = true -> Σ ⨾ Γ ⊢ t : T.
+Proof.
+  intros wfΓ ty. unfold compatible.
+  destruct (ReplayCases.matches Σ Γ A T) eqn:hit.
+  - intro. exact (ReplayCases.matches_sound Σ _ _ _ _ wfΓ ty hit).
+  - cbn [orb]. intro eq. apply eqb_eq in eq.
+    apply (snd (reduce_sound _ (size T) _ _ wfΓ)). rw -eq.
+    exact (fst (reduce_sound _ _ _ _ wfΓ) ty).
+Qed.
+
 Fixpoint branches (rec : ReplayCases.test) Γ ci p md id ptm i (cs : list constructor_body) bs :=
   match cs,bs with
   | [],[] => true
@@ -62,7 +161,7 @@ Definition case_check (rec : ReplayCases.test) Γ (ci : case_info) p c bs T :=
     rec Γ c (tInd ci p.(puinst) args) &&
     actuals (exactb Σ Γ) args (List.rev (ind_telescope md id p.(puinst))) &&
     branches rec Γ ci p md id (case_motive Δ p) 0 id.(ind_ctors) bs &&
-    exactb Σ Γ R (tSort p.(psort)) && ReplayCases.matches Σ Γ R T).
+    exactb Σ Γ R (tSort p.(psort)) && compatible Γ R T).
 
 Context {gc : GuardChecker}.
 
@@ -105,7 +204,7 @@ Proof.
   apply andb_prop in h as [h ctx].
   apply andb_prop in h as [npars wp].
   have wf := ReplayCases.extend_sound Σ _ _ local ext.
-  eapply ReplayCases.matches_sound; [exact local| |exact result].
+  eapply compatible_sound; [exact local| |exact result].
   eapply type_Case; [exact decl|exact (exactb_sound Σ _ _ _ wf motive)|
     exact (ok _ _ _ local scrut)| | |exact (exactb_sound Σ _ _ _ local sorted)].
   - constructor.
@@ -139,7 +238,7 @@ Definition projection_check (rec : ReplayCases.test) Γ p u args s c T :=
       (subst_instance_sort u field.(proj_sort) == s) &&
       rec Γ c (tInd p.(proj_ind) u args) &&
       actuals (exactb Σ Γ) args (List.rev (subst_instance u (md.(ind_params) : context))) &&
-      exactb Σ Γ R (tSort s) && ReplayCases.matches Σ Γ R T
+      exactb Σ Γ R (tSort s) && compatible Γ R T
     | _, _ => false end).
 
 Lemma projection_sound rec Γ p u args s c T :
@@ -154,7 +253,7 @@ Proof.
   apply andb_prop in test as [[[[[[pars len]%andb_prop sorteq]%andb_prop
     scrut]%andb_prop params]%andb_prop sorted]%andb_prop same].
   apply eqb_eq in pars, len, sorteq.
-  eapply ReplayCases.matches_sound; [exact local| |exact same].
+  eapply compatible_sound; [exact local| |exact same].
   eapply type_Proj with (mdecl:=md) (idecl:=id) (cdecl:=cd) (pdecl:=field).
   - exact (conj (conj decl ctor) (conj proj pars)).
   - exact inst.
@@ -162,7 +261,7 @@ Proof.
   - exact len.
   - exact (actuals_sound Σ Γ _ _ _ (fun x A => exactb_sound Σ Γ x A local) params).
   - exact (exactb_sound Σ _ _ _ local sorted).
-  - rewrite sorteq. apply eq_sort_refl.
+  - rw sorteq. apply eq_sort_refl.
 Qed.
 
 Section WithMethods.
@@ -178,20 +277,21 @@ Fixpoint body_with fuel Γ t T :=
       let Δ := vass na s A :: Γ in
       (relevance_of_sort s == na.(binder_relevance)) &&
       exactb Σ Γ A (tSort s) && exactb Σ Δ B (tSort r) &&
-      body_with k Δ b B && ReplayCases.matches Σ Γ (tProd na s r A B) T
+      body_with k Δ b B && compatible Γ (tProd na s r A B) T
     | tCase ci p c bs => case_check (body_with k) Γ ci p c bs T
     | tApp na s r A B f x =>
       exactb Σ Γ t T || beta_target Σ Γ t T ||
       ((relevance_of_sort s == na.(binder_relevance)) &&
        exactb Σ Γ A (tSort s) && exactb Σ (vass na s A :: Γ) B (tSort r) &&
        body_with k Γ f (tProd na s r A B) && body_with k Γ x A &&
-       ReplayCases.matches Σ Γ (B{0 := x}) T)
+       compatible Γ (B{0 := x}) T)
     | tProj p u args s c => projection_check (body_with k) Γ p u args s c T
     | tFix mf i =>
       match nth_error mf i with
-      | Some d => methods Γ mf && ReplayCases.matches Σ Γ d.(dtype) T
+      | Some d => methods Γ mf && compatible Γ d.(dtype) T
       | None => false end
-    | _ => exactb Σ Γ t T || beta_target Σ Γ t T
+    | _ => exactb Σ Γ t T || beta_target Σ Γ t T ||
+           exactb Σ Γ t (reduce_motive Γ (size T) T)
     end
   end.
 
@@ -199,12 +299,15 @@ Lemma body_with_sound fuel : ReplayCases.sound Σ (body_with fuel).
 Proof.
   induction fuel as [|k ih]; intros Γ t T local; [discriminate|].
   destruct t; cbn [body_with];
-    try solve [destruct (exactb Σ Γ _ T) eqn:hit;
-      [intros _; exact (exactb_sound Σ _ _ _ local hit)|exact (beta_target_sound Σ _ _ _ local)]].
+    try solve [match goal with |- (?test || _) = true -> _ => destruct test eqn:hit end;
+      [intros _; match type of hit with ?e || _ = _ => destruct e eqn:leaf end;
+       [exact (exactb_sound Σ _ _ _ local leaf)|exact (beta_target_sound Σ _ _ _ local hit)]
+      |intro reduced; apply (snd (reduce_sound _ (size T) _ _ local));
+       exact (exactb_sound Σ _ _ _ local reduced)]].
   - intros [[[[rel dom]%andb_prop cod]%andb_prop term]%andb_prop eq]%andb_prop.
     apply eqb_eq in rel.
     have bind := checked_binder Σ _ _ _ _ rel (exactb_sound Σ _ _ _ local dom).
-    eapply ReplayCases.matches_sound; [exact local| |exact eq].
+    eapply compatible_sound; [exact local| |exact eq].
     apply type_Lambda; [exact bind|eapply exactb_sound; [now constructor|exact cod]|
       eapply ih; [now constructor|exact term]].
   - match goal with |- ?test || _ = true -> _ => destruct test eqn:leaf end.
@@ -217,13 +320,13 @@ Proof.
       apply andb_prop in parts as [parts cod].
       apply andb_prop in parts as [rel dom]. apply eqb_eq in rel.
       have bind := checked_binder Σ _ _ _ _ rel (exactb_sound Σ _ _ _ local dom).
-      eapply ReplayCases.matches_sound; [exact local| |exact eq].
+      eapply compatible_sound; [exact local| |exact eq].
       eapply type_App; [exact bind|eapply exactb_sound; [now constructor|exact cod]|
         exact (ih _ _ _ local fn)|exact (ih _ _ _ local arg)].
   - now apply case_sound.
   - now apply projection_sound.
   - destruct (nth_error _ _) as [d|] eqn:sel; [|discriminate].
-    intros [ok eq]%andb_prop. exact (ReplayCases.matches_sound Σ _ _ _ _ local
+    intros [ok eq]%andb_prop. exact (compatible_sound _ _ _ _ local
       (checked _ _ local ok _ _ sel) eq).
 Qed.
 

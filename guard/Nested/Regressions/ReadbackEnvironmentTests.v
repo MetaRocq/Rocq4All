@@ -7,7 +7,8 @@ From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuardTests.
 From MetaRocq.SafeChecker Require Import TemplateStaged TemplateDirectEnvCheck
   TemplateConversionFoundations.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SetModel Require Import ReadbackEnvironment NestedCertificate StagedReadback.
+From MetaRocq.SetModel Require Import ReadbackEnvironment NestedCertificate StagedReadback
+  RecursorView CandidateTyping ScopedDescent.
 Import TemplateConversionContexts.
 
 Module EnvironmentTests.
@@ -68,9 +69,44 @@ Definition arrow := tProd g_name g_sort g_sort natT natT.
 Definition method := vass g_name g_sort arrow.
 Definition use_method := tApp g_name g_sort g_sort natT natT (tRel 2) zero.
 
+Definition apply_nat f a := tApp g_name g_sort g_sort natT natT f a.
+
+Definition direct_scan i :=
+  ScopedDescent.test 0 (stage_completed inputs)
+    (map template_erased_definition (capture zero i)).
+Example checked_descent : direct_scan 0 = true /\ direct_scan 1 = false.
+Proof. vm_compute. split; reflexivity. Qed.
+
+(** The guard inspects the method applied to the predecessor. Validation
+    still checks the original application, including its type. *)
+Definition wrapped i := fix1 0 (tLambda g_name g_sort g_sort natT natT
+  (arm (apply_nat (tLambda g_name g_sort g_sort natT natT
+    (apply_nat (tRel 3) (tRel 0))) (tRel i)))).
+Definition wrapped_guard i :=
+  R.guard (gc:=RecursorView.checker) RecursorView.decision cache u Monomorphic_ctx r
+    (stage_completed inputs) false [] (map template_erased_definition (wrapped i)).
+
+Example method_descent : wrapped_guard 0 = true /\ wrapped_guard 1 = false.
+Proof. vm_compute. split; reflexivity. Qed.
+
+(** An indexed motive applied to an index and a scrutinee needs two
+    beta steps. The first step reduces the head of the outer application. *)
+Definition two_arguments :=
+  let v := Sort.super g_sort in
+  let family := tProd g_name g_sort v natT (tSort g_sort) in
+  let w := Sort.sort_of_product g_sort v in
+  let motive := tLambda g_name g_sort w natT family
+    (tLambda g_name g_sort v natT (tSort g_sort) natT) in
+  tApp g_name g_sort v natT (tSort g_sort)
+    (tApp g_name g_sort w natT family motive zero) zero.
+Definition compare_motive := CandidateTyping.compatible
+  (mk_global_env u cache r,Monomorphic_ctx) [] two_arguments.
+
+Example indexed_conversion : compare_motive natT = true /\ compare_motive arrow = false.
+Proof. vm_compute. split; reflexivity. Qed.
+
 (** Two successive matches, followed by applying the captured method
     to the result of the recursive call. *)
-Definition apply_nat f a := tApp g_name g_sort g_sort natT natT f a.
 Definition nested_method i := fix1 0 (tLambda g_name g_sort g_sort natT natT
   (arm (arm (apply_nat (tRel 4) (apply_nat (tRel 3) (tRel i)))))).
 
