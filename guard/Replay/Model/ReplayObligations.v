@@ -36,6 +36,16 @@ Definition node i u (f : mutual_inductive_body -> one_inductive_body -> bool) :=
     | None => false end
   | _ => false end.
 
+(** A let stores the sort of the binding but not the sort of the
+    result type. Recover the latter for products and sorts. Otherwise
+    try the binding sort. In every case the recursive check verifies it. *)
+Definition result_sort fallback (A : term) :=
+  match A with
+  | tProd _ s r _ _ => Sort.sort_of_product s r
+  | tSort u => Sort.super u
+  | _ => fallback
+  end.
+
 Fixpoint check (fuel : nat) (Γ : context) (t T : term) : bool :=
   match fuel with
   | 0 => false
@@ -55,6 +65,10 @@ Fixpoint check (fuel : nat) (Γ : context) (t T : term) : bool :=
     | tLambda na s r A B b =>
       binder na s A && rec (vass na s A :: Γ) B (tSort r) &&
       rec (vass na s A :: Γ) b B && (tProd na s r A B == T)
+    | tLetIn na s x A b B =>
+      let Δ := vdef na s x A :: Γ in
+      binder na s A && rec Γ x A && rec Δ B (tSort (result_sort s B)) &&
+      rec Δ b B && (B{0 := x} == T)
     | tApp na s r A B f x =>
       binder na s A && rec (vass na s A :: Γ) B (tSort r) &&
       rec Γ f (tProd na s r A B) && rec Γ x A && (B{0 := x} == T)
@@ -131,7 +145,7 @@ Lemma check_bound fuel n Γ t T :
   size t <= n -> check fuel Γ t T = true -> check n Γ t T = true.
 Proof.
   induction fuel as [|k ih] in n, Γ, t, T |- *; [discriminate|].
-  destruct t as [i| | |s| |na s r A B|na s r A B b| |na s r A B f x|kn u|i u xs|i j u xs| | | | | | | | ];
+  destruct t as [i| | |s| |na s r A B|na s r A B b|na s x A b B|na s r A B f x|kn u|i u xs|i j u xs| | | | | | | | ];
     destruct n as [|n]; cbn [size check]; try lia; try discriminate; try tauto.
   - intros le h. apply andb_true_iff in h as [h eq].
     apply andb_true_iff in h as [h cod]. apply andb_true_iff in h as [rel dom].
@@ -141,6 +155,11 @@ Proof.
     apply andb_true_iff in h as [rel dom].
     now rw rel (ih n _ A _ ltac:(lia) dom) (ih n _ B _ ltac:(lia) cod)
       (ih n _ b _ ltac:(lia) body) eq.
+  - intros le h. apply andb_true_iff in h as [h eq].
+    apply andb_true_iff in h as [h body]. apply andb_true_iff in h as [h cod].
+    apply andb_true_iff in h as [h val]. apply andb_true_iff in h as [rel dom].
+    now rw rel (ih n _ A _ ltac:(lia) dom) (ih n _ x _ ltac:(lia) val)
+      (ih n _ B _ ltac:(lia) cod) (ih n _ b _ ltac:(lia) body) eq.
   - intros le h. apply andb_true_iff in h as [h eq].
     apply andb_true_iff in h as [h arg]. apply andb_true_iff in h as [h fn].
     apply andb_true_iff in h as [h cod]. apply andb_true_iff in h as [rel dom].
@@ -224,7 +243,7 @@ Theorem check_sound fuel Γ t T :
 Proof.
   induction fuel as [|k ih] in Γ, t, T |- *; [discriminate|].
   intro wfΓ.
-  destruct t as [i| | |s| |na s r A B|na s r A B b| |na s r A B f x|kn u|i u xs|i j u xs| | | | | | | | ];
+  destruct t as [i| | |s| |na s r A B|na s r A B b|na s x A b B|na s r A B f x|kn u|i u xs|i j u xs| | | | | | | | ];
     cbn [check]; try discriminate.
   - destruct (nth_error Γ i) as [d|] eqn:idx; [|discriminate].
     intros h. apply eqb_eq in h. subst T. exact (type_Rel _ _ i d wfΓ idx).
@@ -244,6 +263,16 @@ Proof.
     pose proof (checked_binder _ _ _ _ rel (ih _ _ _ wfΓ dom)) as bind.
     have ext : wf_local Σ (vass na s A :: Γ) by now constructor.
     exact (type_Lambda _ _ _ _ _ _ _ _ bind (ih _ _ _ ext cod) (ih _ _ _ ext body)).
+  - intros h. apply andb_true_iff in h as [h eq].
+    apply andb_true_iff in h as [h body]. apply andb_true_iff in h as [h cod].
+    apply andb_true_iff in h as [h val]. apply andb_true_iff in h as [rel dom].
+    apply eqb_eq in eq, rel. subst T.
+    have bind : lift_typing typing Σ Γ
+      (Judge (Some x) A (Some s) (Some na.(binder_relevance))).
+    { split; [exact (ih _ _ _ wfΓ val)|]. exists s. split; [exact (ih _ _ _ wfΓ dom)|].
+      constructor. split; [reflexivity|exact rel]. }
+    have ext : wf_local Σ (vdef na s x A :: Γ) by now constructor.
+    exact (type_LetIn _ _ _ _ _ _ _ _ _ bind (ih _ _ _ ext cod) (ih _ _ _ ext body)).
   - intros h. apply andb_true_iff in h as [h eq].
     apply andb_true_iff in h as [h arg].
     apply andb_true_iff in h as [h fn].

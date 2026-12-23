@@ -291,6 +291,12 @@ by the direct checker; they no longer provide bounded checking entry points.
 
 ## Guard checkers
 
+The incremental verdict theorems use an abstract guard. Their
+[structural specializations](../../guard/Structural/Checker/TemplateIncrementalStructural.v)
+are available from `MetaRocq.SafeChecker.GuardChecker.TemplateIncrementalStructural`.
+The [guard-specific test modules and OCaml harnesses](../../guard/Tests/Checker/)
+use the reusable fixtures in this directory.
+
 The guard checker `GuardChecker`
 ([`PCUICGuard.v`](../../pcuic/theories/PCUICGuard.v)) is a class parameter like
 `checker_flags`; besides the guard it gives the obligations `type_Fix` asks to
@@ -386,7 +392,7 @@ annotations.
 
 ### Synchronized Lean decisions
 
-[PCUICLeanGuard](../../guard/Lean/Checker/PCUICLeanGuard.v)
+[PCUICLeanGuard](../../guard/Nested/Checker/PCUICLeanGuard.v)
 reuses the Template descent test on the erased PCUIC block.
 `GuardStage.stage` translates declarations individually so that pending
 arities mask older entries and leave unrelated declarations available.
@@ -449,12 +455,12 @@ The executable pipeline selects its guard separately according to the
 input dialect in [Driver.v](../../pipeline/Driver.v).
 
 For Lean, both executable builds use
-[`lean_template_guard`](../../guard/Lean/Checker/TemplateLeanGuard.v).
+[`lean_template_guard`](../../guard/Nested/Checker/TemplateLeanGuard.v).
 It instantiates recursor rules applied to local variables for the guard,
 preserving the original application for read-back. The lemma
 `instantiate_beta` identifies this operation with beta application and
 `lean_recursive_guard_view` relates the result to
-[`list_template_guard`](../../guard/DirectList/Checker/TemplateDirectListGuard.v)
+[`list_template_guard`](../../guard/Nested/Checker/TemplateDirectListGuard.v)
 on the resulting block. That guard checks the structural skeleton first. For nested recursion it also follows
 constructor fields, checks the provenance of list eliminators and recognizes
 verified projected unit thunks. It rejects cofixpoints and calls without
@@ -475,7 +481,7 @@ worker tries the direct structural test before the nested one. Under the kernel 
 the direct test on typed definitions agrees with the PCUIC structural
 guard. The annotated minor premises must still type-check.
 
-[TemplateNestedStructuralGuardTyping.v](../../guard/TemplateNestedStructural/Checker/TemplateNestedStructuralGuardTyping.v)
+[TemplateNestedStructuralGuardTyping.v](../../guard/Nested/Checker/TemplateNestedStructuralGuardTyping.v)
 proves that the combined test establishes block well-formedness under
 the same hypotheses. If only the nested test succeeds, the annotated
 generator fails and returns the impossible obligation described above.
@@ -484,7 +490,7 @@ any type in that PCUIC instance. For accepted blocks with typed definitions,
 `nested_structural_fix_typable_iff` characterises typing at the declared
 type by successful annotated generation and typing of all minor premises.
 
-[TemplateNestedStructuralGuardBoundary.v](../../guard/TemplateNestedStructural/Checker/TemplateNestedStructuralGuardBoundary.v)
+[TemplateNestedStructuralGuardBoundary.v](../../guard/Nested/Checker/TemplateNestedStructuralGuardBoundary.v)
 gives a counterexample using a well-formed environment with an empty
 inductive. A helper matches on its argument with no branches. An outer
 fixpoint applies that helper to its own argument. The helper has the
@@ -500,7 +506,7 @@ rejects this wrapper, as shown by `strict_rejects_nested_wrapper`.
 
 #### Lean guard and the kernel certificate
 
-[TemplateNestedStructuralGuardTyping.v](../../guard/TemplateNestedStructural/Checker/TemplateNestedStructuralGuardTyping.v)
+[TemplateNestedStructuralGuardTyping.v](../../guard/Nested/Checker/TemplateNestedStructuralGuardTyping.v)
 compares Lean and structural PCUIC on typed blocks whose erasure agrees
 with the direct cast view. Assume that instantiating recursor rules
 preserves the structural decision. With uniform relevance,
@@ -563,7 +569,7 @@ annotated bodies with no references to recursive binders.
 
 #### List elimination
 
-[TemplateListEliminationSoundness.v](../../guard/DirectList/Checker/TemplateListEliminationSoundness.v)
+[TemplateListEliminationSoundness.v](../../guard/Nested/Checker/TemplateListEliminationSoundness.v)
 proves `nested_list_rec_body_sound` for successful executions of the
 optional translator. It either returns the original definition and state
 or emits a specialized reference to `List.rec` with a successful plan.
@@ -574,13 +580,13 @@ accounts for application spine normalization under beta reduction.
 body using Template unfolding, beta reduction and branch substitution
 at any universe instance.
 
-[TemplateListGuardSoundness.v](../../guard/DirectList/Checker/TemplateListGuardSoundness.v)
+[TemplateListGuardSoundness.v](../../guard/Nested/Checker/TemplateListGuardSoundness.v)
 defines the open computation `runs`, which evaluates the recursive result
 before the callback and leaves the user minor uninterpreted. Given a
 successful plan and a recognized eliminator, `list_rec_plan_runs` and
 `runs_unique` identify its unique result on every finite constructor list
 with the original open rules.
-[TemplateListClosureSoundness.v](../../guard/DirectList/Checker/TemplateListClosureSoundness.v)
+[TemplateListClosureSoundness.v](../../guard/Nested/Checker/TemplateListClosureSoundness.v)
 extends this computation through ordered closure. `nested_tie_unfold`
 identifies the exact unfolded body. `closed_plan_runs` applies the actual
 closure substitutions to both open rules, assuming successful planning
@@ -598,7 +604,7 @@ applications passed to the minor when the list and recursive argument
 are obtained by variables, casts, lets or record projections in a valid
 value environment. The measure counts nodes in constructor values.
 
-[TemplateDirectListGuard.v](../../guard/DirectList/Checker/TemplateDirectListGuard.v)
+[TemplateDirectListGuard.v](../../guard/Nested/Checker/TemplateDirectListGuard.v)
 checks constructor paths and list elimination after the original structural
 check. In list mode a failure of both checks rejects the block. The
 traversal tracks recursive bindings by de Bruijn index and bounds outer
@@ -612,7 +618,7 @@ constructor argument to be a smaller field. If the application mentions
 the block, the usual descent checks apply. Recursive arguments can follow
 variables, projections and verified unit thunk applications.
 
-[TemplateDirectListGuardSoundness.v](../../guard/DirectList/Checker/TemplateDirectListGuardSoundness.v)
+[TemplateDirectListGuardSoundness.v](../../guard/Nested/Checker/TemplateDirectListGuardSoundness.v)
 proves `guard_sound` for all fixed arguments and major values. The `safe`
 certificate recovers the staged lookup, fold equations and callback scope.
 The `invokes` relation follows calls through arguments, lambdas, case fields,
@@ -640,14 +646,14 @@ either the original structural guard success or the new descent certificate.
 propagation disabled. This case check looks up constructor fields in the
 staged environment and requires no special names for `Option` or `Except`.
 
-[TemplateFunctionalFieldAccessibility.v](../../guard/DirectList/Checker/TemplateFunctionalFieldAccessibility.v)
+[TemplateFunctionalFieldAccessibility.v](../../guard/Nested/Checker/TemplateFunctionalFieldAccessibility.v)
 exhibits a positive inductive with a polymorphic identity field. Applying
 it to the original argument returns that argument. The proposed recursive
 body type-checks and its computation cycles in five steps in Prop mode.
 `loop_rejected` checks rejection by both nested workers and the strict
 dispatcher in both propositional modes.
 
-[TemplateThunkSoundness.v](../../guard/DirectList/Checker/TemplateThunkSoundness.v)
+[TemplateThunkSoundness.v](../../guard/Nested/Checker/TemplateThunkSoundness.v)
 checks the unary record projection and unit domain, allowing one transparent
 alias. `force_record` proves descent for a projected lambda applied to the
 nullary unit constructor. `guard_force_wf` proves well-foundedness for
@@ -655,7 +661,7 @@ constructor fields and these immediate beta steps. It uses an additive
 measure invariant under application flattening and unit substitution.
 The result does not cover subsequent arbitrary evaluation.
 
-[TemplateDirectContainerTyping.v](../../guard/DirectList/Checker/TemplateDirectContainerTyping.v)
+[TemplateDirectContainerTyping.v](../../guard/Nested/Checker/TemplateDirectContainerTyping.v)
 proves that the current PCUIC rule excludes major-headed folds, cases on
 distinct mutual families and certain recursive calls on fresh binders.
 For acyclic wrappers, `inline_consumer` and `major_fold_alternative` give
@@ -863,7 +869,7 @@ The raw worker's untyped entry point and its Rocq execution tests have been
 removed; only the typed worker (`TemplateNestedPositivityTypedChecker.v` (section `TemplateNestedPositivityTypedExhaustive`)) is
 executable. `TemplateNestedKernelTests.v` (section `TemplateNestedPositivityTypedExhaustiveTests`) keeps the positive
 and negative fixtures, and `tools/test-nested-positivity.py` runs the extracted
-OCaml typed worker after proof erasure and fails unless it accepts all 15
+OCaml typed worker after proof erasure and fails unless it accepts all 21
 actual quoted PCUIC typing constructors (`nte_native_run`, using the native
 environment's constraints and retroknowledge). This native acceptance check is
 an extracted run, not a Rocq proof: the typed worker's proof guards carry typed

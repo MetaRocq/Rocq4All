@@ -31,8 +31,8 @@ def nat_rec(loop):
     return "".join(json.dumps(r, separators=(",", ":")) + "\n" for r in rows)
 
 
-def independent_application():
-    """Pass Bool.true to a lambda in the leaf rule of the nested Tree recursor."""
+def tree_rule():
+    """Read the prefix and first nested Tree block with its expression table."""
     rows = []
     for line in (HERE / "fixtures/lean/NestedPipeline.ndjson").read_text().splitlines():
         row = json.loads(line)
@@ -42,6 +42,69 @@ def independent_application():
     else:
         raise AssertionError("Missing nested Tree recursor")
     expr = {r["ie"]: r for r in rows if "ie" in r}
+    return rows, row, expr
+
+
+def recursive_application(*, method_kind="identity", loop=False):
+    """Pass the recursive result to a typed identity in the Tree node rule."""
+    rows, row, expr = tree_rule()
+    node = row["inductive"]["recs"][1]["rules"][1]
+    assert node["rhs"] == 147 and expr[142]["lam"]["body"] == 141
+    assert expr[141]["app"] == {"fn": 73, "arg": 140}
+    # The recursive result has type motive_2 children in the rule context.
+    assert expr[95]["app"] == {"fn": 26, "arg": 1}
+    assert expr[26]["bvar"] == 4 and expr[1]["bvar"] == 0
+
+    next_id = max(expr) + 1
+
+    def emit(**fields):
+        nonlocal next_id
+        rows.append({"ie": next_id, **fields})
+        next_id += 1
+        return next_id - 1
+
+    assert expr[108]["bvar"] == 5 and expr[2]["bvar"] == 1
+    if loop:
+        # Rebuild the node, then call this same recursor on it. Its result
+        # already has the required branch type, so no node step is needed.
+        assert expr[107]["const"]["name"] == row["inductive"]["recs"][1]["name"]
+        assert expr[90]["const"]["name"] == node["ctor"]
+        assert expr[114]["app"] == {"fn": 113, "arg": 1}
+        assert expr[91]["app"] == {"fn": 90, "arg": 2}
+        rebuilt = emit(app={"fn": 90, "arg": 1})
+        actual = emit(app={"fn": 113, "arg": rebuilt})
+        domain = emit(app={"fn": 108, "arg": rebuilt})
+        lifted_motive, lifted_arg = emit(bvar=6), 91
+    else:
+        actual, domain = 140, 95
+        lifted_motive, lifted_arg = 108, 2
+
+    binder = {"binderInfo": "default", "body": 1, "name": 37}
+    method = emit(lam=dict(binder, type=domain))
+    if method_kind != "identity":
+        # The codomain T of the method type T -> T is under one more binder.
+        lifted = emit(app={"fn": lifted_motive, "arg": lifted_arg})
+        arrow = emit(forallE=dict(binder, type=domain, body=lifted))
+        if method_kind == "returned":
+            higher = emit(lam=dict(binder, type=arrow))
+            method = emit(app={"fn": higher, "arg": method})
+        elif method_kind == "let":
+            method = emit(letE={"name": 37, "type": arrow, "value": method,
+                                "body": 1, "nondep": False})
+        else:
+            raise ValueError(method_kind)
+    result = emit(app={"fn": method, "arg": actual})
+    body = result if loop else emit(app={"fn": 73, "arg": result})
+    for i in range(142, 148):
+        body = emit(lam=dict(expr[i]["lam"], body=body))
+    node["rhs"] = body
+    rows.append(row)
+    return "".join(json.dumps(r, separators=(",", ":")) + "\n" for r in rows)
+
+
+def independent_application():
+    """Pass Bool.true to a lambda in the leaf rule of the nested Tree recursor."""
+    rows, row, expr = tree_rule()
     leaf = row["inductive"]["recs"][1]["rules"][0]
     assert leaf["rhs"] == 133 and expr[129]["lam"]["body"] == 13
     assert expr[43]["const"]["name"] == 15 and expr[47]["const"]["name"] == 17
@@ -88,6 +151,12 @@ def main():
         good, bad = (Path(work) / name for name in ("valid.ndjson", "loop.ndjson"))
         independent = Path(work) / "independent.ndjson"
         independent.write_text(independent_application())
+        applications = []
+        for kind in ("identity", "returned", "let"):
+            for loop in (False, True):
+                path = Path(work) / f"{kind}-{'loop' if loop else 'decreasing'}.ndjson"
+                path.write_text(recursive_application(method_kind=kind, loop=loop))
+                applications.append((path, not loop))
         good.write_text(nat_rec(False))
         bad.write_text(nat_rec(True))
         for mode in modes:
@@ -99,6 +168,8 @@ def main():
                 expect(checker, mode, bad, False, Path(work) / "rejected.ndjson")
             expect(checker, mode, HERE / "fixtures/lean/NestedPipeline.ndjson", True)
             expect(checker, mode, independent, True)
+            for source, accept in applications:
+                expect(checker, mode, source, accept)
             # Acc.rec passes its functional constructor field to a rule binder.
             expect(checker, mode, HERE.parent / "tools/lean-template-import/tests/ClosedCertificates.ndjson", True)
         if not args.template_first_only:

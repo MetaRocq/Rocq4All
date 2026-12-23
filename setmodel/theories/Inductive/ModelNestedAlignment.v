@@ -30,11 +30,34 @@ Definition obligation_prems {cf : checker_flags} {gc : GuardChecker}
     @fix_prems cf original Σ g Γ block ×
     (@guard_obligations gc Σ mf = @guard_obligations original Σ block).
 
+(** The derivation uses only membership of each obligation in this
+    valuation. This also permits an instantiated block to supply the
+    entries of its open source under a substituted environment. *)
+Definition entries {gc : GuardChecker} (Σ : global_env_ext) g mf v γ : SProp :=
+  forall i ob, nth_error (guard_obligations Σ mf) i = Some ob ->
+    interp g v γ (ob_lambda ob) ∈ interp g v γ (ob_pi ob).
+
 Section Typing.
 Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
   (g : genv) (Γ : context) (mf : mfixpoint) (hp : obligation_prems (cf:=cf) Σ g Γ mf)
   (v : valuation) (γ : nat -> ZFSet)
   (hv : satisfies v (global_ext_constraints Σ)) (hγ : sat_ctx g v γ Γ).
+
+Lemma entries_of_prems : entries Σ g mf v γ.
+Proof.
+  intros i ob ho.
+  destruct hp as [original [block [(_ & _ & _ & _ & _ & obs) same]]].
+  rw same in ho.
+  destruct (All_nth_error _ _ _ _ _ obs ho) as [ht _].
+  destruct (tpx_tp Σ g ht) as [_ [_ both]].
+  destruct (box2_fst both) as [mem].
+  exact (mem v γ hv hγ).
+Qed.
+End Typing.
+
+Section Open.
+Context {gc : GuardChecker} (Σ : global_env_ext) (g : genv) (mf : mfixpoint)
+  (v : valuation) (γ : nat -> ZFSet) (evidence : entries Σ g mf v γ).
 
 (** Consume an individual typing derivation, without [GuardShape] or
     an assumption about the ordering of the guard obligations. *)
@@ -47,17 +70,13 @@ Lemma open_obligation i ob vals :
   lam_prod_concl g v ob.(ob_term) ob.(ob_type) ob.(ob_sort) E.
 Proof.
   intros ho [Δ [d [eq hd]]] hl E sat.
-  destruct hp as [original [block [(_ & _ & _ & _ & _ & obs) same]]].
-  rw same in ho.
-  destruct (All_nth_error _ _ _ _ _ obs ho) as [ht _].
-  destruct (tpx_tp Σ g ht) as [_ [_ both]].
-  destruct (box2_fst both) as [mem].
+  pose proof (evidence i ob ho) as mem.
   destruct (lam_prod_inst_box g v _ vals hl) as [use].
   refine (use _ _ _ γ _ sat).
-  specialize (mem v γ hv hγ). unfold ob_lambda, ob_pi in mem.
+  unfold ob_lambda, ob_pi in mem.
   rw eq in mem. rw eq. exact (lam_prod_hyp_intro _ _ _ _ _ _ _ _ hd mem).
 Qed.
-End Typing.
+End Open.
 
 Section Derive.
 Context (ds : template_staged_declarations) (defs : B.mfixpoint Ast.term)
@@ -575,10 +594,8 @@ End Blocks.
 
 
 Section Checked.
-Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
-  (g : genv) (Γ : context) (mf : mfixpoint) (hp : obligation_prems (cf:=cf) Σ g Γ mf)
-  (v : valuation) (γ : nat -> ZFSet)
-  (hv : satisfies v (global_ext_constraints Σ)) (hγ : sat_ctx g v γ Γ).
+Context {gc : GuardChecker} (Σ : global_env_ext) (g : genv) (mf : mfixpoint)
+  (v : valuation) (γ : nat -> ZFSet) (evidence : entries Σ g mf v γ).
 
 (** The syntax of the entries we need from [type_Fix]. All three rules
     below use actual entries. No model hypothesis on the interpretation
@@ -604,7 +621,7 @@ Proof.
     - now rw (nth_map_seq _ _ _ _ lt).
     - refine (trans (sym (tail (j - #|Δ|))) _).
       now replace (#|Δ| + (j - #|Δ|)) with j by lia. }
-  pose proof (open_obligation Σ g Γ mf hp v γ hv hγ i _ vals hi shape hl
+  pose proof (open_obligation Σ g mf v γ evidence i _ vals hi shape hl
     (sat_ass_ext g v Δ E _ (fun j => sym (same j)) sat)) as h.
   pose proof (lam_prod_concl_ext g v t A s _ E same h) as r.
   unfold lam_prod_concl in r. rw hs in r. destruct mode; exact r.
