@@ -220,6 +220,57 @@ Proof.
   constructor; [exact (U.open_types,U.open_bodies)|constructor].
 Qed.
 
+(** The signature's recorded sort disappears on erasure. An untrusted
+    annotation with that same erasure must still fail validation. *)
+Definition wrong_sort : mfixpoint :=
+  match U.captured with
+  | [] => []
+  | d :: rest =>
+    {| dname := d.(dname); dtype := d.(dtype); dsort := Sort.super g_sort;
+       dbody := d.(dbody); rarg := d.(rarg) |} :: rest
+  end.
+
+(** Changing the cached type of the predicate binder is also invisible
+    on erasure. The predicate context must agree with the declaration. *)
+Definition wrong_cache : mfixpoint :=
+  match U.captured with
+  | d :: rest =>
+    match d.(dbody) with
+    | tLambda na s r A T (tCase ci p c bs) =>
+      let bad := {| puinst := p.(puinst); pparams := p.(pparams);
+                    pindices := p.(pindices); psort := p.(psort);
+                    pcontext := [vass g_name g_sort R.fn]; preturn := p.(preturn) |} in
+      {| dname := d.(dname); dtype := d.(dtype); dsort := d.(dsort);
+         dbody := tLambda na s r A T (tCase ci bad c bs); rarg := d.(rarg) |} :: rest
+    | _ => []
+    end
+  | [] => []
+  end.
+
+Example validated_checks :
+  map template_erased_definition wrong_cache = U.raw /\
+  B.validates 8 blocks E R.ambient [wrong_cache] U.raw = false /\
+  map template_erased_definition wrong_sort = U.raw /\
+  B.validates 8 blocks E R.ambient [wrong_sort] U.raw = false /\
+  B.validates 8 blocks E R.ambient [twice] U.raw = false /\
+  B.validates 8 blocks E [] [U.captured] U.raw = false /\
+  B.validated_run 8 blocks E M.staged_numbers R.ambient [wrong_sort;twice;U.captured]
+    false (trans_local R.ambient) U.raw = true /\
+  B.validated_run 8 blocks E M.staged_numbers R.ambient alternatives
+    true (trans_local R.ambient) U.raw = false.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+Theorem validated_all choices co raw :
+  direct_recursive_witness_at (Σ:=E)
+    (B.validated_run 8 blocks E M.staged_numbers R.ambient choices) R.ambient co raw.
+Proof. apply B.validated_blocks. Qed.
+
+Theorem validated_original :
+  direct_recursive_witness_at (Σ:=E) run R.ambient false U.raw.
+Proof. apply (B.validated_witness 8 blocks E M.staged_numbers R.ambient alternatives).
+  vm_compute. reflexivity.
+Qed.
+
 Example checked_run :
   B.certified_run 8 blocks E M.staged_numbers R.ambient alternatives
     false (trans_local R.ambient) U.raw = true /\
@@ -630,6 +681,8 @@ Proof. vm_compute. reflexivity. Qed.
 Example inferred_budget :
   match BlockIndex.build sources with
   | Some (fuel,entries) =>
+    B.validated_run fuel entries E M.staged_numbers R.ambient (map fst sources)
+      false (trans_local R.ambient) U.raw &&
     B.check fuel entries E type_ctx (parametric 0) &&
     B.check fuel entries E U.methods U.separate &&
     B.check fuel entries poly_env [] (poly 0) &&
