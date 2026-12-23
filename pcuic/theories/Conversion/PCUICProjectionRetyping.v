@@ -81,7 +81,7 @@ Proof.
   destruct (chain_ind_collapse wfΣ hNorm hInj old_head
     (typing_unique wfΣ Γ c _ _ old exposed)) as [heads|lifted];
     [|exfalso; exact (var_nodes_projection_absurd wfΣ declared' lifted)].
-  destruct (type_ctor_inj_ind_injective hInj _ _ _ _ _ _ _ _ _ old_head new_head heads)
+  destruct (type_ctor_inj_ind_injective wfΣ hNorm hInj _ _ _ _ _ _ _ _ _ old_head new_head heads)
     as [[md0 [id0 [declared0 [old_instance [new_instance [instances arguments]]]]]]
        |[md0 [id0 [v0 [declared0 [variance [_ [_ [instances arguments]]]]]]]]].
   2:{ exfalso. eapply (var_nodes_projection_absurd wfΣ declared').

@@ -57,7 +57,22 @@ Proof.
       discriminate impossible
     end.
   all: try match goal with
-    h : nfProof _ = nf_up _ _ ?n |- _ => destruct n; discriminate h
+    h : nfProof _ = nf_up _ _ _ |- _ =>
+      exfalso; clear -h; unfold nf_up in h;
+      repeat (match type of h with
+              | context [match ?x with _ => _ end] => destruct x
+              | context [if ?x then _ else _] => destruct x
+              end);
+      discriminate h
+    end.
+  all: try match goal with
+    h : nfProof _ = nf_prod _ _ _ _ _ |- _ =>
+      exfalso; clear -h; unfold nf_prod, nf_out in h;
+      repeat (match type of h with
+              | context [match ?x with _ => _ end] => destruct x
+              | context [if ?x then _ else _] => destruct x
+              end);
+      discriminate h
     end.
   all: eapply IHA; eassumption.
 Qed.
@@ -682,7 +697,11 @@ Proof.
     (structural_neutral_form_neutral n shape) headLeft)
     as [sA [UA neLeft]].
   pose proof (normal_derivation_neutral_whne wfΣ neLeft) as neutralLeft.
-  pose proof (hInj Γ  A0 B0 S S' S
+  assert (pf : prod_free_head A0 = true).
+  { clear -neutralLeft. destruct A0; try reflexivity; exfalso.
+    - exact (deep_whne_not_up Σ _ _ _ _ neutralLeft).
+    - exact (deep_whne_not_product Σ _ _ _ _ _ _ neutralLeft). }
+  pose proof (type_ctor_inj_prod_free wfΣ hNorm hInj Γ A0 B0 S S' S pf
     (dn_whnf_ne Σ Γ A0 neutralLeft) (deep_type_red_whnf redRight)
     (normal_derivation_type_sorting Σ _ headLeft)
     (normal_derivation_type_sorting Σ _ headRight) headConv) as typeAgreement.

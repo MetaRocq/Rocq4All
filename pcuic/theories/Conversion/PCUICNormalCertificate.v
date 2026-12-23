@@ -360,7 +360,7 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     certified_derivation (nj_type Γ A nA sA) ->
     certified_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
     certified_derivation (nj_type_whnf Γ (tProd na sA sB A B)
-      (nfProd na.(binder_relevance) sA sB nA nB) S)
+      (nf_prod na.(binder_relevance) sA sB nA nB) S)
 | dn_type_ind Γ i u args mdecl idecl S nargs :
     declared_inductive Σ i mdecl idecl ->
     ind_var i mdecl idecl = None ->
@@ -414,7 +414,7 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     certified_derivation (nj_type Γ A nA sA) ->
     certified_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
     certified_derivation (nj_normal_whnf Γ (tProd na sA sB A B)
-      (nfProd na.(binder_relevance) sA sB nA nB)
+      (nf_prod na.(binder_relevance) sA sB nA nB)
       (tSort S) (nfSort S) U)
 | dn_normal_fun Γ na sA sB f A B S nA nB nf :
     typing Σ Γ f (tProd na sA sB A B) ->
@@ -428,7 +428,7 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     certified_derivation (nj_normal_whnf Γ f
       (nfLambda na.(binder_relevance) sA sB nA nB nf)
       (tProd na sA sB A B)
-      (nfProd na.(binder_relevance) sA sB nA nB) S)
+      (nf_prod na.(binder_relevance) sA sB nA nB) S)
 | dn_normal_ind Γ i u args mdecl idecl S U nargs :
     declared_inductive Σ i mdecl idecl ->
     ind_var i mdecl idecl = None ->
@@ -873,6 +873,9 @@ Inductive certified_derivation : normalization_judgment -> Type :=
 | dn_up_prod Γ s s' na sA sB A B :
     normal_sort_eqb Σ s s' = false ->
     normal_sort_eqb Σ s (Sort.sort_of_product sA sB) = true ->
+    (* The lift keeps the kind of the sort: a lift from [Prop] to a type
+       sort is stuck on a product ([dn_whnf_up_prod], [conv_up_Prod]). *)
+    Sort.is_propositional s = Sort.is_propositional s' ->
     certified_derivation (nj_step Γ (tUp s s' (tProd na sA sB A B))
       (tProd na sA s' A (tUp sB s' B)))
 | dn_step_up Γ s s' A A' :
@@ -945,7 +948,135 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     certified_derivation (nj_step Γ (tNat ind value) (nat_literal_view ind value))
 (** A string literal steps to its expansion (lazy, as Lean's kernel). *)
 | dn_str_literal Γ n p e :
-    certified_derivation (nj_step Γ (tStr n p e) e).
+    certified_derivation (nj_step Γ (tStr n p e) e)
+(** A lift that changes the kind of the sort (from [Prop] to a type sort) is
+    stuck on a product: [Prop] is impredicative, so the lift cannot move into
+    the codomain. *)
+| dn_whnf_up_prod Γ s s' na sA sB A B :
+    normal_sort_eqb Σ s s' = false ->
+    Sort.is_propositional s <> Sort.is_propositional s' ->
+    certified_derivation (nj_whnf Γ (tUp s s' (tProd na sA sB A B)))
+(* Prop <= Type, neutrals at a product whose lift out of the propositions is
+   stuck (TO_REVIEW, section on Prop <= Type, rules N1 to N5): the twins of
+   the rules of PCUICDeepNormal.v, with the typing premises of [type_Lower]
+   and of [dn_neutral_app]. *)
+| dn_neutral_app_lower Γ na sA sB A B f a S nf nA nB narg na' sA' p pB A' Q' nTf narg' nA' :
+    certified_derivation (nj_whne Γ (tApp na sA sB A B f a)) ->
+    isFixApp f = false ->
+    lift_typing typing Σ Γ (j_vass_s na A sA) ->
+    Sort.is_propositional p = true -> Sort.is_propositional S = false ->
+    Sort.is_propositional sB = true ->
+    typing Σ Γ (tProd na' sA' pB A' Q') (tSort p) ->
+    wf_sort Σ S ->
+    leq_sort (global_ext_constraints Σ) p S ->
+    convSpec0 typing Σ Γ (tProd na' sA' pB A' Q') (tProd na sA sB A B)
+      (tSort (Sort.sort_of_product sA sB)) ->
+    certified_derivation (nj_neutral Γ f nf (tUp p S (tProd na' sA' pB A' Q')) S) ->
+    certified_derivation (nj_type Γ A nA sA) ->
+    certified_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
+    certified_derivation (nj_normal Γ a narg A nA sA) ->
+    normal_sort_eqb Σ p (Sort.sort_of_product sA sB) = true ->
+    certified_derivation (nj_type Γ (tProd na' sA' pB A' Q') nTf p) ->
+    certified_derivation (nj_normal Γ a narg' A' nA' sA') ->
+    typing Σ Γ (tApp na sA sB A B f a) (Q'{0 := a}) ->
+    typing Σ Γ (Q'{0 := a}) (tSort pB) ->
+    certified_derivation (nj_neutral Γ (tApp na sA sB A B f a)
+      (nfApp na.(binder_relevance) sA sB nf nA nB narg)
+      (Q'{0 := a}) pB)
+| dn_neutral_app_up Γ na sA sB A B f a S nf nA nB narg na' sA' p pB A' Q' nTf narg' nA' :
+    certified_derivation (nj_whne Γ (tApp na sA sB A B f a)) ->
+    isFixApp f = false ->
+    lift_typing typing Σ Γ (j_vass_s na A sA) ->
+    Sort.is_propositional p = true -> Sort.is_propositional pB = true ->
+    Sort.is_propositional S = false -> Sort.is_propositional sB = false ->
+    convSpec0 typing Σ Γ (tUp p S (tProd na' sA' pB A' Q')) (tProd na sA sB A B)
+      (tSort (Sort.sort_of_product sA sB)) ->
+    certified_derivation (nj_neutral Γ f nf (tUp p S (tProd na' sA' pB A' Q')) S) ->
+    certified_derivation (nj_type Γ A nA sA) ->
+    certified_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
+    certified_derivation (nj_normal Γ a narg A nA sA) ->
+    normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+    certified_derivation (nj_type Γ (tUp p S (tProd na' sA' pB A' Q')) nTf S) ->
+    certified_derivation (nj_normal Γ a narg' A' nA' sA') ->
+    typing Σ Γ (tApp na sA sB A B f a) (tUp pB sB (Q'{0 := a})) ->
+    typing Σ Γ (tUp pB sB (Q'{0 := a})) (tSort sB) ->
+    certified_derivation (nj_neutral Γ (tApp na sA sB A B f a)
+      (nfApp na.(binder_relevance) sA sB nf nA nB narg)
+      (tUp pB sB (Q'{0 := a})) sB)
+| dn_neutral_app_low Γ na sA sB A B f a S nf nA nB narg na' sA' sB' A' B' nTf narg' nA' :
+    certified_derivation (nj_whne Γ (tApp na sA sB A B f a)) ->
+    isFixApp f = false ->
+    lift_typing typing Σ Γ (j_vass_s na A sA) ->
+    Sort.is_propositional sB = true -> Sort.is_propositional S = false ->
+    wf_sort Σ S ->
+    leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA sB) S ->
+    convSpec0 typing Σ Γ (tProd na' sA' sB' A' B')
+      (tUp (Sort.sort_of_product sA sB) S (tProd na sA sB A B)) (tSort S) ->
+    certified_derivation (nj_neutral Γ f nf (tProd na' sA' sB' A' B') S) ->
+    certified_derivation (nj_type Γ A nA sA) ->
+    certified_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
+    certified_derivation (nj_normal Γ a narg A nA sA) ->
+    certified_derivation (nj_type Γ (tProd na' sA' sB' A' B') nTf S) ->
+    certified_derivation (nj_normal Γ a narg' A' nA' sA') ->
+    typing Σ Γ (tApp na sA sB A B f a) (B'{0 := a}) ->
+    typing Σ Γ (B'{0 := a}) (tSort sB') ->
+    certified_derivation (nj_neutral Γ (tApp na sA sB A B f a)
+      (nfApp na.(binder_relevance) sA sB nf nA nB narg)
+      (B'{0 := a}) sB')
+| dn_spine_cons_up Γ h a args nA nB narg nargs T' T nT sT na' sA' p pB A' Q' nA' narg' :
+    typing Σ Γ h T ->
+    typing Σ Γ h (tProd a.(aa_name) a.(aa_sdom) a.(aa_scod)
+                    a.(aa_dom) a.(aa_cod)) ->
+    Sort.is_propositional p = true -> Sort.is_propositional pB = true ->
+    Sort.is_propositional sT = false ->
+    Sort.is_propositional a.(aa_scod) = false ->
+    certified_derivation (nj_type Γ a.(aa_dom) nA a.(aa_sdom)) ->
+    certified_derivation (nj_type (Γ ,, vass a.(aa_name) a.(aa_sdom) a.(aa_dom))
+      a.(aa_cod) nB a.(aa_scod)) ->
+    certified_derivation (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
+    certified_derivation (nj_red_type Γ T (tUp p sT (tProd na' sA' pB A' Q')) sT) ->
+    certified_derivation (nj_type Γ A' nA' sA') ->
+    certified_derivation (nj_normal Γ a.(aa_arg) narg' A' nA' sA') ->
+    typing Σ Γ (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod)
+      h a.(aa_arg)) (tUp pB a.(aa_scod) (Q'{0 := a.(aa_arg)})) ->
+    certified_derivation (nj_spine Γ
+      (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod)
+        h a.(aa_arg))
+      (tUp pB a.(aa_scod) (Q'{0 := a.(aa_arg)})) args nargs T') ->
+    relevance_of_sort sT =
+      relevance_of_sort (Sort.sort_of_product a.(aa_sdom) a.(aa_scod)) ->
+    certified_derivation (nj_type Γ T nT sT) ->
+    certified_derivation (nj_spine Γ h T
+      (a :: args)
+      (nfCons (nfArg a.(aa_name).(binder_relevance)
+        a.(aa_sdom) a.(aa_scod) nA nB narg) nargs) T')
+| dn_spine_cons_lower Γ h a args nA nB narg nargs T' T nT sT na' sA' p pB A' Q' nA' narg' :
+    typing Σ Γ h T ->
+    typing Σ Γ h (tProd a.(aa_name) a.(aa_sdom) a.(aa_scod)
+                    a.(aa_dom) a.(aa_cod)) ->
+    Sort.is_propositional p = true -> Sort.is_propositional pB = true ->
+    Sort.is_propositional sT = false ->
+    Sort.is_propositional a.(aa_scod) = true ->
+    certified_derivation (nj_type Γ a.(aa_dom) nA a.(aa_sdom)) ->
+    certified_derivation (nj_type (Γ ,, vass a.(aa_name) a.(aa_sdom) a.(aa_dom))
+      a.(aa_cod) nB a.(aa_scod)) ->
+    certified_derivation (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
+    certified_derivation (nj_red_type Γ T (tUp p sT (tProd na' sA' pB A' Q')) sT) ->
+    certified_derivation (nj_type Γ A' nA' sA') ->
+    certified_derivation (nj_normal Γ a.(aa_arg) narg' A' nA' sA') ->
+    typing Σ Γ (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod)
+      h a.(aa_arg)) (Q'{0 := a.(aa_arg)}) ->
+    certified_derivation (nj_spine Γ
+      (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod)
+        h a.(aa_arg))
+      (Q'{0 := a.(aa_arg)}) args nargs T') ->
+    relevance_of_sort sT =
+      relevance_of_sort (Sort.sort_of_product a.(aa_sdom) a.(aa_scod)) ->
+    certified_derivation (nj_type Γ T nT sT) ->
+    certified_derivation (nj_spine Γ h T
+      (a :: args)
+      (nfCons (nfArg a.(aa_name).(binder_relevance)
+        a.(aa_sdom) a.(aa_scod) nA nB narg) nargs) T').
 
 Derive Signature for certified_derivation.
 End Derivations.

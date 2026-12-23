@@ -179,6 +179,14 @@ Ltac cofix_spine_inj :=
 
 From MetaRocq.Utils Require Import MRNoConfusion.
 
+(** A lift out of a propositional sort into a non propositional one
+    (Prop <= Type, outward rule). *)
+Definition prop_lift (t : term) : bool :=
+  match t with
+  | tUp s s' _ => Sort.is_propositional s && negb (Sort.is_propositional s')
+  | _ => false
+  end.
+
 Module Export NormalizationJudgments.
 
 (** All mutually recursive normalization judgments share one index, as in

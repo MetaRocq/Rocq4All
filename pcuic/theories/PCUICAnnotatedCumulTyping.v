@@ -138,15 +138,40 @@ Lemma conv_boundary_up_Prod {Γ na A B sA sB s'} :
   Σ ⨾ Γ ,, vass na sA A ⊢ B : tSort sB ->
   wf_sort Σ s' ->
   leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA sB) s' ->
+  Sort.is_propositional sB = Sort.is_propositional s' ->
   conv_boundary (Σ := Σ) Γ (tUp (Sort.sort_of_product sA sB) s' (tProd na sA sB A B))
     (tProd na sA s' A (tUp sB s' B)) (tSort s').
 Proof.
-  intros hj hB ws' l.
-  destruct (sort_of_product_up _ _ _ _ l) as [lB e].
+  intros hj hB ws' l hk.
+  destruct (sort_of_product_up _ _ _ _ l hk) as [lB e].
   split.
   - apply type_Up; [apply type_Prod; assumption|exact ws'|exact l].
   - apply (conv_boundary_sort_retype (a := Sort.sort_of_product sA s')); [|exact ws'|exact e].
     apply type_Prod; [exact hj|apply type_Up; assumption].
+Qed.
+
+(* Boundary of the outward rule [conv_prod_up_out] (TO_REVIEW, Prop <= Type section). *)
+Lemma conv_boundary_prod_up_out {Γ na A Q sA sB s''} :
+  lift_typing typing Σ Γ (j_vass_s na A sA) ->
+  Σ ⨾ Γ ,, vass na sA A ⊢ Q : tSort sB ->
+  Sort.is_propositional sB = true ->
+  wf_sort Σ s'' ->
+  Sort.is_propositional s'' = false ->
+  leq_sort (global_ext_constraints Σ) sB s'' ->
+  conv_boundary (Σ := Σ) Γ (tProd na sA s'' A (tUp sB s'' Q))
+    (tUp sB (Sort.sort_of_product sA s'') (tProd na sA sB A Q))
+    (tSort (Sort.sort_of_product sA s'')).
+Proof.
+  intros hj hQ hp ws'' hnp l.
+  assert (hL : Σ ⨾ Γ ⊢ tProd na sA s'' A (tUp sB s'' Q) : tSort (Sort.sort_of_product sA s''))
+    by (apply type_Prod; [exact hj|apply type_Up; assumption]).
+  split; [exact hL|].
+  pose proof (type_Prod Σ Γ na A Q sA sB hj hQ) as hP.
+  assert (e : Sort.sort_of_product sA sB = sB)
+    by (clear -hp; destruct sB, sA; cbn in *; try discriminate; reflexivity).
+  rewrite e in hP.
+  apply type_Up; [exact hP|exact (typing_wf_sort wfΣ hL)|].
+  clear -hp hnp l. destruct sB, s'', sA; cbn in *; try discriminate; try exact I; try contradiction.
 Qed.
 
 Lemma sort_of_product_mono_dom φ s1 s1' s2 :
@@ -205,7 +230,7 @@ Proof.
       conv_boundary_rel, conv_boundary_fix, conv_boundary_delta, conv_boundary_quot, conv_boundary_PI, conv_boundary_η_fun,
       conv_boundary_η_record, conv_boundary_Proj, iota_rel_conv_boundary, iota_irrel_conv_boundary,
       conv_boundary_Raise, conv_boundary_Lower, conv_boundary_Up, conv_boundary_up_refl,
-      conv_boundary_up_up, conv_boundary_up_Prod, conv_boundary_up_dom,
+      conv_boundary_up_up, conv_boundary_up_Prod, conv_boundary_prod_up_out, conv_boundary_up_dom,
       conv_boundary_up_Ind.
   (* the arity lift: the congruence carries both typings, and the beta rule
      types its redex by [type_App] and carries its reduct's typing *)

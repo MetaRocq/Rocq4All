@@ -624,6 +624,7 @@ Proof.
   - eapply conv_up_refl; eauto with bk.
   - eapply conv_up_up; eauto with bk.
   - eapply conv_up_Prod; eauto with bk.
+  - eapply conv_prod_up_out; eauto with bk.
   - eapply conv_up_dom; eauto with bk.
   - eapply conv_case_up; eauto with bk.
   - eapply conv_fix_up; eauto with bk.

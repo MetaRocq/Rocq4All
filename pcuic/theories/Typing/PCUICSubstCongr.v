@@ -1041,6 +1041,7 @@ Proof using All.
   - intros; exact tt.
   - intros; exact tt.
   - intros; exact tt.
+  - intros; exact tt.  (* C36b. conv_prod_up_out *)
   (* C38-C40. the match return and block type lift rules *)
   - intros; exact tt.
   - intros; exact tt.

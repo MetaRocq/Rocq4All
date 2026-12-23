@@ -58,6 +58,15 @@ Section ComparisonInduction.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ).
 Context (normalizes : DeepNormalizationIn Σ) (injective : DeepTypeCtorInjStatement Σ).
 
+(** A neutral type is neither a product nor a lifted product, so type
+    constructor injectivity applies to it without an outward head guard. *)
+Lemma whne_prod_free {Γ T} : whne Σ Γ T -> prod_free_head T = true.
+Proof.
+  intro ne. destruct T; try reflexivity; exfalso.
+  - exact (deep_whne_not_up Σ _ _ _ _ ne).
+  - exact (deep_whne_not_product Σ _ _ _ _ _ _ ne).
+Qed.
+
 Lemma declared_constructor_self_elimination {i k md id cd} :
   declared_constructor Σ (i, k) md id cd ->
   is_allowed_ind_elimination id.(ind_kelim) id.(ind_sort) = true.
@@ -144,12 +153,11 @@ Proof.
   induction h; cbn [certified_type_shape_property] in *; try exact tt.
   - exact IHh2.
   - left. left. constructor.
-  - left. left. constructor.
+  - nf_prod_cases; [left; left; constructor|right; do 3 eexists; reflexivity].
   - left. left. constructor.
   - left. left. constructor.
   - left. right. exact (normal_derivation_neutral_nf Σ _ h2).
-  - match goal with |- context [nf_up _ _ ?n0] => destruct n0 end; cbn [nf_up];
-      first [left; left; constructor|right; do 3 eexists; reflexivity].
+  - nf_up_cases; [right; do 3 eexists; reflexivity|left; left; constructor].
 Qed.
 
 Lemma deep_type_whnf_whne_certificate {Γ A n s} :
@@ -314,7 +322,7 @@ Qed.
     a type of its head. Product injectivity recovers typing at that domain. *)
 Lemma comparison_spine_head_typing {Γ h T a args n A} :
   deep_spine Σ Γ h T (a :: args) n A -> Σ ⨾ Γ ⊢ h : T.
-Proof. intro spine. unfold deep_spine in spine. depelim spine. assumption. Qed.
+Proof. intro spine. unfold deep_spine in spine. depelim spine; assumption. Qed.
 
 Lemma comparison_spine_product_argument
     {Γ h T na sa sb X Y a args n A} :
@@ -325,7 +333,13 @@ Lemma comparison_spine_product_argument
     tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod) h a.(aa_arg) :
     (Y{0 := a.(aa_arg)}).
 Proof.
-  intros typed spine. unfold deep_spine in spine. depelim spine.
+  intros typed spine. unfold deep_spine in spine.
+  assert (parts : Σ ⨾ Γ ⊢ h : tProd a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod) ×
+    deep_type Σ (Γ ,, vass a.(aa_name) a.(aa_sdom) a.(aa_dom)) a.(aa_cod)
+      (match n with nfCons (nfArg _ _ _ _ nB _) _ => nB | _ => n end) a.(aa_scod) ×
+    ∑ narg nA, deep_normal Σ Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)).
+  { depelim spine; (split; [assumption|split; [eassumption|do 2 eexists; eassumption]]). }
+  clear spine. destruct parts as [t0 [spine2 [narg0 [nA0 spine3]]]].
   pose proof (typing_unique wfΣ Γ h (tProd na sa sb X Y)
     (tProd a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod)) typed t0) as types.
   (* The two products are chain related: collapse the chain to a chain of
@@ -409,11 +423,27 @@ Lemma comparison_spine_zeta {Γ h na sd b X Y R a args n A} :
   deep_spine Σ Γ h (Y{0 := b}) (a :: args) n A.
 Proof.
   intros spine typed. unfold deep_spine in spine. depelim spine.
-  eapply dn_spine_cons with (na' := na') (sA' := sA') (sB' := sB') (A' := A') (B' := B')
-    (nA' := nA') (narg' := narg');
-    [exact typed|exact t0|exact spine1|exact spine2|exact spine3
-    |exact (comparison_red_type_zeta spine4)|exact spine5|exact spine6|exact t1
-    |exact spine7|eassumption|exact (comparison_type_zeta spine8)].
+  - eapply dn_spine_cons with (na' := na') (sA' := sA') (sB' := sB') (A' := A') (B' := B')
+      (nA' := nA') (narg' := narg');
+      [exact typed|exact t0|exact spine1|exact spine2|exact spine3
+      |exact (comparison_red_type_zeta spine4)|exact spine5|exact spine6|exact t1
+      |exact spine7|eassumption|exact (comparison_type_zeta spine8)].
+  - eapply dn_spine_cons_up with (na' := na') (sA' := sA') (p := p) (pB := pB) (A' := A')
+      (Q' := Q') (nA' := nA') (narg' := narg') (sT := sT) (nT := nT);
+      first [exact typed
+        |match goal with hr : certified_derivation _ (nj_red_type _ _ _ _) |- _ =>
+           exact (comparison_red_type_zeta hr) end
+        |match goal with hr : certified_derivation _ (nj_type _ (tLetIn _ _ _ _ _ _) _ _) |- _ =>
+           exact (comparison_type_zeta hr) end
+        |eassumption].
+  - eapply dn_spine_cons_lower with (na' := na') (sA' := sA') (p := p) (pB := pB) (A' := A')
+      (Q' := Q') (nA' := nA') (narg' := narg') (sT := sT) (nT := nT);
+      first [exact typed
+        |match goal with hr : certified_derivation _ (nj_red_type _ _ _ _) |- _ =>
+           exact (comparison_red_type_zeta hr) end
+        |match goal with hr : certified_derivation _ (nj_type _ (tLetIn _ _ _ _ _ _) _ _) |- _ =>
+           exact (comparison_type_zeta hr) end
+        |eassumption].
 Qed.
 
 (** Read a declared product/let telescope while substituting earlier
@@ -550,7 +580,7 @@ Proof.
   intro path. induction path; intros Γ h T' n B typed spine.
   - exact (comparison_spine_product_argument typed spine).1.
   - pose proof (comparison_spine_product_argument typed spine).2 as next.
-    unfold deep_spine in spine. depelim spine.
+    unfold deep_spine in spine. depelim spine;
     match goal with tail : certified_derivation _ (nj_spine _ _ _ _ _ _) |- _ =>
       exact (IHpath _ _ _ _ _ next tail) end.
   - exact (IHpath _ _ _ _ _ (comparison_spine_let_head typed) spine).
@@ -577,6 +607,16 @@ Theorem comparison_spine_selected_normal {j} (h : certified_derivation Σ j) :
 Proof.
   induction h; cbn [spine_selected_normal_property] in *; try exact tt.
   - intros k selected lookup. destruct k; discriminate lookup.
+  - intros k selected lookup. destruct k as [|k]; cbn in lookup.
+    + injection lookup as <-. exists nA, narg.
+      repeat split; try eassumption; cbn [nf_size]; lia.
+    + destruct (IHh7 _ _ lookup) as [nA0 [narg0 [domain [argument [domSize argSize]]]]].
+      exists nA0, narg0. repeat split; try eassumption; cbn [nf_size]; lia.
+  - intros k selected lookup. destruct k as [|k]; cbn in lookup.
+    + injection lookup as <-. exists nA, narg.
+      repeat split; try eassumption; cbn [nf_size]; lia.
+    + destruct (IHh7 _ _ lookup) as [nA0 [narg0 [domain [argument [domSize argSize]]]]].
+      exists nA0, narg0. repeat split; try eassumption; cbn [nf_size]; lia.
   - intros k selected lookup. destruct k as [|k]; cbn in lookup.
     + injection lookup as <-. exists nA, narg.
       repeat split; try eassumption; cbn [nf_size]; lia.
@@ -863,6 +903,16 @@ Inductive whred_instantiate (Γ : context) : term -> list app_annot -> term -> T
 | wi_cons ty na sA sB A B a args T :
     whred Σ Γ ty (tProd na sA sB A B) ->
     whred_instantiate Γ (B {0 := a.(aa_arg)}) args T ->
+    whred_instantiate Γ ty (a :: args) T
+(* An application at a lifted propositional product (neutral rules N1, N2):
+   the result is the codomain, read at its propositional sort or lifted. *)
+| wi_cons_lower ty p S na sA pB A Q a args T :
+    whred Σ Γ ty (tUp p S (tProd na sA pB A Q)) ->
+    whred_instantiate Γ (Q {0 := a.(aa_arg)}) args T ->
+    whred_instantiate Γ ty (a :: args) T
+| wi_cons_up ty p S na sA pB sB A Q a args T :
+    whred Σ Γ ty (tUp p S (tProd na sA pB A Q)) ->
+    whred_instantiate Γ (tUp pB sB (Q {0 := a.(aa_arg)})) args T ->
     whred_instantiate Γ ty (a :: args) T.
 Derive Signature for whred_instantiate.
 
@@ -872,6 +922,8 @@ Proof.
   intros h hr. induction h.
   - apply wi_nil. exact (whred_trans w hr).
   - exact (wi_cons _ _ _ _ _ _ _ _ _ _ w (IHh hr)).
+  - exact (wi_cons_lower _ _ _ _ _ _ _ _ _ _ _ _ w (IHh hr)).
+  - exact (wi_cons_up _ _ _ _ _ _ _ _ _ _ _ _ _ w (IHh hr)).
 Qed.
 
 Lemma whred_instantiate_snoc {Γ ty args T na sA sB A B a} :
@@ -881,6 +933,30 @@ Proof.
   intro h. revert na sA sB A B. induction h; intros na' sA' sB' A' B' ->.
   - cbn. exact (wi_cons _ _ _ _ _ _ _ _ _ _ w (wi_nil _ _ _ (dn_red_refl _ _ _))).
   - cbn. exact (wi_cons _ _ _ _ _ _ _ _ _ _ w (IHh _ _ _ _ _ eq_refl)).
+  - cbn. exact (wi_cons_lower _ _ _ _ _ _ _ _ _ _ _ _ w (IHh _ _ _ _ _ eq_refl)).
+  - cbn. exact (wi_cons_up _ _ _ _ _ _ _ _ _ _ _ _ _ w (IHh _ _ _ _ _ eq_refl)).
+Qed.
+
+Lemma whred_instantiate_snoc_lower {Γ ty args T p S na sA pB A Q a} :
+  whred_instantiate Γ ty args T -> T = tUp p S (tProd na sA pB A Q) ->
+  whred_instantiate Γ ty (args ++ [a]) (Q {0 := a.(aa_arg)}).
+Proof.
+  intro h. revert p S na sA pB A Q. induction h; intros p0 S0 na' sA' pB' A' Q' ->.
+  - cbn. exact (wi_cons_lower _ _ _ _ _ _ _ _ _ _ _ _ w (wi_nil _ _ _ (dn_red_refl _ _ _))).
+  - cbn. exact (wi_cons _ _ _ _ _ _ _ _ _ _ w (IHh _ _ _ _ _ _ _ eq_refl)).
+  - cbn. exact (wi_cons_lower _ _ _ _ _ _ _ _ _ _ _ _ w (IHh _ _ _ _ _ _ _ eq_refl)).
+  - cbn. exact (wi_cons_up _ _ _ _ _ _ _ _ _ _ _ _ _ w (IHh _ _ _ _ _ _ _ eq_refl)).
+Qed.
+
+Lemma whred_instantiate_snoc_up {Γ ty args T p S na sA pB A Q a} sB :
+  whred_instantiate Γ ty args T -> T = tUp p S (tProd na sA pB A Q) ->
+  whred_instantiate Γ ty (args ++ [a]) (tUp pB sB (Q {0 := a.(aa_arg)})).
+Proof.
+  intro h. revert p S na sA pB A Q. induction h; intros p0 S0 na' sA' pB' A' Q' ->.
+  - cbn. exact (wi_cons_up _ _ _ _ _ _ _ _ _ _ _ _ _ w (wi_nil _ _ _ (dn_red_refl _ _ _))).
+  - cbn. exact (wi_cons _ _ _ _ _ _ _ _ _ _ w (IHh _ _ _ _ _ _ _ eq_refl)).
+  - cbn. exact (wi_cons_lower _ _ _ _ _ _ _ _ _ _ _ _ w (IHh _ _ _ _ _ _ _ eq_refl)).
+  - cbn. exact (wi_cons_up _ _ _ _ _ _ _ _ _ _ _ _ _ w (IHh _ _ _ _ _ _ _ eq_refl)).
 Qed.
 
 Definition constant_spine_type_property (j : normalization_judgment) : Type :=
@@ -919,6 +995,25 @@ Proof.
     + subst. exists decl. eexists. split; [exact hd|]. split; [exact hw|].
       depelim h2. apply red_from_value_former in h2_1; [|reflexivity]. subst.
       right. do 5 eexists. split; reflexivity.
+  - destruct argsq as [|x argsq _] using rev_ind; [discriminate hargs|].
+    rw mkApps_app in hargs. cbn in hargs. unfold mkApp in hargs. noconf hargs.
+    destruct (IHh2 cq uq argsq eq_refl) as [decl [T' [hd [hw [eT0|(? & ? & ? & ? & ? & _ & eT)]]]]];
+      [|discriminate eT].
+    subst T'. exists decl. eexists. split; [exact hd|].
+    split; [exact (whred_instantiate_snoc_lower hw eq_refl)|left; reflexivity].
+  - destruct argsq as [|x argsq _] using rev_ind; [discriminate hargs|].
+    rw mkApps_app in hargs. cbn in hargs. unfold mkApp in hargs. noconf hargs.
+    destruct (IHh2 cq uq argsq eq_refl) as [decl [T' [hd [hw [eT0|(? & ? & ? & ? & ? & _ & eT)]]]]];
+      [|discriminate eT].
+    subst T'. exists decl. eexists. split; [exact hd|].
+    split; [|left; reflexivity].
+    exact (whred_instantiate_snoc_up _ hw eq_refl).
+  - destruct argsq as [|x argsq _] using rev_ind; [discriminate hargs|].
+    rw mkApps_app in hargs. cbn in hargs. unfold mkApp in hargs. noconf hargs.
+    destruct (IHh2 cq uq argsq eq_refl) as [decl [T' [hd [hw [eT0|(? & ? & ? & ? & ? & _ & eT)]]]]];
+      [|discriminate eT].
+    subst T'. exists decl. eexists. split; [exact hd|].
+    split; [exact (whred_instantiate_snoc hw eq_refl)|left; reflexivity].
 Qed.
 
 (** The declared type of a quotient eliminator is the schema, and the
@@ -966,12 +1061,12 @@ Proof.
   rw (declared_constant_unique wfΣ d d') in hw.
   destruct (quot_eliminator_schema d hk I) as [quot [mk [eq [declq [dq [hq hty]]]]]].
   rw hty in hw. unfold quot_type in hw. cbn in hw.
-  depelim hw. apply red_from_value_former in w; [|reflexivity]. noconf w. cbn in hw.
-  depelim hw. apply red_from_value_former in w; [|reflexivity]. noconf w. cbn in hw.
-  depelim hw. apply red_from_value_former in w; [|reflexivity]. noconf w. cbn in hw.
-  depelim hw. apply red_from_value_former in w; [|reflexivity]. noconf w. cbn in hw.
-  depelim hw. apply red_from_value_former in w; [|reflexivity]. noconf w. cbn in hw.
-  depelim hw. apply red_from_value_former in w; [|reflexivity]. noconf w.
+  depelim hw; (apply red_from_value_former in w; [|reflexivity]); noconf w. cbn in hw.
+  depelim hw; (apply red_from_value_former in w; [|reflexivity]); noconf w. cbn in hw.
+  depelim hw; (apply red_from_value_former in w; [|reflexivity]); noconf w. cbn in hw.
+  depelim hw; (apply red_from_value_former in w; [|reflexivity]); noconf w. cbn in hw.
+  depelim hw; (apply red_from_value_former in w; [|reflexivity]); noconf w. cbn in hw.
+  depelim hw; (apply red_from_value_former in w; [|reflexivity]); noconf w.
   split; [|reflexivity].
   eapply quot_type_app2_whne; [exact dq|exact hq].
 Qed.
@@ -988,11 +1083,11 @@ Proof.
   rw (declared_constant_unique wfΣ d d') in hw.
   destruct (quot_eliminator_schema d hk I) as [quot [mk [eq [declq [dq [hq hty]]]]]].
   rw hty in hw. unfold quot_type in hw. cbn in hw.
-  depelim hw. apply red_from_value_former in w; [|reflexivity]. noconf w. cbn in hw.
-  depelim hw. apply red_from_value_former in w; [|reflexivity]. noconf w. cbn in hw.
-  depelim hw. apply red_from_value_former in w; [|reflexivity]. noconf w. cbn in hw.
-  depelim hw. apply red_from_value_former in w; [|reflexivity]. noconf w. cbn in hw.
-  depelim hw. apply red_from_value_former in w; [|reflexivity]. noconf w.
+  depelim hw; (apply red_from_value_former in w; [|reflexivity]); noconf w. cbn in hw.
+  depelim hw; (apply red_from_value_former in w; [|reflexivity]); noconf w. cbn in hw.
+  depelim hw; (apply red_from_value_former in w; [|reflexivity]); noconf w. cbn in hw.
+  depelim hw; (apply red_from_value_former in w; [|reflexivity]); noconf w. cbn in hw.
+  depelim hw; (apply red_from_value_former in w; [|reflexivity]); noconf w.
   split; [|reflexivity].
   eapply quot_type_app2_whne; [exact dq|exact hq].
 Qed.
@@ -1114,25 +1209,38 @@ Qed.
     type whose weak head normal form is neutral up to one outer lift, at a
     relevant sort: the eliminator's domain is a [Quot] spine, related to the
     stored domain by a chain (TO_REVIEW note 37). *)
-Lemma eliminator_argument_domain_whne Γ f na sA sB A B na' sA' sB' A' B' nf S nA :
+Lemma quot_spine_not_up Γ f n p S X s :
   quot_eliminator_headb Σ f = true ->
-  Σ ⨾ Γ ⊢ tProd na' sA' sB' A' B' ≡ tProd na sA sB A B :
-    tSort (Sort.sort_of_product sA sB) ->
+  deep_neutral Σ Γ f n (tUp p S X) s -> False.
+Proof.
+  intros eliminator h.
+  destruct (quot_eliminator_headb_inv f eliminator)
+    as [c [u [decl [d [[n1 [n2 [n3 [n4 [n5 [ef hk]]]]]]|[n1 [n2 [n3 [n4 [ef hk]]]]]]]]]]; subst f.
+  all: destruct (certified_constant_spine_type h _ _ _ eq_refl)
+    as [decl' [T' [d' [hw [->|(? & ? & ? & ? & ? & _ & e)]]]]]; [|discriminate e].
+  all: rw (declared_constant_unique wfΣ d d') in hw.
+  all: destruct (quot_eliminator_schema d hk I) as [quot [mk [eq [declq [dq [hq hty]]]]]].
+  all: rw hty in hw; unfold quot_type in hw; cbn in hw.
+  all: repeat (depelim hw; (apply red_from_value_former in w; [|reflexivity]); noconf w; cbn in hw).
+Qed.
+
+Lemma eliminator_argument_domain_whne_core Γ f na' sA' sB' A' B' nf S A sA nA rT :
+  quot_eliminator_headb Σ f = true ->
+  Σ ⨾ Γ ⊢ tProd na' sA' sB' A' B' : tSort rT ->
+  relevance_of_sort sA' = relevance_of_sort sA ->
+  Chain Σ Γ A' A ->
   deep_neutral Σ Γ f nf (tProd na' sA' sB' A' B') S ->
   deep_type Σ Γ A nA sA ->
   ∑ A0, whred Σ Γ A A0 × whnf Σ Γ A0 × whne Σ Γ (lift_core A0) ×
     relevance_of_sort sA = Relevant.
 Proof.
-  intros eliminator converted headCert domainCert.
+  intros eliminator sortedLeft sorts domains headCert domainCert.
   assert (domain : whne Σ Γ A' × Sort.is_sprop sA' = false).
   { destruct (quot_eliminator_headb_inv f eliminator)
       as [c [u [decl [d [[n1 [n2 [n3 [n4 [n5 [ef hk]]]]]]|[n1 [n2 [n3 [n4 [ef hk]]]]]]]]]]; subst f.
     - exact (quot_lift_spine_domain Γ c u decl n1 n2 n3 n4 n5 _ _ _ _ _ _ _ d hk headCert).
     - exact (quot_ind_spine_domain Γ c u decl n1 n2 n3 n4 _ _ _ _ _ _ _ d hk headCert). }
   destruct domain as [opaque' relevant'].
-  destruct (conv_typing wfΣ _  _ _ _ converted) as [sortedLeft sortedRight].
-  destruct (type_ctor_inj_product_injective injective Γ na' na sA' sA sB' sB A' A B' B _ _ _
-    sortedLeft sortedRight converted) as [_ [sorts [_ [_ [_ [domains _]]]]]].
   destruct (deep_type_reduction_certificate Σ Γ A nA sA domainCert) as [A0 [redA headA]].
   pose proof (deep_type_red_whnf redA) as whnfA0.
   assert (reduced : whred Σ Γ A A0 × convSpec0 typing Σ Γ  A A0 (tSort sA)).
@@ -1146,15 +1254,17 @@ Proof.
   exists A0. split; [exact redA'|]. split; [exact whnfA0|].
   split; [|destruct sA'; cbn in relevant', sorts |- *; try discriminate;
     rewrite <- sorts; reflexivity].
-  destruct la as [na1 sA1 sB1 A1 B1 na2 sA2 sB2 A2 B2 hd hcod|T U r pT pU c
-    |T U i u u' args args' md id v eT eU hdV hvV hcV hargsV].
-  { exfalso. exact (deep_whne_not_product Σ _ _ _ _ _ _ opaque'). }
-  2:{ exfalso. rw (whne_core opaque') in eT. subst T.
+  destruct la as [na1 sA1 sB1 A1 B1 na2 sA2 sB2 A2 B2 eT eU _ hd hcod|r pT pU c
+    |i u u' args args' md id v eT eU hdV hvV hcV hargsV].
+  { exfalso. rw (whne_core opaque') in eT. subst A'.
+    exact (deep_whne_not_product Σ _ _ _ _ _ _ opaque'). }
+  2:{ exfalso. rw (whne_core opaque') in eT. subst A'.
       exact (deep_whne_not_ind Σ _ _ _ _ opaque'). }
   rw (whne_core opaque') in c.
-  assert (whnfCore : whnf Σ Γ (lift_core U)).
-  { destruct U; try exact whnfA0. exact (certified_whnf_up_body Σ Γ _ _ _ whnfA0).1. }
-  pose proof (injective Γ  T (lift_core U) r r r (dn_whnf_ne Σ Γ T opaque') whnfCore
+  assert (whnfCore : whnf Σ Γ (lift_core A0)).
+  { destruct A0; try exact whnfA0. exact (certified_whnf_up_body Σ Γ _ _ _ whnfA0).1. }
+  pose proof (type_ctor_inj_prod_free wfΣ normalizes injective Γ A' (lift_core A0) r r r
+    (whne_prod_free opaque') (dn_whnf_ne Σ Γ A' opaque') whnfCore
     (conv_typing wfΣ _  _ _ _ c).1 (conv_typing wfΣ _  _ _ _ c).2 c) as agreement.
   depelim agreement.
   - exfalso. exact (deep_whne_not_sort Σ _ _ opaque').
@@ -1165,6 +1275,23 @@ Proof.
   - exfalso. match goal with h : lift_pair _ _ _ _ |- _ => depelim h end.
     all: first [exact (deep_whne_not_ind Σ _ _ _ _ opaque')
                |exact (deep_whne_not_up Σ _ _ _ _ opaque')].
+Qed.
+
+Lemma eliminator_argument_domain_whne Γ f na sA sB A B na' sA' sB' A' B' nf S nA :
+  quot_eliminator_headb Σ f = true ->
+  Σ ⨾ Γ ⊢ tProd na' sA' sB' A' B' ≡ tProd na sA sB A B :
+    tSort (Sort.sort_of_product sA sB) ->
+  deep_neutral Σ Γ f nf (tProd na' sA' sB' A' B') S ->
+  deep_type Σ Γ A nA sA ->
+  ∑ A0, whred Σ Γ A A0 × whnf Σ Γ A0 × whne Σ Γ (lift_core A0) ×
+    relevance_of_sort sA = Relevant.
+Proof.
+  intros eliminator converted headCert domainCert.
+  destruct (conv_typing wfΣ _  _ _ _ converted) as [sortedLeft sortedRight].
+  destruct (type_ctor_inj_product_injective wfΣ normalizes injective Γ na' na sA' sA sB' sB A' A B' B _ _ _
+    sortedLeft sortedRight converted) as [_ [sorts [_ [_ [_ [domains _]]]]]].
+  exact (eliminator_argument_domain_whne_core Γ f na' sA' sB' A' B' nf S A sA nA _
+    eliminator sortedLeft sorts domains headCert domainCert).
 Qed.
 
 (** These neutral spines have no reduction guards. Their domains, arguments,
@@ -1304,8 +1431,8 @@ Proof.
   pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ right)) as wfΔ.
   pose proof (normal_ctx_bridge_conv_reverse wfΣ bridge wfΔ headConverted)
     as headConvertedΔ.
-  pose proof (injective Δ  A0 B0 s s' s
-    (dn_whnf_ne Σ Δ A0 leftWhneΔ) (deep_type_red_whnf redRight)
+  pose proof (type_ctor_inj_prod_free wfΣ normalizes injective Δ A0 B0 s s' s
+    (whne_prod_free leftWhneΔ) (dn_whnf_ne Σ Δ A0 leftWhneΔ) (deep_type_red_whnf redRight)
     (normal_ctx_bridge_typing_reverse wfΣ bridge wfΔ
       (normal_derivation_type_sorting Σ _ headLeft))
     (normal_derivation_type_sorting Σ _ headRight) headConvertedΔ) as agreement.
@@ -1362,6 +1489,8 @@ Proof.
   pose proof (chain_lagree wfΣ normalizes injective sortInd
     (dn_whnf_ind Σ Γ i u params) head chain) as agree.
   depelim agree.
+  { match goal with e : lift_core (tInd _ _ _) = tProd _ _ _ _ _ |- _ =>
+      cbn [lift_core] in e; discriminate e end. }
   2:{ match goal with e : lift_core A = tInd _ _ _ |- _ => rw e end.
       match goal with e : lift_core (tInd _ _ _) = tInd _ _ _ |- _ =>
         cbn [lift_core] in e; noconf e end.
@@ -1371,7 +1500,7 @@ Proof.
   { destruct A; cbn [lift_core]; try exact head.
     exact (certified_whnf_up_body Σ Γ _ _ _ head).1. }
   destruct (conv_typing wfΣ _  _ _ _ converted) as [sortedInd sortedCore].
-  destruct (type_ctor_inj_ind_left injective Γ  i u params (lift_core A) r0 r0 r0
+  destruct (type_ctor_inj_ind_left wfΣ normalizes injective Γ  i u params (lift_core A) r0 r0 r0
     (dn_whnf_ind Σ Γ i u params) coreHead sortedInd sortedCore converted)
     as [[u' [params' [md [id [same rest]]]]]
        |(u' & params' & md & id & v & _ & _ & _ & _ & _ & _ & [same|(sb & s1 & same)])].
@@ -1679,6 +1808,77 @@ Proof.
                     exact (deep_whnf_nostep wfΣ normalizes injective stuck step) end
                 | match goal with stuck : whnf _ _ (tUp _ _ _) |- _ =>
                     exact (deep_whnf_nostep wfΣ normalizes injective stuck step) end ] end.
+  - intros bound types Δ bridge wfΔ smaller.
+    match goal with |- whne _ _ (tApp _ _ _ _ _ ?f _) =>
+      destruct (quot_eliminator_headb Σ f) eqn:eliminator end.
+    2:{ eapply dn_whne_app; [|eassumption|exact eliminator].
+        match goal with
+        | IH : forall bound : nat, _ |- _ => eapply IH; try eassumption end.
+        cbn [nf_size] in smaller. lia. }
+    exfalso.
+    match goal with hf : certified_derivation _ (nj_neutral _ _ _ (tUp _ _ _) _) |- _ =>
+      exact (quot_spine_not_up _ _ _ _ _ _ _ eliminator hf) end.
+  - intros bound types Δ bridge wfΔ smaller.
+    match goal with |- whne _ _ (tApp _ _ _ _ _ ?f _) =>
+      destruct (quot_eliminator_headb Σ f) eqn:eliminator end.
+    2:{ eapply dn_whne_app; [|eassumption|exact eliminator].
+        match goal with
+        | IH : forall bound : nat, _ |- _ => eapply IH; try eassumption end.
+        cbn [nf_size] in smaller. lia. }
+    exfalso.
+    match goal with hf : certified_derivation _ (nj_neutral _ _ _ (tUp _ _ _) _) |- _ =>
+      exact (quot_spine_not_up _ _ _ _ _ _ _ eliminator hf) end.
+  - intros bound types Δ bridge wfΔ smaller.
+    match goal with |- whne _ _ (tApp _ _ _ _ _ ?f _) =>
+      destruct (quot_eliminator_headb Σ f) eqn:eliminator end.
+    2:{ eapply dn_whne_app; [|eassumption|exact eliminator].
+        match goal with
+        | IH : forall bound : nat, _ |- _ => eapply IH; try eassumption end.
+        cbn [nf_size] in smaller. lia. }
+    destruct (conv_typing wfΣ _ _ _ _ c) as [sortedLeft sortedRight].
+    assert (kinds : Sort.is_propositional (Sort.sort_of_product sA sB)
+      <> Sort.is_propositional S).
+    { rw (inj_kind_product sA sB) e0 e1. discriminate. }
+    assert (sortsDiffer : normal_sort_eqb Σ (Sort.sort_of_product sA sB) S = false).
+    { destruct (normal_sort_eqb Σ (Sort.sort_of_product sA sB) S) eqn:same; [|reflexivity].
+      exfalso. exact (kinds (normal_sort_eqb_is_propositional _ _ _ same)). }
+    destruct (type_ctor_inj_product_left wfΣ normalizes injective Γ na' sA' sB' A' B'
+      (tUp (Sort.sort_of_product sA sB) S (tProd na sA sB A B)) S S S
+      (dn_whnf_prod Σ Γ na' sA' sB' A' B')
+      (dn_whnf_up_prod Σ Γ _ S na sA sB A B sortsDiffer kinds)
+      sortedLeft sortedRight c)
+      as [(? & ? & ? & ? & ? & impossible & _)|mixed]; [discriminate impossible|].
+    destruct mixed as (na1 & sA1 & sB1 & A1 & B1 & na2 & sA2 & p2 & pB2 & S2 & A2 & Q2
+      & eq1 & eq2 & _ & _ & _ & _ & rel & _ & dom & _).
+    noconf eq1. noconf eq2.
+    destruct (eliminator_argument_domain_whne_core Γ f _ _ _ _ _ nf S _ _ nA _
+      eliminator sortedLeft rel dom h2 h3) as [A0 [redA [whnfA0 [opaqueA relevant]]]].
+    destruct (quot_eliminator_app_whne_inv Γ f _ _ _ _ _ a h1 eliminator)
+      as [[opaque notMk]|[Tq [argTq irrelevant]]].
+    2:{ exfalso.
+        exact (term_relevance_unique wfΣ normalizes injective
+          (normal_derivation_typing Σ _ h5) argTq
+          (_; (normal_derivation_type_sorting Σ _ h3, box relevant)) irrelevant). }
+    apply (quot_eliminator_whne_stuck Δ f _ _ _ _ _ a eliminator); [|exact notMk].
+    eapply (snd IHh5); try eassumption.
+    + exact (relevant_sort_not_sprop _ relevant).
+    + cbn [nf_size] in smaller. lia.
+  - intros k selected lookup bound types Δ bridge wfΔ i u params md id declared
+      relevant nonrecord typed opaque smaller.
+    destruct k as [|k]; cbn in lookup.
+    + injection lookup as <-.
+      match goal with IH : _ × neutral_argument_whne_bridge _ (aa_arg ?a) _ (aa_dom ?a) _ |- _ =>
+        eapply (fst IH); try eassumption end. cbn [nf_size] in smaller. lia.
+    + match goal with IH : forall k selected, nth_error _ k = Some selected -> _ |- _ =>
+        eapply (IH _ _ lookup); try eassumption end. cbn [nf_size] in smaller. lia.
+  - intros k selected lookup bound types Δ bridge wfΔ i u params md id declared
+      relevant nonrecord typed opaque smaller.
+    destruct k as [|k]; cbn in lookup.
+    + injection lookup as <-.
+      match goal with IH : _ × neutral_argument_whne_bridge _ (aa_arg ?a) _ (aa_dom ?a) _ |- _ =>
+        eapply (fst IH); try eassumption end. cbn [nf_size] in smaller. lia.
+    + match goal with IH : forall k selected, nth_error _ k = Some selected -> _ |- _ =>
+        eapply (IH _ _ lookup); try eassumption end. cbn [nf_size] in smaller. lia.
 Qed.
 
 
@@ -1699,11 +1899,12 @@ Proof.
     unfold deep_type_whnf in cert. depelim cert;
       cbn [nf_el_core] in core; try discriminate core.
     + apply dn_whnf_sort.
+    + exfalso. revert core. nf_prod_cases; cbn [nf_el_core]; discriminate.
     + apply dn_whnf_ind.
     + apply dn_whnf_ne.
       match goal with H : certified_derivation Σ (nj_neutral _ _ _ _ _) |- _ =>
         exact (certified_neutral_whne_bridge H bound types Δ bridge wfΔ ltac:(lia)) end.
-    + exfalso. destruct nA; cbn [nf_up nf_el_core] in core; discriminate core.
+    + exfalso. revert core. nf_up_cases; cbn [nf_el_core]; discriminate.
   - intros Γ Δ A B n0 m s s' R h core bridge hA hB conv.
     exact (types n0 h Γ Δ A B m s s' R bridge hA hB conv).
   - (* a node of a cumulative block: the chain comparison of its mask and
@@ -1740,8 +1941,8 @@ Proof.
     as leftWhneΔ.
   pose proof (normal_ctx_bridge_conv_reverse wfΣ bridge wfΔ headConverted)
     as headConvertedΔ.
-  pose proof (injective Δ  A0 B0 s s' s
-    (dn_whnf_ne Σ Δ A0 leftWhneΔ) (deep_type_red_whnf redRight)
+  pose proof (type_ctor_inj_prod_free wfΣ normalizes injective Δ A0 B0 s s' s
+    (whne_prod_free leftWhneΔ) (dn_whnf_ne Σ Δ A0 leftWhneΔ) (deep_type_red_whnf redRight)
     (normal_ctx_bridge_typing_reverse wfΣ bridge wfΔ
       (normal_derivation_type_sorting Σ _ headLeft))
     (normal_derivation_type_sorting Σ _ headRight) headConvertedΔ) as agreement.
@@ -1820,6 +2021,27 @@ Proof.
     eapply dn_neutral_fix; eassumption.
   - exact IHh.
   - exact IHh1.
+  - intros bound types terms neutrals Δ u m Bu su bridge agreement right smaller.
+    eapply (neutral_app_declarative_comparison_step wfΣ);
+      try eassumption; try exact (el_comparison_below_of_type bound types terms).
+    match goal with
+    | hf : certified_derivation _ (nj_neutral _ _ _ (tUp ?p ?S (tProd ?na' ?sA' ?pB ?A' ?Q')) _) |- _ =>
+        eapply dn_neutral_app_lower with (p := p) (S := S) (na' := na') (sA' := sA')
+          (pB := pB) (A' := A') (Q' := Q'); eassumption end.
+  - intros bound types terms neutrals Δ u m Bu su bridge agreement right smaller.
+    eapply (neutral_app_declarative_comparison_step wfΣ);
+      try eassumption; try exact (el_comparison_below_of_type bound types terms).
+    match goal with
+    | hf : certified_derivation _ (nj_neutral _ _ _ (tUp ?p ?S (tProd ?na' ?sA' ?pB ?A' ?Q')) _) |- _ =>
+        eapply dn_neutral_app_up with (p := p) (S := S) (na' := na') (sA' := sA')
+          (pB := pB) (A' := A') (Q' := Q'); eassumption end.
+  - intros bound types terms neutrals Δ u m Bu su bridge agreement right smaller.
+    eapply (neutral_app_declarative_comparison_step wfΣ);
+      try eassumption; try exact (el_comparison_below_of_type bound types terms).
+    match goal with
+    | hf : certified_derivation _ (nj_neutral _ _ _ (tProd ?na' ?sA' ?sB' ?A' ?B') ?S) |- _ =>
+        eapply dn_neutral_app_low with (S := S) (na' := na') (sA' := sA')
+          (sB' := sB') (A' := A') (B' := B'); eassumption end.
 Qed.
 
 (** Recursive neutral comparison follows from type and term comparison at
@@ -1885,7 +2107,7 @@ Proof.
     + exact converted.
   - exact (type_product_declarative_comparison_step wfΣ normalizes injective types
       (el_comparison_below_of_type bound types terms) bridge left right converted smaller).
-  - eapply (type_ind_declarative_comparison_step wfΣ injective);
+  - eapply (type_ind_declarative_comparison_step wfΣ normalizes injective);
       eassumption.
   - exact (type_indV_declarative_comparison_step wfΣ normalizes injective
       (el_comparison_below_of_type bound types terms) terms bridge left right
@@ -1917,8 +2139,8 @@ Proof.
     destruct (deep_type_whnf_neutral_inv Γ A0 n s neutralForm headLeft)
       as [sn [U leftNeutral]].
     pose proof (normal_derivation_neutral_whne wfΣ leftNeutral) as leftWhne.
-    pose proof (injective Γ  A0 B0 s s' s
-      (deep_type_red_whnf redLeft) (deep_type_red_whnf redRight)
+    pose proof (type_ctor_inj_prod_free wfΣ normalizes injective Γ A0 B0 s s' s
+      (whne_prod_free leftWhne) (deep_type_red_whnf redLeft) (deep_type_red_whnf redRight)
       (normal_derivation_type_sorting Σ _ headLeft)
       (normal_derivation_type_sorting Σ _ headRight) headConverted) as agreement.
     depelim agreement.
@@ -1980,7 +2202,8 @@ Proof.
     cbn [neutral_nf] in shape; try discriminate shape;
     try solve [cbn [is_up] in notUp; discriminate notUp];
     try solve [exfalso; match goal with H : neutral_nf (nf_up _ _ ?n0) = true |- _ =>
-      destruct n0; discriminate H end].
+      destruct n0; discriminate H end];
+    try solve [apply dpt_sort].
   pose proof cert1 as typeCert.
   unfold deep_type_whnf in cert1. depelim cert1.
   - constructor.
@@ -2093,12 +2316,12 @@ Proof.
   destruct (deep_normal_lambda_reduction_certificate Σ _ _ _ _ _ _ _ _ _ _ _ right)
     as [u' [TR [redRight form]]].
   destruct (deep_normal_whnf_lambda_inv Σ _ _ _ _ _ _ _ _ _ _ _ form)
-    as [na [Dom [Cod [same rest]]]]. subst TR.
+    as (na & Dom & Cod & S0 & same & _ & _ & typedAtProduct & _).
   pose proof (normal_reduct_conversion wfΣ bridge redLeft redRight converted) as atPositive0.
   destruct (positive_under_lift_conv positive atPositive0) as [TL' [positive' atPositive]].
   eapply (positive_type_not_product wfΣ injective normalizes positive').
   - exact (conv_typing wfΣ _  _ _ _ atPositive).2.
-  - exact (normal_ctx_bridge_typing wfΣ bridge (normal_derivation_typing Σ _ form)).
+  - exact (normal_ctx_bridge_typing wfΣ bridge typedAtProduct).
 Qed.
 
 Theorem neutral_proof_normal_forms_no_confusion {Γ Δ t u n p A B nA mA s s' T} :
@@ -2191,7 +2414,7 @@ Proof.
   - exact IHh3.
   - apply cts_proof.
   - apply cts_type. constructor.
-  - apply cts_type. constructor.
+  - apply cts_type. nf_prod_cases; constructor.
   - apply cts_lambda.
   - apply cts_type. constructor.
   - apply cts_type. constructor.
@@ -2205,7 +2428,7 @@ Proof.
   - apply cts_cofix.
   - apply cts_neutral. exact (normal_derivation_neutral_nf Σ _ h2).
   - apply cts_type.
-    try match goal with |- context [nf_up _ _ ?n0] => destruct n0; cbn [nf_up] end.
+    nf_up_cases.
     all: constructor.
   - match goal with IH : comparison_term_shape _ |- _ => exact IH end.
 Qed.
@@ -2320,12 +2543,12 @@ Proof.
   destruct (deep_normal_lambda_reduction_certificate Σ _ _ _ _ _ _ _ _ _ _ _ right)
     as (u' & B' & reduced' & form).
   destruct (deep_normal_whnf_lambda_inv Σ _ _ _ _ _ _ _ _ _ _ _ form)
-    as (na & Dom & Cod & node & rest). subst B'.
+    as (na & Dom & Cod & S0 & node & _ & _ & typedAtProduct & _).
   pose proof (conversion_retype wfΣ
     (normal_reduct_conversion wfΣ bridge reduced reduced' converted) typedPrim) as headsConverted.
   eapply (positive_type_not_product wfΣ injective normalizes positive).
   - exact (conv_typing wfΣ _  _ _ _ headsConverted).2.
-  - exact (normal_ctx_bridge_typing wfΣ bridge (normal_derivation_typing Σ _ form)).
+  - exact (normal_ctx_bridge_typing wfΣ bridge typedAtProduct).
 Qed.
 
 Lemma prim_cofix_normal_forms_no_confusion (heads : DeclarativeNeutralInjectivity Σ)
@@ -2537,7 +2760,8 @@ Proof.
   all: try solve [eapply ccs_nonrecord; eassumption].
   all: try solve [eapply ccs_record; eassumption].
   all: try assumption.
-  2:{ apply ccs_other. destruct nA; reflexivity. }
+  all: try solve [apply ccs_other; nf_prod_cases; reflexivity].
+  all: try solve [apply ccs_other; nf_up_cases; reflexivity].
   apply ccs_other. pose proof (normal_derivation_neutral_nf Σ _ h2) as shape.
   destruct n; cbn [neutral_nf constructor_normal_head] in *; try reflexivity; discriminate shape.
 Qed.
@@ -2633,12 +2857,12 @@ Proof.
     as [t' [TL [redLeft positive]]].
   destruct (deep_normal_lambda_reduction_certificate Σ _ _ _ _ _ _ _ _ _ _ _ right) as [w' [TR [redRight form]]].
   destruct (deep_normal_whnf_lambda_inv Σ _ _ _ _ _ _ _ _ _ _ _ form)
-    as [na [Dom [Cod [same rest]]]]. subst TR.
+    as (na & Dom & Cod & S0 & same & _ & _ & typedAtProduct & _).
   pose proof (normal_reduct_conversion wfΣ bridge redLeft redRight converted) as atPositive0.
   destruct (positive_under_lift_conv positive atPositive0) as [TL' [positive' atPositive]].
   eapply (positive_type_not_product wfΣ injective normalizes positive').
   - exact (conv_typing wfΣ _  _ _ _ atPositive).2.
-  - exact (normal_ctx_bridge_typing wfΣ bridge (normal_derivation_typing Σ _ form)).
+  - exact (normal_ctx_bridge_typing wfΣ bridge typedAtProduct).
 Qed.
 
 Theorem nonrecord_constructor_record_normal_forms_no_confusion
@@ -3779,7 +4003,7 @@ Proof.
     as [types [terms _]].
   pose proof (el_comparison_below_of_type _ types terms nA ltac:(lia) Γ Γ A B nB s s'
     bridge left' right' chain) as el.
-  pose proof (el_eqb_strict_at_sort left' right' sorts el) as equal.
+  pose proof (el_eqb_strict_at_sort wfΣ left' right' sorts el) as equal.
   exact ((normal_derivation_comparison_sound wfΣ normalizes injective _ left').1
     Γ Γ A B nB s s' bridge left' right' equal).
 Qed.

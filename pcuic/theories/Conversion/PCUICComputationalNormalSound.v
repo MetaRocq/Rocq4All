@@ -66,7 +66,7 @@ Lemma chain_ind_agree {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuard
 Proof.
   intros hA hB ch.
   destruct (chain_ind_collapse wfΣ hNorm hInj hA ch) as [c|vn].
-  - exact (type_ctor_inj_ind_injective hInj Γ i u u' l l' s s' s hA hB c).
+  - exact (type_ctor_inj_ind_injective wfΣ hNorm hInj Γ i u u' l l' s s' s hA hB c).
   - right.
     destruct vn as (i0 & u0 & u0' & a & a' & md & id & v & e & e' & hd & hv & hc & hch).
     noconf e. noconf e'.
@@ -99,7 +99,7 @@ Proof.
     try exact tt; try (intros atom ea; discriminate ea);
     try (intros atom ea; inversion ea; reflexivity); try assumption.
   all: try (rw read_normal_instance_encode; intros a ea; now inversion ea).
-  all: intros atom ea; destruct nA; discriminate ea.
+  all: intros atom; first [nf_prod_cases|nf_up_cases]; intro ea; discriminate ea.
 Qed.
 
 Theorem deep_normal_whnf_atomic_comparison_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
@@ -1458,11 +1458,11 @@ Lemma arity_concl_ind_head {cf : checker_flags} {gc : GuardChecker} {gcc : PCUIC
 Proof.
   induction n as [|n ih]; intros Γ A' j u l r r' ha hA hI ch; depelim ha.
   - destruct (chain_ind_collapse wfΣ hNorm hInj hI ch) as [hc|vn].
-    + rw (type_ctor_inj_ind_same hInj Γ j _ u _ l _ r' r r' hI hA hc). eassumption.
+    + rw (type_ctor_inj_ind_same wfΣ hNorm hInj Γ j _ u _ l _ r' r r' hI hA hc). eassumption.
     + destruct vn as (i0 & u1 & u1' & a & a' & md & id & v & ev & ev' & _).
       noconf ev. noconf ev'. eassumption.
   - destruct (chain_ind_collapse wfΣ hNorm hInj hI ch) as [hc|vn].
-    + rw (type_ctor_inj_ind_same hInj Γ j _ u _ l _ r' r r' hI hA hc). eassumption.
+    + rw (type_ctor_inj_ind_same wfΣ hNorm hInj Γ j _ u _ l _ r' r r' hI hA hc). eassumption.
     + destruct vn as (i0 & u1 & u1' & a & a' & md & id & v & ev & ev' & _).
       noconf ev. noconf ev'. eassumption.
   - exfalso. exact (chain_ind_prod_absurd wfΣ hNorm hInj hI ch).
@@ -1781,10 +1781,11 @@ Fixpoint comp_residuals {cf : checker_flags} {gc : GuardChecker} {Σ : global_en
   | dn_mfix_nil _ _ => unit
   | dn_mfix_cons _ _ _ _ _ _ _ _ _ h2 h3 h4 =>
       comp_residuals h2 × comp_residuals h3 × comp_residuals h4
-  | dn_up_refl _ _ _ _ _ | dn_up_up _ _ _ _ _ _ | dn_up_prod _ _ _ _ _ _ _ _ _ _ => unit
+  | dn_up_refl _ _ _ _ _ | dn_up_up _ _ _ _ _ _ | dn_up_prod _ _ _ _ _ _ _ _ _ _ _ => unit
   | dn_step_up _ _ _ _ _ _ _ h => comp_residuals h
   | dn_whnf_up_ne _ _ _ _ _ h => comp_residuals h
   | dn_whnf_up_ind _ _ _ _ _ _ _ | dn_whnf_up_sort _ _ _ _ _ => unit
+  | dn_whnf_up_prod _ _ _ _ _ _ _ _ _ _ => unit
   | dn_type_up _ _ _ _ _ _ _ _ _ _ _ h => comp_residuals h
   | dn_normal_up _ _ _ _ _ _ _ _ h1 _ _ _ hw h5 =>
     comp_residuals h1 × comp_residuals hw × comp_residuals h5
@@ -1795,6 +1796,16 @@ Fixpoint comp_residuals {cf : checker_flags} {gc : GuardChecker} {Σ : global_en
   | dn_whnf_upA _ _ _ _ h1 => comp_residuals h1
   | dn_nat_literal _ _ _ => unit
   | dn_str_literal _ _ _ _ => unit
+  | dn_neutral_app_lower _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h1 _ _ _ _ _ _ _ h6 h7 h8 h9 _ h11 h12 =>
+      comp_residuals h1 × comp_residuals h6 × comp_residuals h7 × comp_residuals h8 × comp_residuals h9 × comp_residuals h11 × comp_residuals h12
+  | dn_neutral_app_up _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h1 _ _ _ _ _ _ _ _ h6 h7 h8 h9 _ h11 h12 =>
+      comp_residuals h1 × comp_residuals h6 × comp_residuals h7 × comp_residuals h8 × comp_residuals h9 × comp_residuals h11 × comp_residuals h12
+  | dn_neutral_app_low _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h1 _ _ _ _ _ _ h6 h7 h8 h9 _ h11 h12 =>
+      comp_residuals h1 × comp_residuals h6 × comp_residuals h7 × comp_residuals h8 × comp_residuals h9 × comp_residuals h11 × comp_residuals h12
+  | dn_spine_cons_up _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h2 _ h4 h5 _ h7 h8 h9 h10 h11 =>
+      comp_residuals h2 × comp_residuals h4 × comp_residuals h5 × comp_residuals h7 × comp_residuals h8 × comp_residuals h9 × comp_residuals h10 × comp_residuals h11
+  | dn_spine_cons_lower _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h2 _ h4 h5 _ h7 h8 h9 h10 h11 =>
+      comp_residuals h2 × comp_residuals h4 × comp_residuals h5 × comp_residuals h7 × comp_residuals h8 × comp_residuals h9 × comp_residuals h10 × comp_residuals h11
   end.
 
 (** What the reduction layer consumes, read off the walk. *)
@@ -1844,11 +1855,12 @@ Qed.
 Lemma up_prod_step_comparison_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
     {Σ : global_env_ext} (wfΣ : wf Σ) {Γ s s' na sA sB A B T} :
   normal_sort_eqb Σ s (Sort.sort_of_product sA sB) = true ->
+  Sort.is_propositional s = Sort.is_propositional s' ->
   Σ ⨾ Γ ⊢ tUp s s' (tProd na sA sB A B) : T ->
   Σ ⨾ Γ ⊢ tUp s s' (tProd na sA sB A B) ≡
     tProd na sA s' A (tUp sB s' B) : T.
 Proof.
-  intros e ht. destruct (inversion_tUp ht) as [hP [ws' hl]].
+  intros e k ht. destruct (inversion_tUp ht) as [hP [ws' hl]].
   apply normal_sort_eqb_spec in e.
   pose proof (annotated_prod_decl hP) as hj.
   pose proof (inversion_Prod_codom hP) as hB.
@@ -1862,7 +1874,8 @@ Proof.
       |exact e|reflexivity|exact hl|exact hl'|now apply conv_Refl]. }
   eapply conversion_retype; [exact wfΣ| |exact ht].
   eapply conv_Trans; [exact (wf_local_closed_context (typing_wf_local hP))|exact c1|].
-  eapply conv_up_Prod; eassumption.
+  eapply conv_up_Prod; try eassumption.
+  rw -k. clear -e. destruct s, sA, sB; cbn in *; try reflexivity; contradiction.
 Qed.
 
 Lemma up_step_comparison_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
@@ -2035,7 +2048,7 @@ Proof.
     apply (IHh2 he2 Ty). exact (conv_typing wfΣ _  _ _ _ hc).2.
   - intros _ Ty ht. exact (up_refl_step_comparison_sound wfΣ ltac:(eassumption) ht).
   - intros _ Ty ht. exact (up_up_step_comparison_sound wfΣ ht).
-  - intros _ Ty ht. exact (up_prod_step_comparison_sound wfΣ ltac:(eassumption) ht).
+  - intros _ Ty ht. exact (up_prod_step_comparison_sound wfΣ ltac:(eassumption) ltac:(eassumption) ht).
   - intros he Ty ht. exact (up_step_comparison_sound wfΣ ht (IHh he)).
   - intros _ Ty ht. eapply upA_beta_step_comparison_sound; eassumption.
   - intros he Ty ht. exact (upA_step_comparison_sound wfΣ ht (IHh he)).

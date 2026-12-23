@@ -2035,11 +2035,19 @@ Proof.
     cbn. eapply conv_up_refl; tea. exact (ihA _ _ _ hf).
   - intros Γ  A s s' s'' hA ihA w1 w2 l1 l2 P Δ f hf hΓ.
     cbn. eapply conv_up_up; tea. exact (ihA _ _ _ hf).
-  - intros Γ  na A B sA sB s' X hB ihB hws hle P Δ f hf hΓ.
+  - intros Γ  na A B sA sB s' X hB ihB hws hle hk P Δ f hf hΓ.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na (rename f A) sA))
       by exact (lt_rename (j := j_vass_s na A sA) X hf).
     cbn. eapply conv_up_Prod; tea.
     eapply ihB.
+    eapply renaming_extP. { now rw -(shiftnP_add 1). }
+    eapply renaming_vass. 2: exact hf.
+    constructor; [apply hf|exact HA].
+  - intros Γ  na A Q sA sB s'' X hQ ihQ hp hws hnp hle P Δ f hf hΓ.
+    assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na (rename f A) sA))
+      by exact (lt_rename (j := j_vass_s na A sA) X hf).
+    cbn. eapply conv_prod_up_out; tea.
+    eapply ihQ.
     eapply renaming_extP. { now rw -(shiftnP_add 1). }
     eapply renaming_vass. 2: exact hf.
     constructor; [apply hf|exact HA].

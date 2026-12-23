@@ -276,7 +276,9 @@ Section ConversionSize.
                  S (convSpec0_size c)
     (* 34 *) | conv_up_refl _ _ _ h _ _ => S (tsize _ _ _ _ h)
     (* 35 *) | conv_up_up _ _ _ _ h _ _ _ _ => S (tsize _ _ _ _ h)
-    (* 36 *) | conv_up_Prod _ _ _ _ _ _ lt hB _ _ =>
+    (* 36 *) | conv_up_Prod _ _ _ _ _ _ lt hB _ _ _ =>
+                 S (mx (lift_typing_size (tsize Σ Γ) _ lt) (tsize _ _ _ _ hB))
+    (* 36b *) | conv_prod_up_out _ _ _ _ _ _ lt hB _ _ _ _ =>
                  S (mx (lift_typing_size (tsize Σ Γ) _ lt) (tsize _ _ _ _ hB))
     (* 37 *) | conv_up_dom _ _ _ _ _ _ lt hB hB' _ _ _ =>
                  S (mx (lift_typing_size (tsize Σ Γ) _ lt)
@@ -2050,8 +2052,21 @@ Section CombinedInd.
         Ptyping (Γ ,, vass na sA A) B (tSort sB) ->
         wf_sort Σ s' ->
         leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA sB) s' ->
+        Sort.is_propositional sB = Sort.is_propositional s' ->
         Pconversion Γ  (tUp (Sort.sort_of_product sA sB) s' (tProd na sA sB A B))
           (tProd na sA s' A (tUp sB s' B)) (tSort s')) ->
+
+    (* C36b. conv_prod_up_out *)
+    (forall Γ  na A Q sA sB s'',
+        lift_typing1 TP Γ (j_vass_s na A sA) ->
+        Σ ⨾ Γ ,, vass na sA A ⊢ Q : tSort sB ->
+        Ptyping (Γ ,, vass na sA A) Q (tSort sB) ->
+        Sort.is_propositional sB = true ->
+        wf_sort Σ s'' -> Sort.is_propositional s'' = false ->
+        leq_sort (global_ext_constraints Σ) sB s'' ->
+        Pconversion Γ  (tProd na sA s'' A (tUp sB s'' Q))
+          (tUp sB (Sort.sort_of_product sA s'') (tProd na sA sB A Q))
+          (tSort (Sort.sort_of_product sA s''))) ->
 
     (* C37. conv_up_dom *)
     (forall Γ  na A B s1 s1' s2,
@@ -2161,7 +2176,7 @@ Section CombinedInd.
     intros XRel XSort XProd XLam XLet XApp XConst XInd XConstruct XCase XProj
            XFix XCoFix XPrim XConv XUp XRaise XLower XUpA XNat XStr.
     intros C1 C2 C3 C4 C5 C6 C7 C8 C9 C10 C11 C12 C13 C14 C15 C16 C16b C17 C18 C19
-           C20 C21 C22 C23 C24 C25 C26 C27 C28 C29 C30 C31 C32 C33 C34 C35 C36 C37
+           C20 C21 C22 C23 C24 C25 C26 C27 C28 C29 C30 C31 C32 C33 C34 C35 C36 C36b C37
            C38 C39 C40 C41 C42 C43 C44 CNat CStr.
     apply typing_convSpec0_size_ind.
     - intros Γ t T d IHt IHc.
@@ -2186,7 +2201,7 @@ Section CombinedInd.
         | eapply C22 | eapply C23 | eapply C24 | eapply C25 | eapply C26
         | eapply C27 | eapply C28 | eapply C29 | eapply C30 | eapply C31
         | eapply C32 | eapply C33 | eapply C34 | eapply C35 | eapply C36
-        | eapply C37 | eapply C38 | eapply C39 | eapply C40 | eapply C41
+        | eapply C36b | eapply C37 | eapply C38 | eapply C39 | eapply C40 | eapply C41
         | eapply C42 | eapply C43 | eapply C44 | eapply CNat | eapply CStr ];
         try solve [ fin IHt IHc ].
   Qed.

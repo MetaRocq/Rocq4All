@@ -1136,6 +1136,15 @@ Defined.
 (** A product, as a type and as a value.  Its codomain lives under the binder
     its domain introduces, so the codomain's derivation arrives renamed one
     level further in, which is what the form records too. *)
+Lemma rename_nf_nf_prod f r sA sB nA nB :
+  rename_nf f (nf_prod r sA sB nA nB)
+  = nf_prod r sA sB (rename_nf f nA) (rename_nf (shiftn 1 f) nB).
+Proof.
+  destruct nB; try reflexivity.
+  cbn [nf_prod rename_nf].
+  destruct (Sort.is_propositional _ && negb (Sort.is_propositional _)); reflexivity.
+Qed.
+
 Lemma ren_type_prod {na sA sB A B S nA nB} :
   Σ ⨾ Γ ⊢ tProd na sA sB A B : tSort S ->
   normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
@@ -1143,9 +1152,9 @@ Lemma ren_type_prod {na sA sB A B S nA nB} :
   certified_derivation Σ (nj_type (Δ ,, vass na sA (rename g A))
     (rename (shiftn 1 g) B) (rename_nf (shiftn 1 g) nB) sB) ->
   certified_derivation Σ (nj_type_whnf Δ (rename g (tProd na sA sB A B))
-    (rename_nf g (nfProd na.(binder_relevance) sA sB nA nB)) S).
+    (rename_nf g (nf_prod na.(binder_relevance) sA sB nA nB)) S).
 Proof.
-  intros ht hs hA hB. cbn [rename rename_nf].
+  intros ht hs hA hB. rw rename_nf_nf_prod. cbn [rename rename_nf].
   eapply dn_type_prod; [|exact hs|exact hA|exact hB].
   pose proof (h := nren_typing hr ht). cbn in h. exact h.
 Defined.
@@ -1159,10 +1168,10 @@ Lemma ren_normal_prod {na sA sB A B S U nA nB} :
   certified_derivation Σ (nj_type (Δ ,, vass na sA (rename g A))
     (rename (shiftn 1 g) B) (rename_nf (shiftn 1 g) nB) sB) ->
   certified_derivation Σ (nj_normal_whnf Δ (rename g (tProd na sA sB A B))
-    (rename_nf g (nfProd na.(binder_relevance) sA sB nA nB))
+    (rename_nf g (nf_prod na.(binder_relevance) sA sB nA nB))
     (rename g (tSort S)) (rename_nf g (nfSort S)) U).
 Proof.
-  intros ht hS hs hA hB. cbn [rename rename_nf] in *.
+  intros ht hS hs hA hB. rw rename_nf_nf_prod. cbn [rename rename_nf] in *.
   eapply dn_normal_prod; [|exact hS|exact hs|exact hA|exact hB].
   pose proof (h := nren_typing hr ht). cbn in h. exact h.
 Defined.
@@ -1560,9 +1569,9 @@ Lemma ren_normal_fun {na sA sB f A B S nA nB nf} :
   certified_derivation Σ (nj_normal_whnf Δ (rename g f)
     (rename_nf g (nfLambda na.(binder_relevance) sA sB nA nB nf))
     (rename g (tProd na sA sB A B))
-    (rename_nf g (nfProd na.(binder_relevance) sA sB nA nB)) S).
+    (rename_nf g (nf_prod na.(binder_relevance) sA sB nA nB)) S).
 Proof.
-  intros hf hP hs hA hB hbody.
+  intros hf hP hs hA hB hbody. rw rename_nf_nf_prod.
   cbn [rename rename_nf] in hbody |- *.
   rw (rename_lift0_shiftn 1 g A) (rename_lift0_shiftn 1 g f) in hbody.
   rw (rename_lift11 g B) (shiftn1_0 g) in hbody.
@@ -1732,6 +1741,102 @@ Proof.
   - pose proof (hh := nren_typing hr hP). cbn in hh. exact hh.
 Defined.
 
+(** Prop <= Type: the two spine steps at a lifted propositional product
+    (rules N4 and N5). *)
+Lemma ren_spine_cons_up {h a args nA nB narg nargs T' T nT sT na' sA' p pB A' Q' nA' narg'} :
+  Σ ⨾ Γ ⊢ h : T ->
+  Σ ⨾ Γ ⊢ h : tProd a.(aa_name) a.(aa_sdom) a.(aa_scod)
+                    a.(aa_dom) a.(aa_cod) ->
+  Sort.is_propositional p = true -> Sort.is_propositional pB = true ->
+  Sort.is_propositional sT = false ->
+  Sort.is_propositional a.(aa_scod) = false ->
+  certified_derivation Σ (nj_type Δ (rename g a.(aa_dom))
+    (rename_nf g nA) a.(aa_sdom)) ->
+  certified_derivation Σ (nj_type
+    (Δ ,, vass a.(aa_name) a.(aa_sdom) (rename g a.(aa_dom)))
+    (rename (shiftn 1 g) a.(aa_cod)) (rename_nf (shiftn 1 g) nB) a.(aa_scod)) ->
+  certified_derivation Σ (nj_normal Δ (rename g a.(aa_arg))
+    (rename_nf g narg) (rename g a.(aa_dom)) (rename_nf g nA) a.(aa_sdom)) ->
+  certified_derivation Σ (nj_red_type Δ (rename g T)
+    (rename g (tUp p sT (tProd na' sA' pB A' Q'))) sT) ->
+  certified_derivation Σ (nj_type Δ (rename g A') (rename_nf g nA') sA') ->
+  certified_derivation Σ (nj_normal Δ (rename g a.(aa_arg))
+    (rename_nf g narg') (rename g A') (rename_nf g nA') sA') ->
+  Σ ⨾ Γ ⊢ tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod)
+    h a.(aa_arg) : (tUp pB a.(aa_scod) (Q'{0 := a.(aa_arg)})) ->
+  certified_derivation Σ (nj_spine Δ
+    (rename g (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod)
+                 h a.(aa_arg)))
+    (rename g (tUp pB a.(aa_scod) (Q'{0 := a.(aa_arg)})))
+    (map (map_annot_shift rename shiftn g) args) (rename_nf g nargs)
+    (rename g T')) ->
+  relevance_of_sort sT =
+    relevance_of_sort (Sort.sort_of_product a.(aa_sdom) a.(aa_scod)) ->
+  certified_derivation Σ (nj_type Δ (rename g T) (rename_nf g nT) sT) ->
+  certified_derivation Σ (nj_spine Δ (rename g h) (rename g T)
+    (map (map_annot_shift rename shiftn g) (a :: args))
+    (rename_nf g (nfCons (nfArg a.(aa_name).(binder_relevance)
+      a.(aa_sdom) a.(aa_scod) nA nB narg) nargs))
+    (rename g T')).
+Proof.
+  intros ht hP hp hpB hsT hk hdom hcod harg hwhred hA' harg' happ hsp hs hcache.
+  pose proof (happR := nren_typing hr happ).
+  cbn [rename rename_nf map] in hsp |- *. cbn [rename] in hwhred. cbn [rename] in happR.
+  rw rename_subst10 in hsp happR.
+  eapply (dn_spine_cons_up _ _ _ (map_annot_shift rename shiftn g a));
+    [| |exact hp|exact hpB|exact hsT|exact hk|exact hdom|exact hcod|exact harg|exact hwhred|exact hA'|exact harg'|exact happR
+    |exact hsp|exact hs|exact hcache].
+  - exact (nren_typing hr ht).
+  - pose proof (hh := nren_typing hr hP). cbn in hh. exact hh.
+Defined.
+
+Lemma ren_spine_cons_lower {h a args nA nB narg nargs T' T nT sT na' sA' p pB A' Q' nA' narg'} :
+  Σ ⨾ Γ ⊢ h : T ->
+  Σ ⨾ Γ ⊢ h : tProd a.(aa_name) a.(aa_sdom) a.(aa_scod)
+                    a.(aa_dom) a.(aa_cod) ->
+  Sort.is_propositional p = true -> Sort.is_propositional pB = true ->
+  Sort.is_propositional sT = false ->
+  Sort.is_propositional a.(aa_scod) = true ->
+  certified_derivation Σ (nj_type Δ (rename g a.(aa_dom))
+    (rename_nf g nA) a.(aa_sdom)) ->
+  certified_derivation Σ (nj_type
+    (Δ ,, vass a.(aa_name) a.(aa_sdom) (rename g a.(aa_dom)))
+    (rename (shiftn 1 g) a.(aa_cod)) (rename_nf (shiftn 1 g) nB) a.(aa_scod)) ->
+  certified_derivation Σ (nj_normal Δ (rename g a.(aa_arg))
+    (rename_nf g narg) (rename g a.(aa_dom)) (rename_nf g nA) a.(aa_sdom)) ->
+  certified_derivation Σ (nj_red_type Δ (rename g T)
+    (rename g (tUp p sT (tProd na' sA' pB A' Q'))) sT) ->
+  certified_derivation Σ (nj_type Δ (rename g A') (rename_nf g nA') sA') ->
+  certified_derivation Σ (nj_normal Δ (rename g a.(aa_arg))
+    (rename_nf g narg') (rename g A') (rename_nf g nA') sA') ->
+  Σ ⨾ Γ ⊢ tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod)
+    h a.(aa_arg) : (Q'{0 := a.(aa_arg)}) ->
+  certified_derivation Σ (nj_spine Δ
+    (rename g (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod)
+                 h a.(aa_arg)))
+    (rename g (Q'{0 := a.(aa_arg)}))
+    (map (map_annot_shift rename shiftn g) args) (rename_nf g nargs)
+    (rename g T')) ->
+  relevance_of_sort sT =
+    relevance_of_sort (Sort.sort_of_product a.(aa_sdom) a.(aa_scod)) ->
+  certified_derivation Σ (nj_type Δ (rename g T) (rename_nf g nT) sT) ->
+  certified_derivation Σ (nj_spine Δ (rename g h) (rename g T)
+    (map (map_annot_shift rename shiftn g) (a :: args))
+    (rename_nf g (nfCons (nfArg a.(aa_name).(binder_relevance)
+      a.(aa_sdom) a.(aa_scod) nA nB narg) nargs))
+    (rename g T')).
+Proof.
+  intros ht hP hp hpB hsT hk hdom hcod harg hwhred hA' harg' happ hsp hs hcache.
+  pose proof (happR := nren_typing hr happ).
+  cbn [rename rename_nf map] in hsp |- *. cbn [rename] in hwhred. cbn [rename] in happR.
+  rw rename_subst10 in hsp happR.
+  eapply (dn_spine_cons_lower _ _ _ (map_annot_shift rename shiftn g a));
+    [| |exact hp|exact hpB|exact hsT|exact hk|exact hdom|exact hcod|exact harg|exact hwhred|exact hA'|exact harg'|exact happR
+    |exact hsp|exact hs|exact hcache].
+  - exact (nren_typing hr ht).
+  - pose proof (hh := nren_typing hr hP). cbn in hh. exact hh.
+Defined.
+
 (** Renaming preserves the head type's product certificate and its conversion
     to the stored product. The conclusion type is the product's codomain
     under the argument. *)
@@ -1764,6 +1869,124 @@ Proof.
   eapply dn_neutral_app;
     [exact hne| |exact (nren_lt_vass hj)| |exact hhead|exact hA|exact hB
     |exact harg|exact hs|exact hcache|exact harg'|exact ht'|exact hT'].
+  - rw isFixApp_rename. exact hfix.
+  - exact (convSpec0_rename (nren_renaming hr)
+      (wf_local_closed_context (lift_typing_wf_local hj)) compatible).
+Defined.
+
+(** Prop <= Type: the three application rules for a head whose type and
+    whose node annotation sit at sorts of different kinds (rules N1 to N3). *)
+Lemma ren_neutral_app_lower {na sA sB A B f a S nf nA nB narg na' sA' p pB A' Q' nTf narg' nA'} :
+  certified_derivation Σ (nj_whne Δ (rename g (tApp na sA sB A B f a))) ->
+  isFixApp f = false ->
+  lift_typing typing Σ Γ (j_vass_s na A sA) ->
+  Sort.is_propositional p = true -> Sort.is_propositional S = false ->
+  Sort.is_propositional sB = true ->
+  Σ ⨾ Γ ⊢ tProd na' sA' pB A' Q' : tSort p ->
+  wf_sort Σ S ->
+  leq_sort (global_ext_constraints Σ) p S ->
+  Σ ⨾ Γ ⊢ tProd na' sA' pB A' Q' ≡ tProd na sA sB A B :
+    tSort (Sort.sort_of_product sA sB) ->
+  certified_derivation Σ (nj_neutral Δ (rename g f) (rename_nf g nf)
+    (rename g (tUp p S (tProd na' sA' pB A' Q'))) S) ->
+  certified_derivation Σ (nj_type Δ (rename g A) (rename_nf g nA) sA) ->
+  certified_derivation Σ (nj_type (Δ ,, vass na sA (rename g A))
+    (rename (shiftn 1 g) B) (rename_nf (shiftn 1 g) nB) sB) ->
+  certified_derivation Σ (nj_normal Δ (rename g a) (rename_nf g narg)
+    (rename g A) (rename_nf g nA) sA) ->
+  normal_sort_eqb Σ p (Sort.sort_of_product sA sB) = true ->
+  certified_derivation Σ (nj_type Δ (rename g (tProd na' sA' pB A' Q')) (rename_nf g nTf) p) ->
+  certified_derivation Σ (nj_normal Δ (rename g a) (rename_nf g narg')
+    (rename g A') (rename_nf g nA') sA') ->
+  Σ ⨾ Γ ⊢ tApp na sA sB A B f a : (Q'{0 := a}) ->
+  Σ ⨾ Γ ⊢ (Q'{0 := a}) : tSort pB ->
+  certified_derivation Σ (nj_neutral Δ (rename g (tApp na sA sB A B f a))
+    (rename_nf g (nfApp na.(binder_relevance) sA sB nf nA nB narg))
+    (rename g (Q'{0 := a})) pB).
+Proof.
+  intros hne hfix hj hp hS hsB hTy hw hle compatible hhead hA hB harg hs hcache harg' ht hT.
+  pose proof (nren_typing hr ht) as ht'. pose proof (nren_typing hr hT) as hT'.
+  pose proof (nren_typing hr hTy) as hTy'.
+  cbn [rename rename_nf] in *. rw rename_subst10. rw rename_subst10 in ht' hT'.
+  eapply dn_neutral_app_lower;
+    [exact hne| |exact (nren_lt_vass hj)|exact hp|exact hS|exact hsB|exact hTy'
+    |exact hw|exact hle| |exact hhead|exact hA|exact hB
+    |exact harg|exact hs|exact hcache|exact harg'|exact ht'|exact hT'].
+  - rw isFixApp_rename. exact hfix.
+  - exact (convSpec0_rename (nren_renaming hr)
+      (wf_local_closed_context (lift_typing_wf_local hj)) compatible).
+Defined.
+
+Lemma ren_neutral_app_up {na sA sB A B f a S nf nA nB narg na' sA' p pB A' Q' nTf narg' nA'} :
+  certified_derivation Σ (nj_whne Δ (rename g (tApp na sA sB A B f a))) ->
+  isFixApp f = false ->
+  lift_typing typing Σ Γ (j_vass_s na A sA) ->
+  Sort.is_propositional p = true -> Sort.is_propositional pB = true ->
+  Sort.is_propositional S = false -> Sort.is_propositional sB = false ->
+  Σ ⨾ Γ ⊢ tUp p S (tProd na' sA' pB A' Q') ≡ tProd na sA sB A B :
+    tSort (Sort.sort_of_product sA sB) ->
+  certified_derivation Σ (nj_neutral Δ (rename g f) (rename_nf g nf)
+    (rename g (tUp p S (tProd na' sA' pB A' Q'))) S) ->
+  certified_derivation Σ (nj_type Δ (rename g A) (rename_nf g nA) sA) ->
+  certified_derivation Σ (nj_type (Δ ,, vass na sA (rename g A))
+    (rename (shiftn 1 g) B) (rename_nf (shiftn 1 g) nB) sB) ->
+  certified_derivation Σ (nj_normal Δ (rename g a) (rename_nf g narg)
+    (rename g A) (rename_nf g nA) sA) ->
+  normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+  certified_derivation Σ (nj_type Δ (rename g (tUp p S (tProd na' sA' pB A' Q')))
+    (rename_nf g nTf) S) ->
+  certified_derivation Σ (nj_normal Δ (rename g a) (rename_nf g narg')
+    (rename g A') (rename_nf g nA') sA') ->
+  Σ ⨾ Γ ⊢ tApp na sA sB A B f a : tUp pB sB (Q'{0 := a}) ->
+  Σ ⨾ Γ ⊢ tUp pB sB (Q'{0 := a}) : tSort sB ->
+  certified_derivation Σ (nj_neutral Δ (rename g (tApp na sA sB A B f a))
+    (rename_nf g (nfApp na.(binder_relevance) sA sB nf nA nB narg))
+    (rename g (tUp pB sB (Q'{0 := a}))) sB).
+Proof.
+  intros hne hfix hj hp hpB hS hsB compatible hhead hA hB harg hs hcache harg' ht hT.
+  pose proof (nren_typing hr ht) as ht'. pose proof (nren_typing hr hT) as hT'.
+  cbn [rename rename_nf] in *. rw rename_subst10. rw rename_subst10 in ht' hT'.
+  eapply dn_neutral_app_up;
+    [exact hne| |exact (nren_lt_vass hj)|exact hp|exact hpB|exact hS|exact hsB
+    | |exact hhead|exact hA|exact hB
+    |exact harg|exact hs|exact hcache|exact harg'|exact ht'|exact hT'].
+  - rw isFixApp_rename. exact hfix.
+  - exact (convSpec0_rename (nren_renaming hr)
+      (wf_local_closed_context (lift_typing_wf_local hj)) compatible).
+Defined.
+
+Lemma ren_neutral_app_low {na sA sB A B f a S nf nA nB narg na' sA' sB' A' B' nTf narg' nA'} :
+  certified_derivation Σ (nj_whne Δ (rename g (tApp na sA sB A B f a))) ->
+  isFixApp f = false ->
+  lift_typing typing Σ Γ (j_vass_s na A sA) ->
+  Sort.is_propositional sB = true -> Sort.is_propositional S = false ->
+  wf_sort Σ S ->
+  leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA sB) S ->
+  Σ ⨾ Γ ⊢ tProd na' sA' sB' A' B' ≡
+    tUp (Sort.sort_of_product sA sB) S (tProd na sA sB A B) : tSort S ->
+  certified_derivation Σ (nj_neutral Δ (rename g f) (rename_nf g nf)
+    (rename g (tProd na' sA' sB' A' B')) S) ->
+  certified_derivation Σ (nj_type Δ (rename g A) (rename_nf g nA) sA) ->
+  certified_derivation Σ (nj_type (Δ ,, vass na sA (rename g A))
+    (rename (shiftn 1 g) B) (rename_nf (shiftn 1 g) nB) sB) ->
+  certified_derivation Σ (nj_normal Δ (rename g a) (rename_nf g narg)
+    (rename g A) (rename_nf g nA) sA) ->
+  certified_derivation Σ (nj_type Δ (rename g (tProd na' sA' sB' A' B')) (rename_nf g nTf) S) ->
+  certified_derivation Σ (nj_normal Δ (rename g a) (rename_nf g narg')
+    (rename g A') (rename_nf g nA') sA') ->
+  Σ ⨾ Γ ⊢ tApp na sA sB A B f a : (B'{0 := a}) ->
+  Σ ⨾ Γ ⊢ (B'{0 := a}) : tSort sB' ->
+  certified_derivation Σ (nj_neutral Δ (rename g (tApp na sA sB A B f a))
+    (rename_nf g (nfApp na.(binder_relevance) sA sB nf nA nB narg))
+    (rename g (B'{0 := a})) sB').
+Proof.
+  intros hne hfix hj hsB hS hw hle compatible hhead hA hB harg hcache harg' ht hT.
+  pose proof (nren_typing hr ht) as ht'. pose proof (nren_typing hr hT) as hT'.
+  cbn [rename rename_nf] in *. rw rename_subst10. rw rename_subst10 in ht' hT'.
+  eapply dn_neutral_app_low;
+    [exact hne| |exact (nren_lt_vass hj)|exact hsB|exact hS|exact hw|exact hle
+    | |exact hhead|exact hA|exact hB
+    |exact harg|exact hcache|exact harg'|exact ht'|exact hT'].
   - rw isFixApp_rename. exact hfix.
   - exact (convSpec0_rename (nren_renaming hr)
       (wf_local_closed_context (lift_typing_wf_local hj)) compatible).
@@ -2586,7 +2809,12 @@ Create HintDb certrename.
   ren_iota
   ren_proj
   ren_spine_cons
+  ren_spine_cons_up
+  ren_spine_cons_lower
   ren_neutral_app
+  ren_neutral_app_lower
+  ren_neutral_app_up
+  ren_neutral_app_low
   ren_whne_rel
   ren_whne_app
   ren_whne_fix_undef
@@ -2691,6 +2919,12 @@ Proof.
   all: try solve [eapply (ren_neutral_rel hr); eauto 6 with certnren].
   all: try solve [eapply (ren_neutral_const hr); eauto 6 with certnren].
   all: try solve [eapply (ren_neutral_app hr); eauto 6 with certnren].
+  all: try solve [match goal with h0 : certified_derivation _ (nj_neutral _ _ _ (tUp ?p0 ?S0 (tProd ?na0 ?sA0 ?pB0 ?A0 ?Q0)) _) |- _ =>
+    eapply (ren_neutral_app_lower hr (p:=p0) (S:=S0) (pB:=pB0) (Q':=Q0) (A':=A0) (na':=na0) (sA':=sA0)) end; eauto 6 with certnren].
+  all: try solve [match goal with h0 : certified_derivation _ (nj_neutral _ _ _ (tUp ?p0 ?S0 (tProd ?na0 ?sA0 ?pB0 ?A0 ?Q0)) _) |- _ =>
+    eapply (ren_neutral_app_up hr (p:=p0) (S:=S0) (pB:=pB0) (Q':=Q0) (A':=A0) (na':=na0) (sA':=sA0)) end; eauto 6 with certnren].
+  all: try solve [match goal with h0 : certified_derivation _ (nj_neutral _ _ _ (tProd ?na0 ?sA0 ?sB0 ?A0 ?B0) ?S0) |- _ =>
+    eapply (ren_neutral_app_low hr (S:=S0) (sB':=sB0) (B':=B0) (A':=A0) (na':=na0) (sA':=sA0)) end; eauto 6 with certnren].
   all: try solve [eapply (ren_neutral_proj hr); eauto 6 with certnren].
   all: try solve [eapply (ren_neutral_case hr); eauto 6 with certnren].
   all: try solve [eapply (ren_neutral_case_irrel hr); eauto 6 with certnren].
@@ -2698,6 +2932,10 @@ Proof.
   all: try solve [eapply (ren_neutral_fix hr); eauto 6 with certnren].
   all: try solve [eapply (ren_neutral_red hr); eauto 6 with certnren].
   all: try solve [eapply (ren_spine_cons hr); eauto 6 with certnren].
+  all: try solve [match goal with h0 : certified_derivation _ (nj_red_type _ _ (tUp ?p0 ?S0 (tProd ?na0 ?sA0 ?pB0 ?A0 ?Q0)) _) |- _ =>
+    eapply (ren_spine_cons_up hr (p:=p0) (sT:=S0) (pB:=pB0) (Q':=Q0) (A':=A0) (na':=na0) (sA':=sA0)) end; eauto 6 with certnren].
+  all: try solve [match goal with h0 : certified_derivation _ (nj_red_type _ _ (tUp ?p0 ?S0 (tProd ?na0 ?sA0 ?pB0 ?A0 ?Q0)) _) |- _ =>
+    eapply (ren_spine_cons_lower hr (p:=p0) (sT:=S0) (pB:=pB0) (Q':=Q0) (A':=A0) (na':=na0) (sA':=sA0)) end; eauto 6 with certnren].
   all: try solve [eapply (ren_args_ass hr); eauto 6 with certnren].
   all: try solve [eapply (ren_prims_cons hr); eauto 6 with certnren].
   all: try solve [eapply (ren_normal_prim_array hr); eauto 6 with certnren].

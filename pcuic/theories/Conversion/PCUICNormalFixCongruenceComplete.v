@@ -57,16 +57,19 @@ Proof.
   - destruct r as [names [domains [codomains [domSort [codSort arguments]]]]].
     destruct x as [na sa sb A B a]. destruct y as [na' sa' sb' A' B' b].
     cbn in *. subst A' B' sa' sb'.
-    unfold deep_spine in left, right. depelim left. depelim right.
-    pose proof (deep_type_unique wfΣ hNorm hInj left1 right1).1 as edom.
-    assert (alpha : eq_context_upto_names (Γ ,, vass na sa A) (Γ ,, vass na' sa A)).
-    { constructor; [constructor; exact names|reflexivity]. }
-    pose proof (deep_type_alpha_unique wfΣ hNorm hInj alpha left2 right2).1 as ecod.
-    pose proof (deep_normal_joinable_comparison wfΣ hNorm hInj
+    unfold deep_spine in left, right. depelim left; depelim right.
+    (* nine cases: each side ends with [dn_spine_cons] or one of its two
+       outward variants; all three share the domain, codomain and argument
+       premises and the form of the node *)
+    all: pose proof (deep_type_unique wfΣ hNorm hInj left1 right1).1 as edom.
+    all: assert (alpha : eq_context_upto_names (Γ ,, vass na sa A) (Γ ,, vass na' sa A))
+      by (constructor; [constructor; exact names|reflexivity]).
+    all: pose proof (deep_type_alpha_unique wfΣ hNorm hInj alpha left2 right2).1 as ecod.
+    all: pose proof (deep_normal_joinable_comparison wfΣ hNorm hInj
       arguments whred_joinable_refl left3 right3).1 as earg.
-    pose proof (IHagreement _ _ _ _ _ _ _ _ left7 right7) as erest.
-    cbn [normal_form_eqb]. unfold eq_binder_annot in names.
-    now rw names !eqb_refl ?normal_sort_eqb_refl
+    all: pose proof (IHagreement _ _ _ _ _ _ _ _ ltac:(eassumption) ltac:(eassumption)) as erest.
+    all: cbn [normal_form_eqb]; unfold eq_binder_annot in names.
+    all: now rw names !eqb_refl ?normal_sort_eqb_refl
       (normal_form_eqb_el _ _ _ _ _ edom (normal_sort_eqb_refl _ _))
       (normal_form_eqb_el _ _ _ _ _ ecod (normal_sort_eqb_refl _ _)) earg erest.
 Qed.

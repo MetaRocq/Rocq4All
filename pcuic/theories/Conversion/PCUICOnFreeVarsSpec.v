@@ -884,11 +884,18 @@ Proof.
     destruct (Hty _ _ _ hΓ hA) as [ha _]. repeat split => //.
   - intros Γ  A s s' s'' hA _ _ _ _ hΓ.
     destruct (Hty _ _ _ hΓ hA) as [ha _]. repeat split => //.
-  - intros Γ  na A B sA sB s' [_ (sx & hsA & _)] hB _ _ hΓ.
+  - intros Γ  na A B sA sB s' [_ (sx & hsA & _)] hB _ _ _ hΓ.
     destruct (Hty _ _ _ hΓ hsA) as [hA _].
     assert (hΓ' : is_closed_context (Γ ,, vass na sA A))
       by now apply on_free_vars_ctx_snoc_ass.
     destruct (Hty _ _ _ hΓ' hB) as [hb _].
+    rw open_snoc in hb.
+    repeat split => //=; now rw hA hb.
+  - intros Γ  na A Q sA sB s'' [_ (sx & hsA & _)] hQ _ _ _ _ hΓ.
+    destruct (Hty _ _ _ hΓ hsA) as [hA _].
+    assert (hΓ' : is_closed_context (Γ ,, vass na sA A))
+      by now apply on_free_vars_ctx_snoc_ass.
+    destruct (Hty _ _ _ hΓ' hQ) as [hb _].
     rw open_snoc in hb.
     repeat split => //=; now rw hA hb.
   - intros Γ  na A B s1 s1' s2 [_ (sx & hsA & _)] hB _ _ _ _ hΓ.

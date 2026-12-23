@@ -106,7 +106,13 @@ Proof.
   destruct (chain_core_collapse wfΣ hNorm injective sortedLeft normalLeft normalRight
       notProd coreA coreB (converted_types_chain converted left right))
     as [heads|lifted].
-  - exact (injective Γ  A B s s' s normalLeft normalRight sortedLeft sortedRight heads).
+  - assert (pf : prod_free_head A = true).
+    { destruct A; try reflexivity; try discriminate notProd.
+      match goal with |- prod_free_head (tUp _ _ ?X) = _ => destruct X end;
+        try reflexivity.
+      cbn in coreA. discriminate coreA. }
+    exact (type_ctor_inj_prod_free wfΣ hNorm injective Γ A B s s' s pf
+      normalLeft normalRight sortedLeft sortedRight heads).
   - destruct lifted as (i & v & v' & a & a' & md & id & vr & -> & -> & hd & hv & hc & hch).
     destruct (PCUICAlphaAdmissible.inversion_tInd sortedLeft)
       as (md1 & id1 & _ & hd1 & cu1 & _).
@@ -168,7 +174,9 @@ Proof.
     atProduct atPositive sortedProduct
     (dn_whnf_prod Σ Γ na sa sb X Y) (positive_type_whnf positive)) as agreement.
   depelim agreement; [|discriminate|].
-  - depelim positive. now eapply deep_whne_not_product.
+  - match goal with h : lift_core A = tProd _ _ _ _ _ |- _ =>
+      rewrite (positive_type_core positive) in h; subst A end.
+    depelim positive. now eapply deep_whne_not_product.
   - match goal with h : lift_core (tProd _ _ _ _ _) = tInd _ _ _ |- _ =>
       cbn in h; discriminate h end.
 Qed.
@@ -629,7 +637,7 @@ Proof.
   rw (iota_red_constant_branch _ _ _ _ _ assumptions body arity)
     (iota_red_constant_branch _ _ _ _ _ assumptions' body' arity') in results.
   destruct (conv_typing wfΣ _  _ _ _ results) as [sorted sorted'].
-  pose proof (injective Γ  _ _ R R R
+  pose proof (type_ctor_inj_prod_free wfΣ hNorm injective Γ (tSort Q) _ R R R eq_refl
     (dn_whnf_sort Σ Γ Q) (dn_whnf_prod Σ Γ na sa sb A B)
     sorted sorted' results) as agreement.
   dependent destruction agreement.
@@ -669,7 +677,7 @@ Proof.
       [exact declared|exact relevant|exact (conv_typing wfΣ _  _ _ _ converted).2
       |exact neutralHead]. }
   destruct (conv_typing wfΣ _  _ _ _ results) as [sorted sorted'].
-  pose proof (injective Γ  _ _ R R R
+  pose proof (type_ctor_inj_prod_free wfΣ hNorm injective Γ (tSort Q) _ R R R eq_refl
     (dn_whnf_sort Σ Γ Q) (dn_whnf_ne Σ Γ _ stuck) sorted sorted' results) as agreement.
   dependent destruction agreement.
   - now eapply deep_whne_not_sort.

@@ -1274,7 +1274,7 @@ Proof using All.
           | refine (eq_sort_subst_instance  _ _ u _ _ _ _); [now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2)|eassumption]
           | refine (leq_sort_subst_instance  _ _ u _ _ _ _); [now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2)|eassumption]
           | (eapply (wf_sort_subst_instance Σ); tea; exact wfΣ1) ].
-  - intros Γ  na A B sA sB s' X hB ihB hws hle u univs cu.
+  - intros Γ  na A B sA sB s' X hB ihB hws hle hk u univs cu.
     specialize (ihB _ _ cu). rw subst_instance_cons in ihB. cbn in *.
     rw product_subst_instance. eapply conv_up_Prod.
     + exact (lt_su (j := j_vass_s na A sA) X cu).
@@ -1285,6 +1285,24 @@ Proof using All.
           | refine (leq_sort_subst_instance  _ _ u _ _ _ _); [now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2)|eassumption]
           | (eapply (wf_sort_subst_instance Σ); tea; exact wfΣ1) ].
     + rw -product_subst_instance. first [ exact wfΣ1
+          | now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2)
+          | refine (eq_sort_subst_instance  _ _ u _ _ _ _); [now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2)|eassumption]
+          | refine (leq_sort_subst_instance  _ _ u _ _ _ _); [now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2)|eassumption]
+          | (eapply (wf_sort_subst_instance Σ); tea; exact wfΣ1) ].
+    + clear -hk. now destruct sB, s'.
+  - intros Γ  na A Q sA sB s'' X hQ ihQ hp hws hnp hle u univs cu.
+    specialize (ihQ _ _ cu). rw subst_instance_cons in ihQ. cbn in *.
+    rw !product_subst_instance. eapply conv_prod_up_out.
+    + exact (lt_su (j := j_vass_s na A sA) X cu).
+    + exact ihQ.
+    + clear -hp. now destruct sB.
+    + first [ exact wfΣ1
+          | now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2)
+          | refine (eq_sort_subst_instance  _ _ u _ _ _ _); [now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2)|eassumption]
+          | refine (leq_sort_subst_instance  _ _ u _ _ _ _); [now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2)|eassumption]
+          | (eapply (wf_sort_subst_instance Σ); tea; exact wfΣ1) ].
+    + clear -hnp. now destruct s''.
+    + first [ exact wfΣ1
           | now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2)
           | refine (eq_sort_subst_instance  _ _ u _ _ _ _); [now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2)|eassumption]
           | refine (leq_sort_subst_instance  _ _ u _ _ _ _); [now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2)|eassumption]

@@ -3062,7 +3062,7 @@ Proof.
   rw Nat.eqb_refl differentTag in results.
   cbn [observer_tag_payload] in results.
   destruct (conv_typing wfΣ _  _ _ _ results) as [sorted sorted'].
-  pose proof (injective Γ  _ _ observer_tag_sort observer_tag_sort observer_tag_sort
+  pose proof (type_ctor_inj_prod_free wfΣ hNorm injective Γ (tSort Sort.type0) _ observer_tag_sort observer_tag_sort observer_tag_sort eq_refl
     (dn_whnf_sort Σ Γ Sort.type0)
     (dn_whnf_prod Σ Γ observer_tag_name observer_tag_sort observer_tag_sort (tSort Sort.type0) (tSort Sort.type0))
     sorted sorted' results) as agreement.
@@ -3108,7 +3108,7 @@ Proof.
       [exact declared|exact relevant|exact (conv_typing wfΣ _  _ _ _ converted).2
       |exact neutralHead]. }
   destruct (conv_typing wfΣ _  _ _ _ results) as [sorted sorted'].
-  pose proof (injective Γ  _ _ observer_tag_sort observer_tag_sort observer_tag_sort
+  pose proof (type_ctor_inj_prod_free wfΣ hNorm injective Γ (tSort Sort.type0) _ observer_tag_sort observer_tag_sort observer_tag_sort eq_refl
     (dn_whnf_sort Σ Γ Sort.type0) (dn_whnf_ne Σ Γ _ stuck) sorted sorted' results) as agreement.
   dependent destruction agreement.
   - now eapply deep_whne_not_sort.

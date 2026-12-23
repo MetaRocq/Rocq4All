@@ -768,6 +768,7 @@ Proof using Type.
   - eapply conv_up_refl; eauto with wk.
   - eapply conv_up_up; eauto with wk.
   - eapply conv_up_Prod; eauto with wk.
+  - eapply conv_prod_up_out; eauto with wk.
   - eapply conv_up_dom; eauto with wk.
   - eapply conv_case_up; eauto with wk.
   - eapply conv_fix_up; eauto with wk.

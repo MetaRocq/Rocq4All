@@ -887,7 +887,10 @@ Qed.
 
 Lemma rename_nf_nf_up f s s' n :
   rename_nf f (nf_up s s' n) = nf_up s s' (rename_nf f n).
-Proof. destruct n; reflexivity. Qed.
+Proof.
+  destruct n; try reflexivity. cbn [nf_up rename_nf].
+  destruct (eqb _ _); reflexivity.
+Qed.
 
 End AbstractPositivity.
 

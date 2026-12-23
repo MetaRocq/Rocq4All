@@ -18,6 +18,10 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal.
 
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICIndCommutation PCUICIndMovable
   PCUICErasedEntryChain.
+From MetaRocq.PCUIC Require Import PCUICWfUniverses PCUICClosedTyp
+  PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique PCUICAnnotatedSpine
+  PCUICGuardSpecification.
+From MetaRocq.PCUIC.Conversion Require Import PCUICChainCtxTransport.
 Import TypingCertificates.
 
 Set Default Goal Selector "!".
@@ -113,14 +117,44 @@ Inductive deep_type_ctor_agree {cf : checker_flags} {gc : GuardChecker} (Σ : gl
     deep_type_ctor_agree Σ Γ A B.
 Derive Signature for deep_type_ctor_agree.
 
-(** Related sorted weak-head normal types have constructor agreement. *)
+(** A product whose codomain normalizes to an outward lift (a lift from a
+    propositional sort to a sort that is not) is convertible to a lift of a
+    product by [conv_prod_up_out], so the two have different head
+    constructors.  [out_head_normal] excludes such products: the type is not
+    a product, or some deep normal form of it at a sort is not an outward
+    lift ([nf_prod] moves the lift of the codomain to the root). *)
+Definition is_prod (T : term) : bool :=
+  match T with tProd _ _ _ _ _ => true | _ => false end.
+
+Definition out_head_normal {cf : checker_flags} {gc : GuardChecker}
+    (Σ : global_env_ext) Γ (A : term) : Type :=
+  (is_prod A = false) +
+  (∑ n s nS S, deep_normal Σ Γ A n (tSort s) nS S × (nf_out n = false)).
+
+(** Related sorted weak-head normal types have constructor agreement, when
+    neither is a product whose lift moves out (statement W2). *)
 Definition DeepTypeCtorInjStatement {cf : checker_flags} {gc : GuardChecker}
     (Σ : global_env_ext) : Type :=
   forall Γ  A B s s' S,
     whnf Σ Γ A -> whnf Σ Γ B ->
+    out_head_normal Σ Γ A -> out_head_normal Σ Γ B ->
     Σ ⨾ Γ ⊢ A : tSort s -> Σ ⨾ Γ ⊢ B : tSort s' ->
     Σ ⨾ Γ ⊢ A ≡ B : tSort S ->
     deep_type_ctor_agree Σ Γ  A B.
+
+(** The mixed agreement: a product whose codomain is an outward lift, against
+    a lift of a product with a propositional codomain. *)
+Definition prod_up_agree {cf : checker_flags} {gc : GuardChecker}
+    (Σ : global_env_ext) Γ (A B : term) : Type :=
+  ∑ na sA sB A0 Bc na' sA' p pB S' A0' Q',
+    (A = tProd na sA sB A0 Bc) ×
+    (B = tUp p S' (tProd na' sA' pB A0' Q')) ×
+    (Sort.is_propositional p = true) ×
+    (Sort.is_propositional pB = true) ×
+    (Sort.is_propositional sB = false) ×
+    eq_binder_annot na na' ×
+    (relevance_of_sort sA = relevance_of_sort sA') × wf_sort Σ sA' ×
+    Chain Σ Γ A0 A0' × Chain Σ (Γ ,, vass na sA A0) Bc Q'.
 
 (** Convertible neutrals have equal certified forms when both inferred
     type sorts are relevant. The derivations may use different types.
@@ -604,9 +638,549 @@ Proof.
       exists sb, s'. reflexivity.
 Qed.
 
+Lemma inj_eq_sort_kind {cf : checker_flags} (Σ : global_env_ext) {s s'} :
+  eq_sort Σ s s' -> Sort.is_propositional s = Sort.is_propositional s'.
+Proof.
+  destruct s, s'; cbn; intro h; try reflexivity; try contradiction; discriminate.
+Qed.
+
+Lemma inj_kind_product (a b : sort) :
+  Sort.is_propositional (Sort.sort_of_product a b) = Sort.is_propositional b.
+Proof. destruct a, b; reflexivity. Qed.
+
+Lemma inj_sop_prop (a p : sort) :
+  Sort.is_propositional p = true -> Sort.sort_of_product a p = p.
+Proof. destruct p; try discriminate; reflexivity. Qed.
+
+Lemma inj_not_prop_relevant (s : sort) :
+  Sort.is_propositional s = false -> relevance_of_sort s = Relevant.
+Proof. destruct s; try discriminate; reflexivity. Qed.
+
+Lemma inj_leq_prop_product φ (p sA sB : sort) :
+  Sort.is_propositional p = true -> Sort.is_propositional sB = false ->
+  leq_sort φ p sB -> leq_sort φ p (Sort.sort_of_product sA sB).
+Proof.
+  destruct p, sB, sA; intros hp hs hl; try discriminate; try exact hl; exact I.
+Qed.
+
 Section TypeCtorInjectivityConsequences.
-Context {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext}.
+Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
+Context {cf : checker_flags} {gc : GuardChecker}
+  {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}.
+Context (wfΣ : wf Σ) (hNorm : DeepNormalizationIn Σ).
 Context (hInj : DeepTypeCtorInjStatement Σ).
+
+Local Abbreviation conv Γ t u A := (convSpec0 typing Σ Γ t u A).
+Local Abbreviation sop := Sort.sort_of_product.
+Local Abbreviation is_prop := Sort.is_propositional.
+
+Lemma inj_retype {Γ t u A B} :
+  conv Γ t u A -> Σ ⨾ Γ ⊢ t : B -> conv Γ t u B.
+Proof.
+  intros h ht.
+  exact (conversion_along_conv_path Γ t u A B
+    (typing_unique_path wfΣ Γ t A B (conv_typing wfΣ _ _ _ _ h).1 ht) h).
+Qed.
+
+Lemma inj_trans {Γ X Y Z A B} :
+  conv Γ X Y A -> conv Γ Y Z B -> conv Γ X Z A.
+Proof.
+  intros h1 h2. pose proof (conv_typing wfΣ _ _ _ _ h1) as [hX hY].
+  eapply conv_Trans; [exact (typing_closed_context hX)|exact h1|].
+  exact (inj_retype h2 hY).
+Qed.
+
+Lemma inj_sym {Γ X Y A} : conv Γ X Y A -> conv Γ Y X A.
+Proof. exact (conv_Sym typing Σ Γ X Y A). Qed.
+
+Lemma inj_step_not_value_former Γ t u :
+  whred1 Σ Γ t u -> value_former t = false.
+Proof.
+  intro h. depelim h; try reflexivity; apply value_former_mkApps_fix.
+Qed.
+
+Lemma inj_red_from_value {Γ t X} :
+  whred Σ Γ t X -> value_former t = true -> X = t.
+Proof.
+  intros h hv. depelim h; [reflexivity|]. exfalso.
+  match goal with H : certified_derivation Σ (nj_step _ _ _) |- _ =>
+    pose proof (inj_step_not_value_former _ _ _ H) as hv' end.
+  congruence.
+Qed.
+
+Lemma inj_neutral_not_prod {Γ na sA sB A B n T s} :
+  certified_derivation Σ (nj_neutral Γ (tProd na sA sB A B) n T s) -> False.
+Proof.
+  intro h. dependent induction h.
+  all: try solve [eauto].
+  all: match goal with
+    | H : _ = mkApps _ _ |- _ =>
+      destruct (mkApps_nisApp (eq_sym H) eq_refl) as [ehead _]; discriminate ehead
+    | H : mkApps _ _ = _ |- _ =>
+      destruct (mkApps_nisApp H eq_refl) as [ehead _]; discriminate ehead
+    end.
+Qed.
+
+Lemma whnf_up_body {Γ s s' P} : whnf Σ Γ (tUp s s' P) -> whnf Σ Γ P.
+Proof.
+  intro h. dependent destruction h.
+  all: try solve [exfalso; eapply deep_whne_not_up; eassumption].
+  all: try solve [eapply dn_whnf_ne; eassumption].
+  all: try solve [apply dn_whnf_ind | apply dn_whnf_sort | apply dn_whnf_prod].
+  all: match goal with H : _ = mkApps _ _ |- _ =>
+    destruct (mkApps_nisApp (eq_sym H) eq_refl) as [ehead _]; discriminate ehead
+  end.
+Qed.
+
+(** ** The witness of an outward form
+
+    A type whose form is an outward lift is convertible to a lift, from a
+    propositional sort to its own sort, of a type at that propositional
+    sort. *)
+Definition out_wit Γ T s : Type :=
+  ∑ p Q, (is_prop p = true) × (is_prop s = false) ×
+    leq_sort (global_ext_constraints Σ) p s ×
+    (Σ ⨾ Γ ⊢ Q : tSort p) × conv Γ T (tUp p s Q) (tSort s).
+
+Lemma out_wit_of_lift {Γ T p S0 S Q} :
+  Σ ⨾ Γ ⊢ T : tSort S -> eq_sort Σ S S0 ->
+  is_prop p = true -> is_prop S0 = false ->
+  leq_sort (global_ext_constraints Σ) p S0 ->
+  Σ ⨾ Γ ⊢ Q : tSort p ->
+  conv Γ T (tUp p S0 Q) (tSort S0) -> out_wit Γ T S.
+Proof.
+  intros hT e hp hs hl hQ hc. exists p, Q.
+  pose proof (conv_typing wfΣ _ _ _ _ hc) as [_ hU].
+  assert (hl' : leq_sort (global_ext_constraints Σ) p S).
+  { etransitivity; [exact hl|]. apply eq_leq_sort. symmetry. exact e. }
+  refine (hp, (_, (hl', (hQ, _)))).
+  - rewrite (inj_eq_sort_kind Σ e). exact hs.
+  - eapply inj_retype; [|exact hT]. eapply inj_trans; [exact hc|].
+    eapply conv_Up.
+    + exact (typing_wf_sort wfΣ hQ).
+    + exact (typing_wf_sort wfΣ hU).
+    + exact (typing_wf_sort wfΣ hQ).
+    + exact (typing_wf_sort wfΣ hT).
+    + reflexivity.
+    + symmetry. exact e.
+    + exact hl.
+    + exact hl'.
+    + apply conv_Refl. exact hQ.
+Qed.
+
+(** The outward rule under a conversion of the codomain. *)
+Lemma prod_move {Γ na sA sB A B p Q U} :
+  Σ ⨾ Γ ⊢ tProd na sA sB A B : U ->
+  Σ ⨾ Γ ⊢ A : tSort sA ->
+  is_prop p = true -> is_prop sB = false ->
+  leq_sort (global_ext_constraints Σ) p sB ->
+  Σ ⨾ Γ ,, vass na sA A ⊢ Q : tSort p ->
+  conv (Γ ,, vass na sA A) B (tUp p sB Q) (tSort sB) ->
+  conv Γ (tProd na sA sB A B)
+    (tUp p (sop sA sB) (tProd na sA p A Q)) (tSort (sop sA sB)).
+Proof.
+  intros hP hA hp hs hl hQ hc.
+  pose proof (annotated_prod_decl hP) as hj.
+  pose proof (conv_typing wfΣ _ _ _ _ hc) as [hB hU].
+  eapply inj_trans.
+  - eapply conv_Prod; [reflexivity|reflexivity|exact (typing_wf_sort wfΣ hA)
+      |reflexivity|exact (typing_wf_sort wfΣ hB)|exact hj
+      |apply conv_Refl; exact hA|exact hc].
+  - apply conv_prod_up_out; try assumption.
+    exact (typing_wf_sort wfΣ hB).
+Qed.
+
+Definition out_pred j : Type :=
+  match j with
+  | nj_type Γ T n s | nj_type_whnf Γ T n s => nf_out n = true -> out_wit Γ T s
+  | nj_neutral Γ t n A s => nf_out n = false
+  | _ => unit
+  end.
+
+Lemma out_witness_gen j (h : certified_derivation Σ j) : out_pred j.
+Proof.
+  induction h; cbn [out_pred] in *; try exact tt; try reflexivity;
+    try (intros eo; discriminate eo); try assumption;
+    try (intros eo; congruence).
+  - (* dn_type_red *)
+    intros eo.
+    match goal with IH : _ -> out_wit _ _ _ |- _ =>
+      destruct (IH eo) as (p & Q & hp & hs & hl & hQ & hc) end.
+    match goal with H : certified_derivation _ (nj_red_type _ _ _ _) |- _ =>
+      inversion H; subst end.
+    exists p, Q. refine (hp, (hs, (hl, (hQ, _)))).
+    eapply inj_trans; eassumption.
+  - (* dn_type_prod *)
+    intros eo. apply nf_out_nf_prod in eo as [eB hk].
+    match goal with IH : nf_out nB = true -> _ |- _ =>
+      destruct (IH eB) as (p & Q & hp & hs & hl & hQ & hc) end.
+    match goal with H : normal_sort_eqb _ _ _ = true |- _ =>
+      apply normal_sort_eqb_spec in H; rename H into hS end.
+    match goal with H : Σ ⨾ _ ⊢ tProd _ _ _ _ _ : _ |- _ => rename H into hP end.
+    match goal with H : certified_derivation _ (nj_type _ A _ _) |- _ =>
+      pose proof (deep_type_has_type _ _ _ _ _ H) as hA end.
+    pose proof (prod_move hP hA hp hs hl hQ hc) as hm.
+    pose proof (conv_typing wfΣ _ _ _ _ hm) as [_ hU].
+    eapply (out_wit_of_lift hP hS hp hk
+      (inj_leq_prop_product _ _ _ _ hp hs hl) _ hm).
+    Unshelve.
+    pose proof (type_Prod _ _ _ _ _ _ _ (annotated_prod_decl hP) hQ) as hPQ.
+    rewrite (inj_sop_prop sA p hp) in hPQ. exact hPQ.
+  - (* dn_type_up *)
+    intros eo. apply nf_out_nf_up in eo as [hp hs].
+    match goal with H : normal_sort_eqb _ _ _ = true |- _ =>
+      apply normal_sort_eqb_spec in H; rename H into hS end.
+    match goal with H : Σ ⨾ _ ⊢ tUp _ _ _ : _ |- _ => rename H into hT end.
+    match goal with H : certified_derivation _ (nj_type_whnf _ _ _ _) |- _ =>
+      pose proof (normal_derivation_type_sorting Σ _ H) as hA;
+      cbn [normalization_type_sorting] in hA end.
+    eapply (out_wit_of_lift hT hS hp hs); [eassumption|exact hA|].
+    apply conv_Refl. eapply type_Up; eassumption.
+Qed.
+
+(** The witness, for a type and its form. *)
+Lemma out_witness {Γ T n s} :
+  deep_type Σ Γ T n s -> nf_out n = true -> out_wit Γ T s.
+Proof. exact (out_witness_gen (nj_type Γ T n s)). Qed.
+
+(** The witness with its derivation: the lifted type comes with a deep
+    normalization at the form recorded under the outward lift.  This is the
+    inversion of an outward form that soundness uses, where a type whose form
+    is a lift used to be a lift syntactically. *)
+Definition out_witd Γ T n s : Type :=
+  ∑ p S nQ Q, (n = nfUp p S nQ) × eq_sort Σ s S ×
+    (is_prop p = true) × (is_prop s = false) ×
+    leq_sort (global_ext_constraints Σ) p s ×
+    (Σ ⨾ Γ ⊢ Q : tSort p) × deep_type Σ Γ Q nQ p ×
+    conv Γ T (tUp p s Q) (tSort s).
+
+Lemma out_witd_of_lift {Γ T p S0 S Q} n S1 nQ :
+  Σ ⨾ Γ ⊢ T : tSort S -> eq_sort Σ S S0 ->
+  is_prop p = true -> is_prop S0 = false ->
+  leq_sort (global_ext_constraints Σ) p S0 ->
+  Σ ⨾ Γ ⊢ Q : tSort p ->
+  conv Γ T (tUp p S0 Q) (tSort S0) ->
+  n = nfUp p S1 nQ -> eq_sort Σ S S1 -> deep_type Σ Γ Q nQ p ->
+  out_witd Γ T n S.
+Proof.
+  intros hT e hp hs hl hQ hc en eS1 dQ.
+  destruct (out_wit_of_lift hT e hp hs hl hQ hc) as (p' & Q' & _ & hs' & _).
+  exists p, S1, nQ, Q.
+  pose proof (conv_typing wfΣ _ _ _ _ hc) as [_ hU].
+  assert (hl' : leq_sort (global_ext_constraints Σ) p S).
+  { etransitivity; [exact hl|]. apply eq_leq_sort. symmetry. exact e. }
+  refine (en, (eS1, (hp, (hs', (hl', (hQ, (dQ, _))))))).
+  eapply inj_retype; [|exact hT]. eapply inj_trans; [exact hc|].
+  eapply conv_Up.
+  + exact (typing_wf_sort wfΣ hQ).
+  + exact (typing_wf_sort wfΣ hU).
+  + exact (typing_wf_sort wfΣ hQ).
+  + exact (typing_wf_sort wfΣ hT).
+  + reflexivity.
+  + symmetry. exact e.
+  + exact hl.
+  + exact hl'.
+  + apply conv_Refl. exact hQ.
+Qed.
+
+Definition out_predd j : Type :=
+  match j with
+  | nj_type Γ T n s => nf_out n = true -> out_witd Γ T n s
+  | nj_type_whnf Γ T n s => whnf Σ Γ T -> nf_out n = true -> out_witd Γ T n s
+  | _ => unit
+  end.
+
+Lemma out_witness_d_gen j (h : certified_derivation Σ j) : out_predd j.
+Proof.
+  induction h; cbn [out_predd] in *; try exact tt;
+    try (intros hw eo; discriminate eo).
+  - (* dn_type_red *)
+    intros eo.
+    match goal with H : certified_derivation _ (nj_red_type _ _ _ _) |- _ =>
+      inversion H; subst end.
+    match goal with IH : whnf _ _ _ -> _ -> out_witd _ _ _ _ |- _ =>
+      destruct (IH ltac:(eassumption) eo)
+        as (p & S1 & nQ & Q & en & eS1 & hp & hs & hl & hQ & dQ & hc) end.
+    exists p, S1, nQ, Q. refine (en, (eS1, (hp, (hs, (hl, (hQ, (dQ, _))))))).
+    eapply inj_trans; eassumption.
+  - (* dn_type_prod *)
+    intros hw eo. pose proof eo as eo'.
+    apply nf_out_nf_prod in eo as [eB hk].
+    match goal with IH : nf_out nB = true -> _ |- _ =>
+      destruct (IH eB) as (p & S1 & nQ & Q & en & _ & hp & hs & hl & hQ & dQ & hc) end.
+    subst nB.
+    match goal with H : normal_sort_eqb _ _ _ = true |- _ =>
+      apply normal_sort_eqb_spec in H; rename H into hS end.
+    match goal with H : Σ ⨾ _ ⊢ tProd _ _ _ _ _ : _ |- _ => rename H into hP end.
+    match goal with H : certified_derivation _ (nj_type _ A _ _) |- _ =>
+      pose proof (deep_type_has_type _ _ _ _ _ H) as hA; rename H into dA end.
+    pose proof (prod_move hP hA hp hs hl hQ hc) as hm.
+    pose proof (type_Prod _ _ _ _ _ _ _ (annotated_prod_decl hP) hQ) as hPQ.
+    rewrite (inj_sop_prop sA p hp) in hPQ.
+    assert (hnout : nf_out nQ = false).
+    { destruct (nf_out nQ) eqn:eQ; [|reflexivity]. exfalso.
+      destruct (out_witness dQ eQ) as (? & ? & _ & hs' & _). congruence. }
+    eapply (out_witd_of_lift _ (sop sA sB) (nfProd na.(binder_relevance) sA p nA nQ)
+      hP hS hp hk (inj_leq_prop_product _ _ _ _ hp hs hl) hPQ hm).
+    + cbn [nf_out] in eB. cbn [nf_prod]. rewrite eB. reflexivity.
+    + exact hS.
+    + eapply dn_type_red.
+      * apply dn_red_type; [exact hPQ|apply dn_red_refl|apply dn_whnf_prod
+          |apply conv_Refl; exact hPQ].
+      * rewrite <- (nf_prod_not_out na.(binder_relevance) sA p nA nQ hnout).
+        eapply dn_type_prod; [exact hPQ| |exact dA|exact dQ].
+        rewrite (inj_sop_prop sA p hp). apply normal_sort_eqb_refl.
+  - (* dn_type_neutral *)
+    intros hw eo. exfalso.
+    match goal with H : certified_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
+      pose proof (out_witness_gen _ H) as hf; cbn [out_pred] in hf end.
+    congruence.
+  - (* dn_type_up *)
+    intros hw eo. pose proof eo as eo'. apply nf_out_nf_up in eo as [hp hs].
+    match goal with H : normal_sort_eqb _ S _ = true |- _ =>
+      apply normal_sort_eqb_spec in H; rename H into hS end.
+    match goal with H : Σ ⨾ _ ⊢ tUp _ _ _ : _ |- _ => rename H into hT end.
+    match goal with H : certified_derivation _ (nj_type_whnf _ _ _ _) |- _ =>
+      pose proof (normal_derivation_type_sorting Σ _ H) as hA;
+      cbn [normalization_type_sorting] in hA; rename H into dA end.
+    eapply (out_witd_of_lift _ s' nA hT hS hp hs); [eassumption|exact hA| | |exact hS|].
+    + apply conv_Refl. eapply type_Up; eassumption.
+    + destruct (nf_up_shape s s' nA) as [e|(? & ? & ? & ? & _ & e)];
+        [exact e|rewrite e in eo'; discriminate eo'].
+    + eapply dn_type_red; [|exact dA].
+      apply dn_red_type; [exact hA|apply dn_red_refl|exact (whnf_up_body hw)
+        |apply conv_Refl; exact hA].
+Qed.
+
+(** A type whose form is an outward lift is convertible to that lift of a
+    type normalized at the form under it. *)
+Lemma out_witness_d {Γ T n s} :
+  deep_type Σ Γ T n s -> nf_out n = true -> out_witd Γ T n s.
+Proof. exact (out_witness_d_gen (nj_type Γ T n s)). Qed.
+
+Lemma out_witness_d_whnf {Γ T n s} :
+  deep_type_whnf Σ Γ T n s -> whnf Σ Γ T -> nf_out n = true -> out_witd Γ T n s.
+Proof. exact (out_witness_d_gen (nj_type_whnf Γ T n s)). Qed.
+
+(** A typed product, normalized as a term of its sort: the form is the
+    [nf_prod] of the forms of its components, and the sort is the product
+    sort. *)
+Lemma prod_form {Γ na sA sB A B r} :
+  Σ ⨾ Γ ⊢ tProd na sA sB A B : tSort r ->
+  ∑ n nS U nA nB,
+    deep_normal Σ Γ (tProd na sA sB A B) n (tSort r) nS U ×
+    (n = nf_prod na.(binder_relevance) sA sB nA nB) ×
+    eq_sort Σ r (sop sA sB) ×
+    deep_type Σ Γ A nA sA × deep_type Σ (Γ ,, vass na sA A) B nB sB.
+Proof.
+  intro hZ.
+  assert (hS : typing Σ Γ (tSort r) (tSort (Sort.super r))).
+  { apply type_Sort; [exact (typing_wf_local hZ)|exact (typing_wf_sort wfΣ hZ)]. }
+  destruct (deep_type_normalization_in hZ hS) as [nS [n hd]].
+  exists n, nS, (Sort.super r).
+  pose proof hd as hd0. unfold deep_normal in hd.
+  destruct r; depelim hd.
+  all: match goal with
+       | H : certified_derivation Σ (nj_red_type _ (tSort _) _ _) |- _ =>
+           depelim H
+       end.
+  all: match goal with
+       | H : certified_derivation Σ (nj_red _ (tSort _) _) |- _ =>
+           pose proof (inj_red_from_value H eq_refl) as ->
+       end.
+  all: match goal with
+       | H : certified_derivation Σ (nj_red_term _ _ _ _ _) |- _ =>
+           depelim H
+       end.
+  all: match goal with
+       | H : certified_derivation Σ (nj_red _ (tProd _ _ _ _ _) _) |- _ =>
+           pose proof (inj_red_from_value H eq_refl) as ->
+       end.
+  all: match goal with
+       | H : certified_derivation Σ (nj_normal_whnf _ _ _ (tSort _) _ _) |- _ =>
+           depelim H
+       end.
+  all: try solve [exfalso; eapply inj_neutral_not_prod; eassumption].
+  all: try match goal with
+    | H : _ = mkApps _ _ |- _ =>
+      destruct (mkApps_nisApp (eq_sym H) eq_refl) as [ehead _]; discriminate ehead
+    end.
+  all: eexists _, _; refine (hd0, (eq_refl, (_, (_, _)))); try eassumption.
+  all: match goal with H : normal_sort_eqb _ _ _ = true |- _ =>
+         apply normal_sort_eqb_spec in H; exact H end.
+Qed.
+
+(** A type at a propositional sort is never a product whose lift moves out. *)
+Lemma out_head_normal_prop {Γ T p} :
+  Σ ⨾ Γ ⊢ T : tSort p -> is_prop p = true -> out_head_normal Σ Γ T.
+Proof.
+  intros hT hp. destruct T; try (left; reflexivity).
+  destruct (prod_form hT) as (n & nS & U & nA & nB & hd & en & er & dA & dB).
+  right. exists n, p, nS, U. split; [exact hd|].
+  destruct (nf_out n) eqn:e; [|reflexivity]. exfalso.
+  subst n. apply nf_out_nf_prod in e as [_ hk].
+  rewrite (inj_eq_sort_kind Σ er) in hp. congruence.
+Qed.
+
+(** A product whose lift moves out, with the witness of its codomain. *)
+Definition out_moved Γ (A : term) : Type :=
+  ∑ na sA sB A0 Bc p Q,
+    (A = tProd na sA sB A0 Bc) × (is_prop p = true) × (is_prop sB = false) ×
+    leq_sort (global_ext_constraints Σ) p sB ×
+    (Σ ⨾ Γ ⊢ A0 : tSort sA) ×
+    (Σ ⨾ Γ ,, vass na sA A0 ⊢ Q : tSort p) ×
+    conv (Γ ,, vass na sA A0) Bc (tUp p sB Q) (tSort sB) ×
+    conv Γ A (tUp p (sop sA sB) (tProd na sA p A0 Q)) (tSort (sop sA sB)).
+
+Lemma out_head_cases {Γ A r} :
+  Σ ⨾ Γ ⊢ A : tSort r -> out_head_normal Σ Γ A + out_moved Γ A.
+Proof.
+  intro hA. destruct A; try (left; left; reflexivity).
+  destruct (prod_form hA) as (n & nS & U & nA & nB & hd & en & er & dA & dB).
+  destruct (nf_out n) eqn:e.
+  - right. subst n. apply nf_out_nf_prod in e as [eB hk].
+    destruct (out_witness dB eB) as (p & Q & hp & hs & hl & hQ & hc).
+    pose proof (deep_type_has_type _ _ _ _ _ dA) as hA0.
+    eexists _, _, _, _, _, p, Q.
+    exact (eq_refl, (hp, (hs, (hl, (hA0, (hQ, (hc,
+      prod_move hA hA0 hp hs hl hQ hc))))))).
+  - left. right. exists n, r, nS, U. split; assumption.
+Qed.
+
+Lemma out_moved_whnf {Γ p sA sB na A0 Q} :
+  is_prop p = true -> is_prop sB = false ->
+  whnf Σ Γ (tUp p (sop sA sB) (tProd na sA p A0 Q)).
+Proof.
+  intros hp hs. apply dn_whnf_up_prod.
+  - destruct (normal_sort_eqb Σ p (sop sA sB)) eqn:E; [|reflexivity].
+    apply normal_sort_eqb_spec in E. apply (inj_eq_sort_kind Σ) in E.
+    rewrite inj_kind_product in E. congruence.
+  - rewrite inj_kind_product. congruence.
+Qed.
+
+Lemma deep_up_prod_agreement_left {Γ s s' na sA sB A B Y} :
+  deep_type_ctor_agree Σ Γ (tUp s s' (tProd na sA sB A B)) Y ->
+  ∑ t t' P, (Y = tUp t t' P) × eq_sort Σ s t × wf_sort Σ t ×
+    eq_sort Σ s' t' × wf_sort Σ t' × sconv Σ Γ (tProd na sA sB A B) P s.
+Proof.
+  intro h. dependent destruction h.
+  all: try solve [exfalso; eapply deep_whne_not_up; eassumption].
+  all: try solve [eexists _, _, _; refine (eq_refl, (_, (_, (_, (_, _))))); eassumption].
+  all: match goal with H : lift_pair _ _ _ _ |- _ => dependent destruction H end.
+Qed.
+
+(** Only the left type moved. *)
+Lemma mixed_agree {Γ A B s' S} :
+  whnf Σ Γ B -> out_moved Γ A -> out_head_normal Σ Γ B ->
+  Σ ⨾ Γ ⊢ B : tSort s' -> conv Γ A B (tSort S) -> prod_up_agree Σ Γ A B.
+Proof.
+  intros wB (na & sA & sB & A0 & Bc & p & Q & eA & hp & hs & hl & hA0 & hQ & hcod & hmv)
+    oB hB hc.
+  subst A.
+  pose proof (conv_typing wfΣ _ _ _ _ hmv) as [_ hAo].
+  pose proof (conv_typing wfΣ _ _ _ _ hcod) as [hBc _].
+  pose proof (inj_trans (inj_sym hmv) hc) as hco.
+  pose proof (hInj Γ _ B _ s' _ (out_moved_whnf hp hs) wB (inl eq_refl) oB
+    hAo hB hco) as ag.
+  apply deep_up_prod_agreement_left in ag
+    as (t & t' & P & eB & e1 & w1 & e2 & w2 & hP1 & hP2 & hPc).
+  subst B.
+  pose proof (whnf_up_body wB) as wP.
+  pose proof (hInj Γ _ P p p p (dn_whnf_prod _ _ _ _ _ _ _) wP
+    (out_head_normal_prop hP1 hp) (out_head_normal_prop hP2 hp)
+    hP1 hP2 hPc) as ag2.
+  apply deep_product_agreement_left in ag2
+    as (na' & sA' & pB & A0' & Q' & eP & en & ra & wa & rb & wb & chA & chQ).
+  subst P.
+  destruct (prod_form hP2) as (n & nS & U & nA & nB & _ & _ & er & _ & _).
+  exists na, sA, sB, A0, Bc, na', sA', t, pB, t', A0', Q'.
+  refine (eq_refl, (eq_refl, (_, (_, (hs, (en, (ra, (wa, (chA, _))))))))).
+  - rewrite <- (inj_eq_sort_kind Σ e1). exact hp.
+  - rewrite <- (inj_kind_product sA' pB), <- (inj_eq_sort_kind Σ er). exact hp.
+  - eapply chain_cons; [exists sB; exact hcod|].
+    eapply chain_lower; [exact hQ|exact (typing_wf_sort wfΣ hBc)|exact hl|exact chQ].
+Qed.
+
+(** Both types moved. *)
+Lemma both_agree {Γ A B S} :
+  out_moved Γ A -> out_moved Γ B -> conv Γ A B (tSort S) ->
+  deep_type_ctor_agree Σ Γ A B.
+Proof.
+  intros (na & sA & sB & A0 & Bc & p & Q & eA & hp & hs & hl & hA0 & hQ & hcod & hmv)
+    (nb & sA2 & sB2 & B0 & Bc2 & p2 & Q2 & eB & hp2 & hs2 & hl2 & hB0 & hQ2 & hcod2 & hmv2)
+    hc.
+  subst A B.
+  pose proof (conv_typing wfΣ _ _ _ _ hmv) as [_ hAo].
+  pose proof (conv_typing wfΣ _ _ _ _ hmv2) as [_ hBo].
+  pose proof (conv_typing wfΣ _ _ _ _ hcod) as [hBc _].
+  pose proof (conv_typing wfΣ _ _ _ _ hcod2) as [hBc2 _].
+  pose proof (inj_trans (inj_sym hmv) (inj_trans hc hmv2)) as hco.
+  pose proof (hInj Γ _ _ _ _ _ (out_moved_whnf hp hs) (out_moved_whnf hp2 hs2)
+    (inl eq_refl) (inl eq_refl) hAo hBo hco) as ag.
+  apply deep_up_prod_agreement_left in ag
+    as (t & t' & P & eP & e1 & w1 & e2 & w2 & hP1 & hP2 & hPc).
+  injection eP as e1' e2' e3'. subst t t' P.
+  pose proof (hInj Γ _ _ p p p (dn_whnf_prod _ _ _ _ _ _ _)
+    (dn_whnf_prod _ _ _ _ _ _ _)
+    (out_head_normal_prop hP1 hp) (out_head_normal_prop hP2 hp)
+    hP1 hP2 hPc) as ag2.
+  apply deep_product_agreement in ag2
+    as (en & ra & wa & rb & wb & chA & chQ).
+  pose proof (typing_wf_local hQ) as hw.
+  pose proof (normal_swap_typing wfΣ (Θ := []) hw chA hQ2) as hQ2'.
+  pose proof (normal_swap_conv wfΣ (Θ := []) hw chA hcod2) as hcod2'.
+  apply dtca_Prod; [exact en|exact ra|exact wa| |exact (typing_wf_sort wfΣ hBc2)
+    |exact chA|].
+  - rewrite (inj_not_prop_relevant _ hs), (inj_not_prop_relevant _ hs2). reflexivity.
+  - eapply chain_cons; [exists sB; exact hcod|].
+    eapply chain_lower; [exact hQ|exact (typing_wf_sort wfΣ hBc)|exact hl|].
+    eapply chain_trans; [exact chQ|].
+    eapply chain_raise; [exact hQ2'|exact (typing_wf_sort wfΣ hBc2)|exact hl2|].
+    eapply chain_cons; [exists sB2; exact (inj_sym hcod2')|].
+    apply chain_nil.
+Qed.
+
+(** Theorem 3.1: constructor agreement for all weak-head normal types, with
+    the mixed agreement when exactly one side is a product whose lift moves
+    out. *)
+Theorem type_ctor_inj_out Γ A B s s' S :
+  whnf Σ Γ A -> whnf Σ Γ B ->
+  Σ ⨾ Γ ⊢ A : tSort s -> Σ ⨾ Γ ⊢ B : tSort s' ->
+  Σ ⨾ Γ ⊢ A ≡ B : tSort S ->
+  deep_type_ctor_agree Σ Γ A B + prod_up_agree Σ Γ A B + prod_up_agree Σ Γ B A.
+Proof.
+  intros wA wB hA hB hc.
+  destruct (out_head_cases hA) as [oA|mA], (out_head_cases hB) as [oB|mB].
+  - left; left. exact (hInj Γ A B s s' S wA wB oA oB hA hB hc).
+  - right. exact (mixed_agree wA mB oA hA (inj_sym hc)).
+  - left; right. exact (mixed_agree wB mA oB hB hc).
+  - left; left. exact (both_agree mA mB hc).
+Qed.
+
+(** Corollary 3.2: a type that is neither a product nor a lift of a product
+    has plain constructor agreement with every convertible type. *)
+Definition prod_free_head (A : term) : bool :=
+  match A with
+  | tProd _ _ _ _ _ => false
+  | tUp _ _ (tProd _ _ _ _ _) => false
+  | _ => true
+  end.
+
+Corollary type_ctor_inj_prod_free Γ A B s s' S :
+  prod_free_head A = true ->
+  whnf Σ Γ A -> whnf Σ Γ B ->
+  Σ ⨾ Γ ⊢ A : tSort s -> Σ ⨾ Γ ⊢ B : tSort s' ->
+  Σ ⨾ Γ ⊢ A ≡ B : tSort S ->
+  deep_type_ctor_agree Σ Γ A B.
+Proof.
+  intros hf wA wB hA hB hc.
+  destruct (type_ctor_inj_out Γ A B s s' S wA wB hA hB hc) as [[ag|m]|m].
+  - exact ag.
+  - destruct m as (? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & e & _).
+    subst A. discriminate hf.
+  - destruct m as (? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & _ & e & _).
+    subst A. discriminate hf.
+Qed.
 
 Lemma type_ctor_inj_sort Γ  s s' r r' S :
   whnf Σ Γ (tSort s) -> whnf Σ Γ (tSort s') ->
@@ -616,7 +1190,8 @@ Lemma type_ctor_inj_sort Γ  s s' r r' S :
   eq_sort Σ  s s'.
 Proof.
   intros w w' ht ht' hc.
-  exact (deep_sort_agreement (hInj Γ  _ _ r r' S w w' ht ht' hc)).
+  exact (deep_sort_agreement
+    (type_ctor_inj_prod_free Γ (tSort s) _ r r' S eq_refl w w' ht ht' hc)).
 Qed.
 
 Lemma type_ctor_inj_product_left Γ  na sA sB A B Y r r' S :
@@ -624,16 +1199,20 @@ Lemma type_ctor_inj_product_left Γ  na sA sB A B Y r r' S :
   Σ ⨾ Γ ⊢ tProd na sA sB A B : tSort r ->
   Σ ⨾ Γ ⊢ Y : tSort r' ->
   Σ ⨾ Γ ⊢ tProd na sA sB A B ≡ Y : tSort S ->
-  ∑ na' sA' sB' A' B',
+  (∑ na' sA' sB' A' B',
     (Y = tProd na' sA' sB' A' B') × eq_binder_annot na na' ×
       relevance_of_sort sA = relevance_of_sort sA' × wf_sort Σ sA' ×
       relevance_of_sort sB = relevance_of_sort sB' × wf_sort Σ sB' ×
       Chain Σ Γ A A' ×
-      Chain  Σ (Γ ,, vass na sA A) B B'.
+      Chain  Σ (Γ ,, vass na sA A) B B') +
+  prod_up_agree Σ Γ (tProd na sA sB A B) Y.
 Proof.
   intros w w' ht ht' hc.
-  exact (deep_product_agreement_left
-    (hInj Γ  _ _ r r' S w w' ht ht' hc)).
+  destruct (type_ctor_inj_out Γ _ _ r r' S w w' ht ht' hc) as [[ag|m]|m].
+  - left. exact (deep_product_agreement_left ag).
+  - right. exact m.
+  - destruct m as (? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & _ & e & _).
+    discriminate e.
 Qed.
 
 Lemma type_ctor_inj_ind_left Γ  i u args Y r r' S :
@@ -645,7 +1224,7 @@ Lemma type_ctor_inj_ind_left Γ  i u args Y r r' S :
 Proof.
   intros w w' ht ht' hc.
   exact (deep_ind_agreement_left
-    (hInj Γ  _ _ r r' S w w' ht ht' hc)).
+    (type_ctor_inj_prod_free Γ (tInd i u args) _ r r' S eq_refl w w' ht ht' hc)).
 Qed.
 (** Product injectivity compares binder annotations; the domain sorts
     agree in relevance and the domains are chain related ([conv_up_dom]);
@@ -666,9 +1245,11 @@ Proof.
   destruct (type_ctor_inj_product_left Γ na    sA sB A B
     (tProd na' sA' sB' A' B') r r' S
     (dn_whnf_prod _ _ _ _ _ _ _) (dn_whnf_prod _ _ _ _ _ _ _) ht ht' hc)
-    as [na0 [sA0 [sB0 [A0 [B0 [e [en [ca [wa [cb [wb [sa sb]]]]]]]]]]]].
-  injection e as e1 e2 e3 e4 e5. subst na0 sA0 sB0 A0 B0.
-  exact (en, (ca, (wa, (cb, (wb, (sa, id sb)))))).
+    as [[na0 [sA0 [sB0 [A0 [B0 [e [en [ca [wa [cb [wb [sa sb]]]]]]]]]]]]|m].
+  - injection e as e1 e2 e3 e4 e5. subst na0 sA0 sB0 A0 B0.
+    exact (en, (ca, (wa, (cb, (wb, (sa, id sb)))))).
+  - destruct m as (? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & _ & e & _).
+    discriminate e.
 Qed.
 
 (** Inductive injectivity compares universe instances and argument lists
@@ -721,8 +1302,10 @@ Proof.
   intros ht ht' hc.
   destruct (type_ctor_inj_product_left Γ na    sA sB A B (tInd i u l) r r' S
     (dn_whnf_prod _ _ _ _ _ _ _) (dn_whnf_ind _ _ _ _ _) ht ht' hc)
-    as [na' [sA' [sB' [A' [B' [e _]]]]]].
-  discriminate e.
+    as [[na' [sA' [sB' [A' [B' [e _]]]]]]|m].
+  - discriminate e.
+  - destruct m as (? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & _ & e & _).
+    discriminate e.
 Qed.
 
 Lemma type_ctor_inj_ind_not_prod Γ i u l na sA sB A B r r' S :

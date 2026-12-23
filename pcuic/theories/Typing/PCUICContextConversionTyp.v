@@ -905,10 +905,14 @@ Proof using wfΣ gc gcc positivity_stable.
     eapply conv_up_refl; tea. exact (ihA _ h w).
   - intros Γ  A s s' s'' hA ihA w1 w2 l1 l2 Γ' h w.
     eapply conv_up_up; tea. exact (ihA _ h w).
-  - intros Γ  na A B sA sB s' X hB ihB hws hle Γ' h w.
+  - intros Γ  na A B sA sB s' X hB ihB hws hle hk Γ' h w.
     assert (HA : lift_typing0 (typing Σ Γ') (j_vass_s na A sA)) by exact (lt_cc X h w).
     destruct (cc_snoc_all (decl := vass na sA A) h w HA) as [wext hext].
     eapply conv_up_Prod; tea. exact (ihB _ hext wext).
+  - intros Γ  na A Q sA sB s'' X hQ ihQ hp hws hnp hle Γ' h w.
+    assert (HA : lift_typing0 (typing Σ Γ') (j_vass_s na A sA)) by exact (lt_cc X h w).
+    destruct (cc_snoc_all (decl := vass na sA A) h w HA) as [wext hext].
+    eapply conv_prod_up_out; tea. exact (ihQ _ hext wext).
   - intros Γ  na A B s1 s1' s2 X hB ihB hB' ihB' w1 w2 l Γ' h w.
     assert (HA : lift_typing0 (typing Σ Γ') (j_vass_s na A s1)) by exact (lt_cc X h w).
     pose proof (lift_typing_vass_up (Σ := Σ) HA w1 l) as HA'.

@@ -376,7 +376,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_type Γ A nA sA) ->
     normal_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
     normal_derivation (nj_type_whnf Γ (tProd na sA sB A B)
-      (nfProd na.(binder_relevance) sA sB nA nB) S)
+      (nf_prod na.(binder_relevance) sA sB nA nB) S)
 | dn_type_ind Γ i u args mdecl idecl S nargs :
     declared_inductive Σ i mdecl idecl ->
     ind_var i mdecl idecl = None ->
@@ -430,7 +430,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_type Γ A nA sA) ->
     normal_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
     normal_derivation (nj_normal_whnf Γ (tProd na sA sB A B)
-      (nfProd na.(binder_relevance) sA sB nA nB)
+      (nf_prod na.(binder_relevance) sA sB nA nB)
       (tSort S) (nfSort S) U)
 | dn_normal_fun Γ na sA sB f A B S nA nB nf :
     normal_derivation (nj_whnf Γ f) ->
@@ -444,7 +444,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_normal_whnf Γ f
       (nfLambda na.(binder_relevance) sA sB nA nB nf)
       (tProd na sA sB A B)
-      (nfProd na.(binder_relevance) sA sB nA nB) S)
+      (nf_prod na.(binder_relevance) sA sB nA nB) S)
 | dn_normal_ind Γ i u args mdecl idecl S U nargs :
     declared_inductive Σ i mdecl idecl ->
     ind_var i mdecl idecl = None ->
@@ -603,7 +603,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_type Γ (tProd na' sA' sB' A' B') nTf S) ->
     normal_derivation (nj_type Γ A nA sA) ->
     normal_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
-    normal_form_eqb Σ nTf (nfProd na.(binder_relevance) sA sB nA nB) = true ->
+    normal_form_eqb Σ nTf (nf_prod na.(binder_relevance) sA sB nA nB) = true ->
     normal_derivation (nj_normal Γ a narg A nA sA) ->
     normal_derivation (nj_normal Γ a narg' A' nA' sA') ->
     normal_derivation (nj_neutral Γ (tApp na sA sB A B f a)
@@ -839,6 +839,9 @@ Inductive normal_derivation : normalization_judgment -> Type :=
 | dn_up_prod Γ s s' na sA sB A B :
     normal_sort_eqb Σ s s' = false ->
     normal_sort_eqb Σ s (Sort.sort_of_product sA sB) = true ->
+    (* The lift keeps the kind of the sort: a lift from [Prop] to a type
+       sort is stuck on a product ([dn_whnf_up_prod], [conv_up_Prod]). *)
+    Sort.is_propositional s = Sort.is_propositional s' ->
     normal_derivation (nj_step Γ (tUp s s' (tProd na sA sB A B))
       (tProd na sA s' A (tUp sB s' B)))
 | dn_step_up Γ s s' A A' :
@@ -907,7 +910,138 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_step Γ (tNat ind value) (nat_literal_view ind value))
 (** A string literal steps to its expansion (lazy, as Lean's kernel). *)
 | dn_str_literal Γ n p e :
-    normal_derivation (nj_step Γ (tStr n p e) e).
+    normal_derivation (nj_step Γ (tStr n p e) e)
+(** A lift that changes the kind of the sort (from [Prop] to a type sort) is
+    stuck on a product: [Prop] is impredicative, so the lift cannot move into
+    the codomain. *)
+| dn_whnf_up_prod Γ s s' na sA sB A B :
+    normal_sort_eqb Σ s s' = false ->
+    Sort.is_propositional s <> Sort.is_propositional s' ->
+    normal_derivation (nj_whnf Γ (tUp s s' (tProd na sA sB A B)))
+(** Prop <= Type, neutrals at a product whose lift out of the propositions
+    is stuck (TO_REVIEW, section on Prop <= Type, rules N1 to N5).  The type a
+    neutral is read at is never changed by these rules: each is an
+    application rule, selected by the shape of the head's type (a product, or
+    the stuck lift of a propositional product) and by the kind of the
+    annotation's codomain sort. *)
+(** The head stands at the stuck lift of a propositional product and the
+    node's annotation is a propositional product: the head is lowered, as
+    [type_Lower] types it, and the inner product is compared with the
+    annotation as [dn_neutral_app] does. *)
+| dn_neutral_app_lower Γ na sA sB A B f a S nf nA nB narg na' sA' p pB A' Q' nTf narg' nA' :
+    normal_derivation (nj_whne Γ (tApp na sA sB A B f a)) ->
+    isFixApp f = false -> isSortRel sA na.(binder_relevance) ->
+    wf_sort Σ S ->
+    normal_sort_eqb Σ p (Sort.sort_of_product sA sB) = true ->
+    Sort.is_propositional p = true -> Sort.is_propositional S = false ->
+    Sort.is_propositional sB = true ->
+    normal_derivation (nj_neutral Γ f nf (tUp p S (tProd na' sA' pB A' Q')) S) ->
+    normal_derivation (nj_type Γ (tProd na' sA' pB A' Q') nTf p) ->
+    normal_derivation (nj_type Γ A nA sA) ->
+    normal_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
+    normal_form_eqb Σ nTf (nf_prod na.(binder_relevance) sA sB nA nB) = true ->
+    normal_derivation (nj_normal Γ a narg A nA sA) ->
+    normal_derivation (nj_normal Γ a narg' A' nA' sA') ->
+    normal_derivation (nj_neutral Γ (tApp na sA sB A B f a)
+      (nfApp na.(binder_relevance) sA sB nf nA nB narg)
+      (Q'{0 := a}) pB)
+(** The head stands at the stuck lift of a propositional product and the
+    node's annotation is a product at a non propositional codomain sort: the
+    two are the two sides of [conv_prod_up_out], which have one form, so the
+    comparison of [dn_neutral_app] is kept as it is.  The result type is the
+    lift of the instantiated propositional codomain. *)
+| dn_neutral_app_up Γ na sA sB A B f a S nf nA nB narg na' sA' p pB A' Q' nTf narg' nA' :
+    normal_derivation (nj_whne Γ (tApp na sA sB A B f a)) ->
+    isFixApp f = false -> isSortRel sA na.(binder_relevance) ->
+    wf_sort Σ S ->
+    normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+    Sort.is_propositional p = true -> Sort.is_propositional pB = true ->
+    Sort.is_propositional S = false -> Sort.is_propositional sB = false ->
+    normal_derivation (nj_neutral Γ f nf (tUp p S (tProd na' sA' pB A' Q')) S) ->
+    normal_derivation (nj_type Γ (tUp p S (tProd na' sA' pB A' Q')) nTf S) ->
+    normal_derivation (nj_type Γ A nA sA) ->
+    normal_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
+    normal_form_eqb Σ nTf (nf_prod na.(binder_relevance) sA sB nA nB) = true ->
+    normal_derivation (nj_normal Γ a narg A nA sA) ->
+    normal_derivation (nj_normal Γ a narg' A' nA' sA') ->
+    normal_derivation (nj_neutral Γ (tApp na sA sB A B f a)
+      (nfApp na.(binder_relevance) sA sB nf nA nB narg)
+      (tUp pB sB (Q'{0 := a})) sB)
+(** The converse mix: the head stands at a product of a non propositional
+    sort and the node's annotation is a propositional product, the head being
+    lowered through [conv_prod_up_out].  The head type's form is compared
+    with the lift of the annotation's form. *)
+| dn_neutral_app_low Γ na sA sB A B f a S nf nA nB narg na' sA' sB' A' B' nTf narg' nA' :
+    normal_derivation (nj_whne Γ (tApp na sA sB A B f a)) ->
+    isFixApp f = false -> isSortRel sA na.(binder_relevance) ->
+    wf_sort Σ S ->
+    Sort.is_propositional sB = true -> Sort.is_propositional S = false ->
+    leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA sB) S ->
+    normal_derivation (nj_neutral Γ f nf (tProd na' sA' sB' A' B') S) ->
+    normal_derivation (nj_type Γ (tProd na' sA' sB' A' B') nTf S) ->
+    normal_derivation (nj_type Γ A nA sA) ->
+    normal_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
+    normal_form_eqb Σ nTf
+      (nfUp (Sort.sort_of_product sA sB) S
+        (nfProd na.(binder_relevance) sA sB nA nB)) = true ->
+    normal_derivation (nj_normal Γ a narg A nA sA) ->
+    normal_derivation (nj_normal Γ a narg' A' nA' sA') ->
+    normal_derivation (nj_neutral Γ (tApp na sA sB A B f a)
+      (nfApp na.(binder_relevance) sA sB nf nA nB narg)
+      (B'{0 := a}) sB')
+(** The spine twin of [dn_neutral_app_up]: the incoming type reduces to the
+    stuck lift of a propositional product. *)
+| dn_spine_cons_up Γ h a args nA nB narg nargs T' T nT sT na' sA' p pB A' Q' nA' narg' :
+    relevance_of_sort sT =
+      relevance_of_sort (Sort.sort_of_product a.(aa_sdom) a.(aa_scod)) ->
+    Sort.is_propositional p = true -> Sort.is_propositional pB = true ->
+    Sort.is_propositional sT = false ->
+    Sort.is_propositional a.(aa_scod) = false ->
+    normal_derivation (nj_type Γ T nT sT) ->
+    isSortRel a.(aa_sdom) a.(aa_name).(binder_relevance) ->
+    normal_derivation (nj_type Γ a.(aa_dom) nA a.(aa_sdom)) ->
+    normal_derivation (nj_type (Γ ,, vass a.(aa_name) a.(aa_sdom) a.(aa_dom))
+      a.(aa_cod) nB a.(aa_scod)) ->
+    normal_type_el_eqb Σ sT nT (Sort.sort_of_product a.(aa_sdom) a.(aa_scod))
+      (nfProd a.(aa_name).(binder_relevance) a.(aa_sdom) a.(aa_scod) nA nB) = true ->
+    normal_derivation (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
+    normal_derivation (nj_red_type Γ T (tUp p sT (tProd na' sA' pB A' Q')) sT) ->
+    normal_derivation (nj_type Γ A' nA' sA') ->
+    normal_derivation (nj_normal Γ a.(aa_arg) narg' A' nA' sA') ->
+    normal_derivation (nj_spine Γ
+      (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod)
+        h a.(aa_arg))
+      (tUp pB a.(aa_scod) (Q'{0 := a.(aa_arg)})) args nargs T') ->
+    normal_derivation (nj_spine Γ h T
+      (a :: args)
+      (nfCons (nfArg a.(aa_name).(binder_relevance)
+        a.(aa_sdom) a.(aa_scod) nA nB narg) nargs) T')
+(** The spine twin of [dn_neutral_app_lower]. *)
+| dn_spine_cons_lower Γ h a args nA nB narg nargs T' T nT sT na' sA' p pB A' Q' nA' narg' :
+    relevance_of_sort sT =
+      relevance_of_sort (Sort.sort_of_product a.(aa_sdom) a.(aa_scod)) ->
+    Sort.is_propositional p = true -> Sort.is_propositional pB = true ->
+    Sort.is_propositional sT = false ->
+    Sort.is_propositional a.(aa_scod) = true ->
+    normal_derivation (nj_type Γ T nT sT) ->
+    isSortRel a.(aa_sdom) a.(aa_name).(binder_relevance) ->
+    normal_derivation (nj_type Γ a.(aa_dom) nA a.(aa_sdom)) ->
+    normal_derivation (nj_type (Γ ,, vass a.(aa_name) a.(aa_sdom) a.(aa_dom))
+      a.(aa_cod) nB a.(aa_scod)) ->
+    normal_type_el_eqb Σ sT nT (Sort.sort_of_product a.(aa_sdom) a.(aa_scod))
+      (nfProd a.(aa_name).(binder_relevance) a.(aa_sdom) a.(aa_scod) nA nB) = true ->
+    normal_derivation (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
+    normal_derivation (nj_red_type Γ T (tUp p sT (tProd na' sA' pB A' Q')) sT) ->
+    normal_derivation (nj_type Γ A' nA' sA') ->
+    normal_derivation (nj_normal Γ a.(aa_arg) narg' A' nA' sA') ->
+    normal_derivation (nj_spine Γ
+      (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod)
+        h a.(aa_arg))
+      (Q'{0 := a.(aa_arg)}) args nargs T') ->
+    normal_derivation (nj_spine Γ h T
+      (a :: args)
+      (nfCons (nfArg a.(aa_name).(binder_relevance)
+        a.(aa_sdom) a.(aa_scod) nA nB narg) nargs) T').
 
 Derive Signature for normal_derivation.
 End Derivations.

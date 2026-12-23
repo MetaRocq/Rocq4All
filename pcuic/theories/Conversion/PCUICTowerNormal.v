@@ -181,17 +181,49 @@ Qed.
 
 Lemma tower_prod_whnf X : forall Γ na a b D C,
   certified_derivation Σ (nj_whnf Γ X) -> up_core X = tProd na a b D C ->
-  X = tProd na a b D C.
+  (X = tProd na a b D C) +
+  (∑ s s', (X = tUp s s' (tProd na a b D C)) ×
+     (Sort.is_propositional s <> Sort.is_propositional s')).
 Proof.
   destruct X; intros Γ na0 a0 b0 D0 C0 h e; cbn in e; try discriminate e.
-  - exfalso. revert e. depelim h; intro e'.
-    all: try solve [eapply mkApps_not_up; [|eassumption]; exact I].
+  - revert e. depelim h; intro e'.
+    all: try solve [exfalso; eapply mkApps_not_up; [|eassumption]; exact I].
     all: try solve [cbn in e'; discriminate e'].
-    + exact (deep_whne_not_up Σ _ _ _ _ h).
+    + exfalso. exact (deep_whne_not_up Σ _ _ _ _ h).
     + destruct X; cbn in e'; try discriminate e'.
-      * exact (deep_whne_not_up Σ _ _ _ _ h).
-      * exact (deep_whne_not_product Σ _ _ _ _ _ _ h).
-  - exact e.
+      * exfalso. exact (deep_whne_not_up Σ _ _ _ _ h).
+      * exfalso. exact (deep_whne_not_product Σ _ _ _ _ _ _ h).
+    + cbn in e'. right. eexists _, _. split; [now rw e'|assumption].
+  - left. exact e.
+Qed.
+
+(** A tower over a sort is not a proposition. *)
+Lemma tower_sort_not_propositional {Γ T s S} :
+  Σ ⨾ Γ ⊢ T : tSort s -> up_core T = tSort S -> Sort.is_propositional s = false.
+Proof.
+  intros h e. pose proof (chain_to_core h) as ch. rw e in ch.
+  exact (chain_sort_end_kind wfΣ hNorm hInj h ch).
+Qed.
+
+(** A weak head normal tower over an arity is the arity: the stuck lift of
+    a product leaves [Prop], and an arity is not a proposition. *)
+Lemma tower_arity_whnf {X Γ na a b D C S l} :
+  certified_derivation Σ (nj_whnf Γ X) -> up_core X = tProd na a b D C ->
+  Σ ⨾ Γ ⊢ X : tSort S -> up_core C = tSort l ->
+  X = tProd na a b D C.
+Proof.
+  intros h e hX eC.
+  destruct (tower_prod_whnf _ _ _ _ _ _ _ h e) as [->|[s [s' [-> k]]]]; [reflexivity|].
+  exfalso.
+  destruct (inversion_tUp hX) as [hP [ws' le]].
+  pose proof (prod_typed_kind wfΣ hNorm hInj hP) as kP.
+  pose proof (inversion_Prod_codom hP) as hC.
+  pose proof (tower_sort_not_propositional hC eC) as kb.
+  apply k. rw kP kb.
+  destruct (Sort.is_propositional s') eqn:ks'; [|reflexivity].
+  assert (ks : is_true (Sort.is_propositional s))
+    by (eapply leq_prop_is_propositonal; [exact le|exact ks']).
+  unfold is_true in ks. congruence.
 Qed.
 
 (** Model: [deep_normal_at_prod_inv].  A normal form at a tower over a
@@ -220,7 +252,8 @@ Proof.
   match goal with H : certified_derivation _ (nj_red _ T _) |- _ =>
     destruct (tower_prod_red _ _ _ _ _ _ _ _ H e') as [b' [C' [eX eC']]] end.
   match goal with H : certified_derivation _ (nj_whnf _ _) |- _ =>
-    pose proof (tower_prod_whnf _ _ _ _ _ _ _ H eX) as -> end.
+    pose proof (tower_arity_whnf H eX (conv_typing wfΣ _ _ _ _ c).2
+      (eq_trans eC' hl)) as -> end.
   depelim h2.
   depelim h3; try contradiction.
   all: try (exfalso; match goal with H : _ = prim_type _ _ |- _ => prim_type_absurd H

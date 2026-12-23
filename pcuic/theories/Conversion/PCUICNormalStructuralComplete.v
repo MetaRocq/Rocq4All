@@ -143,7 +143,7 @@ Qed.
 
 Lemma deep_type_whnf_product_parts {Γ na sa sb A B m S} :
   deep_type_whnf Σ Γ (tProd na sa sb A B) m S ->
-  ∑ nA nB, m = nfProd na.(binder_relevance) sa sb nA nB ×
+  ∑ nA nB, m = nf_prod na.(binder_relevance) sa sb nA nB ×
     deep_type Σ Γ A nA sa × deep_type Σ (Γ ,, vass na sa A) B nB sb.
 Proof.
   intro cert. unfold deep_type_whnf in cert. depelim cert.
@@ -239,7 +239,9 @@ Proof.
     destruct (deep_type_reduction_certificate Σ Δ B _ S' right) as [B0 [redRight headRight]].
     pose proof (deep_type_reduct_conversion bridge redLeft redRight converted) as headConv.
     pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ right)) as wfΔ.
-    pose proof (hInj Δ  A0 B0 S S' S
+    assert (pf : prod_free_head A0 = true)
+      by (rewrite (deep_type_whnf_sort_source headLeft); reflexivity).
+    pose proof (type_ctor_inj_prod_free wfΣ hNorm hInj Δ A0 B0 S S' S pf
       (deep_type_whnf_structural_head (stf_sort s) headLeft Δ)
       (deep_type_red_whnf redRight)
       (normal_ctx_bridge_typing_reverse bridge wfΔ
@@ -256,7 +258,10 @@ Proof.
     destruct (deep_type_reduction_certificate Σ Δ B _ S' right) as [B0 [redRight headRight]].
     pose proof (deep_type_reduct_conversion bridge redLeft redRight converted) as headConv.
     pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ right)) as wfΔ.
-    pose proof (hInj Δ  A0 B0 S S' S
+    assert (pf : prod_free_head A0 = true)
+      by (destruct (deep_type_whnf_ind_inv _ _ _ _ _ _ headLeft)
+            as (? & ? & ? & ? & -> & _); reflexivity).
+    pose proof (type_ctor_inj_prod_free wfΣ hNorm hInj Δ A0 B0 S S' S pf
       (deep_type_whnf_structural_head (stf_ind i u) headLeft Δ)
       (deep_type_red_whnf redRight)
       (normal_ctx_bridge_typing_reverse bridge wfΔ
@@ -321,15 +326,25 @@ Lemma chain_product_right {Γ Δ na sa sb A B T S} :
   normal_ctx_bridge Σ Γ Δ -> wf_local Σ Δ ->
   Σ ⨾ Γ ⊢ tProd na sa sb A B : tSort S -> whnf Σ Δ T ->
   Chain Σ Γ (tProd na sa sb A B) T ->
-  ∑ na' sa' sb' A' B', T = tProd na' sa' sb' A' B'.
+  ∑ na' sa' sb' A' B', lift_core T = tProd na' sa' sb' A' B'.
 Proof.
   intros bridge wfΔ sorted wT ch.
   pose proof (chain_lagree wfΣ hNorm hInj
     (normal_ctx_bridge_typing_reverse bridge wfΔ sorted)
     (dn_whnf_prod _ _ _ _ _ _ _) wT (chain_bridge_reverse bridge wfΔ ch)) as la.
-  depelim la; [do 5 eexists; reflexivity|discriminate|].
-  match goal with h : lift_core (tProd _ _ _ _ _) = tInd _ _ _ |- _ =>
-    cbn in h; discriminate h end.
+  destruct la as [? ? ? ? ? ? ? ? ? ? e1 e2 ? ? ?|? p1 ? ?|? ? ? ? ? ? ? ? e1 ? ? ? ? ?].
+  - do 5 eexists; exact e2.
+  - cbn in p1. discriminate p1.
+  - cbn in e1. discriminate e1.
+Qed.
+
+(** A type is chain related to its lift core. *)
+Lemma chain_lift_core {Γ T S} :
+  Σ ⨾ Γ ⊢ T : tSort S -> Chain Σ Γ T (lift_core T).
+Proof.
+  intro h. destruct T; try exact (chain_nil _ _ _).
+  destruct (PCUICConversionBoundary.inversion_tUp h) as [hA [w l]].
+  exact (chain_lower hA w l (chain_nil _ _ _)).
 Qed.
 
 (** Raising a type is a chain of lift steps. *)
@@ -353,7 +368,9 @@ Lemma chain_core_right {Δ X T S S'} :
 Proof.
   intros tX wX notProd coreX tT wT ch.
   pose proof (chain_lagree wfΣ hNorm hInj tX wX wT ch) as la.
-  depelim la; [cbn in notProd; discriminate notProd| |].
+  depelim la;
+    [exfalso; match goal with H : lift_core X = tProd _ _ _ _ _ |- _ =>
+       rw coreX in H; rw H in notProd; discriminate notProd end| |].
   2:{ right. rw coreX in e.
       exists i, u, u', args, args', mdecl, idecl, v.
       exact (e, (e0, (d, (e1, (c, i0))))). }
@@ -382,6 +399,7 @@ Lemma deep_type_whnf_core_not_prod {Γ A n S} :
 Proof.
   intros core cert. unfold deep_type_whnf in cert.
   depelim cert; cbn in core; try discriminate core; try reflexivity.
+  all: try solve [exfalso; revert core; nf_prod_cases; cbn; discriminate].
   destruct A; try reflexivity. exfalso. eapply deep_whne_not_product; eassumption.
 Qed.
 
@@ -392,7 +410,8 @@ Lemma deep_type_whnf_not_up {Γ A n S} :
 Proof.
   intros notUp notV cert. unfold deep_type_whnf in cert. depelim cert; try reflexivity.
   - destruct A; try reflexivity. exfalso. eapply certified_whne_not_up; eassumption.
-  - exfalso. destruct nA; cbn in notV; try discriminate notV.
+  - exfalso. destruct nA; cbn [nf_up] in notV, notUp;
+      try destruct (eqb _ _); cbn in notV; try discriminate notV.
     all: eapply notUp; reflexivity.
 Qed.
 
@@ -416,6 +435,7 @@ Proof.
   intros cert notUp. unfold deep_type_whnf in cert.
   remember (nfIndV i s mi ma) as m eqn:em. depelim cert; try discriminate em.
   all: try (exfalso; eapply notUp; reflexivity).
+  all: try solve [exfalso; nf_prod_absurd].
   - injection em as -> _ _ _. do 5 eexists. split; [reflexivity|]. split; eassumption.
   - exfalso.
     match goal with H : certified_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
@@ -439,25 +459,64 @@ Definition var_node (T : term) : Type :=
   ∑ i u args md id v, (T = tInd i u args) × declared_inductive Σ i md id ×
     (ind_var i md id = Some v).
 
+(** A weak head type whose form is a lift is a lift, or a product whose
+    codomain has an outward form (Prop <= Type). *)
+Lemma deep_type_whnf_up_cases Γ T s s' nA S :
+  deep_type_whnf Σ Γ T (nfUp s s' nA) S ->
+  (∑ A, T = tUp s s' A ×
+    Σ ⨾ Γ ⊢ tUp s s' A : tSort S × wf_sort Σ s' ×
+    normal_sort_eqb Σ S s' = true × leq_sort (global_ext_constraints Σ) s s' ×
+    deep_type_whnf Σ Γ A nA s) +
+  ((is_prod T = true) × (nf_out (nfUp s s' nA) = true)).
+Proof.
+  intro h. unfold deep_type_whnf in h. depelim h; try discriminate;
+    try nf_up_absurd0.
+  all: try (exfalso; match goal with H : certified_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
+    pose proof (normal_derivation_neutral_nf _ _ H) as hf;
+    cbn [neutral_nf_property neutral_nf] in hf; discriminate hf end).
+  - right. split; [reflexivity|]. symmetry in H.
+    apply nf_prod_nfUp_inv in H as (s'' & nQ & eB & ho & eS & em).
+    destruct (out_witness_d wfΣ h2 ho)
+      as (p & S1 & nQ' & Q & en & _ & hp & hs & _).
+    rw eB in en. injection en as -> _ _. subst s'.
+    cbn [nf_out]. rw hp (sort_of_product_not_propositional sA sB hs).
+    reflexivity.
+  - left.
+    repeat match goal with
+      | H : nf_up _ _ _ = nfUp _ _ _ |- _ => apply nf_up_nfUp_inv in H as [[? [? ?]] _]; subst
+      | H : nfUp _ _ _ = nf_up _ _ _ |- _ => symmetry in H end.
+    exists A. repeat split; assumption.
+Qed.
+
 Lemma deep_type_whnf_lift_core {Γ B m S} :
   whnf Σ Γ B -> deep_type_whnf Σ Γ B m S ->
   (whnf Σ Γ (lift_core B) ×
    deep_type_whnf Σ Γ (lift_core B) (nf_strip_up m) (nf_core_sort S m)) +
-  var_node (lift_core B).
+  var_node (lift_core B) +
+  ((is_prod B = true) × (nf_out m = true)).
 Proof.
   intros wh cert.
   destruct (normal_form_up_cases m) as [[s0 [s1 [m' ->]]]|[notUp [strip core]]].
-  - left.
-    destruct (deep_type_whnf_up_inv Σ Γ B s0 s1 m' S cert)
-      as [A [-> [_ [_ [_ [_ hA]]]]]].
+  - destruct (deep_type_whnf_up_cases Γ B s0 s1 m' S cert)
+      as [[A [-> [_ [_ [_ [l01 hA]]]]]]|out]; [|right; exact out].
+    left. left.
     destruct (certified_whnf_up_body Σ Γ s0 s1 A wh) as [whA notUpA].
     cbn [lift_core nf_strip_up nf_core_sort].
     destruct (normal_form_up_cases m') as [[t0 [t1 [m'' ->]]]|[_ [strip core]]].
-    + destruct (deep_type_whnf_up_inv Σ Γ A t0 t1 m'' s0 hA) as [A' [-> _]].
-      cbn in notUpA. discriminate notUpA.
+    + exfalso.
+      destruct (deep_type_whnf_up_cases Γ A t0 t1 m'' s0 hA) as [[A' [-> _]]|[isP ho]].
+      * cbn in notUpA. discriminate notUpA.
+      * destruct (out_witness_d_whnf wfΣ hA whA ho)
+          as (p & S1 & nQ & Q & _ & _ & _ & hs0 & _).
+        destruct A; try discriminate isP.
+        pose proof (whnf_up_not_intro Σ Γ s0 s1 _ wh) as ne. cbn in ne.
+        apply ne. rewrite hs0.
+        destruct (Sort.is_propositional s1) eqn:E; [|reflexivity].
+        eapply leq_prop_is_propositonal in l01; [|rewrite E; reflexivity].
+        rewrite hs0 in l01. discriminate l01.
     + rw strip core. split; assumption.
   - destruct (nf_is_indV m) eqn:isV.
-    + right. destruct m; try discriminate isV.
+    + left. right. destruct m; try discriminate isV.
       assert (plain : (forall s0 s1 A, B <> tUp s0 s1 A) -> var_node B)
         by (intro notUpB;
             destruct (deep_type_whnf_indV_node cert notUpB) as (u0 & a0 & md0 & id0 & v0 & h0);
@@ -473,7 +532,38 @@ Proof.
         by (intros ? ? ? ->; cbn in notUpA; discriminate notUpA).
       destruct (deep_type_whnf_indV_node hA notUpB) as (u0 & a0 & md0 & id0 & v0 & h0).
       exists name, u0, a0, md0, id0, v0. exact h0.
-    + left. rw strip core (deep_type_whnf_not_up notUp isV cert). split; assumption.
+    + left. left. rw strip core (deep_type_whnf_not_up notUp isV cert). split; assumption.
+Qed.
+
+(** The parts of a product up to lifts (Prop <= Type): when the codomain
+    form is an outward lift, the codomain part is the proposition it lifts. *)
+Definition prod_tail Δ na sa sb A B sb'' Q : Type :=
+  ((Q = B) × (sb'' = sb)) +
+  (Σ ⨾ Δ ,, vass na sa A ⊢ Q : tSort sb'' × wf_sort Σ sb ×
+   leq_sort (global_ext_constraints Σ) sb'' sb ×
+   Σ ⨾ Δ ,, vass na sa A ⊢ B ≡ tUp sb'' sb Q : tSort sb).
+
+Lemma nf_strip_up_idem n : nf_strip_up (nf_strip_up n) = nf_strip_up n.
+Proof. induction n; cbn; try reflexivity. exact IHn. Qed.
+
+Lemma prod_el_parts {Δ na sa sb A B m0 S0} :
+  deep_type_whnf Σ Δ (tProd na sa sb A B) m0 S0 ->
+  ∑ sb'' mA mB Q,
+    (nf_strip_up m0 = nfProd na.(binder_relevance) sa sb'' mA mB) ×
+    deep_type Σ Δ A mA sa × deep_type Σ (Δ ,, vass na sa A) Q mB sb'' ×
+    prod_tail Δ na sa sb A B sb'' Q.
+Proof.
+  intro cert. destruct (deep_type_whnf_product_parts cert) as [nA [nB [-> [dA dB]]]].
+  destruct (nf_prod_shape na.(binder_relevance) sa sb nA nB)
+    as [[-> _]|(s & s'' & nQ & eB & ho & ->)].
+  - exists sb, nA, nB, B. cbn [nf_strip_up].
+    exact (eq_refl, (dA, (dB, inl (eq_refl, eq_refl)))).
+  - destruct (out_witness_d wfΣ dB ho)
+      as (p & S1 & nQ' & Q & en & eS & hp & hs & hl & hQ & dQ & hc).
+    rewrite eB in en. injection en as e1 _ e3. subst p nQ'.
+    exists s, nA, nQ, Q. cbn [nf_strip_up].
+    exact (eq_refl, (dA, (dQ, inr (hQ, (PCUICWfUniverses.typing_wf_sort wfΣ
+      (deep_type_has_type Σ _ _ _ _ dB), (hl, hc)))))).
 Qed.
 
 (** A core form never converts with a node of a movable cumulative block. *)
@@ -485,7 +575,8 @@ Lemma core_conv_var_node_absurd {Γ Δ A n S T sA sT r} :
   var_node T -> False.
 Proof.
   intros core cert whA whT tA tT conv (i & u & args & md & id & v & -> & hd & hv).
-  pose proof (hInj Δ _ _ _ _ _ whT whA tT tA (conv_Sym _ _ _ _ _ _ conv)) as agree.
+  pose proof (type_ctor_inj_prod_free wfΣ hNorm hInj Δ (tInd i u args) _ _ _ _ eq_refl
+    whT whA tT tA (conv_Sym _ _ _ _ _ _ conv)) as agree.
   assert (same : forall md' id', declared_inductive Σ i md' id' ->
     ind_var i md' id' = None -> False).
   { intros md' id' hd' hv'. pose proof hd as hdg. pose proof hd' as hdg'.
@@ -502,13 +593,38 @@ Proof.
   - exact (node _ _ e).
   - exact (node _ _ e).
   - subst A. destruct (deep_type_whnf_up_parts cert) as [nA [-> _]].
-    destruct nA; discriminate core.
+    destruct nA; cbn [nf_up] in core; try destruct (eqb _ _); discriminate core.
+Qed.
+
+(** A core form never converts with a product (Prop <= Type: the mixed
+    disjunct of the product injectivity makes the left side a lift). *)
+Lemma core_conv_prod_absurd {Γ Δ A n S T sA sT r} :
+  nf_el_core n = true -> deep_type_whnf Σ Γ A n S ->
+  whnf Σ Δ A -> whnf Σ Δ T ->
+  Σ ⨾ Δ ⊢ A : tSort sA -> Σ ⨾ Δ ⊢ T : tSort sT ->
+  Σ ⨾ Δ ⊢ A ≡ T : tSort r ->
+  is_prod T = true -> False.
+Proof.
+  intros core cert whA whT tA tT conv isP.
+  destruct T; try discriminate isP.
+  destruct (type_ctor_inj_product_left wfΣ hNorm hInj Δ _ _ _ _ _ A _ _ _
+    whT whA tT tA (conv_Sym _ _ _ _ _ _ conv))
+    as [(na' & sA' & sB' & A' & B' & e & _)
+       |(? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & _ & e & _)].
+  - subst A. pose proof (deep_type_whnf_core_not_prod core cert) as h. discriminate h.
+  - subst A. destruct (deep_type_whnf_up_parts cert) as [nA [-> _]].
+    destruct nA; cbn [nf_up] in core; try destruct (eqb _ _); discriminate core.
 Qed.
 
 Lemma deep_type_whnf_up_sorts {Γ T s s' nA S} :
   deep_type_whnf Σ Γ T (nfUp s s' nA) S -> normal_sort_eqb Σ s s' = false.
 Proof.
-  intro h. unfold deep_type_whnf in h. depelim h; try discriminate; try nf_up_absurd.
+  intro h.
+  destruct (deep_type_whnf_up_cases _ _ _ _ _ _ h) as [[A [-> _]]|[_ ho]].
+  2:{ cbn [nf_out] in ho. destruct (normal_sort_eqb Σ s s') eqn:E; [|reflexivity].
+      rewrite (normal_sort_eqb_is_propositional _ _ _ E) in ho.
+      destruct (Sort.is_propositional s'); discriminate ho. }
+  unfold deep_type_whnf in h. depelim h; try discriminate; try nf_up_absurd.
   all: try (exfalso; match goal with H : certified_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
     pose proof (normal_derivation_neutral_nf _ _ H) as hf;
     cbn [neutral_nf_property neutral_nf] in hf; discriminate hf end).
@@ -518,25 +634,113 @@ Proof.
   assumption.
 Qed.
 
-(** A weak-head normal lift is not trivial, and its body is a core form:
-    neither a lift (they merge by [dn_up_up]) nor a product ([dn_up_prod]). *)
+(** Prop <= Type: facts on the kinds of sorts. *)
+Lemma kind_change_out {s s'} :
+  leq_sort (global_ext_constraints Σ) s s' ->
+  Sort.is_propositional s <> Sort.is_propositional s' ->
+  Sort.is_propositional s && negb (Sort.is_propositional s') = true.
+Proof.
+  intros l ne. destruct (Sort.is_propositional s') eqn:E.
+  - exfalso. apply ne. eapply leq_prop_is_propositonal in l; [|rewrite E; reflexivity].
+    exact l.
+  - destruct (Sort.is_propositional s); [reflexivity|]. exfalso. apply ne. reflexivity.
+Qed.
+
+Lemma prop_leq_eq {s s'} : leq_sort (global_ext_constraints Σ) s s' ->
+  Sort.is_propositional s = true -> Sort.is_propositional s' = true -> s = s'.
+Proof.
+  destruct s, s'; cbn; intros l e e'; try discriminate; try contradiction; reflexivity.
+Qed.
+
+Lemma prop_eqb_eq {s s'} : normal_sort_eqb Σ s s' = true ->
+  Sort.is_propositional s = true -> s = s'.
+Proof.
+  intros e hp. apply normal_sort_eqb_spec in e.
+  destruct s, s'; cbn in *; try discriminate; try contradiction; reflexivity.
+Qed.
+
+Lemma prop_relevance_eq {s s' : sort} :
+  Sort.is_propositional s = true -> Sort.is_propositional s' = true ->
+  relevance_of_sort s = relevance_of_sort s' -> s = s'.
+Proof.
+  destruct s, s'; intros h1 h2 h3; try discriminate h1; try discriminate h2;
+    try discriminate h3; reflexivity.
+Qed.
+
+(** A weak head lift of a type with a lift form does not exist: nested
+    lifts merge, and a lift of a product with an outward form is pushed. *)
+Lemma whnf_up_out_body_absurd {Γ s0 s1 A t0 t1 m} :
+  whnf Σ Γ (tUp s0 s1 A) -> leq_sort (global_ext_constraints Σ) s0 s1 ->
+  deep_type_whnf Σ Γ A (nfUp t0 t1 m) s0 -> False.
+Proof.
+  intros wh l01 hA.
+  destruct (certified_whnf_up_body Σ Γ s0 s1 A wh) as [whA notUpA].
+  destruct (deep_type_whnf_up_cases Γ A t0 t1 m s0 hA) as [[A' [-> _]]|[isP ho]].
+  - cbn in notUpA. discriminate notUpA.
+  - destruct (out_witness_d_whnf wfΣ hA whA ho)
+      as (p & S1 & nQ & Q & _ & _ & _ & hs0 & _).
+    destruct A; try discriminate isP.
+    pose proof (whnf_up_not_intro Σ Γ s0 s1 _ wh) as ne. cbn in ne.
+    apply ne. rewrite hs0.
+    destruct (Sort.is_propositional s1) eqn:E; [|reflexivity].
+    eapply leq_prop_is_propositonal in l01; [|rewrite E; reflexivity].
+    rewrite hs0 in l01. discriminate l01.
+Qed.
+
+(** A weak-head normal lift is not trivial, and its body is not a lift
+    (they merge by [dn_up_up]).  The body is a core form unless the lift is
+    outward (Prop <= Type): then it may be a product (a stuck lift of a
+    proposition, or a product whose codomain has an outward form) or a node
+    of a movable block. *)
 Lemma deep_type_whnf_up_core {Γ T s s' nA S} :
   whnf Σ Γ T -> deep_type_whnf Σ Γ T (nfUp s s' nA) S ->
-  nf_el_core nA = true × normal_sort_eqb Σ s s' = false × normal_sort_eqb Σ S s' = true.
+  (forall a b x, nA <> nfUp a b x) × (normal_sort_eqb Σ s s' = false) ×
+  (normal_sort_eqb Σ S s' = true) ×
+  (Sort.is_propositional s' = true -> Sort.is_propositional s = true) ×
+  ((nf_el_core nA = true) + (nf_out (nfUp s s' nA) = true)).
 Proof.
   intros wh cert.
   pose proof (deep_type_whnf_up_sorts cert) as hss'.
-  destruct (deep_type_whnf_up_inv Σ Γ T s s' nA S cert) as [A [-> [_ [_ [hSs' [_ hA]]]]]].
-  pose proof (whnf_up_not_intro Σ Γ s s' A wh) as noIntro.
-  split; [|split; assumption].
-  destruct nA; try reflexivity.
-  - destruct (deep_type_whnf_product_inv Γ A _ _ _ _ _ _ hA) as (na & A' & B' & -> & _).
-    cbn in noIntro. contradiction.
-  - destruct (deep_type_whnf_up_inv Σ Γ A _ _ _ _ hA) as [A' [-> _]].
-    cbn in noIntro. contradiction.
-  - destruct (deep_type_whnf_up_parts cert) as [nA' [e _]].
-    destruct (nf_up_nfUp_inv _ _ _ _ _ _ (eq_sym e)) as [[_ [_ ->]] hf].
-    discriminate hf.
+  destruct (deep_type_whnf_up_cases Γ T s s' nA S cert)
+    as [[A [-> [_ [_ [hSs' [l hA]]]]]]|[isP ho]].
+  - pose proof (whnf_up_not_intro Σ Γ s s' A wh) as noIntro.
+    assert (hk : Sort.is_propositional s' = true -> Sort.is_propositional s = true).
+    { intro e. pose proof l as l'.
+      eapply leq_prop_is_propositonal in l'; [exact l'|rewrite e; reflexivity]. }
+    destruct nA.
+    all: try (refine ((fun a b x e => _), (hss', (hSs', (hk, inl eq_refl))));
+              discriminate e).
+    all: lazymatch type of hA with
+      | deep_type_whnf _ _ _ (nfProd _ _ _ _ _) _ =>
+          destruct (deep_type_whnf_product_inv Γ A _ _ _ _ _ _ hA) as (na & A' & B' & -> & _);
+          cbn in noIntro;
+          refine ((fun a b x e => _), (hss', (hSs', (hk, inr (kind_change_out l noIntro)))));
+          discriminate e
+      | deep_type_whnf _ _ _ (nfUp _ _ _) _ =>
+          exfalso; exact (whnf_up_out_body_absurd wh l hA)
+      | deep_type_whnf _ _ _ (nfIndV _ _ _ _) _ =>
+          destruct (eqb (Sort.is_propositional s) (Sort.is_propositional s')) eqn:E;
+          [exfalso; destruct (deep_type_whnf_up_parts cert) as [nA' [e _]];
+           destruct (nf_up_nfUp_inv _ _ _ _ _ _ (eq_sym e)) as [[_ [_ enA]] [hf|hf]]; subst nA';
+           [discriminate hf|apply hf; apply eqb_eq in E; exact E]
+          |assert (hf : Sort.is_propositional s <> Sort.is_propositional s')
+             by (intro e'; rewrite e' in E; rewrite eqb_refl in E; discriminate E);
+           refine ((fun a b x e => _), (hss', (hSs', (hk, inr (kind_change_out l hf)))));
+           discriminate e]
+      end.
+  - destruct T; try discriminate isP.
+    destruct (deep_type_whnf_product_parts cert) as [nA0 [nB [e [dA dB]]]].
+    symmetry in e. apply nf_prod_nfUp_inv in e as (s'' & nQ & eB & hoB & eS & em).
+    destruct (out_witness_d_whnf wfΣ cert wh ho)
+      as (p & S1 & nQ' & Q & en & eS1 & _).
+    injection en as e1 e2 e3. subst p S1 nQ'.
+    assert (hs' : Sort.is_propositional s' = false).
+    { cbn [nf_out] in ho.
+      destruct (Sort.is_propositional s), (Sort.is_propositional s');
+        cbn in ho; try discriminate ho; reflexivity. }
+    split; [intros a b x e0; rewrite em in e0; discriminate e0|].
+    split; [exact hss'|]. split; [apply normal_sort_eqb_spec; exact eS1|].
+    split; [intro e0; rewrite hs' in e0; discriminate e0|right; exact ho].
 Qed.
 
 (** The form of a node of a movable cumulative block stores the sort the
@@ -550,6 +754,7 @@ Proof.
     match goal with H : certified_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
       pose proof (normal_derivation_neutral_nf _ _ H) as hf end;
     rw em in hf; cbn in hf; discriminate hf).
+  all: try solve [exfalso; nf_prod_absurd].
   - injection em as _ <- _ _. assumption.
   - destruct (nf_up_indV_inv _ _ _ _ _ _ _ em) as [? [_ <-]]. assumption.
 Qed.
@@ -558,11 +763,284 @@ Lemma nf_el_core_strip m : nf_el_core m = true ->
   nf_strip_up m = m × forall S, nf_core_sort S m = S.
 Proof. destruct m; cbn; intro; try discriminate; split; reflexivity. Qed.
 
-(** Type forms equal up to lifts at equal sorts are strictly equal: a top
-    lift is never trivial ([dn_type_up]) and never nested or over a product
-    (the whnf reduct), so a top [nfUp] only faces a top [nfUp] with equal
-    inner sorts, and the [nfProd] clause of [normal_form_eqb] is the product
-    clause of [el_gen] itself. *)
+(** The sort stored by a node of a movable block has the kind of the sort
+    of the declaration, and is that sort when propositional. *)
+Lemma indV_form_kind0 {Γ B i s mi ma S} :
+  deep_type_whnf Σ Γ B (nfIndV i s mi ma) S ->
+  (forall s0 s1 A, B <> tUp s0 s1 A) ->
+  ∑ md id, declared_inductive Σ i md id ×
+    (Sort.is_propositional s = Sort.is_propositional id.(ind_sort)) ×
+    (Sort.is_propositional s = true -> s = id.(ind_sort)).
+Proof.
+  intros cert notUp. unfold deep_type_whnf in cert.
+  remember (nfIndV i s mi ma) as m eqn:em. depelim cert; try discriminate em.
+  all: try (exfalso; eapply notUp; reflexivity).
+  all: try solve [exfalso; nf_prod_absurd].
+  all: try (exfalso;
+    match goal with H : certified_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
+      pose proof (normal_derivation_neutral_nf _ _ H) as hf end;
+    rw em in hf; cbn in hf; discriminate hf).
+  injection em as -> <- _ _. eexists _, _. split; [eassumption|].
+  split; [destruct (ind_sort _); reflexivity
+         |intro h; destruct (ind_sort _); try discriminate h; reflexivity].
+Qed.
+
+Lemma indV_form_kind {Γ B i s mi ma S} :
+  whnf Σ Γ B -> deep_type_whnf Σ Γ B (nfIndV i s mi ma) S ->
+  ∑ md id, declared_inductive Σ i md id ×
+    (Sort.is_propositional s = Sort.is_propositional id.(ind_sort)) ×
+    (Sort.is_propositional s = true -> s = id.(ind_sort)).
+Proof.
+  intros wh cert.
+  destruct B; try (apply (indV_form_kind0 cert); intros ? ? ? e; discriminate e).
+  unfold deep_type_whnf in cert.
+  remember (nfIndV i s mi ma) as m eqn:em. depelim cert; try discriminate em.
+  all: try solve [exfalso; nf_prod_absurd].
+  all: try (exfalso;
+    match goal with H : certified_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
+      pose proof (normal_derivation_neutral_nf _ _ H) as hf end;
+    rw em in hf; cbn in hf; discriminate hf).
+  destruct nA; cbn [nf_up] in em; try discriminate em.
+  destruct (eqb _ _) eqn:E; [|discriminate em]. apply eqb_eq in E.
+  injection em as -> -> -> ->.
+  match goal with l : leq_sort _ ?a ?b,
+      c : certified_derivation _ (nj_type_whnf _ ?A0 _ _) |- _ =>
+    destruct (certified_whnf_up_body Σ Γ a b A0 wh) as [whA notUpA];
+    assert (notUpB : forall t0 t1 X, A0 <> tUp t0 t1 X)
+      by (intros ? ? ? ->; cbn in notUpA; discriminate notUpA);
+    destruct (indV_form_kind0 c notUpB) as (md & id & hd & k1 & k2);
+    pose proof (deep_type_whnf_indV_sort c) as es;
+    pose proof (normal_sort_eqb_is_propositional _ _ _ es) as ek;
+    exists md, id; split; [exact hd|]; split;
+    [ rewrite <- k1, <- ek; symmetry; exact E
+    | intro hp;
+      assert (ha : Sort.is_propositional a = true) by (rewrite E; exact hp);
+      rewrite <- (prop_leq_eq l ha hp); rewrite (prop_eqb_eq es ha);
+      apply k2; rewrite <- ek; exact ha ]
+  end.
+Qed.
+
+Lemma declared_inductive_same {i md id md' id'} :
+  declared_inductive Σ i md id -> declared_inductive Σ i md' id' -> id = id'.
+Proof.
+  intros hd hd'. pose proof hd as hdg. pose proof hd' as hdg'.
+  unshelve eapply declared_inductive_to_gen in hdg, hdg'; tea.
+  destruct (PCUICGlobalEnv.declared_inductive_inj hdg hdg') as [hmd hid]. exact (eq_sym hid).
+Qed.
+
+(** Prop <= Type: the shapes of the form of a weak head type.  A lift form
+    has a core body, or it is outward over a product whose codomain sort is
+    the inner sort, or outward over a node of a movable block read at the
+    sort of its declaration. *)
+Definition whnf_form_class (n : normal_form) (S : sort) : Type :=
+  (∑ a b n', (n = nfUp a b n') × (nf_el_core n' = true) ×
+     (normal_sort_eqb Σ a b = false) × (normal_sort_eqb Σ S b = true) ×
+     (Sort.is_propositional b = true -> Sort.is_propositional a = true)) +
+  (∑ a b r sa xa xb Δ Q, (n = nfUp a b (nfProd r sa a xa xb)) ×
+     (Sort.is_propositional a = true) × (Sort.is_propositional b = false) ×
+     (normal_sort_eqb Σ S b = true) × deep_type Σ Δ Q xb a) +
+  (∑ a b i mi ma md id, (n = nfUp a b (nfIndV i a mi ma)) ×
+     (Sort.is_propositional a = true) × (Sort.is_propositional b = false) ×
+     (normal_sort_eqb Σ S b = true) × declared_inductive Σ i md id ×
+     (a = id.(ind_sort))) +
+  (forall a b x, n <> nfUp a b x).
+
+Lemma whnf_form_cases {Γ T n S} :
+  whnf Σ Γ T -> deep_type_whnf Σ Γ T n S -> whnf_form_class n S.
+Proof.
+  intros wh cert. unfold whnf_form_class.
+  destruct (normal_form_up_cases n) as [[a [b [n' ->]]]|[notUp _]]; [|right; exact notUp].
+  destruct (deep_type_whnf_up_core wh cert) as [notUp' [hab [hSb [hk [core|ho]]]]].
+  - left. left. left. exists a, b, n'. exact (eq_refl, (core, (hab, (hSb, hk)))).
+  - assert (hpab : Sort.is_propositional a = true /\ Sort.is_propositional b = false).
+    { cbn [nf_out] in ho. apply andb_true_iff in ho as [h1 h2].
+      apply negb_true_iff in h2. split; assumption. }
+    destruct hpab as [hpa hpb].
+    destruct (nf_el_core n') eqn:core.
+    { left. left. left. exists a, b, n'. exact (eq_refl, (core, (hab, (hSb, hk)))). }
+    destruct (deep_type_whnf_up_cases Γ T a b n' S cert)
+      as [[A [-> [_ [_ [_ [l hA]]]]]]|[isP _]].
+    + destruct (certified_whnf_up_body Σ Γ a b A wh) as [whA notUpA].
+      destruct n'; cbn in core; try discriminate core;
+      lazymatch type of hA with
+      | deep_type_whnf _ _ _ (nfUp _ _ _) _ => exfalso; eapply notUp'; reflexivity
+      | deep_type_whnf _ _ _ (nfProd ?r ?sa ?sb ?xa ?xb) _ =>
+          destruct (deep_type_whnf_product_inv _ _ _ _ _ _ _ _ hA)
+            as (na & A' & B' & _ & _ & _ & eS & _ & dB);
+          pose proof (prop_eqb_eq eS hpa) as ea;
+          assert (hpc : Sort.is_propositional sb = true)
+            by (destruct (Sort.is_propositional sb) eqn:E; [reflexivity|];
+                pose proof (sort_of_product_not_propositional sa sb E) as hf;
+                rewrite <- ea in hf; rewrite hpa in hf; discriminate hf);
+          rewrite (inj_sop_prop sa sb hpc) in ea; subst sb;
+          left; left; right;
+          exists a, b, r, sa, xa, xb, (Γ ,, vass na sa A'), B';
+          exact (eq_refl, (hpa, (hpb, (hSb, dB))))
+      | deep_type_whnf _ _ _ (nfIndV ?i ?s0 ?mi ?ma) _ =>
+          destruct (indV_form_kind whA hA) as (md & id & hd & k1 & k2);
+          pose proof (prop_eqb_eq (deep_type_whnf_indV_sort hA) hpa) as ea; subst s0;
+          left; right;
+          exists a, b, i, mi, ma, md, id;
+          exact (eq_refl, (hpa, (hpb, (hSb, (hd, k2 hpa)))))
+      end.
+    + destruct T; try discriminate isP.
+      destruct (deep_type_whnf_product_parts cert) as [nA0 [nB [e [dA dB]]]].
+      symmetry in e. apply nf_prod_nfUp_inv in e as (s'' & nQ & eB & hoB & eS & em).
+      destruct (out_witness_d wfΣ dB hoB)
+        as (p & S1 & nQ' & Q & en & _ & _ & _ & _ & _ & dQ & _).
+      rewrite eB in en. injection en as e1 _ e3. subst p nQ' n'.
+      left; left; right.
+      eexists a, b, _, _, _, _, _, Q.
+      exact (eq_refl, (hpa, (hpb, (hSb, dQ)))).
+Qed.
+
+Lemma whnf_form_prop_side {Γ T n S} :
+  whnf Σ Γ T -> deep_type_whnf Σ Γ T n S -> Sort.is_propositional S = true ->
+  (∑ a b n', (n = nfUp a b n') × (nf_el_core n' = true) ×
+     (Sort.is_propositional a = true)) +
+  (forall a b x, n <> nfUp a b x).
+Proof.
+  intros wh cert hp.
+  destruct (whnf_form_cases wh cert)
+    as [[[(a & b & n' & -> & core & _ & hSb & hk)
+         |(a & b & ? & ? & ? & ? & ? & ? & _ & _ & hb & hSb & _)]
+        |(a & b & ? & ? & ? & ? & ? & _ & _ & hb & hSb & _)]|notUp].
+  - left. exists a, b, n'. refine (eq_refl, (core, hk _)).
+    rewrite <- (normal_sort_eqb_is_propositional _ _ _ hSb). exact hp.
+  - exfalso. rewrite (normal_sort_eqb_is_propositional _ _ _ hSb) in hp. congruence.
+  - exfalso. rewrite (normal_sort_eqb_is_propositional _ _ _ hSb) in hp. congruence.
+  - right. exact notUp.
+Qed.
+
+Lemma whnf_form_type_side {Γ T n S} :
+  whnf Σ Γ T -> deep_type_whnf Σ Γ T n S -> Sort.is_propositional S = false ->
+  (nf_out n = true) +
+  (∑ a b n', (n = nfUp a b n') × (nf_el_core n' = true) ×
+     (Sort.is_propositional a = false)) +
+  (forall a b x, n <> nfUp a b x).
+Proof.
+  intros wh cert hp.
+  destruct (whnf_form_cases wh cert)
+    as [[[(a & b & n' & -> & core & _ & hSb & hk)
+         |(a & b & ? & ? & ? & ? & ? & ? & -> & ha & hb & hSb & _)]
+        |(a & b & ? & ? & ? & ? & ? & -> & ha & hb & hSb & _)]|notUp].
+  - rewrite (normal_sort_eqb_is_propositional _ _ _ hSb) in hp.
+    destruct (Sort.is_propositional a) eqn:E.
+    + left. left. cbn [nf_out]. rewrite E hp. reflexivity.
+    + left. right. exists a, b, n'. exact (eq_refl, (core, E)).
+  - left. left. cbn [nf_out]. rewrite ha hb. reflexivity.
+  - left. left. cbn [nf_out]. rewrite ha hb. reflexivity.
+  - right. exact notUp.
+Qed.
+
+(** A weak head type with a product form: the codomain form is the form of
+    a type at the codomain sort, it is not outward, and the sort of the
+    product has the kind of the codomain sort. *)
+Lemma whnf_prod_form_parts {Γ T r sa sb xa xb S} :
+  deep_type_whnf Σ Γ T (nfProd r sa sb xa xb) S ->
+  ∑ Δ B, deep_type Σ Δ B xb sb × (nf_out xb = false) ×
+    (Sort.is_propositional S = Sort.is_propositional sb).
+Proof.
+  intro cert.
+  destruct (deep_type_whnf_product_inv _ _ _ _ _ _ _ _ cert)
+    as (na & A & B & -> & _ & _ & eS & _ & dB).
+  destruct (deep_type_whnf_product_parts cert) as [nA [nB [e _]]].
+  symmetry in e. apply nf_prod_nfProd_inv in e as (_ & _ & _ & _ & e5 & ho).
+  subst nB.
+  exists (Γ ,, vass na sa A), B. refine (dB, (ho, _)).
+  rewrite (normal_sort_eqb_is_propositional _ _ _ eS).
+  destruct (Sort.is_propositional sb) eqn:E.
+  - rewrite (inj_sop_prop sa sb E). exact E.
+  - exact (sort_of_product_not_propositional sa sb E).
+Qed.
+
+(** Lemma (ii).  A form at a propositional sort and a form at a non
+    propositional sort that are equal up to lifts: the second is an outward
+    lift. *)
+Lemma el_kind_out_r : forall k x, nf_size x = k -> forall Γ Δ A B y sx sy,
+  deep_type Σ Γ A x sx -> deep_type Σ Δ B y sy ->
+  Sort.is_propositional sx = true -> Sort.is_propositional sy = false ->
+  normal_type_el_eqb Σ sx x sy y = true -> nf_out y = true.
+Proof.
+  intro k. pattern k. apply lt_wf_ind. clear k.
+  intros k IH x size Γ Δ A B y sx sy hA hB hpx hpy e.
+  destruct (deep_type_reduction_certificate Σ Γ A x sx hA) as [A0 [redA hA0]].
+  destruct (deep_type_reduction_certificate Σ Δ B y sy hB) as [B0 [redB hB0]].
+  pose proof (deep_type_red_whnf redA) as whA.
+  pose proof (deep_type_red_whnf redB) as whB.
+  clear hA hB redA redB.
+  destruct (whnf_form_type_side whB hB0 hpy)
+    as [[ho|(c & d & y' & -> & coreY & hc)]|notUpY]; [exact ho|exfalso|exfalso].
+  - rw el_gen_up_r in e.
+    destruct (nf_el_core_strip _ coreY) as [stripY coreSY].
+    destruct (whnf_form_prop_side whA hA0 hpx) as [(a & b & x' & -> & coreX & ha)|notUpX].
+    + cbn [el_gen] in e. rw (el_gen_generic _ _ _ _ _ _ coreX) stripY coreSY in e.
+      apply andb_true_iff in e as [e _].
+      rewrite (normal_sort_eqb_is_propositional _ _ _ e) in ha. congruence.
+    + destruct (nf_el_core x) eqn:coreX.
+      * rw (el_gen_generic _ _ _ _ _ _ coreX) stripY coreSY in e.
+        apply andb_true_iff in e as [e _].
+        rewrite (normal_sort_eqb_is_propositional _ _ _ e) in hpx. congruence.
+      * destruct x; cbn in coreX; try discriminate coreX.
+        all: try (eapply notUpX; reflexivity).
+        all: first
+          [ destruct (el_gen_prod_inv _ _ _ _ _ _ _ _ _ _ e) as (? & ? & ? & ? & em & _)
+          | destruct (el_gen_indV_inv _ _ _ _ _ _ _ _ _ e) as (? & ? & ? & em & _) ];
+          rw stripY in em; subst y'; cbn in coreY; discriminate coreY.
+  - destruct (normal_form_up_cases y) as [[? [? [? ->]]]|[_ [stripY coreY]]];
+      [eapply notUpY; reflexivity|].
+    destruct (whnf_form_prop_side whA hA0 hpx) as [(a & b & x' & -> & coreX & ha)|notUpX].
+    + cbn [el_gen] in e. rw (el_gen_generic _ _ _ _ _ _ coreX) (coreY sy) in e.
+      apply andb_true_iff in e as [e _].
+      rewrite (normal_sort_eqb_is_propositional _ _ _ e) in ha. congruence.
+    + destruct (nf_el_core x) eqn:coreX.
+      * rw (el_gen_generic _ _ _ _ _ _ coreX) (coreY sy) in e.
+        apply andb_true_iff in e as [e _].
+        rewrite (normal_sort_eqb_is_propositional _ _ _ e) in hpx. congruence.
+      * destruct x; cbn in coreX; try discriminate coreX;
+          try (eapply notUpX; reflexivity);
+        lazymatch type of hA0 with
+        | deep_type_whnf _ _ _ (nfProd ?r ?sa ?sb ?xa ?xb) _ =>
+            destruct (el_gen_prod_inv _ _ _ _ _ _ _ _ _ _ e)
+              as (sa' & sb' & a' & b' & em & _ & _ & _ & eb);
+            rw stripY in em; subst y;
+            destruct (whnf_prod_form_parts hA0) as (Δ1 & B1 & d1 & _ & k1);
+            destruct (whnf_prod_form_parts hB0) as (Δ2 & B2 & d2 & ho2 & k2);
+            assert (ho : nf_out b' = true)
+              by (eapply (IH (nf_size xb));
+                  [subst k; cbn [nf_size]; lia|reflexivity|exact d1|exact d2
+                  |rewrite <- k1; exact hpx|rewrite <- k2; exact hpy|exact eb]);
+            congruence
+        | deep_type_whnf _ _ _ (nfIndV ?i ?s0 ?mi ?ma) _ =>
+            destruct (el_gen_indV_inv _ _ _ _ _ _ _ _ _ e) as (sv & mv & av & em & _);
+            rw stripY in em; subst y;
+            destruct (indV_form_kind whA hA0) as (md & id & hd & k1 & _);
+            destruct (indV_form_kind whB hB0) as (md' & id' & hd' & k1' & _);
+            pose proof (declared_inductive_same hd hd') as eid; subst id';
+            pose proof (normal_sort_eqb_is_propositional _ _ _
+              (deep_type_whnf_indV_sort hA0)) as q1;
+            pose proof (normal_sort_eqb_is_propositional _ _ _
+              (deep_type_whnf_indV_sort hB0)) as q2;
+            congruence
+        end.
+Qed.
+
+(** Lemma (ii'), the mirror of (ii). *)
+Lemma el_kind_out_l {Γ Δ A B x y sx sy} :
+  deep_type Σ Γ A x sx -> deep_type Σ Δ B y sy ->
+  Sort.is_propositional sx = false -> Sort.is_propositional sy = true ->
+  normal_type_el_eqb Σ sx x sy y = true -> nf_out x = true.
+Proof.
+  intros hA hB hpx hpy e.
+  exact (el_kind_out_r _ y eq_refl _ _ _ _ x sy sx hB hA hpy hpx
+    (PCUICNormalFormEquality.normal_type_el_eqb_sym _ _ _ _ _ e)).
+Qed.
+
+(** Lemma (i).  Type forms equal up to lifts at equal sorts are strictly
+    equal.  Under Prop <= Type the body of an outward lift form may be a
+    product or a node of a movable block ([whnf_form_cases]); the mixed
+    cases are excluded by [el_kind_out_r], [el_kind_out_l] and
+    [indV_form_kind]. *)
 Lemma el_eqb_strict_at_sort {Γ Δ A B n m s s'} :
   deep_type Σ Γ A n s -> deep_type Σ Δ B m s' ->
   normal_sort_eqb Σ s s' = true ->
@@ -575,44 +1053,168 @@ Proof.
   pose proof (deep_type_red_whnf redA) as whA.
   pose proof (deep_type_red_whnf redB) as whB.
   clear hA hB redA redB.
-  destruct (normal_form_up_cases m) as [[c [d [m' ->]]]|[notUpM [stripM coreM]]].
-  - destruct (deep_type_whnf_up_core whB hB0) as [coreM' [hcd hs'd]].
-    destruct (nf_el_core_strip _ coreM') as [stripM' coreSM'].
-    rw el_gen_up_r in e.
-    destruct (normal_form_up_cases n) as [[a [b [n' ->]]]|[notUpN [stripN coreN]]].
-    + destruct (deep_type_whnf_up_core whA hA0) as [coreN' [hab hsb]].
-      cbn [el_gen] in e.
-      rw (el_gen_generic _ _ _ _ _ _ coreN') stripM' coreSM' in e.
-      apply andb_true_iff in e as [hac hn'm'].
-      cbn [normal_form_eqb]. rw hac hn'm'.
+  pose proof (normal_sort_eqb_is_propositional _ _ _ hs) as hk.
+  destruct (whnf_form_cases whA hA0) as [[[K|K]|K]|notUpN].
+  - (* left: lift over a core form *)
+    destruct K as (a & b & n' & -> & coreN & hab & hsb & _).
+    destruct (whnf_form_cases whB hB0) as [[[L|L]|L]|notUpM].
+    + destruct L as (c & d & m' & -> & coreM & hcd & hsd & _).
+      destruct (nf_el_core_strip _ coreM) as [stripM coreSM].
+      rw el_gen_up_r in e. cbn [el_gen] in e.
+      rw (el_gen_generic _ _ _ _ _ _ coreN) stripM coreSM in e.
+      apply andb_true_iff in e as [hac hnm].
+      cbn [normal_form_eqb]. rw hac hnm.
       rw (normal_sort_eqb_trans _ _ _ _ (normal_sort_eqb_sym _ _ _ hsb)
-            (normal_sort_eqb_trans _ _ _ _ hs hs'd)).
+            (normal_sort_eqb_trans _ _ _ _ hs hsd)).
       reflexivity.
-    + destruct (nf_el_core n) eqn:coreN'.
-      * rw (el_gen_generic _ _ _ _ _ _ coreN') stripM' coreSM' in e.
-        apply andb_true_iff in e as [hsc _].
-        exfalso.
-        rw (normal_sort_eqb_trans _ _ _ _ (normal_sort_eqb_sym _ _ _ hsc)
-              (normal_sort_eqb_trans _ _ _ _ hs hs'd)) in hcd.
-        discriminate hcd.
-      * destruct n; cbn in coreN'; try discriminate;
-          try (exfalso; eapply notUpN; reflexivity).
-        -- destruct (el_gen_prod_inv _ _ _ _ _ _ _ _ _ _ e)
-             as (sa' & sb' & a' & b' & em & _).
-           rw stripM' in em. subst m'. cbn in coreM'. discriminate coreM'.
-        -- destruct (el_gen_indV_inv _ _ _ _ _ _ _ _ _ e) as (sv & mv & av & em & _).
-           cbn [nf_strip_up] in em.
-           rw stripM' in em. subst m'. cbn in coreM'. discriminate coreM'.
-  - destruct (normal_form_up_cases n) as [[a [b [n' ->]]]|[notUpN [stripN coreN]]].
-    + destruct (deep_type_whnf_up_core whA hA0) as [coreN' [hab hsb]].
-      cbn [el_gen] in e.
-      rw (el_gen_generic _ _ _ _ _ _ coreN') stripM (coreM s') in e.
+    + destruct L as (c & d & ? & ? & ? & ? & ? & ? & -> & _).
+      exfalso. rw el_gen_up_r in e. cbn [el_gen] in e.
+      rw (el_gen_generic _ _ _ _ _ _ coreN) in e. cbn [nf_strip_up] in e.
+      apply andb_true_iff in e as [_ e].
+      destruct n'; cbn in coreN, e; try discriminate coreN; discriminate e.
+    + destruct L as (c & d & ? & ? & ? & ? & ? & -> & _).
+      exfalso. rw el_gen_up_r in e. cbn [el_gen] in e.
+      rw (el_gen_generic _ _ _ _ _ _ coreN) in e. cbn [nf_strip_up] in e.
+      apply andb_true_iff in e as [_ e].
+      destruct n'; cbn in coreN, e; try discriminate coreN; discriminate e.
+    + destruct (normal_form_up_cases m) as [[? [? [? ->]]]|[_ [stripM coreM]]];
+        [exfalso; eapply notUpM; reflexivity|].
+      exfalso. cbn [el_gen] in e.
+      rw (el_gen_generic _ _ _ _ _ _ coreN) stripM (coreM s') in e.
       apply andb_true_iff in e as [has' _].
-      exfalso.
       rw (normal_sort_eqb_trans _ _ _ _ has'
             (normal_sort_eqb_trans _ _ _ _ (normal_sort_eqb_sym _ _ _ hs) hsb)) in hab.
       discriminate hab.
-    + destruct (nf_el_core n) eqn:coreN'.
+  - (* left: outward lift over a product *)
+    destruct K as (a & b & r & sa & xa & xb & Δ1 & Q1 & -> & hpa & hpb & hsb & dQ1).
+    destruct (whnf_form_cases whB hB0) as [[[L|L]|L]|notUpM].
+    + destruct L as (c & d & m' & -> & coreM & _).
+      destruct (nf_el_core_strip _ coreM) as [stripM _].
+      exfalso. rw el_gen_up_r in e. rw el_gen_strip_l in e. cbn [nf_strip_up nf_core_sort] in e.
+      destruct (el_gen_prod_inv _ _ _ _ _ _ _ _ _ _ e) as (? & ? & ? & ? & em & _).
+      rw stripM in em. subst m'. cbn in coreM. discriminate coreM.
+    + destruct L as (c & d & r' & sa' & xa' & xb' & Δ2 & Q2 & -> & hpc & hpd & hsd & dQ2).
+      rw el_gen_up_r in e. cbn [el_gen] in e.
+      apply andb_true_iff in e as [e e5].
+      apply andb_true_iff in e as [e e4].
+      apply andb_true_iff in e as [e e3].
+      apply andb_true_iff in e as [e1 e2].
+      pose proof e3 as e3'. apply eqb_eq in e3'.
+      pose proof (prop_relevance_eq hpa hpc e3') as eac. subst c.
+      cbn [normal_form_eqb].
+      rw e1 e2 e3 e4 e5 (inj_sop_prop sa a hpa) (inj_sop_prop sa' a hpa).
+      rw !normal_sort_eqb_refl.
+      rw (normal_sort_eqb_trans _ _ _ _ (normal_sort_eqb_sym _ _ _ hsb)
+            (normal_sort_eqb_trans _ _ _ _ hs hsd)).
+      reflexivity.
+    + destruct L as (c & d & ? & ? & ? & ? & ? & -> & _).
+      exfalso. rw el_gen_up_r in e. cbn [el_gen] in e. discriminate e.
+    + destruct (normal_form_up_cases m) as [[? [? [? ->]]]|[_ [stripM coreM]]];
+        [exfalso; eapply notUpM; reflexivity|].
+      exfalso. rw el_gen_strip_l in e. cbn [nf_strip_up nf_core_sort] in e.
+      destruct (el_gen_prod_inv _ _ _ _ _ _ _ _ _ _ e)
+        as (sa' & sb' & a' & b' & em & _ & _ & _ & eb).
+      rw stripM in em. subst m.
+      destruct (whnf_prod_form_parts hB0) as (Δ2 & B2 & d2 & ho2 & k2).
+      pose proof (normal_sort_eqb_is_propositional _ _ _ hsb) as q.
+      assert (hsb' : Sort.is_propositional sb' = false) by congruence.
+      pose proof (el_kind_out_r _ _ eq_refl _ _ _ _ _ _ _ dQ1 d2 hpa hsb' eb).
+      congruence.
+  - (* left: outward lift over a node of a movable block *)
+    destruct K as (a & b & i & mi & ma & md & id & -> & hpa & hpb & hsb & hd & ea).
+    destruct (whnf_form_cases whB hB0) as [[[L|L]|L]|notUpM].
+    + destruct L as (c & d & m' & -> & coreM & _).
+      destruct (nf_el_core_strip _ coreM) as [stripM _].
+      exfalso. rw el_gen_up_r in e. rw el_gen_strip_l in e. cbn [nf_strip_up nf_core_sort] in e.
+      destruct (el_gen_indV_inv _ _ _ _ _ _ _ _ _ e) as (? & ? & ? & em & _).
+      rw stripM in em. subst m'. cbn in coreM. discriminate coreM.
+    + destruct L as (c & d & ? & ? & ? & ? & ? & ? & -> & _).
+      exfalso. rw el_gen_up_r in e. cbn [el_gen] in e. discriminate e.
+    + destruct L as (c & d & i' & mi' & ma' & md' & id' & -> & hpc & hpd & hsd & hd' & ec).
+      rw el_gen_up_r in e. cbn [el_gen] in e.
+      apply andb_true_iff in e as [e e3].
+      apply andb_true_iff in e as [e1 e2].
+      pose proof e1 as e1'. apply eqb_eq in e1'. subst i'.
+      pose proof (declared_inductive_same hd hd') as eid. subst id' c a.
+      cbn [normal_form_eqb].
+      rw e1 e2 e3 !normal_sort_eqb_refl.
+      rw (normal_sort_eqb_trans _ _ _ _ (normal_sort_eqb_sym _ _ _ hsb)
+            (normal_sort_eqb_trans _ _ _ _ hs hsd)).
+      reflexivity.
+    + destruct (normal_form_up_cases m) as [[? [? [? ->]]]|[_ [stripM coreM]]];
+        [exfalso; eapply notUpM; reflexivity|].
+      exfalso. rw el_gen_strip_l in e. cbn [nf_strip_up nf_core_sort] in e.
+      destruct (el_gen_indV_inv _ _ _ _ _ _ _ _ _ e) as (sv & mv & av & em & _).
+      rw stripM in em. subst m.
+      destruct (indV_form_kind whB hB0) as (md' & id' & hd' & k1' & _).
+      pose proof (declared_inductive_same hd hd') as eid. subst id'.
+      pose proof (normal_sort_eqb_is_propositional _ _ _
+        (deep_type_whnf_indV_sort hB0)) as q2.
+      pose proof (normal_sort_eqb_is_propositional _ _ _ hsb) as q.
+      subst a. congruence.
+  - (* left: not a lift *)
+    destruct (normal_form_up_cases n) as [[? [? [? ->]]]|[_ [stripN coreNs]]];
+      [exfalso; eapply notUpN; reflexivity|].
+    destruct (whnf_form_cases whB hB0) as [[[L|L]|L]|notUpM].
+    + destruct L as (c & d & m' & -> & coreM & hcd & hsd & _).
+      destruct (nf_el_core_strip _ coreM) as [stripM coreSM].
+      exfalso. rw el_gen_up_r in e.
+      destruct (nf_el_core n) eqn:coreN.
+      * rw (el_gen_generic _ _ _ _ _ _ coreN) stripM coreSM in e.
+        apply andb_true_iff in e as [hsc _].
+        rw (normal_sort_eqb_trans _ _ _ _ (normal_sort_eqb_sym _ _ _ hsc)
+              (normal_sort_eqb_trans _ _ _ _ hs hsd)) in hcd.
+        discriminate hcd.
+      * destruct n; cbn in coreN; try discriminate coreN.
+        all: try (eapply notUpN; reflexivity).
+        all: first
+          [ destruct (el_gen_prod_inv _ _ _ _ _ _ _ _ _ _ e) as (? & ? & ? & ? & em & _)
+          | destruct (el_gen_indV_inv _ _ _ _ _ _ _ _ _ e) as (? & ? & ? & em & _) ];
+          rw stripM in em; subst m'; cbn in coreM; discriminate coreM.
+    + destruct L as (c & d & r' & sa' & xa' & xb' & Δ2 & Q2 & -> & hpc & hpd & hsd & dQ2).
+      exfalso. rw el_gen_up_r in e.
+      pose proof (normal_sort_eqb_is_propositional _ _ _ hsd) as q.
+      destruct (nf_el_core n) eqn:coreN.
+      * rw (el_gen_generic _ _ _ _ _ _ coreN) in e. cbn [nf_strip_up] in e.
+        apply andb_true_iff in e as [_ e].
+        destruct n; cbn in coreN, e; try discriminate coreN; discriminate e.
+      * destruct n; cbn in coreN; try discriminate coreN;
+          try (eapply notUpN; reflexivity);
+        lazymatch type of hA0 with
+        | deep_type_whnf _ _ _ (nfProd ?r ?sa ?sb ?xa ?xb) _ =>
+            cbn [el_gen] in e;
+            apply andb_true_iff in e as [_ eb];
+            destruct (whnf_prod_form_parts hA0) as (Δ1 & B1 & d1 & ho1 & k1);
+            assert (hsb' : Sort.is_propositional sb = false) by congruence;
+            pose proof (el_kind_out_l d1 dQ2 hsb' hpc eb);
+            congruence
+        | _ => cbn [el_gen] in e; discriminate e
+        end.
+    + destruct L as (c & d & i' & mi' & ma' & md' & id' & -> & hpc & hpd & hsd & hd' & ec).
+      exfalso. rw el_gen_up_r in e.
+      pose proof (normal_sort_eqb_is_propositional _ _ _ hsd) as q.
+      destruct (nf_el_core n) eqn:coreN.
+      * rw (el_gen_generic _ _ _ _ _ _ coreN) in e. cbn [nf_strip_up] in e.
+        apply andb_true_iff in e as [_ e].
+        destruct n; cbn in coreN, e; try discriminate coreN; discriminate e.
+      * destruct n; cbn in coreN; try discriminate coreN;
+          try (eapply notUpN; reflexivity);
+        lazymatch type of hA0 with
+        | deep_type_whnf _ _ _ (nfIndV ?i ?s0 ?mi ?ma) _ =>
+            cbn [el_gen] in e;
+            apply andb_true_iff in e as [e _];
+            apply andb_true_iff in e as [e1 _];
+            apply eqb_eq in e1; subst i';
+            destruct (indV_form_kind whA hA0) as (md & id & hd & k1 & _);
+            pose proof (declared_inductive_same hd hd') as eid; subst id';
+            pose proof (normal_sort_eqb_is_propositional _ _ _
+              (deep_type_whnf_indV_sort hA0)) as q1;
+            subst c; congruence
+        | _ => cbn [el_gen] in e; discriminate e
+        end.
+    + destruct (normal_form_up_cases m) as [[? [? [? ->]]]|[_ [stripM coreM]]];
+        [exfalso; eapply notUpM; reflexivity|].
+      destruct (nf_el_core n) eqn:coreN'.
       * rw (el_gen_generic _ _ _ _ _ _ coreN') stripM (coreM s') in e.
         apply andb_true_iff in e as [_ e]. exact e.
       * destruct n; cbn in coreN'; try discriminate;
@@ -703,8 +1305,10 @@ Proof.
       (deep_type_has_type Σ _ _ _ _ tB0) whB0 chΔ)
       as [[r [R [tC [wC conv]]]]|lifted];
       [|exfalso; exact (deep_type_whnf_core_not_var core hA0 lifted)].
-    destruct (deep_type_whnf_lift_core whB0 hB0) as [[whCore hCore]|lifted];
-      [|exfalso; exact (core_conv_var_node_absurd core hA0 whA0Δ wC tyA0Δ tC conv lifted)].
+    destruct (deep_type_whnf_lift_core whB0 hB0) as [[[whCore hCore]|lifted]|[isP _]];
+      [|exfalso; exact (core_conv_var_node_absurd core hA0 whA0Δ wC tyA0Δ tC conv lifted)
+       |exfalso; refine (core_conv_prod_absurd core hA0 whA0Δ wC tyA0Δ tC conv _);
+        destruct B0; try discriminate isP; reflexivity].
     pose proof (deep_type_whnf_to_type Σ _ _ _ _ whCore hCore) as tCore.
     pose proof (normal_ctx_bridge_conv wfΣ bridge conv) as convΓ.
     pose proof (compP Γ Δ A0 (lift_core B0) n (nf_strip_up m) s
@@ -720,10 +1324,25 @@ Proof.
       destruct (deep_type_whnf_product_inv Γ A0 _ _ _ _ _ s hA0)
         as [na [A1 [B1 [-> [rel [tyProd [_ [hA1 hB1]]]]]]]].
       destruct (chain_product_right bridge wfΔ tyProd whB0 ch0)
-        as [na' [sa' [sb' [A' [B' ->]]]]].
-      destruct (deep_type_whnf_product_parts hB0) as [mA [mB [-> [hA' hB']]]].
-      destruct (chain_product_collapse wfΣ hNorm hInj tyProd ch0) as [domains _].
-      pose proof (chain_product_codomains wfΣ hNorm hInj tyProd ch0) as codomains.
+        as [na' [sa' [sb' [A' [B' coreB0]]]]].
+      assert (parts : ∑ sb'' mA mB Q,
+        (nf_strip_up m = nfProd na'.(binder_relevance) sa' sb'' mA mB) ×
+        deep_type Σ Δ A' mA sa' × deep_type Σ (Δ ,, vass na' sa' A') Q mB sb'' ×
+        prod_tail Δ na' sa' sb' A' B' sb'' Q).
+      { destruct (deep_type_whnf_lift_core whB0 hB0) as [[[_ hCore]|node]|[isP _]].
+        - rw coreB0 in hCore.
+          destruct (prod_el_parts hCore) as (sb'' & mA & mB & Q & e & rest).
+          rewrite nf_strip_up_idem in e. exists sb'', mA, mB, Q. exact (e, rest).
+        - exfalso. destruct node as (? & ? & ? & ? & ? & ? & eN & _).
+          rw coreB0 in eN. discriminate eN.
+        - destruct B0; try discriminate isP. cbn [lift_core] in coreB0.
+          rewrite coreB0 in hB0. exact (prod_el_parts hB0). }
+      destruct parts as (sb'' & mA & mB & Q & stripM & hA' & hB' & tail).
+      pose proof (chain_trans ch0 (chain_lift_core
+        (normal_ctx_bridge_typing wfΣ bridge (deep_type_has_type Σ _ _ _ _ tB0)))) as ch1.
+      rw coreB0 in ch1.
+      destruct (chain_product_collapse wfΣ hNorm hInj tyProd ch1) as [domains _].
+      pose proof (chain_product_codomains wfΣ hNorm hInj tyProd ch1) as codomains.
       pose proof (deep_type_has_type Σ _ _ _ _ hA1) as tyA1.
       pose proof (normal_ctx_bridge_typing wfΣ bridge
         (deep_type_has_type Σ _ _ _ _ hA')) as tyA'.
@@ -739,23 +1358,41 @@ Proof.
         as extended.
       pose proof (normal_ctx_bridge_typing wfΣ extended
         (deep_type_has_type Σ _ _ _ _ hB')) as tyB'.
-      pose proof (chain_sort_relevance wfΣ hNorm hInj codomains
+      unshelve epose proof (chain_trans codomains (_ : Chain Σ _ B' Q)) as codomains'.
+      { destruct tail as [[eq1 eq2]|[tQ [wsb [lsb cQ]]]].
+        - rewrite eq1. apply chain_nil.
+        - eapply chain_cons;
+            [exists sb'; exact (normal_ctx_bridge_conv wfΣ extended cQ)|].
+          exact (chain_lower (normal_ctx_bridge_typing wfΣ extended tQ) wsb lsb
+            (chain_nil _ _ _)). }
+      pose proof (chain_sort_relevance wfΣ hNorm hInj codomains'
         (deep_type_has_type Σ _ _ _ _ hB1) tyB') as codRel.
-      change (relevance_of_sort codomain_sort = relevance_of_sort sb') in codRel.
+      change (relevance_of_sort codomain_sort = relevance_of_sort sb'') in codRel.
       destruct (P_prod _ _ _ _ _ pn) as [pA pB].
       pose proof (IH (nf_size n1) ltac:(rw size; cbn [nf_size]; lia) n1 pA eq_refl
         _ _ _ _ _ _ _ bridge hA1 hA' domains) as domainEl.
       pose proof (IH (nf_size n2) ltac:(rw size; cbn [nf_size]; lia) n2 pB eq_refl
-        _ _ _ _ _ _ _ extended hB1 hB' codomains) as codomainEqual.
-      apply (el_gen_prod_intro _ _ _ _ _ _ _ _ _ _ sa' sb' mA mB).
-      * cbn [nf_strip_up]. unfold eq_binder_annot in binders. now rw -binders rel.
+        _ _ _ _ _ _ _ extended hB1 hB' codomains') as codomainEqual.
+      apply (el_gen_prod_intro _ _ _ _ _ _ _ _ _ _ sa' sb'' mA mB).
+      * rw stripM. unfold eq_binder_annot in binders. now rw -binders rel.
       * now rw domRel eqb_refl.
       * now rw codRel eqb_refl.
       * exact domainEl.
       * exact codomainEqual.
     + (* A lift: lower the left side along the chain. *)
-      destruct (deep_type_whnf_up_inv Σ Γ A0 _ _ _ s hA0)
-        as [A1 [-> [_ [w [_ [l hA1]]]]]].
+      destruct (deep_type_whnf_up_cases Γ A0 _ _ _ s hA0)
+        as [[A1 [-> [_ [w [_ [l hA1]]]]]]|[isP ho]].
+      2:{ destruct (out_witness_d_whnf wfΣ hA0 whA0 ho)
+            as (p & S1 & nQ & Q & en & eS & hp & hs & hl & hQ & dQ & hc).
+          injection en as e1 e2 e3. subst p S1 nQ.
+          pose proof (chain_raise hQ
+            (PCUICWfUniverses.typing_wf_sort wfΣ (deep_type_has_type Σ _ _ _ _ tA0)) hl
+            (chain_cons (existT _ s (conv_Sym _ _ _ _ _ _ hc)) ch0)) as ch1.
+          match goal with |- el_gen ?f ?phi _ (nfUp ?s0 ?s1 ?n') ?sy ?y = true =>
+            change (el_gen f phi s0 n' sy y = true) end.
+          eapply (IH (nf_size _)); [|
+            exact (P_up _ _ _ pn)|reflexivity|exact bridge|exact dQ|exact tB0|exact ch1].
+          rw size; cbn [nf_size]; lia. }
       destruct (certified_whnf_up_body Σ Γ _ _ A1 whA0) as [whA1 _].
       pose proof (deep_type_whnf_to_type Σ _ _ _ _ whA1 hA1) as tA1.
       pose proof (chain_raise (deep_type_has_type Σ _ _ _ _ tA1) w l ch0) as ch1.

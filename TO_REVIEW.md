@@ -17504,3 +17504,1323 @@ theorems refute the new certificate for every choice of flags.
 These examples do not refute the certificate for arbitrary PCUIC guards.
 The outstanding problem is to cover open Lean recursion while preserving
 the PCUIC substitution and obligation laws.
+
+## Prop <= Type with an always stuck lift on products (specification change, TO REVIEW)
+
+Branch `explore/prop-le-type-spec`. Design note:
+`pcuic/PROP_LE_TYPE_EXPLORATION.md`. This reverses decision (d) above
+(`leq_sort` excludes Prop ≤ Type). SProp stays unrelated to Type.
+
+Changed definitions and statements of stage 1 (old text, then new text):
+
+- `Universes.leq_sort_`. Old: `sSProp, sSProp | sProp, sProp => True`,
+  `sType u, sType u' => leq_universe u u'`, otherwise `False`. New: the
+  same with the added case `sProp, sType _ => True`. `leqb_sort_` gains
+  `sProp, sType _ => true`.
+- `Universes.sort_of_product_up`. Old:
+  `leq_sort φ (Sort.sort_of_product sA sB) s' ->
+  leq_sort φ sB s' /\ eq_sort φ (Sort.sort_of_product sA s') s'`.
+  New: the same with the added hypothesis
+  `Sort.is_propositional sB = Sort.is_propositional s'`.
+- `Universes.leq_prop_is_propositonal`. Old:
+  `leq_sort φ s1 s2 -> Sort.is_propositional s1 <-> Sort.is_propositional s2`.
+  New (weakened, the other direction is false):
+  `leq_sort φ s1 s2 -> Sort.is_propositional s2 -> Sort.is_propositional s1`.
+- `PCUICCumulativitySpec.conv_up_Prod`. Old premises:
+  `lift_typing typing Σ Γ (j_vass_s na A sA)`,
+  `typing Σ (Γ ,, vass na sA A) B (tSort sB)`, `wf_sort Σ s'`,
+  `leq_sort (sort_of_product sA sB) s'`. New: the same followed by
+  `Sort.is_propositional sB = Sort.is_propositional s'`. Without it the
+  rule is unsound in the set model for a lift from `Prop` to a type sort,
+  and its right side is not well sorted.
+- `PCUICAnnotatedCumulTyping.conv_boundary_up_Prod` gains the same
+  hypothesis.
+- `PCUICArityRaise.sort_join`. Old: defined on the diagonal only
+  (`sProp, sProp`, `sSProp, sSProp`, `sType u, sType v`). New: also
+  `sProp, sType v => Some (sType v)` and `sType u, sProp => Some (sType u)`.
+
+Still to change in later stages (not done, see the note): the derivation
+rule `dn_up_prod` and the new weak head normal form `dn_whnf_up_prod`
+(this changes the MEANING of the assumed statements `DeepNormalizationIn`
+and `DeepTypeCtorInjStatement`, whose text is unchanged), the comparison
+`el_gen` and `normal_form_eqb` (kind test on codomain sorts),
+`cod_raise`, `prod_cod_chain_of`, `lagree`, `lift_whnf`,
+`leq_sort_kind`, `chain_sort_kind`, `direct_below_propositional`,
+`sort_family_join`, `leq_sort_family`, `template_sort_join`,
+`leq_sort_propositional` (set model).
+
+### Stage 2 (second session): changed statements, old then new
+
+Compiled unless said otherwise (pcuic is NOT green, see the note).
+
+- `PCUICNormalSound.deep_normal_whnf_lambda_inv`. Old conclusion:
+  `∑ na Dom Cod, T = tProd na sa sb Dom Cod × nT = nfProd r sa sb nDom nCod × ...
+  × Σ ⨾ Γ ⊢ tProd na sa sb Dom Cod : tSort S × normal_sort_eqb Σ S (sort_of_product sa sb) = true × ...`.
+  New conclusion: `∑ na Dom Cod S0, raises Σ Γ (tProd na sa sb Dom Cod) T ×
+  nf_strip_up nT = nfProd r sa sb nDom nCod × ...` with the product sorted at
+  `S0` (the remaining components unchanged). A lambda may now be normal at a
+  stuck lift of a product. The old statement, with the extra hypothesis
+  `is_up T = false`, is the new lemma `deep_normal_whnf_lambda_inv_core`.
+  The temporary `Admitted` (WIP_STAGE2) is gone.
+- `PCUICChainCollapse.whnf_up_retarget`. Old:
+  `whnf (tUp a b R) -> normal_sort_eqb Σ a c = false -> whnf (tUp a c R)`.
+  New: one more hypothesis
+  `(is_prod R = true -> Sort.is_propositional a <> Sort.is_propositional c)`.
+- `PCUICChainCollapse.lagree`. Old: an indexed inductive whose product
+  constructor relates two `tProd` directly and whose core constructor asks
+  `is_prod T = false`. New: `lagree_gen (k : bool) Γ T U`, every constructor
+  stated through `lift_core T` and `lift_core U`; the product constructor
+  has the new premise `kind_rel k sB sB'` (equal kinds of the codomain sorts
+  when `k = true`); `lagree := lagree_gen true`. New definitions `kind_rel`,
+  `prod_kind_hyp`. `lagree_same_core` lost its `is_prod` side conditions.
+  `lagree_conv`, `lift_whnf`, `chain_collapse` take the flag and
+  `prod_kind_hyp k`; `chain_lagree_gen` is the old proof, `chain_lagree`
+  (same statement as before) is its instance at `true`.
+- New lemmas in `PCUICChainCollapse`: `eq_sort_kind`, `kind_product`,
+  `prod_conv_agree`, `conv_whnf_not_prod`, `lagree_prod_step`,
+  `sort_typed_wf`, `sort_typed_kind`, `ctor_agree_sort_r`,
+  `chain_sort_end_kind`, `prod_typed_kind`, `prod_kind_true`, and
+  `chain_product_kind : Σ ⨾ Γ ⊢ tProd na sA sB A B : tSort s0 ->
+  Chain Σ Γ (tProd na sA sB A B) (tProd na' sA' sB' A' B') ->
+  Sort.is_propositional sB = Sort.is_propositional sB'`.
+- `PCUICProductChains.cod_raise`: new last hypothesis
+  `Sort.is_propositional s0 = Sort.is_propositional s1`.
+- `PCUICProductChains.prod_cod_chain_of`. Old:
+  `lift_typing .. -> Chain Σ (Γ ,, vass na sA A) B B' -> forall sB sB',
+  B : tSort sB -> B' : tSort sB' -> Chain Σ Γ (tProd na sA sB A B) (tProd na sA sB' A B')`.
+  New: two more hypotheses `Sort.is_propositional sB = false` and
+  `Sort.is_propositional sB' = false`. The old statement is false across
+  kinds. The case of two propositional codomains is OPEN: it needs
+  `tUp Prop M X ≡ tUp Prop M P : tSort M -> X ≡ P : tSort Prop`, which the
+  assumed `DeepTypeCtorInjStatement` does not give in its `dtca_Ind_irr`
+  case. New: `lconv`, `lconv_refl`, `lconv_chain`, `super_not_propositional`.
+- `PCUICTowerNormal.tower_prod_whnf`. Old conclusion `X = tProd na a b D C`.
+  New conclusion: that, or `X = tUp s s' (tProd na a b D C)` with
+  `Sort.is_propositional s <> Sort.is_propositional s'`. New
+  `tower_sort_not_propositional` and `tower_arity_whnf` (the old conclusion
+  for a typed tower over an arity).
+- `PCUICNormalStructuralComplete.chain_product_right`. Old conclusion
+  `T = tProd na' sa' sb' A' B'`. New: `lift_core T = tProd na' sa' sb' A' B'`.
+  New `chain_lift_core`. (Edited, not yet compiled.)
+- `PCUICDeepNormalDeterminism`: proofs only (`whnf_no_step_of_whne`,
+  `whnf_sort_type_no_step`, the determinism induction).
+
+FALSE under the stage 2 design (superseded, see the outward rule below): `erasure_normal_determinism`
+(`PCUICErasureNormalDeterminism`), in its `nj_type` clause. See the
+counterexample in the design note.
+
+### Outward rule (third session): changed statements, old then new
+
+The always stuck design of stage 2 is replaced by the outward rule: a lift
+out of `Prop` under a binder is convertible to the lift of the product. The
+kind test of stage 2 in the comparison is undone.
+
+- NEW constructor `PCUICCumulativitySpec.conv_prod_up_out`, placed after
+  `conv_up_Prod` (no old text):
+  ```
+  | conv_prod_up_out : forall na A Q sA sB s'',
+      lift_typing typing Σ Γ (j_vass_s na A sA) ->
+      typing Σ (Γ ,, vass na sA A) Q (tSort sB) ->
+      Sort.is_propositional sB = true ->
+      wf_sort Σ s'' ->
+      Sort.is_propositional s'' = false ->
+      leq_sort (global_ext_constraints Σ) sB s'' ->
+      Σ ⨾ Γ ⊢ tProd na sA s'' A (tUp sB s'' Q)
+          ≡ tUp sB (Sort.sort_of_product sA s'') (tProd na sA sB A Q)
+          : tSort (Sort.sort_of_product sA s'')
+  ```
+  Both induction principles (`convSpec0_ind_all` and the dependent one) and
+  the combined size principle of `PCUICCumulSize` gain the matching case,
+  right after the case of `conv_up_Prod`. New boundary lemma
+  `PCUICAnnotatedCumulTyping.conv_boundary_prod_up_out`.
+- `conv_up_Prod` keeps the kind premise of stage 1 (unchanged here).
+- `PCUICNormalForms.el_gen`, `PCUICNormalFormEquality.normal_form_eqb`,
+  `el_gen_prod_inv`, `el_gen_prod_intro`: back to the committed text (the
+  kind test of stage 2 on codomain sorts is removed; no net change against
+  the branch point).
+- `PCUICErasureNormalDeterminism`: back to the committed text.
+- `PCUICProductChains.cod_raise`: back to the ORIGINAL statement
+  `lift_typing typing Σ Γ (j_vass_s na A sA) -> Σ ⨾ Γ ,, vass na sA A ⊢ B : tSort s0 ->
+  wf_sort Σ s1 -> leq_sort (global_ext_constraints Σ) s0 s1 ->
+  Chain Σ Γ (tProd na sA s0 A B) (tProd na sA s1 A (tUp s0 s1 B))`
+  (the stage 2 hypothesis `Sort.is_propositional s0 = Sort.is_propositional s1`
+  is gone). The stage 2 lemma is kept as `cod_raise_same`; the cross kind case
+  is the new `cod_raise_out`, proved with `conv_prod_up_out`. New `sop_prop`.
+- `PCUICProductChains.prod_cod_chain_of`: back to the ORIGINAL statement
+  (the two stage 2 hypotheses `Sort.is_propositional sB = false` and
+  `Sort.is_propositional sB' = false` are gone) and the original proof.
+- `PCUICChainCollapse.lagree`: the stage 2 flag is removed. Stage 2:
+  `lagree_gen (k : bool) Γ T U` with the premise `kind_rel k sB sB'` in the
+  product constructor and `lagree := lagree_gen true`. New: a plain inductive
+  `lagree Γ T U`, constructors stated through `lift_core` as in stage 2,
+  without the kind premise. `lagree_conv`, `lift_whnf`, `chain_collapse`,
+  `prod_conv_agree`, `lagree_prod_step` lose the flag and the hypothesis
+  `prod_kind_hyp k`; `chain_lagree_gen` is renamed `chain_lagree`.
+- REMOVED from `PCUICChainCollapse`: `kind_rel`, `kind_rel_of_eq`,
+  `kind_rel_trans`, `prod_kind_hyp`, `prod_kind_false`, `prod_kind_true`
+  (true but useless without the flag) and `chain_product_kind`, which is
+  FALSE with the outward rule: `cod_raise_out` is a chain from
+  `tProd na sA sB A Q` (`sB` propositional) to `tProd na sA s'' A (tUp sB s'' Q)`
+  (`s''` not propositional).
+- `PCUICNormalStructuralComplete`: the use of `chain_product_kind` and the
+  kind premise of `el_gen_prod_intro` are removed; `chain_product_right`
+  keeps its stage 2 statement (`lift_core T = tProd ...`).
+
+The assumed statements `DeepTypeCtorInjStatement` (`deep_type_ctor_agree`,
+constructor `dtca_Prod`) and `DeepNormalizationIn` are NOT edited. With the
+new rule `DeepTypeCtorInjStatement` is refuted as stated: the two sides of
+`conv_prod_up_out` are weak head normal (the right side by
+`dn_whnf_up_prod`), convertible, and no constructor of
+`deep_type_ctor_agree` relates a product to a lift of a product. Its
+restatement (`dtca_Prod` through `lift_pair`) awaits a ruling.
+
+#### Outward rule, later changes of the third session
+
+- `pcuic/theories/Typing/PCUICSubstCongr.v`, `typing_subst_congr_all`: one more
+  unit case for `conv_prod_up_out` (no statement change).
+- `pcuic/theories/Conversion/PCUICNormalSound.v`, NEW lemmas (compiled):
+  `prod_lifted_mixed` (the comparison of two lifted products when the left
+  codomain sort is propositional and the right one is not, by
+  `prod_domain_swap` in `Prop`, `conv_prod_up_out`, `conv_Prod`,
+  `conv_up_Prod`) and `prod_lifted_upper`, with conclusion
+  `Σ ⨾ Γ ⊢ tUp (sop sa sb) U (tProd na sa sb Dom Cod) ≡ tUp (sop sa' sb') U (tProd na' sa' sb' Dom' Cod') : tSort U`
+  and no kind hypothesis. `deep_type_el_prod_upper` and the lambda case of
+  the comparison use it; their statements are the committed ones (the stage 2
+  kind component `eKind` is gone from their proofs).
+- `pcuic/theories/Conversion/PCUICProductChains.v`: the stage 2 lemmas `lconv`,
+  `ctrans`, `lconv_refl`, `lconv_chain` are removed (no user left);
+  `super_not_propositional` stays.
+- `pcuic/theories/Conversion/PCUICComputationalNormalSound.v`,
+  `up_prod_step_comparison_sound`, RESTATED. Old:
+  `normal_sort_eqb Σ s (Sort.sort_of_product sA sB) = true -> Σ ⨾ Γ ⊢ tUp s s' (tProd na sA sB A B) : T -> Σ ⨾ Γ ⊢ tUp s s' (tProd na sA sB A B) ≡ tProd na sA s' A (tUp sB s' B) : T`.
+  New: the same with the extra second hypothesis
+  `Sort.is_propositional s = Sort.is_propositional s'` (the kind premise of
+  `dn_up_prod`). `comp_residuals` gets a branch `dn_whnf_up_prod ... => unit`.
+- `pcuic/theories/Conversion/PCUICComputationalNormalComparison.v`:
+  `comp_up_whnf_inner` gets the case of a stuck lifted product (statement
+  unchanged); `comp_type_el_prod_upper` and `comp_whnf_lambda_comparison` go
+  through `prod_lifted_upper` (statements unchanged). NOT DONE:
+  `comp_deep_normal_whnf_lambda_inv` still concludes `T = tProd ...`, which is
+  false for a lambda normalized at a stuck lifted product; it must be restated
+  like `deep_normal_whnf_lambda_inv` (through `raises` and `nf_strip_up`).
+  The file does not compile.
+- `pcuic/theories/Conversion/PCUICNormalStructuralComplete.v`:
+  `chain_core_right` proof adapted to `lagree` reading `lift_core`.
+  NOT DONE, the file does not compile: `deep_type_whnf_up_core` (the body of
+  a weak head normal lift is a core form) is FALSE since `dn_whnf_up_prod`,
+  and `el_eqb_strict_at_sort` is FALSE with the outward rule (see the note
+  `pcuic/PROP_LE_TYPE_EXPLORATION.md`, last section).
+
+### (C') with `nf_prod` and the weakened injectivity W2 (eighth and ninth sessions): changed statements, old then new
+
+Base: the state after "steps 1 and 2" (patch `wip-outward.patch`), not the
+orientation in the certificates. Compiled through
+`PCUICNormalDerivationTests.v` and `PCUICNormalInjectivity.v`; later files
+are NOT rebuilt (pcuic is not green). Design: last two sections of
+`pcuic/PROP_LE_TYPE_EXPLORATION.md`.
+
+**APPROVED WEAKENING OF AN ASSUMED STATEMENT (approved by the user for this
+text only).** `PCUICNormalInjectivity.DeepTypeCtorInjStatement`. Old:
+
+    forall Γ A B s s' S,
+      whnf Σ Γ A -> whnf Σ Γ B ->
+      Σ ⨾ Γ ⊢ A : tSort s -> Σ ⨾ Γ ⊢ B : tSort s' ->
+      Σ ⨾ Γ ⊢ A ≡ B : tSort S ->
+      deep_type_ctor_agree Σ Γ A B.
+
+New (W2), the same with two added hypotheses:
+
+    forall Γ A B s s' S,
+      whnf Σ Γ A -> whnf Σ Γ B ->
+      out_head_normal Σ Γ A -> out_head_normal Σ Γ B ->
+      Σ ⨾ Γ ⊢ A : tSort s -> Σ ⨾ Γ ⊢ B : tSort s' ->
+      Σ ⨾ Γ ⊢ A ≡ B : tSort S ->
+      deep_type_ctor_agree Σ Γ A B.
+
+with the new definitions
+
+    Definition is_prod (t : term) : bool :=
+      match t with tProd _ _ _ _ _ => true | _ => false end.
+    Definition out_head_normal Σ Γ (A : term) : Type :=
+      (is_prod A = false) +
+      (∑ n s nS S, deep_normal Σ Γ A n (tSort s) nS S × (nf_out n = false)).
+
+`deep_normal` is the certified one (`PCUICNormalCertificate`), already a
+dependency of the file: no reordering was needed for the statement.
+`deep_type_ctor_agree` and `DeepNormalizationIn` are unchanged in text. The
+MEANING of `DeepNormalizationIn` changes through the rules below (forms of
+products are `nf_prod`).
+
+Other changed definitions and statements:
+
+- `PCUICNormalForms.nf_up`. Old: `nf_up s s' (nfIndV i _ m a) = nfIndV i s' m a`,
+  otherwise `nfUp s s' n`. New: on `nfIndV` the result is `nfIndV i s' m a`
+  only if `eqb (Sort.is_propositional s) (Sort.is_propositional s')`, else
+  `nfUp s s' n`.
+- `PCUICNormalForms.nf_up_nfUp_inv`. Old conclusion:
+  `(s = t /\ s' = t' /\ n = m) /\ nf_is_indV_pre n = false`. New:
+  `(s = t /\ s' = t' /\ n = m) /\ (nf_is_indV_pre n = false \/ Sort.is_propositional s <> Sort.is_propositional s')`.
+  (`nf_up_indV_inv` keeps its statement.)
+- New in `PCUICNormalForms`: `nf_out`, `nf_prod` (text of the note),
+  `nf_prod_not_out`, `nf_prod_out`, `nf_out_nf_prod`, `nf_up_same_kind`,
+  `nf_out_nf_up`.
+- `dn_type_prod`, `dn_normal_prod` (both twins, `PCUICDeepNormal` and
+  `PCUICNormalCertificate`). Old form in the conclusion:
+  `nfProd na.(binder_relevance) sA sB nA nB`. New:
+  `nf_prod na.(binder_relevance) sA sB nA nB`. No new premise.
+- `dn_normal_fun` (both twins): the type form index changes in the same way.
+- `PCUICDeepNormal.dn_neutral_app` (plain twin only; NOT in the note).
+  Old premise: `normal_form_eqb Σ nTf (nfProd na.(binder_relevance) sA sB nA nB) = true`.
+  New: `normal_form_eqb Σ nTf (nf_prod na.(binder_relevance) sA sB nA nB) = true`.
+  Reason: the form of the function type is now computed by `dn_type_prod`
+  with `nf_prod`, so the old premise fails at a type `Π A (tUp p S Q)`.
+- New in `PCUICNormalSyntax`: `prop_lift`.
+- `PCUICNormalInjectivity`, section `TypeCtorInjectivityConsequences`. Old
+  context: `{cf gc Σ} (hInj : DeepTypeCtorInjStatement Σ)`. New context:
+  `{positivity_criterion} {positivity_stable} {cf gc gcc Σ} (wfΣ : wf Σ)
+  (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)`.
+  EVERY wrapper of the section therefore gains the hypotheses `wfΣ`,
+  `hNorm`, `gcc` and the positivity instances (callers in later files are
+  not adapted).
+- `type_ctor_inj_product_left`. Old conclusion:
+  `∑ na' sA' sB' A' B', (Y = tProd na' sA' sB' A' B') × eq_binder_annot na na' × relevance_of_sort sA = relevance_of_sort sA' × wf_sort Σ sA' × relevance_of_sort sB = relevance_of_sort sB' × wf_sort Σ sB' × Chain Σ Γ A A' × Chain Σ (Γ ,, vass na sA A) B B'`.
+  New: `(the old conclusion) + prod_up_agree Σ Γ (tProd na sA sB A B) Y`.
+- `type_ctor_inj_sort`, `type_ctor_inj_ind_left`,
+  `type_ctor_inj_product_injective`, `type_ctor_inj_prod_not_ind`,
+  `type_ctor_inj_ind_not_prod`, `type_ctor_inj_ind_injective`,
+  `type_ctor_inj_ind_same`: statements unchanged apart from the section
+  hypotheses; no `whnf` hypothesis added.
+- New: `prod_up_agree` (with one more variable than the note, `pB`, the
+  codomain annotation of the product under the lift, propositional),
+  `out_wit`, `out_witness`, `prod_form`, `out_head_cases`,
+  `type_ctor_inj_out` (theorem 3.1), `prod_free_head`,
+  `type_ctor_inj_prod_free` (corollary 3.2).
+- File split, no statement change: `chain_weakening` through
+  `End CtxTransport` moved from `PCUICNormalSound.v` to the new
+  `PCUICChainCtxTransport.v` (listed before `PCUICNormalInjectivity.v`,
+  re-exported by `PCUICNormalSound.v`); `is_prod` moved from
+  `PCUICChainCollapse.v` to `PCUICNormalInjectivity.v`.
+
+Not done at the end of the ninth session: `PCUICNormalCertificateRename.v`
+and everything after `PCUICNormalInjectivity.v`.
+
+### Neutrals at a lifted propositional product (tenth session): NEW CERTIFICATE RULES, affecting the meaning of an assumed statement
+
+FLAG: the five rules below are new constructors of BOTH derivation
+inductives (`normal_derivation` in `PCUICDeepNormal.v`,
+`certified_derivation` in `PCUICNormalCertificate.v`, placed at the end,
+after `dn_whnf_up_prod`). The text of `DeepNormalizationIn` is unchanged,
+but it quantifies over these inductives, so its MEANING changes: it now
+promises less (a derivation may use the new rules). They need review as a
+change to an assumed statement.
+
+Why they are needed. With `conv_prod_up_out` a term can be typed both at
+`tProd na sA S A (tUp p S Q)` and at `tUp p S1 (tProd na sA p A Q)`
+(`p` propositional, `S` not, `S1 = sort_of_product sA S`), and by
+`type_Lower` also at `tProd na sA p A Q`. A variable declared at one of
+these types and applied with an annotation written at another one had no
+derivation: `dn_neutral_app` wants the head's type to be a product whose
+sort is the annotation's product sort, and `dn_spine_cons` wants the
+incoming type to reduce to a product. The lift `tUp p S1 (tProd ..)` is
+stuck (`dn_whnf_up_prod`). The rules do NOT change the type a neutral is
+read at (no lowering rule for neutrals at a lifted product was added, so
+`neutral_types_related` and `strip_ind_up` are unchanged); each is an
+application or spine step selected by the shape of the head's type and
+by the kind of the annotation's codomain sort, which is what keeps the
+derivation deterministic (`normal_derivation_determinism` is proved with
+them). The recorded form is in every case the ordinary
+`nfApp r sA sB nf nA nB narg` (or `nfArg`) of the node's own annotation,
+exactly as in `dn_neutral_app`; forms of one term read through two of
+these types differ only in the stored codomain sort and by a lift on the
+stored codomain, which `normal_form_eqb` already ignores for `nfApp` and
+`nfLambda` (codomains are compared by `el_gen`, sorts by relevance, and
+`sProp` and `sType` are both relevant). `normal_form_eqb` is NOT changed.
+
+Plain texts (`PCUICDeepNormal.v`); the certified twins add the typing
+premises listed after each.
+
+N1, head at a lifted propositional product, propositional annotation
+(the head is lowered as `type_Lower` types it):
+
+```
+| dn_neutral_app_lower Γ na sA sB A B f a S nf nA nB narg na' sA' p pB A' Q' nTf narg' nA' :
+    normal_derivation (nj_whne Γ (tApp na sA sB A B f a)) ->
+    isFixApp f = false -> isSortRel sA na.(binder_relevance) ->
+    wf_sort Σ S ->
+    normal_sort_eqb Σ p (Sort.sort_of_product sA sB) = true ->
+    Sort.is_propositional p = true -> Sort.is_propositional S = false ->
+    Sort.is_propositional sB = true ->
+    normal_derivation (nj_neutral Γ f nf (tUp p S (tProd na' sA' pB A' Q')) S) ->
+    normal_derivation (nj_type Γ (tProd na' sA' pB A' Q') nTf p) ->
+    normal_derivation (nj_type Γ A nA sA) ->
+    normal_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
+    normal_form_eqb Σ nTf (nf_prod na.(binder_relevance) sA sB nA nB) = true ->
+    normal_derivation (nj_normal Γ a narg A nA sA) ->
+    normal_derivation (nj_normal Γ a narg' A' nA' sA') ->
+    normal_derivation (nj_neutral Γ (tApp na sA sB A B f a)
+      (nfApp na.(binder_relevance) sA sB nf nA nB narg)
+      (Q'{0 := a}) pB)
+```
+
+Certified twin: `lift_typing typing Σ Γ (j_vass_s na A sA)`, the three
+kind premises, `typing Σ Γ (tProd na' sA' pB A' Q') (tSort p)`,
+`wf_sort Σ S`, `leq_sort p S`,
+`convSpec0 typing Σ Γ (tProd na' sA' pB A' Q') (tProd na sA sB A B) (tSort (sort_of_product sA sB))`,
+`typing Σ Γ (tApp na sA sB A B f a) (Q'{0 := a})`,
+`typing Σ Γ (Q'{0 := a}) (tSort pB)`.
+
+N2, head at a lifted propositional product, annotation at a non
+propositional codomain sort (the two types are the two sides of
+`conv_prod_up_out`, which have one form, so the comparison of
+`dn_neutral_app` is kept; the result is the lifted instance):
+
+```
+| dn_neutral_app_up Γ na sA sB A B f a S nf nA nB narg na' sA' p pB A' Q' nTf narg' nA' :
+    normal_derivation (nj_whne Γ (tApp na sA sB A B f a)) ->
+    isFixApp f = false -> isSortRel sA na.(binder_relevance) ->
+    wf_sort Σ S ->
+    normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+    Sort.is_propositional p = true -> Sort.is_propositional pB = true ->
+    Sort.is_propositional S = false -> Sort.is_propositional sB = false ->
+    normal_derivation (nj_neutral Γ f nf (tUp p S (tProd na' sA' pB A' Q')) S) ->
+    normal_derivation (nj_type Γ (tUp p S (tProd na' sA' pB A' Q')) nTf S) ->
+    normal_derivation (nj_type Γ A nA sA) ->
+    normal_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
+    normal_form_eqb Σ nTf (nf_prod na.(binder_relevance) sA sB nA nB) = true ->
+    normal_derivation (nj_normal Γ a narg A nA sA) ->
+    normal_derivation (nj_normal Γ a narg' A' nA' sA') ->
+    normal_derivation (nj_neutral Γ (tApp na sA sB A B f a)
+      (nfApp na.(binder_relevance) sA sB nf nA nB narg)
+      (tUp pB sB (Q'{0 := a})) sB)
+```
+
+Certified twin: `lift_typing`, the four kind premises,
+`convSpec0 typing Σ Γ (tUp p S (tProd na' sA' pB A' Q')) (tProd na sA sB A B) (tSort (sort_of_product sA sB))`,
+`typing Σ Γ (tApp na sA sB A B f a) (tUp pB sB (Q'{0 := a}))`,
+`typing Σ Γ (tUp pB sB (Q'{0 := a})) (tSort sB)`.
+
+N3, head at a product of a non propositional sort, propositional
+annotation (NOT in the sketch of the eighth session; the head is lowered
+through `conv_prod_up_out`; the head type's form is compared with the
+form of the lifted annotation):
+
+```
+| dn_neutral_app_low Γ na sA sB A B f a S nf nA nB narg na' sA' sB' A' B' nTf narg' nA' :
+    normal_derivation (nj_whne Γ (tApp na sA sB A B f a)) ->
+    isFixApp f = false -> isSortRel sA na.(binder_relevance) ->
+    wf_sort Σ S ->
+    Sort.is_propositional sB = true -> Sort.is_propositional S = false ->
+    leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA sB) S ->
+    normal_derivation (nj_neutral Γ f nf (tProd na' sA' sB' A' B') S) ->
+    normal_derivation (nj_type Γ (tProd na' sA' sB' A' B') nTf S) ->
+    normal_derivation (nj_type Γ A nA sA) ->
+    normal_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
+    normal_form_eqb Σ nTf
+      (nfUp (Sort.sort_of_product sA sB) S
+        (nfProd na.(binder_relevance) sA sB nA nB)) = true ->
+    normal_derivation (nj_normal Γ a narg A nA sA) ->
+    normal_derivation (nj_normal Γ a narg' A' nA' sA') ->
+    normal_derivation (nj_neutral Γ (tApp na sA sB A B f a)
+      (nfApp na.(binder_relevance) sA sB nf nA nB narg)
+      (B'{0 := a}) sB')
+```
+
+Certified twin: `lift_typing`, the two kind premises, `wf_sort Σ S`,
+`leq_sort (sort_of_product sA sB) S`,
+`convSpec0 typing Σ Γ (tProd na' sA' sB' A' B') (tUp (sort_of_product sA sB) S (tProd na sA sB A B)) (tSort S)`,
+`typing Σ Γ (tApp na sA sB A B f a) (B'{0 := a})`,
+`typing Σ Γ (B'{0 := a}) (tSort sB')`.
+
+N4 and N5, the spine twins of N2 and N1 (`dn_spine_cons` itself already
+covers the case of N3, since it has no sort premise beyond relevance).
+They are `dn_spine_cons` with the reduction premise and the type of the
+tail changed, and four kind premises added:
+
+```
+| dn_spine_cons_up Γ h a args nA nB narg nargs T' T nT sT na' sA' p pB A' Q' nA' narg' :
+    relevance_of_sort sT =
+      relevance_of_sort (Sort.sort_of_product a.(aa_sdom) a.(aa_scod)) ->
+    Sort.is_propositional p = true -> Sort.is_propositional pB = true ->
+    Sort.is_propositional sT = false ->
+    Sort.is_propositional a.(aa_scod) = false ->
+    normal_derivation (nj_type Γ T nT sT) ->
+    isSortRel a.(aa_sdom) a.(aa_name).(binder_relevance) ->
+    normal_derivation (nj_type Γ a.(aa_dom) nA a.(aa_sdom)) ->
+    normal_derivation (nj_type (Γ ,, vass a.(aa_name) a.(aa_sdom) a.(aa_dom))
+      a.(aa_cod) nB a.(aa_scod)) ->
+    normal_type_el_eqb Σ sT nT (Sort.sort_of_product a.(aa_sdom) a.(aa_scod))
+      (nfProd a.(aa_name).(binder_relevance) a.(aa_sdom) a.(aa_scod) nA nB) = true ->
+    normal_derivation (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
+    normal_derivation (nj_red_type Γ T (tUp p sT (tProd na' sA' pB A' Q')) sT) ->
+    normal_derivation (nj_type Γ A' nA' sA') ->
+    normal_derivation (nj_normal Γ a.(aa_arg) narg' A' nA' sA') ->
+    normal_derivation (nj_spine Γ
+      (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod)
+        h a.(aa_arg))
+      (tUp pB a.(aa_scod) (Q'{0 := a.(aa_arg)})) args nargs T') ->
+    normal_derivation (nj_spine Γ h T
+      (a :: args)
+      (nfCons (nfArg a.(aa_name).(binder_relevance)
+        a.(aa_sdom) a.(aa_scod) nA nB narg) nargs) T')
+```
+
+`dn_spine_cons_lower` is the same text with
+`Sort.is_propositional a.(aa_scod) = true` and the tail spine at
+`Q'{0 := a.(aa_arg)}` in place of `tUp pB a.(aa_scod) (Q'{0 := a.(aa_arg)})`.
+The certified twins carry, as `dn_spine_cons` does, `typing Σ Γ h T`,
+`typing Σ Γ h (tProd a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod))`
+and the typing of the application at the type of the tail, and no
+`isSortRel` and `normal_type_el_eqb` premises.
+
+Justification of soundness (compiled: `PCUICNormalSound.v` builds with
+the five rules, its application and spine comparison theorems go through
+the rule independent inversions `normal_derivation_neutral_app_inv` and
+`normal_derivation_spine_inv`, which have a case per new rule): in each rule the certified twin carries the typing of the
+conclusion and a `convSpec0` between the head's type (or its lowering,
+or the lift of the annotation) and the annotation's product, which is
+the same data `dn_neutral_app` carries; the plain twin replaces it by
+the comparison of forms. Compiled evidence: the tests `o_app_u_p`,
+`o_app_u_S`, `o_app_t_S`, `o_app_t_p`, `o_napp_eqb` and the lambda pair
+`o_f_at_t`, `o_f_at_u`, `o_lam_eqb` in `PCUICNormalDerivationTests.v`.
+
+### Tenth session: changed statements, old then new
+
+- `ren_type_prod`, `ren_normal_prod`, `ren_normal_fun`
+  (`PCUICNormalCertificateRename.v`): in the conclusion,
+  old `rename_nf g (nfProd na.(binder_relevance) sA sB nA nB)`,
+  new `rename_nf g (nf_prod na.(binder_relevance) sA sB nA nB)`
+  (the rules they rename now conclude with `nf_prod`).
+- New lemmas, no old text: `rename_nf_nf_prod`, `ren_neutral_app_lower`,
+  `ren_neutral_app_up`, `ren_neutral_app_low`, `ren_spine_cons_up`,
+  `ren_spine_cons_lower` (`PCUICNormalCertificateRename.v`);
+  `normal_sort_eqb_is_propositional`, `normal_sort_eqb_propositional_eq`,
+  `normal_form_eqb_nf_prod` (`PCUICNormalForms.v`); `el_sort_nf_prod_false`,
+  `red_from_out_up`, `stuck_type_head`, `red_from_stuck_type_head`,
+  `strip_ind_up_stuck_type_head`, `neutral_types_related_stuck`,
+  `stuck_out_up`, `sort_of_product_propositional`, `product_kind_clash`
+  (`PCUICDeepNormalDeterminism.v`).
+- No statement of `PCUICDeepNormalDeterminism.v` changed: the determinism
+  theorem and `type_whnf_product_unique` keep their texts and are proved
+  with `nf_prod` and the five rules.
+- `rename_nf_nf_up` (`PCUICNormalRenaming.v`): statement unchanged, proof
+  repaired for the kind test in `nf_up`.
+- `PCUICNormalSound.v`, soundness with `nf_prod` and the five rules
+  (compiles). Changed statements:
+  - `deep_normal_whnf_lambda_inv_core`: conclusion component
+    old `nT = nfProd r sa sb nDom nCod`,
+    new `nT = nf_prod r sa sb nDom nCod`.
+  - `deep_normal_whnf_lambda_inv`: conclusion component
+    old `nf_strip_up nT = nfProd r sa sb nDom nCod`,
+    new `nf_strip_up nT = nf_strip_up (nf_prod r sa sb nDom nCod)`.
+  - `deep_type_whnf_up_inv` (the old statement is FALSE now: the product
+    `tProd na sA sB A (tUp p sB Q)` has the form
+    `nfUp p (sop sA sB) (nfProd ..)`): gains `gcc` and `wfΣ : wf Σ`;
+    old conclusion `∑ A, T = tUp s s' A × Σ ⨾ Γ ⊢ tUp s s' A : tSort S ×
+    wf_sort Σ s' × normal_sort_eqb Σ S s' = true × leq_sort .. s s' ×
+    deep_type_whnf Σ Γ A nA s`,
+    new conclusion `(that same sigma type) + (nf_out (nfUp s s' nA) = true)`.
+  - `deep_normal_whnf_up_shape`: old conclusion `∑ B S U, t = tUp s s' B ×
+    raises Σ Γ (tSort S) A × deep_normal_whnf Σ Γ t (nfUp s s' nB)
+    (tSort S) (nfSort S) U`, new conclusion `∑ S U, raises Σ Γ (tSort S) A ×
+    deep_normal_whnf Σ Γ t (nfUp s s' nB) (tSort S) (nfSort S) U` (the
+    term need not be a lift).
+  - `deep_normal_whnf_up_as_type`: old `deep_normal_whnf Σ Γ (tUp s s' B)
+    (nfUp s s' nB) (tSort S) (nfSort S) U -> deep_type_whnf Σ Γ
+    (tUp s s' B) (nfUp s s' nB) S`, new the same with an arbitrary term
+    `t` in place of `tUp s s' B`.
+  - `deep_normal_up_reduction_certificate`: old conclusion `∑ t' A' B S U,
+    deep_red_type .. × deep_red_term .. × t' = tUp s s' B × whnf Σ Γ t' ×
+    raises .. × deep_normal_whnf ..`, new conclusion without `B` and
+    without the component `t' = tUp s s' B`.
+  - Statements unchanged, proofs with a new case for an outward lift
+    (through `out_witness_d`): `deep_type_up_context_comparison`,
+    `deep_type_whnf_strip_up_conv`, `deep_type_el_up_upper`,
+    `deep_normal_up_context_comparison`; `normal_derivation_neutral_app_inv`
+    and `normal_derivation_spine_inv` have a case per new rule.
+  - New lemmas, no old text: `normal_atom_nf_prod`, `neutral_nf_nf_prod`,
+    `app_function_typing_lower`, `app_function_typing_low`,
+    `sort_of_product_not_propositional`, `deep_type_out_lift_conv`.
+- `PCUICNormalInjectivity.v`, new, no old text: `out_witd`,
+  `out_witd_of_lift`, `out_predd`, `out_witness_d_gen`, `out_witness_d`,
+  `out_witness_d_whnf` (a type whose form is an outward lift is
+  convertible to the lift of a proposition that has the body form).
+- `PCUICNormalForms.v`, new, no old text: `nf_up_shape`, `nf_prod_shape`,
+  `nf_prod_nfProd_inv`, `nf_prod_nfUp_inv`, tactics `nf_up_cases`,
+  `nf_prod_cases`, `nf_prod_absurd`; the tactic `nf_up_absurd` now also
+  discharges absurd equations on `nf_prod`.
+
+#### PCUICChainCollapse.v (tenth session, compiled)
+
+All uses of the assumed injectivity now go through `type_ctor_inj_out`
+(W2), by four local wrappers: `inj_free_l` and `inj_free_r` (one side has
+no product at its head, class (a)), `inj_noprod` (neither side is a
+product), `inj_same` (reflexive use in `lift_whnf`: the mixed agreement
+would make one term both a product and a lift). Changed statements:
+
+- `prod_conv_agree`. Old: `whnf Σ Γ (tProd na sA sB A B) -> whnf Σ Γ P' ->
+  conv Γ (tProd na sA sB A B) P' (tSort S) -> ∑ na' sA' sB' A' B', ...`.
+  New: the same with the added hypothesis `is_up P' = false` (after the
+  two `whnf` hypotheses). Without it the statement is false: `P'` may be
+  the lift `tUp p S' (tProd ..)` of a propositional product.
+- `conv_whnf_not_prod`. Old: `whnf Σ Γ X -> whnf Σ Γ X' ->
+  conv Γ X X' (tSort S) -> is_prod X = false -> is_prod X' = false`.
+  New: added hypothesis `is_up X = false` before `is_prod X = false`
+  (false otherwise: `X` a lifted propositional product, `X'` a product).
+- `lagree_prod_step`. New: added hypothesis
+  `is_up (lift_core T') = false` before the conversion of the cores.
+- `lagree_conv`: statement unchanged. The proof has two new cases for the
+  mixed agreement, in both directions, which build `lagree_prod` on the
+  lift cores from the chains of `prod_up_agree` (reversed with
+  `chain_sym` in the second direction).
+- `var_step_left`, `var_step_right`, `var_step`, `lift_whnf`,
+  `chain_sorts_collapse`, `chain_ctor_agree`, `chain_sort_end_kind`:
+  statements unchanged, call the wrappers.
+
+#### PCUICNormalSoundVariance.v, PCUICErasedFieldRetyping.v (tenth session, compiled)
+
+- REMOVED, because false since the `nf_up` fix: `certified_up_core j
+  (h : certified_derivation Σ j) : up_core_property j`, where
+  `up_core_property` says, for a type form `n`, `forall i s m a,
+  nf_strip_up n = nfIndV i s m a -> n = nfIndV i s m a`. Counterexample:
+  the lift of a node of a variance block from `sProp` to a `Type` sort has
+  the form `nfUp sProp s' (nfIndV ..)` (`nf_up` keeps the lift when the
+  kinds differ). The definition `up_core_property` is kept (the plain twin
+  `comp_up_core` in PCUICComputationalNormalComparison.v still mentions it
+  and is false for the same reason; not repaired yet).
+- `deep_type_indV_both`: statement unchanged. The comparison up to lifts
+  no longer uses the removed lemma: the right side is reduced, its lifts
+  are stripped by `deep_type_whnf_strip_up_conv`, and `indV_two_sides` is
+  applied to the stripped type.
+- `indV_args_sound` (a definition used in the invariant
+  `normal_comparison_full_property` of the comparison theorem). Old:
+  `match n with nfIndV _ _ _ a => argsV_sound a | _ => unit end`. New: one
+  more case `| nfUp _ _ b => DeepTypeBothAt Σ b`. Reason: `nf_prod` moves
+  an outward lift of the codomain above the product, so the comparison of
+  the product form needs the comparison of the body of the codomain's
+  lift, which the induction hypothesis on the codomain must carry.
+- New lemmas, no old text: `both_nf_up_full`, `both_nf_prod_full`,
+  `normal_nf_prod_full`, `normal_nf_up_full`.
+  `normal_derivation_comparison_sound_full`: statement unchanged modulo
+  the definition above; two new cases for the spine rules N4 and N5.
+- PCUICErasedFieldRetyping.v, `chain_former_atom_absurd`: statement
+  unchanged, calls `type_ctor_inj_prod_free` (class (a): the left side is
+  a sort).
+
+#### PCUICComputationalNormalSound.v, PCUICComputationalNormalComparison.v (tenth session; the second file does NOT compile yet)
+
+- PCUICComputationalNormalSound.v (compiles): `comp_residuals` has clauses for the five new rules (same residual components as `dn_neutral_app` and `dn_spine_cons`); `normal_derivation_atomic_whnf_origin` proof only; wrapper calls pass `wfΣ hNorm`. No statement changed.
+- PCUICComputationalNormalComparison.v, changed statements, old then new:
+  - `comp_deep_type_whnf_up_inv`. Old conclusion: `∑ A (hA : deep_type_whnf Σ Γ A nA s), (T = tUp s s' A) × wf_sort Σ s' × normal_sort_eqb Σ S s' = true × leq_sort (global_ext_constraints Σ) s s' × comp_residuals hA`. New conclusion: that same type `+ (nf_out (nfUp s s' nA) = true)`. The old text is false: a product whose codomain has an outward form has a form `nfUp`.
+  - `comp_deep_normal_whnf_up_inv`. Old: `forall a a' nB, n = nfUp a a' nB -> comp_residuals h -> ∑ B (hw : whnf Σ Γ (tUp a a' B)) (hB : deep_type_whnf Σ Γ B nB a), (t = tUp a a' B) × comp_residuals hw × comp_residuals hB`. New: `forall a a' nB, n = nfUp a a' nB -> comp_residuals h -> forall T, Σ ⨾ Γ ⊢ t : T -> ∑ S (hd : deep_type_whnf Σ Γ t n S) (hw : whnf Σ Γ t), (Σ ⨾ Γ ⊢ t : tSort S) × comp_residuals hd × comp_residuals hw` (same reason: the term may be a product).
+  - New: `comp_sop_not_prop`, `comp_neutral_nf_not_out`, `comp_out_sort_property`, `normal_derivation_comp_out_sort`, `comp_out_witd`, `comp_out_witd_of_lift`, `comp_out_predd`, `comp_out_witness_gen`, `comp_out_witness` (twin of `out_witness_d` with residuals and input typing).
+  - Unchanged statements with a new outward case: `comp_type_up_comparison`, `comp_whnf_up_comparison`.
+
+#### Eleventh session: PCUICComputationalNormalComparison.v (compiles), PCUICNormalStructuralComplete.v (does NOT compile yet)
+
+PCUICComputationalNormalComparison.v, changed statements, old then new:
+
+- `comp_deep_normal_whnf_lambda_inv`. Old conclusion (under
+  `∑ na Dom Cod hDom hCod hBody`):
+  `(T = tProd na sa sb Dom Cod) × (nT = nfProd r sa sb nDom nCod) × (na.(binder_relevance) = r) × wf_sort Σ S × normal_sort_eqb Σ S (Sort.sort_of_product sa sb) = true × comp_residuals hDom × comp_residuals hCod × comp_residuals hBody`.
+  New conclusion (same binders):
+  `(PCUICEraseAnnotations.up_core T = tProd na sa sb Dom Cod) × (na.(binder_relevance) = r) × comp_residuals hDom × comp_residuals hCod × comp_residuals hBody`.
+  Reason: with `dn_whnf_up_prod` a lambda may be normalized at a stuck
+  lift of a product (through `dn_normal_at_up`), so the type is a product
+  only up to lifts. The consumer `comp_whnf_lambda_comparison` (statement
+  unchanged) lowers both sides with `PCUICLiftTower.tower_lower`.
+- `comp_deep_normal_whnf_prod_inv`. New conjunct `(nf_out nC = false)`
+  after `isSortRel sa na.(binder_relevance)` in the conclusion; nothing
+  else changed. Consumer `comp_whnf_product_comparison` unchanged.
+- `comp_tower_prod_whnf`. Old conclusion: `X = tProd na a b D C`. New:
+  `(X = tProd na a b D C) + (∑ s s', (X = tUp s s' (tProd na a b D C)) × (Sort.is_propositional s <> Sort.is_propositional s'))`
+  (twin of the certified `PCUICTowerNormal.tower_prod_whnf`).
+- `comp_tower_prod_normal_property`, `comp_tower_prod_normal_gen`,
+  `comp_tower_prod_normal`: one more binder `l` and one more hypothesis
+  `PCUICEraseAnnotations.up_core C = tSort l` after the hypothesis
+  `up_core T = tProd ..` (as in the certified
+  `deep_normal_at_tower_prod_inv`); the two callers in
+  `comp_indV_args_walk` pass it.
+- `comp_indV_args_sound` (definition). Old:
+  `match n with nfIndV _ _ _ a => comp_argsV_sound a | _ => unit end`.
+  New: one more case `| nfUp _ _ b => CompTypeBothAt b` (twin of
+  `indV_args_sound`).
+- Removed: `comp_up_core` (false, like `certified_up_core`).
+- New lemmas, no old text: `comp_tower_arity_whnf`,
+  `comp_both_nf_up_full`, `comp_both_nf_prod_full`,
+  `comp_whnf_nf_prod_full`, `comp_whnf_nf_up_full`.
+- Unchanged statements with new cases (outward lifts, N1 to N5):
+  `comp_deep_type_whnf_strip_up_conv`, `comp_type_el_up_upper`,
+  `comp_type_indV_both`, `comp_neutral_app_inv`,
+  `normal_derivation_comp_spine_inv`, `normal_derivation_comp_proof`,
+  `comp_deep_normal_whnf_neutral_inv`, `comp_whnf_prim_scalar_inv`,
+  `comp_type_shape`, `comp_no_el`, `comp_indV_inv`,
+  `comp_deep_normal_whnf_indV_inv`,
+  `normal_derivation_comp_comparison_sound_full`.
+
+PCUICNormalStructuralComplete.v, changed statements, old then new (the
+file fails at the kind lemma `prop_relevance_eq`, see the eleventh section
+of pcuic/PROP_LE_TYPE_EXPLORATION.md; everything before it compiles):
+
+- `deep_type_whnf_product_parts`. Old:
+  `m = nfProd na.(binder_relevance) sa sb nA nB`. New:
+  `m = nf_prod na.(binder_relevance) sa sb nA nB`.
+- `deep_type_whnf_lift_core`. Old conclusion:
+  `(whnf Σ Γ (lift_core B) × deep_type_whnf Σ Γ (lift_core B) (nf_strip_up m) (nf_core_sort S m)) + var_node (lift_core B)`.
+  New: the same sum with a third alternative
+  `+ ((is_prod B = true) × (nf_out m = true))` (a product whose codomain
+  has an outward form: its stripped form is not a form of the product).
+- `deep_type_whnf_up_core` (NOT compiled yet). Old conclusion:
+  `nf_el_core nA = true × normal_sort_eqb Σ s s' = false × normal_sort_eqb Σ S s' = true`.
+  New:
+  `(forall a b x, nA <> nfUp a b x) × (normal_sort_eqb Σ s s' = false) × (normal_sort_eqb Σ S s' = true) × (Sort.is_propositional s' = true -> Sort.is_propositional s = true) × ((nf_el_core nA = true) + (nf_out (nfUp s s' nA) = true))`.
+  Reason: the old statement is false under (C'): the body of an outward
+  lift may be a product or a node of a movable block.
+- Unchanged statements, proofs through `type_ctor_inj_prod_free` (class
+  (a)): `structural_core_comparison_complete`,
+  `core_conv_var_node_absurd`. Unchanged with new cases:
+  `deep_type_whnf_core_not_prod`, `deep_type_whnf_not_up`,
+  `deep_type_whnf_indV_node`, `deep_type_whnf_up_sorts`, and
+  `chain_el_comparison_complete_in` (the last one written, not compiled).
+- New, compiled: `core_conv_prod_absurd`, `deep_type_whnf_up_cases`,
+  `prod_tail` (definition), `nf_strip_up_idem`, `prod_el_parts`.
+- New, written but not compiled: `kind_change_out`, `prop_leq_eq`,
+  `prop_eqb_eq`, `prop_relevance_eq`, `whnf_up_out_body_absurd`,
+  `indV_form_kind0`, `indV_form_kind`, `declared_inductive_same`.
+- `el_eqb_strict_at_sort` (lemma (i)): statement unchanged, proof NOT
+  redone (still the old text, which no longer typechecks).
+
+No certificate rule was added in this session.
+
+
+#### Twelfth session: PCUICNormalStructuralComplete.v to PCUICNormalComparisonInduction.v compile; PCUICComputationalNormalCertification.v does NOT compile yet
+
+This subsection supersedes the "not compiled" and "proof NOT redone" remarks of
+the eleventh subsection for PCUICNormalStructuralComplete.v: that file now
+compiles entirely, `el_eqb_strict_at_sort` (lemma (i)) is PROVED with its
+statement unchanged, and `deep_type_whnf_up_core`, `indV_form_kind0`,
+`indV_form_kind`, `declared_inductive_same`, `whnf_up_out_body_absurd`,
+`chain_el_comparison_complete_in` compile as recorded there.
+
+No trust change in this session: no certificate rule, no change to
+`DeepTypeCtorInjStatement`, `deep_type_ctor_agree` or `DeepNormalizationIn`,
+no public theorem restated (`chain_conversion_at_sort` compiles with its
+statement unchanged). All items below are internal helpers.
+
+PCUICNormalStructuralComplete.v
+
+- `prop_relevance_eq`: binder made explicit in type.
+  OLD: `Lemma prop_relevance_eq {s s'} : ...`
+  NEW: `Lemma prop_relevance_eq {s s' : sort} : ...` (body of the statement unchanged)
+- NEW `whnf_form_class` (definition), `whnf_form_cases`, `whnf_form_prop_side`,
+  `whnf_form_type_side`.
+- NEW `whnf_prod_form_parts : deep_type_whnf Σ Γ T (nfProd r sa sb xa xb) S ->
+  ∑ Δ B, deep_type Σ Δ B xb sb × (nf_out xb = false) × (is_prop S = is_prop sb)`.
+- NEW `el_kind_out_r` (lemma (ii)) and
+  `el_kind_out_l {Γ Δ A B x y sx sy} : deep_type Σ Γ A x sx -> deep_type Σ Δ B y sy ->
+  is_prop sx = false -> is_prop sy = true -> normal_type_el_eqb Σ sx x sy y = true ->
+  nf_out x = true` (lemma (ii')).
+
+PCUICNormalComplete.v (certified twin of PCUICDeepNormalDeterminism.v; the
+changes mirror those recorded for the plain twin)
+
+- `whnf_up_body` RESTATED.
+  OLD conclusion: `match A with tUp _ _ _ | tProd _ _ _ _ _ => False | _ => True end`
+  NEW conclusion: `match A with | tUp _ _ _ => False
+    | tProd _ _ _ _ _ => Sort.is_propositional s <> Sort.is_propositional s' | _ => True end`
+- NEW `el_sort_nf_prod_false u s S r sA sB nA nB :
+  normal_type_el_eqb Σ u (nfSort s) S (nf_prod r sA sB nA nB) = false`.
+- NEW (ported from the plain twin with `certified_derivation`): `red_from_out_up`,
+  `stuck_type_head`, `red_from_stuck_type_head`, `strip_ind_up_stuck_type_head`,
+  `neutral_types_related_stuck`, `stuck_out_up`, `sort_of_product_propositional`,
+  `product_kind_clash`, and tactics `app_head_ih`, `app_type_ih`, `app_kind_clash`,
+  `app_forms_close`, `app_pair`, `spine_pair`, `spine_cons_unique`, `neutral_app_case`.
+- `normal_derivation_determinism` (statement unchanged) now has the cases for
+  N1 to N5. Direct `hInj` calls replaced by `type_ctor_inj_prod_free` (class (a)).
+
+PCUICNormalValueInjectivity.v, PCUICConstructorObserver.v: proofs only (direct
+calls replaced by `type_ctor_inj_prod_free`); statements unchanged.
+
+PCUICNormalComparisonSteps.v
+
+- `type_ind_declarative_comparison_step` RESTATED: one more argument.
+  OLD: `... (injective : DeepTypeCtorInjStatement Σ) ...`
+  NEW: `... (normalizes : DeepNormalizationIn Σ) (injective : DeepTypeCtorInjStatement Σ) ...`
+  (callers updated in the same file and in PCUICNormalComparisonInduction.v).
+- NEW `normal_whnf_product_core_form {Γ f T na sa sb Dom Cod n nT S} :
+  deep_normal_whnf Σ Γ f n T nT S -> lift_core T = tProd na sa sb Dom Cod ->
+  ∑ r sa' sb' nD nC nf, n = nfLambda r sa' sb' nD nC nf`.
+- `type_product_declarative_comparison_step`, `type_up_declarative_comparison_step`,
+  `lambda_declarative_comparison_step`, `spine_declarative_comparison_step`: proofs
+  redone, statements unchanged. Both uses of lemma (i) compile.
+
+PCUICNormalComparisonInduction.v
+
+- Internal inductive `whred_instantiate` EXTENDED with two constructors:
+  `wi_cons_lower ty p S na sA pB A Q a args T :
+     whred Σ Γ ty (tUp p S (tProd na sA pB A Q)) ->
+     whred_instantiate Γ (Q {0 := a.(aa_arg)}) args T ->
+     whred_instantiate Γ ty (a :: args) T`
+  `wi_cons_up ty p S na sA pB sB A Q a args T :
+     whred Σ Γ ty (tUp p S (tProd na sA pB A Q)) ->
+     whred_instantiate Γ (tUp pB sB (Q {0 := a.(aa_arg)})) args T ->
+     whred_instantiate Γ ty (a :: args) T`
+- NEW `whred_instantiate_snoc_lower`, `whred_instantiate_snoc_up` (snoc lemmas for
+  the two constructors), `whne_prod_free {Γ T} : whne Σ Γ T -> prod_free_head T = true`,
+  `quot_spine_not_up Γ f n p S X s : quot_eliminator_headb Σ f = true ->
+  deep_neutral Σ Γ f n (tUp p S X) s -> False`.
+- NEW `eliminator_argument_domain_whne_core Γ f na' sA' sB' A' B' nf S A sA nA rT :
+  quot_eliminator_headb Σ f = true -> Σ ⨾ Γ ⊢ tProd na' sA' sB' A' B' : tSort rT ->
+  relevance_of_sort sA' = relevance_of_sort sA -> Chain Σ Γ A' A ->
+  deep_neutral Σ Γ f nf (tProd na' sA' sB' A' B') S -> deep_type Σ Γ A nA sA ->
+  ∑ A0, whred Σ Γ A A0 × whnf Σ Γ A0 × whne Σ Γ (lift_core A0) ×
+    relevance_of_sort sA = Relevant`; `eliminator_argument_domain_whne` (statement
+  unchanged) is now a corollary.
+- `certified_neutral_whne_bridge`, `certified_neutral_comparison_step`,
+  `certified_constant_spine_type` and the shape lemmas: cases for N1 to N5 added,
+  statements unchanged.
+
+PCUICComputationalNormalCertification.v (COMPILES; producer complete for N1 to N5)
+
+- `certification_app_compatible` RESTATED: the head type is generalized from a
+  product to any type, and the stored form is `nf_prod`.
+  OLD: `Lemma certification_app_compatible {Γ na sA sB A B na' sA' sB' A' B' S nTf nA nB} :
+    wf_sort Σ S -> isSortRel sA na.(binder_relevance) ->
+    normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+    normal_derivation Σ (nj_type Γ (tProd na' sA' sB' A' B') nTf S) ->
+    normal_derivation Σ (nj_type Γ A nA sA) ->
+    normal_derivation Σ (nj_type (Γ ,, vass na sA A) B nB sB) ->
+    normal_form_eqb Σ nTf (nfProd na.(binder_relevance) sA sB nA nB) = true ->
+    Σ ⨾ Γ ⊢ tProd na' sA' sB' A' B' : tSort S ->
+    Σ ⨾ Γ ⊢ tProd na sA sB A B : tSort (Sort.sort_of_product sA sB) ->
+    Σ ⨾ Γ ⊢ tProd na' sA' sB' A' B' ≡ tProd na sA sB A B :
+      tSort (Sort.sort_of_product sA sB)`
+  NEW: the same with `T` in place of `tProd na' sA' sB' A' B'` (binder list
+  `{Γ na sA sB A B T S nTf nA nB}`) and `nf_prod` in place of `nfProd`.
+- NEW `certification_el_sort_nf_prod_false` (same statement as `el_sort_nf_prod_false`).
+- NEW `certification_forms_conv {Γ T U nT nU S} :
+  normal_derivation Σ (nj_type Γ T nT S) -> normal_derivation Σ (nj_type Γ U nU S) ->
+  normal_form_eqb Σ nT nU = true -> Σ ⨾ Γ ⊢ T : tSort S -> Σ ⨾ Γ ⊢ U : tSort S ->
+  Σ ⨾ Γ ⊢ T ≡ U : tSort S`.
+- NEW `certification_low_compatible {Γ na sA sB A B T S nTf nA nB} :
+  wf_sort Σ S -> isSortRel sA na.(binder_relevance) ->
+  Sort.is_propositional sB = true -> Sort.is_propositional S = false ->
+  leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA sB) S ->
+  nf_out nB = false -> normal_derivation Σ (nj_type Γ T nTf S) ->
+  normal_derivation Σ (nj_type Γ A nA sA) ->
+  normal_derivation Σ (nj_type (Γ ,, vass na sA A) B nB sB) ->
+  normal_form_eqb Σ nTf (nfUp (Sort.sort_of_product sA sB) S
+    (nfProd na.(binder_relevance) sA sB nA nB)) = true ->
+  Σ ⨾ Γ ⊢ T : tSort S ->
+  Σ ⨾ Γ ⊢ tProd na sA sB A B : tSort (Sort.sort_of_product sA sB) ->
+  Σ ⨾ Γ ⊢ T ≡ tUp (Sort.sort_of_product sA sB) S (tProd na sA sB A B) : tSort S`.
+- NEW `certification_up_leq {p pB sA' S sB : sort} :
+  eq_sort Σ p (Sort.sort_of_product sA' pB) ->
+  leq_sort (global_ext_constraints Σ) p S ->
+  Sort.is_propositional pB = true -> Sort.is_propositional S = false ->
+  Sort.is_propositional sB = false -> leq_sort (global_ext_constraints Σ) pB sB`.
+- `computational_derivation_certification` (statement unchanged): five new cases
+  build `C.dn_neutral_app_lower`, `C.dn_neutral_app_up`, `C.dn_neutral_app_low`,
+  `C.dn_spine_cons_up`, `C.dn_spine_cons_lower` from the plain rules. The head is
+  lowered by `type_Lower` and `chain_product_collapse` gives the component chains;
+  no further certificate rule was needed.
+
+PCUICErasureNormalDeterminism.v (does NOT compile yet; first error in `up_code_clash`)
+
+- NEW `el_gen_up_l eqf phi sx s s' x sy y :
+  el_gen eqf phi sx (nfUp s s' x) sy y = el_gen eqf phi s x sy y`.
+- NEW `el_gen_nf_prod_intro eqf phi sx sy r sa sb a b sa' sb' a' b' :
+  relevance_of_sort sa = relevance_of_sort sa' ->
+  relevance_of_sort sb = relevance_of_sort sb' ->
+  el_gen eqf phi sa a sa' a' = true -> el_gen eqf phi sb b sb' b' = true ->
+  (forall s s2 q, b = nfUp s s2 q -> nf_out b = true ->
+    relevance_of_sort s = relevance_of_sort sb) ->
+  (forall s s2 q, b' = nfUp s s2 q -> nf_out b' = true ->
+    relevance_of_sort s = relevance_of_sort sb') ->
+  el_gen eqf phi sx (nf_prod r sa sb a b) sy (nf_prod r sa' sb' a' b') = true`.
+- NEW `out_form_relevance {Γ B nB sB} :
+  normal_derivation Σ (nj_type Γ B nB sB) -> Σ ⨾ Γ ⊢ B : tSort sB ->
+  forall s s2 q, nB = nfUp s s2 q -> nf_out nB = true ->
+  relevance_of_sort s = relevance_of_sort sB`.
+- `type_prod_erasure` RESTATED: conclusion form.
+  OLD: `erasure_property (nj_type_whnf Γ (tProd na sA sB A B)
+    (nfProd na.(binder_relevance) sA sB nA nB) S)`
+  NEW: `erasure_property (nj_type_whnf Γ (tProd na sA sB A B)
+    (nf_prod na.(binder_relevance) sA sB nA nB) S)`
+- `up_code_clash` (statement unchanged so far) does NOT compile: `depelim w` has
+  the new case `dn_whnf_up_prod`, in which the lemma as stated is FALSE (the
+  stuck lift of a propositional product and a product at the larger sort with a
+  lifted codomain have the same erasure; this is `conv_prod_up_out`). It must be
+  restated with a product alternative and its callers revisited.
+
+#### Thirteenth session: erasure determinism and the rest of pcuic under the outward rule
+
+State: the whole `pcuic` package compiles (0 errors) with the outward rule
+`conv_prod_up_out`, design (C') (no outward move in reduction, product forms
+built by `nf_prod`). No new axiom, no admitted proof, no new certificate rule,
+and no change to the text of `DeepTypeCtorInjStatement`, `deep_type_ctor_agree`,
+`DeepNormalizationIn` or the spec rules in this session. The statements of
+`erasure_normal_determinism` and `erasure_property` are unchanged.
+
+Paper check done before the repair (hand argument, then confirmed by the
+machine checked proof): the pair "stuck lift of a propositional product"
+`tUp p S (tProd na sA pB A Q)` against a product at the larger sort with the
+same erasure, `tProd na' sA' sB' A' B'` with `B'` a lift out of the
+propositions, is not a counterexample to `erasure_normal_determinism`. The
+left form is `nfUp p S (nfProd r sA pB nA nQ)`; the right form is
+`nf_prod r sA' sB' nA' nB'`, where the codomain form `nB'` is forced to be
+outward (`el_kind_out_n`), so it is `nfUp p' (sop sA' sB') (nfProd r sA' p' nA' nQ')`,
+and `normal_form_eqb` accepts the pair (`lifted_prod_vs_prod_eqb`).
+
+Public statements weakened (both were false as stated under (C'): a weak head
+normal type raised into or from a product can be the stuck lift of a
+propositional product; safechecker callers must be adapted, see the
+safechecker map):
+
+- PUBLIC, `PCUICArityRaise.v`: `raise_prod_target` RESTATED (conclusion through `lift_core`). OLD:
+  ```coq
+  Lemma raise_prod_target {Γ H na sa sb A B s} :
+    Σ ⨾ Γ ⊢ H : tSort s -> whnf Σ Γ H ->
+    Raise Σ Γ H (tProd na sa sb A B) ->
+    ∑ na' sa' sb' A' B', H = tProd na' sa' sb' A' B'.
+  ```
+  NEW:
+  ```coq
+  Lemma raise_prod_target {Γ H na sa sb A B s} :
+    Σ ⨾ Γ ⊢ H : tSort s -> whnf Σ Γ H ->
+    Raise Σ Γ H (tProd na sa sb A B) ->
+    ∑ na' sa' sb' A' B', lift_core H = tProd na' sa' sb' A' B'.
+  ```
+- PUBLIC, `PCUICArityRaise.v`: `raise_prod_source` RESTATED (conclusion through `lift_core`). OLD:
+  ```coq
+  Lemma raise_prod_source {Γ H na sa sb A B s s0} :
+    Σ ⨾ Γ ⊢ tProd na sa sb A B : tSort s0 ->
+    Σ ⨾ Γ ⊢ H : tSort s -> whnf Σ Γ H ->
+    Raise Σ Γ (tProd na sa sb A B) H ->
+    ∑ na' sa' sb' A' B', H = tProd na' sa' sb' A' B'.
+  ```
+  NEW:
+  ```coq
+  Lemma raise_prod_source {Γ H na sa sb A B s s0} :
+    Σ ⨾ Γ ⊢ tProd na sa sb A B : tSort s0 ->
+    Σ ⨾ Γ ⊢ H : tSort s -> whnf Σ Γ H ->
+    Raise Σ Γ (tProd na sa sb A B) H ->
+    ∑ na' sa' sb' A' B', lift_core H = tProd na' sa' sb' A' B'.
+  ```
+
+Internal statements changed in `PCUICErasureNormalDeterminism.v` (all are
+case lemmas or helpers of the main induction, none is used outside the file):
+
+- INTERNAL: `up_code_clash` RESTATED (the old conclusion `False` is false under (C'): the body of a stuck lift can be a propositional product; the conclusion is now that product alternative). OLD:
+  ```coq
+  Lemma up_code_clash {Δ t S s1 s2 A1 S2} :
+    Σ ⨾ Δ ⊢ t : tSort S -> not_up t -> value_former (ea t) = true ->
+    Chain Σ Δ (tSort S) (tSort S2) -> normal_sort_eqb Σ S2 s2 = true ->
+    normal_sort_eqb Σ s1 s2 = false -> whnf Σ Δ (tUp s1 s2 A1) ->
+    Σ ⨾ Δ ⊢ A1 : tSort s1 -> ea A1 = ea t -> False.
+  ```
+  NEW:
+  ```coq
+  Lemma up_code_clash {Δ t S s1 s2 A1 S2} :
+    Σ ⨾ Δ ⊢ t : tSort S -> not_up t -> value_former (ea t) = true ->
+    Chain Σ Δ (tSort S) (tSort S2) -> normal_sort_eqb Σ S2 s2 = true ->
+    normal_sort_eqb Σ s1 s2 = false -> whnf Σ Δ (tUp s1 s2 A1) ->
+    Σ ⨾ Δ ⊢ A1 : tSort s1 -> ea A1 = ea t ->
+    ∑ na sA sB A B, A1 = tProd na sA sB A B.
+  ```
+- INTERNAL: `normal_prod_erasure` RESTATED (form `nfProd` became `nf_prod`, as produced by rule `dn_normal_prod`). OLD:
+  ```coq
+  Lemma normal_prod_erasure {Γ na sA sB A B S U nA nB} :
+    isSortRel sA na.(binder_relevance) ->
+    normal_derivation Σ (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
+    normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+    normal_derivation Σ (nj_type Γ A nA sA) -> erasure_property (nj_type Γ A nA sA) ->
+    normal_derivation Σ (nj_type (Γ ,, vass na sA A) B nB sB) ->
+    erasure_property (nj_type (Γ ,, vass na sA A) B nB sB) ->
+    erasure_property (nj_normal_whnf Γ (tProd na sA sB A B)
+      (nfProd na.(binder_relevance) sA sB nA nB) (tSort S) (nfSort S) U).
+  ```
+  NEW:
+  ```coq
+  Lemma normal_prod_erasure {Γ na sA sB A B S U nA nB} :
+    isSortRel sA na.(binder_relevance) ->
+    normal_derivation Σ (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
+    normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+    normal_derivation Σ (nj_type Γ A nA sA) -> erasure_property (nj_type Γ A nA sA) ->
+    normal_derivation Σ (nj_type (Γ ,, vass na sA A) B nB sB) ->
+    erasure_property (nj_type (Γ ,, vass na sA A) B nB sB) ->
+    erasure_property (nj_normal_whnf Γ (tProd na sA sB A B)
+      (nf_prod na.(binder_relevance) sA sB nA nB) (tSort S) (nfSort S) U).
+  ```
+- INTERNAL: `whnf_up_inv` RESTATED (fourth alternative, a product body (rule `dn_whnf_up_prod`)). OLD:
+  ```coq
+  Lemma whnf_up_inv {Γ s s' A} : normal_derivation Σ (PCUICDeepNormal.nj_whnf Γ (tUp s s' A)) ->
+    normal_derivation Σ (nj_whne Γ A) + (∑ i u args, A = tInd i u args) + (∑ k, A = tSort k).
+  ```
+  NEW:
+  ```coq
+  Lemma whnf_up_inv {Γ s s' A} : normal_derivation Σ (PCUICDeepNormal.nj_whnf Γ (tUp s s' A)) ->
+    normal_derivation Σ (nj_whne Γ A) + (∑ i u args, A = tInd i u args) + (∑ k, A = tSort k)
+    + (∑ na sA sB A' B', A = tProd na sA sB A' B').
+  ```
+- INTERNAL: `whnf_up_code_shape` RESTATED (product alternative added). OLD:
+  ```coq
+  Lemma whnf_up_code_shape {Γ s s' A} : normal_derivation Σ (PCUICDeepNormal.nj_whnf Γ (tUp s s' A)) ->
+    match A with tProd _ _ _ _ _ | tUp _ _ _ => False | _ => True end.
+  ```
+  NEW:
+  ```coq
+  Lemma whnf_up_code_shape {Γ s s' A} : normal_derivation Σ (PCUICDeepNormal.nj_whnf Γ (tUp s s' A)) ->
+    (∑ na sA sB A' B', A = tProd na sA sB A' B') +
+    (match A with tProd _ _ _ _ _ | tUp _ _ _ => False | _ => True end : Prop).
+  ```
+- INTERNAL: `normal_fun_erasure` RESTATED (type form `nfProd` became `nf_prod`, as in rule `dn_normal_fun`). OLD:
+  ```coq
+  Lemma normal_fun_erasure {Γ na sA sB f A B S nA nB nf} :
+    normal_derivation Σ (nj_whnf Γ f) -> erasure_property (nj_whnf Γ f) ->
+    wf_sort Σ S -> isSortRel sA na.(binder_relevance) ->
+    normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+    normal_derivation Σ (nj_type Γ A nA sA) -> erasure_property (nj_type Γ A nA sA) ->
+    normal_derivation Σ (nj_type (Γ ,, vass na sA A) B nB sB) ->
+    erasure_property (nj_type (Γ ,, vass na sA A) B nB sB) ->
+    normal_derivation Σ (nj_normal (Γ ,, vass na sA A)
+      (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 f) (tRel 0)) nf B nB sB) ->
+    erasure_property (nj_normal (Γ ,, vass na sA A)
+      (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 f) (tRel 0)) nf B nB sB) ->
+    erasure_property (nj_normal_whnf Γ f
+      (nfLambda na.(binder_relevance) sA sB nA nB nf)
+      (tProd na sA sB A B) (nfProd na.(binder_relevance) sA sB nA nB) S).
+  ```
+  NEW:
+  ```coq
+  Lemma normal_fun_erasure {Γ na sA sB f A B S nA nB nf} :
+    normal_derivation Σ (nj_whnf Γ f) -> erasure_property (nj_whnf Γ f) ->
+    wf_sort Σ S -> isSortRel sA na.(binder_relevance) ->
+    normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+    normal_derivation Σ (nj_type Γ A nA sA) -> erasure_property (nj_type Γ A nA sA) ->
+    normal_derivation Σ (nj_type (Γ ,, vass na sA A) B nB sB) ->
+    erasure_property (nj_type (Γ ,, vass na sA A) B nB sB) ->
+    normal_derivation Σ (nj_normal (Γ ,, vass na sA A)
+      (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 f) (tRel 0)) nf B nB sB) ->
+    erasure_property (nj_normal (Γ ,, vass na sA A)
+      (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 f) (tRel 0)) nf B nB sB) ->
+    erasure_property (nj_normal_whnf Γ f
+      (nfLambda na.(binder_relevance) sA sB nA nB nf)
+      (tProd na sA sB A B) (nf_prod na.(binder_relevance) sA sB nA nB) S).
+  ```
+- INTERNAL: `neutral_app_erasure` RESTATED (made independent of the application rule: one lemma serves `dn_neutral_app` and N1 to N3 (`dn_neutral_app_lower`, `dn_neutral_app_up`, `dn_neutral_app_low`); it takes the derivation of the node itself instead of the head type form). OLD:
+  ```coq
+  Lemma neutral_app_erasure {Γ na sA sB A B f a S nf nA nB narg na' sA' sB' A' B' nTf} :
+    isFixApp f = false ->
+    erasure_property (nj_whne Γ (tApp na sA sB A B f a)) ->
+    normal_derivation Σ (nj_neutral Γ f nf (tProd na' sA' sB' A' B') S) ->
+    erasure_property (nj_neutral Γ f nf (tProd na' sA' sB' A' B') S) ->
+    normal_derivation Σ (nj_type Γ (tProd na' sA' sB' A' B') nTf S) ->
+    normal_derivation Σ (nj_type Γ A nA sA) ->
+    normal_form_eqb Σ nTf (nfProd na.(binder_relevance) sA sB nA nB) = true ->
+    normal_derivation Σ (nj_normal Γ a narg A nA sA) ->
+    erasure_property (nj_normal Γ a narg A nA sA) ->
+    erasure_property (nj_neutral Γ (tApp na sA sB A B f a)
+      (nfApp na.(binder_relevance) sA sB nf nA nB narg) (B' {0 := a}) sB').
+  ```
+  NEW:
+  ```coq
+  Lemma neutral_app_erasure {Γ na sA sB A B f a S nf nA nB narg H R sR} :
+    isFixApp f = false ->
+    erasure_property (nj_whne Γ (tApp na sA sB A B f a)) ->
+    isSortRel sA na.(binder_relevance) ->
+    normal_derivation Σ (nj_neutral Γ f nf H S) ->
+    erasure_property (nj_neutral Γ f nf H S) ->
+    normal_derivation Σ (nj_type Γ A nA sA) ->
+    normal_derivation Σ (nj_type (Γ ,, vass na sA A) B nB sB) ->
+    normal_derivation Σ (nj_normal Γ a narg A nA sA) ->
+    erasure_property (nj_normal Γ a narg A nA sA) ->
+    normal_derivation Σ (nj_neutral Γ (tApp na sA sB A B f a)
+      (nfApp na.(binder_relevance) sA sB nf nA nB narg) R sR) ->
+    erasure_property (nj_neutral Γ (tApp na sA sB A B f a)
+      (nfApp na.(binder_relevance) sA sB nf nA nB narg) R sR).
+  ```
+- INTERNAL: `spine_cons_erasure` keeps its statement; its proof now goes
+  through the rule independent `spine_cons_gen`.
+- INTERNAL: Ltac `up_side_clash` now destructs the product alternative of
+  `up_code_clash` and discriminates the erasure equation; new Ltac `massum`
+  (backtracking assumption, needed because the N rules have several premises
+  of the same shape).
+- INTERNAL: `not_up_of_type` moved earlier in the file, statement unchanged.
+- The main induction of `erasure_normal_determinism` gained the cases N1 to
+  N5: N1 to N3 through `neutral_app_erasure`, N4 through
+  `spine_cons_up_erasure`, N5 through `spine_cons_lower_erasure`.
+- The class (c) site (`chain_type_class`, statement unchanged) now uses
+  `type_ctor_inj_prod_free` in its core case and reads the new first
+  constructor `lagree_prod` of `chain_lagree` in its product case.
+  `whnf_lift_core` (statement unchanged) handles the `dn_whnf_up_prod` case.
+
+New internal lemmas of `PCUICErasureNormalDeterminism.v`:
+
+- INTERNAL NEW `sop_prop_eq`:
+  ```coq
+  Lemma sop_prop_eq (a p : sort) :
+    Sort.is_propositional p = true -> Sort.sort_of_product a p = p.
+  ```
+- INTERNAL NEW `prop_form_not_out`:
+  ```coq
+  Lemma prop_form_not_out {Γ B nB sB} :
+    normal_derivation Σ (nj_type Γ B nB sB) -> Σ ⨾ Γ ⊢ B : tSort sB ->
+    Sort.is_propositional sB = true -> nf_out nB = false.
+  ```
+- INTERNAL NEW `el_kind_out_n`:
+  ```coq
+  Lemma el_kind_out_n {Γ Δ A B x y sx sy} :
+    normal_derivation Σ (nj_type Γ A x sx) -> Σ ⨾ Γ ⊢ A : tSort sx ->
+    normal_derivation Σ (nj_type Δ B y sy) -> Σ ⨾ Δ ⊢ B : tSort sy ->
+    Sort.is_propositional sx = true -> Sort.is_propositional sy = false ->
+    normal_type_el_eqb Σ sx x sy y = true -> nf_out y = true.
+  ```
+- INTERNAL NEW `lifted_prod_forms_eqb`:
+  ```coq
+  Lemma lifted_prod_forms_eqb s s' r sA sB a b s0 s0' r0 sA0 sB0 a0 b0 sx sy :
+    Sort.is_propositional sB = true -> Sort.is_propositional sB0 = true ->
+    normal_sort_eqb Σ s (Sort.sort_of_product sA sB) = true ->
+    normal_sort_eqb Σ s0 (Sort.sort_of_product sA0 sB0) = true ->
+    normal_sort_eqb Σ s' s0' = true ->
+    normal_type_el_eqb Σ sx (nfProd r sA sB a b) sy (nfProd r0 sA0 sB0 a0 b0) = true ->
+    normal_form_eqb Σ (nfUp s s' (nfProd r sA sB a b))
+      (nfUp s0 s0' (nfProd r0 sA0 sB0 a0 b0)) = true.
+  ```
+- INTERNAL NEW `lifted_prod_vs_prod_eqb`:
+  ```coq
+  Lemma lifted_prod_vs_prod_eqb {ΓB B ΔB B0 s s' r sA sB a b r0 sA0 sB0 a0 b0 sx sy} :
+    normal_derivation Σ (nj_type ΓB B b sB) -> Σ ⨾ ΓB ⊢ B : tSort sB ->
+    normal_derivation Σ (nj_type ΔB B0 b0 sB0) -> Σ ⨾ ΔB ⊢ B0 : tSort sB0 ->
+    Sort.is_propositional sB = true -> Sort.is_propositional sB0 = false ->
+    normal_sort_eqb Σ s (Sort.sort_of_product sA sB) = true ->
+    normal_sort_eqb Σ s' (Sort.sort_of_product sA0 sB0) = true ->
+    normal_type_el_eqb Σ sx (nfProd r sA sB a b) sy (nf_prod r0 sA0 sB0 a0 b0) = true ->
+    normal_form_eqb Σ (nfUp s s' (nfProd r sA sB a b)) (nf_prod r0 sA0 sB0 a0 b0) = true.
+  ```
+- INTERNAL NEW `prod_type_whnf_inv`:
+  ```coq
+  Lemma prod_type_whnf_inv {Γ na sA sB A B n s} :
+    normal_derivation Σ (nj_type_whnf Γ (tProd na sA sB A B) n s) ->
+    Σ ⨾ Γ ⊢ tProd na sA sB A B : tSort s ->
+    ∑ a b, (n = nf_prod na.(binder_relevance) sA sB a b) ×
+      (normal_sort_eqb Σ s (Sort.sort_of_product sA sB) = true) ×
+      normal_derivation Σ (nj_type (Γ ,, vass na sA A) B b sB) ×
+      (Σ ⨾ Γ ,, vass na sA A ⊢ B : tSort sB).
+  ```
+- INTERNAL NEW `prop_prod_type_whnf_inv`:
+  ```coq
+  Lemma prop_prod_type_whnf_inv {Γ na sA sB A B n s} :
+    normal_derivation Σ (nj_type_whnf Γ (tProd na sA sB A B) n s) ->
+    Σ ⨾ Γ ⊢ tProd na sA sB A B : tSort s -> Sort.is_propositional s = true ->
+    ∑ a b, (n = nfProd na.(binder_relevance) sA sB a b) ×
+      (Sort.is_propositional sB = true) ×
+      (normal_sort_eqb Σ s (Sort.sort_of_product sA sB) = true) ×
+      normal_derivation Σ (nj_type (Γ ,, vass na sA A) B b sB) ×
+      (Σ ⨾ Γ ,, vass na sA A ⊢ B : tSort sB).
+  ```
+- INTERNAL NEW `sop_kind`:
+  ```coq
+  Lemma sop_kind (a b : sort) :
+    Sort.is_propositional (Sort.sort_of_product a b) = Sort.is_propositional b.
+  ```
+- INTERNAL NEW `kind_change_out_n`:
+  ```coq
+  Lemma kind_change_out_n {s s'} :
+    leq_sort (global_ext_constraints Σ) s s' ->
+    Sort.is_propositional s <> Sort.is_propositional s' ->
+    (Sort.is_propositional s = true) × (Sort.is_propositional s' = false).
+  ```
+- INTERNAL NEW `out_forms_agree`:
+  ```coq
+  Lemma out_forms_agree {Γ Δ B B0 nB nB0 sB sB0} :
+    normal_derivation Σ (nj_type Γ B nB sB) -> Σ ⨾ Γ ⊢ B : tSort sB ->
+    normal_derivation Σ (nj_type Δ B0 nB0 sB0) -> Σ ⨾ Δ ⊢ B0 : tSort sB0 ->
+    Sort.is_propositional sB0 = false ->
+    normal_type_el_eqb Σ sB nB sB0 nB0 = true -> nf_out nB = true -> nf_out nB0 = true.
+  ```
+- INTERNAL NEW `nf_prod_forms_eqb`:
+  ```coq
+  Lemma nf_prod_forms_eqb {Γ Δ B B0 r sA sB nA nB sA0 sB0 nA0 nB0} :
+    normal_derivation Σ (nj_type Γ B nB sB) -> Σ ⨾ Γ ⊢ B : tSort sB ->
+    normal_derivation Σ (nj_type Δ B0 nB0 sB0) -> Σ ⨾ Δ ⊢ B0 : tSort sB0 ->
+    relevance_of_sort sA = relevance_of_sort sA0 ->
+    relevance_of_sort sB = relevance_of_sort sB0 ->
+    normal_sort_eqb Σ (Sort.sort_of_product sA sB) (Sort.sort_of_product sA0 sB0) = true ->
+    normal_type_el_eqb Σ sA nA sA0 nA0 = true ->
+    normal_type_el_eqb Σ sB nB sB0 nB0 = true ->
+    normal_form_eqb Σ (nf_prod r sA sB nA nB) (nf_prod r sA0 sB0 nA0 nB0) = true.
+  ```
+- INTERNAL NEW `whnf_up_prod_kinds`:
+  ```coq
+  Lemma whnf_up_prod_kinds {Γ s s' na sA sB A B} :
+    normal_derivation Σ (PCUICDeepNormal.nj_whnf Γ (tUp s s' (tProd na sA sB A B))) ->
+    Sort.is_propositional s <> Sort.is_propositional s'.
+  ```
+- INTERNAL NEW `neutral_app_tail`:
+  ```coq
+  Lemma neutral_app_tail {Γ Γ' na sA sB A B f a nf nA nB narg H S R sR
+      na0 sA0 sB0 A0 B0 f0 a0 nf0 nA0 nB0 narg0 H0 S0 R0 sR0 T U} :
+    erasure_move Γ Γ' ->
+    ea f = ea f0 -> ea a = ea a0 ->
+    Σ ⨾ Γ ⊢ tApp na sA sB A B f a : T ->
+    Σ ⨾ Γ' ⊢ tApp na0 sA0 sB0 A0 B0 f0 a0 : U ->
+    isSortRel sA na.(binder_relevance) -> isSortRel sA0 na0.(binder_relevance) ->
+    normal_derivation Σ (nj_neutral Γ f nf H S) ->
+    erasure_property (nj_neutral Γ f nf H S) ->
+    normal_derivation Σ (nj_type Γ A nA sA) ->
+    normal_derivation Σ (nj_type (Γ ,, vass na sA A) B nB sB) ->
+    normal_derivation Σ (nj_normal Γ a narg A nA sA) ->
+    erasure_property (nj_normal Γ a narg A nA sA) ->
+    normal_derivation Σ (nj_neutral Γ (tApp na sA sB A B f a)
+      (nfApp na.(binder_relevance) sA sB nf nA nB narg) R sR) ->
+    normal_derivation Σ (nj_neutral Γ' f0 nf0 H0 S0) ->
+    normal_derivation Σ (nj_type Γ' A0 nA0 sA0) ->
+    normal_derivation Σ (nj_type (Γ' ,, vass na0 sA0 A0) B0 nB0 sB0) ->
+    normal_derivation Σ (nj_normal Γ' a0 narg0 A0 nA0 sA0) ->
+    normal_derivation Σ (nj_neutral Γ' (tApp na0 sA0 sB0 A0 B0 f0 a0)
+      (nfApp na0.(binder_relevance) sA0 sB0 nf0 nA0 nB0 narg0) R0 sR0) ->
+    (normal_form_eqb Σ (nfApp na.(binder_relevance) sA sB nf nA nB narg)
+      (nfApp na0.(binder_relevance) sA0 sB0 nf0 nA0 nB0 narg0) = true)
+    × Chain Σ Γ R R0.
+  ```
+- INTERNAL NEW `spine_cont_typing`:
+  ```coq
+  Definition spine_cont_typing Γ h a T Cont : Type :=
+    forall V, Σ ⨾ Γ ⊢ h : T ->
+      Σ ⨾ Γ ⊢ tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod) h a.(aa_arg) : V ->
+      Σ ⨾ Γ ⊢ tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod) h a.(aa_arg) : Cont.
+  ```
+- INTERNAL NEW `spine_up_leq`:
+  ```coq
+  Lemma spine_up_leq {p pB sA' S sB : sort} :
+    eq_sort Σ p (Sort.sort_of_product sA' pB) ->
+    leq_sort (global_ext_constraints Σ) p S ->
+    Sort.is_propositional pB = true -> Sort.is_propositional S = false ->
+    Sort.is_propositional sB = false ->
+    leq_sort (global_ext_constraints Σ) pB sB.
+  ```
+- INTERNAL NEW `spine_cont_cons`:
+  ```coq
+  Lemma spine_cont_cons {Γ h a T nT sT na' sA' sB' A' B'} :
+    normal_derivation Σ (nj_type Γ T nT sT) ->
+    normal_derivation Σ (nj_red_type Γ T (tProd na' sA' sB' A' B') sT) ->
+    spine_cont_typing Γ h a T (B'{0 := a.(aa_arg)}).
+  ```
+- INTERNAL NEW `spine_cont_lower`:
+  ```coq
+  Lemma spine_cont_lower {Γ h a T nT sT na' sA' p pB A' Q'} :
+    normal_derivation Σ (nj_type Γ T nT sT) ->
+    normal_derivation Σ (nj_red_type Γ T (tUp p sT (tProd na' sA' pB A' Q')) sT) ->
+    spine_cont_typing Γ h a T (Q'{0 := a.(aa_arg)}).
+  ```
+- INTERNAL NEW `spine_cont_up`:
+  ```coq
+  Lemma spine_cont_up {Γ h a T nT sT na' sA' p pB A' Q'} :
+    normal_derivation Σ (nj_type Γ T nT sT) ->
+    normal_derivation Σ (nj_red_type Γ T (tUp p sT (tProd na' sA' pB A' Q')) sT) ->
+    Sort.is_propositional pB = true ->
+    Sort.is_propositional sT = false ->
+    Sort.is_propositional a.(aa_scod) = false ->
+    spine_cont_typing Γ h a T (tUp pB a.(aa_scod) (Q'{0 := a.(aa_arg)})).
+  ```
+- INTERNAL NEW `spine_cons_tail`:
+  ```coq
+  Lemma spine_cons_tail {Γ Γ' h a args nA nB narg nargs T' T nT sT Cont
+      h' a' args' nA0 nB0 narg0 nargs0 T2' T2 nT0 sT0 Cont0 U U'} :
+    erasure_move Γ Γ' -> ea h = ea h' ->
+    map erase_annot (a :: args) = map erase_annot (a' :: args') ->
+    Σ ⨾ Γ ⊢ mkApps h (a :: args) : U -> Σ ⨾ Γ ⊢ h : T ->
+    Σ ⨾ Γ' ⊢ mkApps h' (a' :: args') : U' -> Σ ⨾ Γ' ⊢ h' : T2 ->
+    Chain Σ Γ T T2 ->
+    normal_derivation Σ (nj_type Γ T nT sT) ->
+    normal_derivation Σ (nj_type Γ a.(aa_dom) nA a.(aa_sdom)) ->
+    normal_type_el_eqb Σ sT nT (Sort.sort_of_product a.(aa_sdom) a.(aa_scod))
+      (nfProd a.(aa_name).(binder_relevance) a.(aa_sdom) a.(aa_scod) nA nB) = true ->
+    normal_derivation Σ (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
+    erasure_property (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
+    spine_cont_typing Γ h a T Cont ->
+    erasure_property (nj_spine Γ (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod) h a.(aa_arg)) Cont args nargs T') ->
+    normal_derivation Σ (nj_type Γ' T2 nT0 sT0) ->
+    normal_derivation Σ (nj_type Γ' a'.(aa_dom) nA0 a'.(aa_sdom)) ->
+    normal_type_el_eqb Σ sT0 nT0 (Sort.sort_of_product a'.(aa_sdom) a'.(aa_scod))
+      (nfProd a'.(aa_name).(binder_relevance) a'.(aa_sdom) a'.(aa_scod) nA0 nB0) = true ->
+    normal_derivation Σ (nj_normal Γ' a'.(aa_arg) narg0 a'.(aa_dom) nA0 a'.(aa_sdom)) ->
+    normal_derivation Σ (nj_spine Γ' (tApp a'.(aa_name) a'.(aa_sdom) a'.(aa_scod) a'.(aa_dom) a'.(aa_cod) h' a'.(aa_arg)) Cont0 args' nargs0 T2') ->
+    spine_cont_typing Γ' h' a' T2 Cont0 ->
+    (normal_form_eqb Σ
+      (nfCons (nfArg a.(aa_name).(binder_relevance) a.(aa_sdom) a.(aa_scod) nA nB narg) nargs)
+      (nfCons (nfArg a'.(aa_name).(binder_relevance) a'.(aa_sdom) a'.(aa_scod) nA0 nB0 narg0) nargs0)
+      = true) × Chain Σ Γ T' T2'.
+  ```
+- INTERNAL NEW `spine_cons_gen`:
+  ```coq
+  Lemma spine_cons_gen {Γ h a args nA nB narg nargs T' T nT sT Cont} :
+    normal_derivation Σ (nj_type Γ T nT sT) ->
+    normal_derivation Σ (nj_type Γ a.(aa_dom) nA a.(aa_sdom)) ->
+    normal_type_el_eqb Σ sT nT (Sort.sort_of_product a.(aa_sdom) a.(aa_scod))
+      (nfProd a.(aa_name).(binder_relevance) a.(aa_sdom) a.(aa_scod) nA nB) = true ->
+    normal_derivation Σ (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
+    erasure_property (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
+    spine_cont_typing Γ h a T Cont ->
+    erasure_property (nj_spine Γ (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod) h a.(aa_arg)) Cont args nargs T') ->
+    erasure_property (nj_spine Γ h T (a :: args)
+      (nfCons (nfArg a.(aa_name).(binder_relevance)
+        a.(aa_sdom) a.(aa_scod) nA nB narg) nargs) T').
+  ```
+- INTERNAL NEW `spine_cons_up_erasure`:
+  ```coq
+  Lemma spine_cons_up_erasure {Γ h a args nA nB narg nargs T' T nT sT na' sA' p pB A' Q'} :
+    normal_derivation Σ (nj_type Γ T nT sT) ->
+    normal_derivation Σ (nj_red_type Γ T (tUp p sT (tProd na' sA' pB A' Q')) sT) ->
+    Sort.is_propositional pB = true ->
+    Sort.is_propositional sT = false ->
+    Sort.is_propositional a.(aa_scod) = false ->
+    normal_derivation Σ (nj_type Γ a.(aa_dom) nA a.(aa_sdom)) ->
+    normal_type_el_eqb Σ sT nT (Sort.sort_of_product a.(aa_sdom) a.(aa_scod))
+      (nfProd a.(aa_name).(binder_relevance) a.(aa_sdom) a.(aa_scod) nA nB) = true ->
+    normal_derivation Σ (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
+    erasure_property (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
+    erasure_property (nj_spine Γ
+      (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod) h a.(aa_arg))
+      (tUp pB a.(aa_scod) (Q'{0 := a.(aa_arg)})) args nargs T') ->
+    erasure_property (nj_spine Γ h T (a :: args)
+      (nfCons (nfArg a.(aa_name).(binder_relevance)
+        a.(aa_sdom) a.(aa_scod) nA nB narg) nargs) T').
+  ```
+- INTERNAL NEW `spine_cons_lower_erasure`:
+  ```coq
+  Lemma spine_cons_lower_erasure {Γ h a args nA nB narg nargs T' T nT sT na' sA' p pB A' Q'} :
+    normal_derivation Σ (nj_type Γ T nT sT) ->
+    normal_derivation Σ (nj_red_type Γ T (tUp p sT (tProd na' sA' pB A' Q')) sT) ->
+    Sort.is_propositional pB = true ->
+    Sort.is_propositional sT = false ->
+    Sort.is_propositional a.(aa_scod) = true ->
+    normal_derivation Σ (nj_type Γ a.(aa_dom) nA a.(aa_sdom)) ->
+    normal_type_el_eqb Σ sT nT (Sort.sort_of_product a.(aa_sdom) a.(aa_scod))
+      (nfProd a.(aa_name).(binder_relevance) a.(aa_sdom) a.(aa_scod) nA nB) = true ->
+    normal_derivation Σ (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
+    erasure_property (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
+    erasure_property (nj_spine Γ
+      (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod) h a.(aa_arg))
+      (Q'{0 := a.(aa_arg)}) args nargs T') ->
+    erasure_property (nj_spine Γ h T (a :: args)
+      (nfCons (nfArg a.(aa_name).(binder_relevance)
+        a.(aa_sdom) a.(aa_scod) nA nB narg) nargs) T').
+  ```
+
+Other pcuic files repaired without any statement change (proof scripts only):
+
+- `PCUICArityRaise.v`: `chain_sorts`, `raise_prod_inv`, `raise_ind_chain`
+  proofs (`whnf_conv_sort` now takes `hNorm`; the product alternative of
+  `chain_lagree` states its equations through `lift_core`, new Ltac
+  `lagree_prod_eqs`).
+- `PCUICRaiseJoin.v`: `chain_to_sort_head`, `raise_core_chain`,
+  `raise_heads_ordered` proofs (their hypotheses `not_up` recover the old
+  conclusions of `raise_prod_target` / `raise_prod_source` by `not_up_core`).
+- `PCUICNormalAppInjectivity.v`: `deep_normal_whnf_not_proof` proof (forms
+  `nf_prod`, `nf_up` are never `nfProof`);
+  `structural_neutral_type_comparison_complete` proof uses
+  `type_ctor_inj_prod_free` (a neutral type is product free).
+- `PCUICNormalFixCongruenceComplete.v`: `spine_reduction_congruence_comparison`
+  proof handles the nine pairs of spine rules (`dn_spine_cons` and N4, N5).
+- `PCUICNormalCaseComplete.v`: section arguments of three helper calls.

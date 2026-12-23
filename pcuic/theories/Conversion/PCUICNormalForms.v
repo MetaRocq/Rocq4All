@@ -148,31 +148,128 @@ Definition ind_declared_telescope (mdecl : mutual_inductive_body)
     the target sort; any other stuck lift is recorded as a lift. *)
 Definition nf_up (s s' : sort) (n : normal_form) : normal_form :=
   match n with
-  | nfIndV i _ m a => nfIndV i s' m a
+  | nfIndV i _ m a =>
+      (* Prop <= Type: a lift that changes the kind of the sort is never
+         absorbed by the node, it stays a recorded lift. *)
+      if eqb (Sort.is_propositional s) (Sort.is_propositional s')
+      then nfIndV i s' m a
+      else nfUp s s' n
   | n => nfUp s s' n
   end.
 
-Ltac nf_up_absurd :=
+(** The form of a lift out of a propositional sort into a non propositional
+    one (Prop <= Type, outward rule). *)
+Definition nf_out (n : normal_form) : bool :=
+  match n with
+  | nfUp s s' _ => Sort.is_propositional s && negb (Sort.is_propositional s')
+  | _ => false
+  end.
+
+(** The form of a product.  When the codomain form is an outward lift, the
+    lift is recorded at the root of the product, as [conv_prod_up_out]
+    moves it: the two sides of that rule get the same form. *)
+Definition nf_prod (r : relevance) (sA sB : sort) (nA nB : normal_form) : normal_form :=
+  match nB with
+  | nfUp s s'' nQ =>
+      if Sort.is_propositional s && negb (Sort.is_propositional s'')
+      then nfUp s (Sort.sort_of_product sA sB) (nfProd r sA s nA nQ)
+      else nfProd r sA sB nA nB
+  | _ => nfProd r sA sB nA nB
+  end.
+
+Lemma nf_prod_not_out r sA sB nA nB :
+  nf_out nB = false -> nf_prod r sA sB nA nB = nfProd r sA sB nA nB.
+Proof.
+  destruct nB; cbn [nf_out nf_prod]; try reflexivity.
+  intros ->. reflexivity.
+Qed.
+
+Lemma nf_prod_out r sA sB nA nB :
+  nf_out nB = true ->
+  ∑ p s'' nQ, (nB = nfUp p s'' nQ) ×
+    (Sort.is_propositional p = true) × (Sort.is_propositional s'' = false) ×
+    (nf_prod r sA sB nA nB =
+      nfUp p (Sort.sort_of_product sA sB) (nfProd r sA p nA nQ)).
+Proof.
+  destruct nB; cbn [nf_out nf_prod]; try discriminate.
+  intro h. rw h. apply andb_true_iff in h as [h1 h2].
+  apply negb_true_iff in h2.
+  eexists _, _, _. repeat split; assumption.
+Qed.
+
+(** The form of a product is an outward lift only when the form of its
+    codomain is one, and then the sort of the product is not propositional. *)
+Lemma nf_out_nf_prod r sA sB nA nB :
+  nf_out (nf_prod r sA sB nA nB) = true ->
+  (nf_out nB = true) ×
+  (Sort.is_propositional (Sort.sort_of_product sA sB) = false).
+Proof.
+  destruct nB; cbn [nf_out nf_prod]; try discriminate.
+  destruct (Sort.is_propositional _ && negb (Sort.is_propositional _)) eqn:e;
+    cbn [nf_out]; [|discriminate].
+  intro h. apply andb_true_iff in h as [_ h2]. apply negb_true_iff in h2.
+  split; [reflexivity|exact h2].
+Qed.
+
+Ltac nf_up_absurd0 :=
   match goal with
-  | H : nf_up _ _ ?n = _ |- _ => destruct n; discriminate H
-  | H : _ = nf_up _ _ ?n |- _ => destruct n; discriminate H
+  | H : nf_up _ _ ?n = _ |- _ =>
+      destruct n; cbn [nf_up] in H;
+      try match type of H with (if ?b then _ else _) = _ => destruct b end;
+      discriminate H
+  | H : _ = nf_up _ _ ?n |- _ =>
+      destruct n; cbn [nf_up] in H;
+      try match type of H with _ = (if ?b then _ else _) => destruct b end;
+      discriminate H
   end.
 
 Lemma nf_up_indV_inv s s' n i S m a :
   nf_up s s' n = nfIndV i S m a -> ∑ s0, n = nfIndV i s0 m a /\ s' = S.
 Proof.
   destruct n; cbn [nf_up]; intro h; try discriminate h.
+  destruct (eqb _ _); [|discriminate h].
   injection h as -> -> -> ->. eexists; split; reflexivity.
 Qed.
 
 Definition nf_is_indV_pre (n : normal_form) : bool :=
   match n with nfIndV _ _ _ _ => true | _ => false end.
 
+(** A recorded lift is the lift of its body form; the body is a node of a
+    variance block only when the lift changes the kind of the sort. *)
 Lemma nf_up_nfUp_inv s s' n t t' m :
-  nf_up s s' n = nfUp t t' m -> (s = t /\ s' = t' /\ n = m) /\ nf_is_indV_pre n = false.
+  nf_up s s' n = nfUp t t' m ->
+  (s = t /\ s' = t' /\ n = m) /\
+  (nf_is_indV_pre n = false \/
+   Sort.is_propositional s <> Sort.is_propositional s').
 Proof.
   destruct n; cbn [nf_up]; intro h; try discriminate h.
-  all: injection h as -> -> <-; repeat split; reflexivity.
+  all: try (injection h as -> -> <-; repeat split; left; reflexivity).
+  destruct (eqb (Sort.is_propositional s) (Sort.is_propositional s')) eqn:E;
+    [discriminate h|].
+  injection h as -> -> <-. repeat split. right.
+  intro e. rw e eqb_refl in E. discriminate E.
+Qed.
+
+Lemma nf_up_same_kind s s' n :
+  Sort.is_propositional s = Sort.is_propositional s' ->
+  nf_out (nf_up s s' n) = false.
+Proof.
+  intro e. destruct n; cbn [nf_up nf_out]; rw ?e ?eqb_refl; cbn [nf_out];
+    try reflexivity.
+  all: destruct (Sort.is_propositional s'); reflexivity.
+Qed.
+
+(** A stuck lift whose form is an outward lift is itself one. *)
+Lemma nf_out_nf_up s s' n :
+  nf_out (nf_up s s' n) = true ->
+  (Sort.is_propositional s = true) × (Sort.is_propositional s' = false).
+Proof.
+  intro h.
+  assert (h' : Sort.is_propositional s && negb (Sort.is_propositional s') = true).
+  { destruct n; cbn [nf_up nf_out] in h; try exact h.
+    destruct (eqb _ _); [discriminate h|exact h]. }
+  apply andb_true_iff in h' as [h1 h2]. apply negb_true_iff in h2.
+  split; assumption.
 Qed.
 
 Definition nf_is_indV (n : normal_form) : bool :=
@@ -477,7 +574,7 @@ Proof. induction x in sx, y |- *; cbn; try reflexivity. apply IHx. Qed.
     sort, on either side. *)
 Lemma el_gen_nf_up_l eqf phi sx s s' x :
   el_gen eqf phi sx (nf_up s s' x) = el_gen eqf phi s x.
-Proof. destruct x; reflexivity. Qed.
+Proof. destruct x; cbn [nf_up]; try destruct (eqb _ _); reflexivity. Qed.
 
 Lemma el_gen_strip_r eqf phi sx x sy y :
   el_gen eqf phi sx x sy y = el_gen eqf phi sx x (nf_core_sort sy y) (nf_strip_up y).
@@ -555,6 +652,7 @@ Lemma el_gen_nf_up_r phi sx x sy s s' y :
   normal_type_el_eqb phi sx x sy (nf_up s s' y) = normal_type_el_eqb phi sx x s y.
 Proof.
   destruct y; cbn [nf_up]; try apply el_gen_up_r.
+  destruct (eqb _ _); [|apply el_gen_up_r].
   induction x in sx |- *; cbn; rw ?andb_false_r; try reflexivity. apply IHx.
 Qed.
 
@@ -689,6 +787,8 @@ Lemma nf_up_eqb phi s s' n m :
 Proof.
   intro h.
   destruct n, m; cbn [nf_up normal_form_eqb] in h |- *; try discriminate h;
+    try destruct (eqb (Sort.is_propositional s) (Sort.is_propositional s'));
+    cbn [normal_form_eqb];
     rw ?normal_sort_eqb_refl; cbn [andb]; try exact h.
   repeat match goal with h : (_ && _) = true |- _ =>
     apply andb_true_iff in h; destruct h end.
@@ -737,3 +837,118 @@ Lemma normal_case_guard_compat phi cd cd' left right left' right' :
   normal_form_eqb phi left right = normal_form_eqb phi left' right' ->
   normal_case_guard phi cd left right = normal_case_guard phi cd' left' right'.
 Proof. intros fields equal. unfold normal_case_guard. now rw fields equal. Qed.
+
+(** Prop <= Type: two sorts that compare equal have one kind, and the form
+    of a product is a congruence for the strict comparison. *)
+Lemma normal_sort_eqb_is_propositional phi s t :
+  normal_sort_eqb phi s t = true ->
+  Sort.is_propositional s = Sort.is_propositional t.
+Proof.
+  intro e. apply normal_sort_eqb_spec in e.
+  destruct s, t; cbn in e |- *; try now idtac.
+Qed.
+
+Lemma normal_sort_eqb_propositional_eq phi s t :
+  normal_sort_eqb phi s t = true -> Sort.is_propositional s = true -> s = t.
+Proof.
+  intros e hp. apply normal_sort_eqb_spec in e.
+  destruct s, t; cbn in e, hp |- *; try now idtac.
+Qed.
+
+Lemma normal_form_eqb_nf_prod phi r sA sB nA nB mA mB :
+  normal_form_eqb phi nA mA = true -> normal_form_eqb phi nB mB = true ->
+  normal_form_eqb phi (nf_prod r sA sB nA nB) (nf_prod r sA sB mA mB) = true.
+Proof.
+  intros hA hB.
+  assert (hp : normal_form_eqb phi (nfProd r sA sB nA nB)
+                 (nfProd r sA sB mA mB) = true).
+  { cbn [normal_form_eqb]. rw !eqb_refl !normal_sort_eqb_refl.
+    rw (normal_form_eqb_el _ _ _ _ _ hA (normal_sort_eqb_refl _ _)).
+    rw (normal_form_eqb_el _ _ _ _ _ hB (normal_sort_eqb_refl _ _)).
+    reflexivity. }
+  destruct nB, mB; cbn [normal_form_eqb] in hB; try discriminate hB;
+    try exact hp.
+  cbn [nf_prod].
+  apply andb_prop in hB as [hB hQ]. apply andb_prop in hB as [hs hs'].
+  rw -(normal_sort_eqb_is_propositional _ _ _ hs)
+     -(normal_sort_eqb_is_propositional _ _ _ hs').
+  destruct (Sort.is_propositional s) eqn:ep; cbn [andb]; [|exact hp].
+  destruct (negb (Sort.is_propositional s')); [|exact hp].
+  pose proof (normal_sort_eqb_propositional_eq _ _ _ hs ep) as <-.
+  cbn [normal_form_eqb]. rw !eqb_refl !normal_sort_eqb_refl.
+  rw (normal_form_eqb_el _ _ _ _ _ hA (normal_sort_eqb_refl _ _)).
+  rw (normal_form_eqb_el _ _ _ _ _ hQ (normal_sort_eqb_refl _ _)).
+  reflexivity.
+Qed.
+
+(** Case analysis on the form of a lift and of a product, and inversions of
+    [nf_prod] (Prop <= Type). *)
+Lemma nf_up_shape s s' n :
+  (nf_up s s' n = nfUp s s' n) +
+  (∑ i s0 m a, (n = nfIndV i s0 m a) × (nf_up s s' n = nfIndV i s' m a)).
+Proof.
+  destruct n; try (left; reflexivity). cbn [nf_up].
+  destruct (eqb _ _).
+  - right. do 4 eexists. split; reflexivity.
+  - left. reflexivity.
+Qed.
+
+Lemma nf_prod_shape r sA sB nA nB :
+  ((nf_prod r sA sB nA nB = nfProd r sA sB nA nB) × (nf_out nB = false)) +
+  (∑ s s'' nQ, (nB = nfUp s s'' nQ) × (nf_out nB = true) ×
+     (nf_prod r sA sB nA nB
+      = nfUp s (Sort.sort_of_product sA sB) (nfProd r sA s nA nQ))).
+Proof.
+  destruct nB; try (left; split; reflexivity). cbn [nf_prod nf_out].
+  destruct (Sort.is_propositional _ && negb (Sort.is_propositional _)).
+  - right. do 3 eexists. repeat split; reflexivity.
+  - left. split; reflexivity.
+Qed.
+
+Ltac nf_up_cases :=
+  match goal with
+  | |- context [nf_up ?a ?b ?c] =>
+      let e := fresh "eup" in
+      destruct (nf_up_shape a b c) as [e|[? [? [? [? [? e]]]]]]; rw e
+  end.
+
+Ltac nf_prod_cases :=
+  match goal with
+  | |- context [nf_prod ?r ?a ?b ?c ?d] =>
+      let e := fresh "eprod" in
+      destruct (nf_prod_shape r a b c d) as [[e ?]|[? [? [? [? [? e]]]]]]; rw e
+  end.
+
+Ltac nf_prod_absurd :=
+  match goal with
+  | H : nf_prod ?r ?a ?b ?c ?d = _ |- _ =>
+      let e := fresh "eprod" in
+      destruct (nf_prod_shape r a b c d) as [[e ?]|[? [? [? [? [? e]]]]]];
+      rw e in H; discriminate H
+  | H : _ = nf_prod ?r ?a ?b ?c ?d |- _ =>
+      let e := fresh "eprod" in
+      destruct (nf_prod_shape r a b c d) as [[e ?]|[? [? [? [? [? e]]]]]];
+      rw e in H; discriminate H
+  end.
+
+(** Impossible equations on the form of a lift or of a product. *)
+Ltac nf_up_absurd := first [nf_up_absurd0 | nf_prod_absurd].
+
+Lemma nf_prod_nfProd_inv r sA sB nA nB r' sa sb mA mB :
+  nf_prod r sA sB nA nB = nfProd r' sa sb mA mB ->
+  r = r' /\ sA = sa /\ sB = sb /\ nA = mA /\ nB = mB /\ nf_out nB = false.
+Proof.
+  destruct (nf_prod_shape r sA sB nA nB) as [[e ho]|[? [? [? [? [? e]]]]]];
+    rw e; intro h; [|discriminate h].
+  injection h as e1 e2 e3 e4 e5. subst. repeat split. exact ho.
+Qed.
+
+Lemma nf_prod_nfUp_inv r sA sB nA nB p S m :
+  nf_prod r sA sB nA nB = nfUp p S m ->
+  ∑ s'' nQ, (nB = nfUp p s'' nQ) × (nf_out nB = true) ×
+    (S = Sort.sort_of_product sA sB) × (m = nfProd r sA p nA nQ).
+Proof.
+  destruct (nf_prod_shape r sA sB nA nB) as [[e ho]|[s [s'' [nQ [eB [ho e]]]]]];
+    rw e; intro h; [discriminate h|].
+  injection h as e1 e2 e3. subst. exists s'', nQ. repeat split; assumption.
+Qed.

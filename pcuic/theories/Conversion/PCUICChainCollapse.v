@@ -26,6 +26,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalInjectivity PCUICNormalSound PCUICIndCommutation PCUICIndMovable
   PCUICErasedEntryChain PCUICErasedArgsChain.
 From MetaRocq.PCUIC Require PCUICAlphaAdmissible.
+From MetaRocq.PCUIC.Conversion Require PCUICDeepNormalDeterminism.
 From MetaRocq.PCUIC Require Import PCUICContextSubst PCUICCtxInst.
 From Stdlib Require Import ssreflect ssrbool.
 
@@ -36,9 +37,6 @@ Set Default Goal Selector "!".
 (** The body of a lift; any other type is its own core. *)
 Definition lift_core (T : term) : term :=
   match T with tUp _ _ R => R | _ => T end.
-
-Definition is_prod (T : term) : bool :=
-  match T with tProd _ _ _ _ _ => true | _ => false end.
 
 Section AbstractPositivity.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
@@ -160,16 +158,31 @@ Qed.
 
 (** A weak-head normal lift with a different target is still one. *)
 Lemma whnf_up_retarget {Γ a b c R} :
-  whnf Σ Γ (tUp a b R) -> normal_sort_eqb Σ a c = false -> whnf Σ Γ (tUp a c R).
+  whnf Σ Γ (tUp a b R) -> normal_sort_eqb Σ a c = false ->
+  (is_prod R = true -> Sort.is_propositional a <> Sort.is_propositional c) ->
+  whnf Σ Γ (tUp a c R).
 Proof.
-  intros h hc. unfold whnf in h |- *. inversion h; subst.
+  intros h hc hk. unfold whnf in h |- *. inversion h; subst.
   all: try solve [exfalso; eapply certified_whne_not_up; eassumption].
   all: try match goal with H : mkApps _ _ = _ |- _ =>
     apply mkApps_eq_up in H; discriminate H end.
   - apply dn_whnf_up_ne; assumption.
   - apply dn_whnf_up_ind; assumption.
   - apply dn_whnf_up_sort; assumption.
+  - apply dn_whnf_up_prod; [assumption|apply hk; reflexivity].
 Qed.
+
+(** Equal sorts have the same kind, and a product has the kind of its
+    codomain sort. *)
+Lemma eq_sort_kind {s s'} :
+  eq_sort Σ s s' -> Sort.is_propositional s = Sort.is_propositional s'.
+Proof.
+  destruct s, s'; cbn; intro h; try reflexivity; try contradiction; discriminate.
+Qed.
+
+Lemma kind_product a b :
+  Sort.is_propositional (Sort.sort_of_product a b) = Sort.is_propositional b.
+Proof. destruct a, b; reflexivity. Qed.
 
 Lemma chain_retype {Γ X Y t} : Chain Σ Γ X Y -> Σ ⨾ Γ ⊢ t : X -> Σ ⨾ Γ ⊢ t : Y.
 Proof. intros ch h. exact (type_chain_with_sortings ch (chain_target_sortings_of wfΣ ch) t h). Qed.
@@ -287,6 +300,62 @@ Proof.
 Unshelve. all: exact wfΣ.
 Qed.
 
+(** Property 1 under its weakened hypotheses (TO_REVIEW, Prop <= Type):
+    the three forms used below.  A side with no product at its head, or
+    two sides that are not products, exclude the mixed agreement. *)
+Lemma inj_free_l Γ A B s s' S :
+  whnf Σ Γ A -> whnf Σ Γ B ->
+  Σ ⨾ Γ ⊢ A : tSort s -> Σ ⨾ Γ ⊢ B : tSort s' ->
+  conv Γ A B (tSort S) -> prod_free_head A = true ->
+  deep_type_ctor_agree Σ Γ A B.
+Proof.
+  intros wA wB hA hB hc hf.
+  exact (type_ctor_inj_prod_free wfΣ hNorm hInj Γ A B s s' S hf wA wB hA hB hc).
+Qed.
+
+Lemma inj_free_r Γ A B s s' S :
+  whnf Σ Γ A -> whnf Σ Γ B ->
+  Σ ⨾ Γ ⊢ A : tSort s -> Σ ⨾ Γ ⊢ B : tSort s' ->
+  conv Γ A B (tSort S) -> prod_free_head B = true ->
+  deep_type_ctor_agree Σ Γ A B.
+Proof.
+  intros wA wB hA hB hc hf.
+  destruct (type_ctor_inj_out wfΣ hNorm hInj Γ A B s s' S wA wB hA hB hc) as [[ag|m]|m].
+  - exact ag.
+  - destruct m as (? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & _ & e & _).
+    subst B. discriminate hf.
+  - destruct m as (? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & e & _).
+    subst B. discriminate hf.
+Qed.
+
+Lemma inj_noprod Γ A B s s' S :
+  whnf Σ Γ A -> whnf Σ Γ B ->
+  Σ ⨾ Γ ⊢ A : tSort s -> Σ ⨾ Γ ⊢ B : tSort s' ->
+  conv Γ A B (tSort S) -> is_prod A = false -> is_prod B = false ->
+  deep_type_ctor_agree Σ Γ A B.
+Proof.
+  intros wA wB hA hB hc pA pB.
+  destruct (type_ctor_inj_out wfΣ hNorm hInj Γ A B s s' S wA wB hA hB hc) as [[ag|m]|m].
+  - exact ag.
+  - destruct m as (? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & e & _).
+    subst A. discriminate pA.
+  - destruct m as (? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & e & _).
+    subst B. discriminate pB.
+Qed.
+
+Lemma inj_same Γ W s :
+  whnf Σ Γ W -> Σ ⨾ Γ ⊢ W : tSort s -> deep_type_ctor_agree Σ Γ W W.
+Proof.
+  intros wW hW.
+  destruct (type_ctor_inj_out wfΣ hNorm hInj Γ W W s s s wW wW hW hW
+    (conv_Refl typing Σ Γ W (tSort s) hW)) as [[ag|m]|m].
+  - exact ag.
+  - destruct m as (? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & e & e' & _).
+    rewrite e in e'. discriminate e'.
+  - destruct m as (? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & e & e' & _).
+    rewrite e in e'. discriminate e'.
+Qed.
+
 Lemma var_step_left {Γ A B S i u args mdecl idecl v} :
   whnf Σ Γ A -> whnf Σ Γ B -> conv Γ A B (tSort S) ->
   A = tInd i u args ->
@@ -297,7 +366,8 @@ Lemma var_step_left {Γ A B S i u args mdecl idecl v} :
 Proof.
   intros hA hB hc eA hd hv.
   pose proof (conv_typing wfΣ Γ _ _ _ hc) as [tA tB].
-  pose proof (hInj Γ _ _ S S S hA hB tA tB hc) as ag.
+  pose proof (inj_free_l Γ _ _ S S S hA hB tA tB hc
+    ltac:(rewrite eA; reflexivity)) as ag.
   destruct ag; try discriminate eA.
   - injection eA as e1 e2 e3; subst. merge_decl.
     eexists _, _. split; [reflexivity|].
@@ -321,7 +391,8 @@ Lemma var_step_right {Γ A B S i u' args' mdecl idecl v} :
 Proof.
   intros hA hB hc hup eB hd hv.
   pose proof (conv_typing wfΣ Γ _ _ _ hc) as [tA tB].
-  pose proof (hInj Γ _ _ S S S hA hB tA tB hc) as ag.
+  pose proof (inj_free_r Γ _ _ S S S hA hB tA tB hc
+    ltac:(rewrite eB; reflexivity)) as ag.
   destruct ag; try discriminate eB.
   - injection eB as e1 e2 e3; subst. merge_decl.
     eexists _, _. split; [reflexivity|].
@@ -349,7 +420,7 @@ Proof.
   2: exact (var_step_left hT hT' hc e hd hv).
   - subst T.
     pose proof (conv_typing wfΣ Γ _ _ _ hc) as [tT tT'].
-    pose proof (hInj Γ _ _ S S S hT hT' tT tT' hc) as ag.
+    pose proof (inj_free_l Γ _ _ S S S hT hT' tT tT' hc eq_refl) as ag.
     remember (tUp s s' (tInd i u args)) as A eqn:eA.
     destruct ag; try discriminate eA.
     + exfalso. subst. eapply certified_whne_not_up. eassumption.
@@ -368,47 +439,59 @@ Proof.
 Qed.
 
 (** ** Agreement up to lifts *)
-Inductive lagree (Γ : context) : term -> term -> Type :=
+Inductive lagree (Γ : context) (T U : term) : Type :=
 | lagree_prod na sA sB A B na' sA' sB' A' B' :
+    lift_core T = tProd na sA sB A B -> lift_core U = tProd na' sA' sB' A' B' ->
     eq_binder_annot na na' ->
     Chain Σ Γ A A' ->
     (forall a, typing Σ Γ a A -> Chain Σ Γ (B {0 := a}) (B' {0 := a})) ->
-    lagree Γ (tProd na sA sB A B) (tProd na' sA' sB' A' B')
-| lagree_core T U r :
-    is_prod T = false -> is_prod U = false ->
+    lagree Γ T U
+| lagree_core r :
+    is_prod (lift_core T) = false -> is_prod (lift_core U) = false ->
     conv Γ (lift_core T) (lift_core U) (tSort r) ->
     lagree Γ T U
 (* Two nodes of a movable cumulative block, each possibly under a lift:
    they need not convert at one sort (TO_REVIEW note 128). *)
-| lagree_var T U i u u' args args' mdecl idecl v :
+| lagree_var i u u' args args' mdecl idecl v :
     lift_core T = tInd i u args -> lift_core U = tInd i u' args' ->
     declared_inductive Σ i mdecl idecl -> ind_var i mdecl idecl = Some v ->
     cmp_universe_instance_variance (eq_universe Σ) v u u' ->
     ind_args_chain Σ Γ mdecl idecl u u' args args' ->
     lagree Γ T U.
-Derive Signature for lagree.
+
+Ltac la_cases la :=
+  destruct la as [na0 sA0 sB0 A0 B0 na1 sA1 sB1 A1 B1 le1 le2 an0 hd0 hcod0
+    |r0 pT0 pU0 c0
+    |i0 u0 u1 args0 args1 mdecl0 idecl0 v0 le1 le2 hd0 hv0 hcmp0 hch0].
+
+Lemma lagree_of_core {Γ T U P s} :
+  lift_core T = P -> lift_core U = P -> Σ ⨾ Γ ⊢ P : tSort s -> lagree Γ T U.
+Proof.
+  intros eT eU h.
+  destruct (is_prod P) eqn:p.
+  - destruct P; try discriminate p.
+    eapply lagree_prod; [exact eT|exact eU|reflexivity|apply chain_nil|].
+    intros. constructor.
+  - eapply lagree_core with (r := s); rewrite ?eT ?eU;
+      [exact p|exact p|exact (conv_Refl typing Σ Γ  _ _ h)].
+Qed.
 
 Lemma lagree_refl {Γ W s} : Σ ⨾ Γ ⊢ W : tSort s -> lagree Γ W W.
 Proof.
-  intro h. destruct W.
-  all: try solve [eapply lagree_core with (r := s); [reflexivity|reflexivity|];
-    cbn; exact (conv_Refl typing Σ Γ  _ _ h)].
-  all: try solve [destruct (inversion_tUp h) as [hW _];
-    eapply lagree_core; [reflexivity|reflexivity|];
-    cbn; exact (conv_Refl typing Σ Γ  _ _ hW)].
-  eapply lagree_prod; [reflexivity|..].
-  + apply chain_nil.
-  + intros. constructor.
+  intro h. destruct (is_up W) eqn:u.
+  - destruct W; try discriminate u. destruct (inversion_tUp h) as [hW _].
+    exact (lagree_of_core (T := tUp s0 s' W) (U := tUp s0 s' W) (P := W) eq_refl eq_refl hW).
+  - refine (lagree_of_core (P := W) _ _ h); destruct W; try reflexivity; discriminate u.
 Qed.
 
-(** Two non products with the same core agree with the same types. *)
+(** Agreement only reads the core of its right side. *)
 Lemma lagree_same_core {Γ W0 W V} :
-  is_prod W = false -> is_prod V = false -> lift_core W = lift_core V ->
-  lagree Γ W0 W -> lagree Γ W0 V.
+  lift_core W = lift_core V -> lagree Γ W0 W -> lagree Γ W0 V.
 Proof.
-  intros pW pV e la. depelim la; [discriminate| |].
-  - eapply lagree_core with (r := r); [assumption|assumption|].
-    rewrite <- e. assumption.
+  intros e la. la_cases la.
+  - eapply lagree_prod; [exact le1|rewrite <- e; exact le2|assumption..].
+  - eapply lagree_core with (r := r0);
+      [assumption|rewrite <- e; assumption|rewrite <- e; assumption].
   - eapply lagree_var; [eassumption|rewrite <- e; eassumption|eassumption..].
 Qed.
 
@@ -428,6 +511,67 @@ Proof.
     cbn in IH. exact (chain_raise h' w l IH).
   - pose proof (substitution0 h ha) as h'. cbn in h'.
     cbn. exact (chain_lower h' w l IH).
+Qed.
+
+(** Convertible weak-head normal products agree. *)
+Lemma prod_conv_agree {Γ P' S na sA sB A B} :
+  whnf Σ Γ (tProd na sA sB A B) -> whnf Σ Γ P' -> is_up P' = false ->
+  conv Γ (tProd na sA sB A B) P' (tSort S) ->
+  ∑ na' sA' sB' A' B', (P' = tProd na' sA' sB' A' B') × eq_binder_annot na na' ×
+    Chain Σ Γ A A' × Chain Σ (Γ ,, vass na sA A) B B'.
+Proof.
+  intros hP hP' up hc.
+  pose proof (conv_typing wfΣ Γ _ _ _ hc) as [tP tP'].
+  destruct (type_ctor_inj_out wfΣ hNorm hInj Γ _ _ S S S hP hP' tP tP' hc) as [[ag|m]|m].
+  2:{ destruct m as (? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & _ & e & _).
+      subst P'. discriminate up. }
+  2:{ destruct m as (? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & _ & e & _).
+      discriminate e. }
+  depelim ag.
+  - eexists _, _, _, _, _. split; [reflexivity|]. repeat split; try assumption.
+  - exfalso. eapply certified_whne_not_prod. eassumption.
+  - match goal with l : lift_pair _ _ _ _ |- _ => inversion l end.
+Qed.
+
+(** A weak-head normal type convertible to one that is not a product is not
+    a product. *)
+Lemma conv_whnf_not_prod {Γ X X' S} :
+  whnf Σ Γ X -> whnf Σ Γ X' -> conv Γ X X' (tSort S) ->
+  is_up X = false ->
+  is_prod X = false -> is_prod X' = false.
+Proof.
+  intros hX hX' hc up p.
+  pose proof (conv_typing wfΣ Γ _ _ _ hc) as [tX tX'].
+  destruct (type_ctor_inj_out wfΣ hNorm hInj Γ _ _ S S S hX hX' tX tX' hc) as [[ag|m]|m].
+  2:{ destruct m as (? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & e & _).
+      subst X. discriminate p. }
+  2:{ destruct m as (? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & _ & e & _).
+      subst X. discriminate up. }
+  destruct ag; try reflexivity; try discriminate p.
+  - match goal with w : whne _ _ ?B |- is_prod ?B = false => exact (whne_not_prod w) end.
+  - match goal with l : lift_pair _ _ _ _ |- _ => destruct l; reflexivity end.
+Qed.
+
+(** Agreement with a product moves along a conversion of the cores. *)
+Lemma lagree_prod_step {Γ W0 T T' S} :
+  lagree Γ W0 T -> is_prod (lift_core T) = true ->
+  whnf Σ Γ (lift_core T) -> whnf Σ Γ (lift_core T') ->
+  is_up (lift_core T') = false ->
+  conv Γ (lift_core T) (lift_core T') (tSort S) ->
+  lagree Γ W0 T'.
+Proof.
+  intros la pT. destruct (lift_core T) eqn:eT; try discriminate pT.
+  intros hP hP' up hc.
+  destruct (prod_conv_agree hP hP' up hc)
+    as (na' & sA' & sB' & A' & B' & eP' & an & cA & cB).
+  la_cases la.
+  - rewrite eT in le2; injection le2; intros; subst.
+    eapply lagree_prod; [exact le1|exact eP'|exact (eq_trans an0 an)
+      |exact (chain_trans hd0 cA)|].
+    intros a ha. pose proof (chain_retype hd0 ha) as haA.
+    exact (chain_trans (hcod0 a ha) (chain_substitution_0 haA cB)).
+  - rewrite eT in pU0; discriminate pU0.
+  - rewrite eT in le2; discriminate le2.
 Qed.
 
 (** (E1) Agreement moves along one conversion between weak-head normal
@@ -450,51 +594,68 @@ Proof.
     eapply (args_chain_trans wfΣ); [|exact hch|exact hch'].
     exact (typing_closed_context (conv_typing wfΣ Γ _ _ _ hc).1). }
   pose proof (conv_typing wfΣ Γ  _ _ _ hc) as [tT tT'].
-  pose proof (hInj Γ  T T' S S S hT hT' tT tT' hc) as ag.
-  Ltac core_close hc :=
-    eapply lagree_core; [assumption|reflexivity|];
-    match goal with H : conv _ (lift_core _) _ _ |- _ => exact (conv_comp H hc) end.
-  depelim ag.
-  - depelim la; try solve [eapply hvar; eassumption]. core_close hc.
-  - depelim la; try solve [eapply hvar; eassumption]; [|discriminate].
-    match goal with
-    | H : Chain  _ _ _ _ |- _ => pose proof (H) as cB
-    end.
-    match goal with
-    | hd : Chain _ _ ?A0 ?A, cA : Chain _ _ ?A ?A2, hcod : forall a, _ -> Chain _ _ _ _ |- _ =>
-      eapply lagree_prod;
-      [match goal with a1 : eq_binder_annot ?x ?y, a2 : eq_binder_annot ?y ?z |- eq_binder_annot ?x ?z =>
-         exact (eq_trans a1 a2) end
-      |exact (chain_trans hd cA)|];
-      intros a ha;
-      pose proof (chain_retype hd ha) as haA;
-      exact (chain_trans (hcod a ha) (chain_substitution_0 haA cB))
-    end.
-  - depelim la; try solve [eapply hvar; eassumption]. core_close hc.
-  - depelim la; try solve [eapply hvar; eassumption].
-    + exfalso. eapply certified_whne_not_prod. eassumption.
-    + match goal with
-      | w : whne _ _ ?X, w' : whne _ _ ?Y, H : conv _ (lift_core _) (lift_core ?X) _ |- lagree _ _ ?Y =>
-        eapply lagree_core; [assumption|exact (whne_not_prod w')|];
-        rw (whne_core w'); rw (whne_core w) in H;
-        exact (conv_comp H hc)
-      end.
-  - match goal with H : sconv _ _ _ _ _ |- _ => destruct H as [_ [_ cA]] end.
-    depelim la; try solve [eapply hvar; eassumption].
-    eapply lagree_core; [assumption|reflexivity|].
-    match goal with H : conv _ (lift_core _) _ _ |- _ => exact (conv_comp H cA) end.
-  - (* two nodes of a cumulative block *)
-    match goal with l : lift_pair _ _ _ _ |- _ =>
-      destruct (lift_pair_cores _ _ _ _ _ _ _ _ l) as [eT eT'] end.
-    depelim la; try solve [eapply hvar; eassumption].
-    + cbn in eT. discriminate eT.
-    + match goal with H : conv _ (lift_core _) (lift_core _) _ |- _ => rename H into cc end.
-      rw eT in cc.
-      destruct (whnf_lift_core hW0) as [w0 up0].
-      destruct (whnf_lift_core hT) as [wI _]. rw eT in wI.
-      match goal with hd : declared_inductive _ _ _ _, hv : ind_var _ _ _ = Some _ |- _ =>
-        destruct (var_step_right w0 wI cc up0 eq_refl hd hv) as (uW & argsW & eW & hcmpW & hchW);
-        exact (hvar _ _ _ _ _ _ _ _ eW eT hd hv hcmpW hchW) end.
+  destruct (whnf_lift_core hT) as [wc upc].
+  destruct (whnf_lift_core hT') as [wc' upc'].
+  destruct (type_ctor_inj_out wfΣ hNorm hInj Γ T T' S S S hT hT' tT tT' hc) as [[ag|m]|m].
+  2:{ (* a product against a lift of a propositional product *)
+      destruct m as (mna & msA & msB & mA & mB & mna' & msA' & mp & mpB & mS' & mA' & mQ'
+        & eT & eT' & _ & _ & _ & an & _ & _ & chA & chB).
+      subst T T'.
+      la_cases la; cbn [lift_core is_prod] in *; try discriminate.
+      injection le2; intros; subst.
+      eapply lagree_prod; [exact le1|reflexivity|exact (eq_trans an0 an)
+        |exact (chain_trans hd0 chA)|].
+      intros a ha. pose proof (chain_retype hd0 ha) as haA.
+      exact (chain_trans (hcod0 a ha) (chain_substitution_0 haA chB)). }
+  2:{ (* a lift of a propositional product against a product *)
+      destruct m as (mna & msA & msB & mA & mB & mna' & msA' & mp & mpB & mS' & mA' & mQ'
+        & eT' & eT & _ & _ & _ & an & _ & _ & chA & chB).
+      subst T T'.
+      la_cases la; cbn [lift_core is_prod] in *; try discriminate.
+      injection le2; intros; subst.
+      eapply lagree_prod; [exact le1|reflexivity|exact (eq_trans an0 (eq_sym an))
+        |exact (chain_trans hd0 (chain_sym chA))|].
+      intros a ha. pose proof (chain_retype hd0 ha) as haA.
+      pose proof (chain_retype (chain_sym chA) haA) as haA0.
+      exact (chain_trans (hcod0 a ha) (chain_sym (chain_substitution_0 haA0 chB))). }
+  destruct (is_prod (lift_core T)) eqn:pT.
+  - (* the current point is a product, possibly under a stuck lift *)
+    assert (cc : ∑ r, conv Γ (lift_core T) (lift_core T') (tSort r)).
+    { depelim ag; cbn [lift_core is_prod] in *; try discriminate pT.
+      - exists S. exact hc.
+      - exfalso.
+        match goal with w : whne _ _ ?X, H : is_prod (lift_core ?X) = true |- _ =>
+          rewrite (whne_core w) (whne_not_prod w) in H; discriminate H end.
+      - match goal with H : sconv _ _ _ _ _ |- _ => destruct H as [_ [_ cA]] end.
+        eexists. exact cA.
+      - exfalso.
+        match goal with l : lift_pair _ _ _ _ |- _ =>
+          destruct l; cbn in pT; discriminate pT end. }
+    destruct cc as [r cc].
+    exact (lagree_prod_step la pT wc wc' upc' cc).
+  - la_cases la.
+    + rewrite le2 in pT. discriminate pT.
+    + assert (fin : forall r, conv Γ (lift_core T) (lift_core T') (tSort r) ->
+        lagree Γ W0 T').
+      { intros r cc. eapply lagree_core;
+          [exact pT0|exact (conv_whnf_not_prod wc wc' cc upc pT)|exact (conv_comp c0 cc)]. }
+      depelim ag; cbn [lift_core is_prod] in *; try discriminate pT.
+      * exact (fin _ hc).
+      * exact (fin _ hc).
+      * match goal with w : whne _ _ ?X, w' : whne _ _ ?Y |- _ =>
+          apply (fin S); rewrite (whne_core w) (whne_core w'); exact hc end.
+      * match goal with H : sconv _ _ _ _ _ |- _ => destruct H as [_ [_ cA]] end.
+        exact (fin _ cA).
+      * (* two nodes of a cumulative block *)
+        match goal with l : lift_pair _ _ _ _ |- _ =>
+          destruct (lift_pair_cores _ _ _ _ _ _ _ _ l) as [eT eT'] end.
+        rewrite eT in c0. rewrite eT in wc.
+        destruct (whnf_lift_core hW0) as [w0 up0].
+        match goal with hd : declared_inductive _ _ _ _, hv : ind_var _ _ _ = Some _ |- _ =>
+          destruct (var_step_right w0 wc c0 up0 eq_refl hd hv)
+            as (uW & argsW & eW & hcmpW & hchW);
+          exact (hvar _ _ _ _ _ _ _ _ eW eT hd hv hcmpW hchW) end.
+    + exact (hvar _ _ _ _ _ _ _ _ le1 le2 hd0 hv0 hcmp0 hch0).
 Qed.
 
 Lemma conv_refl_sort {Γ W s} : Σ ⨾ Γ ⊢ W : tSort s -> conv Γ W W (tSort s).
@@ -528,7 +689,7 @@ Proof.
   { intros i u args ->.
     exists (tUp s1 s' (tInd i u args)).
     refine (dn_whnf_up_ind _ _ _ _ _ _ _ e, (up, (_, _))).
-    all: intros W0 la; refine (lagree_same_core _ _ _ la); reflexivity.
+    all: intros W0 la; refine (lagree_same_core _ la); reflexivity.
   }
   assert (upcase : forall a b R, W = tUp a b R ->
     ∑ V, whnf Σ Γ V × conv Γ (tUp s1 s' Z) V (tSort s') ×
@@ -547,69 +708,83 @@ Proof.
       - exact (conv_up_up typing Σ Γ  _ _ _ _ hR wb ws' lab lbs). }
     destruct (certified_whnf_up_body Σ Γ a b R hw) as [hwR _].
     pose proof (whnf_up_not_intro Σ Γ a b R hw) as niR.
-    assert (pR : is_prod R = false) by (destruct R; cbn in *; tauto).
-    assert (cR : lift_core R = R) by (destruct R; cbn in *; tauto).
+    assert (cR : lift_core R = R)
+      by (destruct R; cbn in *; try reflexivity; contradiction).
+    assert (kR : is_prod R = true ->
+      Sort.is_propositional a <> Sort.is_propositional s').
+    { destruct R; try discriminate. intros _ kk. cbn in niR. apply niR.
+      destruct (Sort.is_propositional a) eqn:ka.
+      - symmetry. eapply leq_prop_is_propositonal; [exact lbs|].
+        symmetry. exact kk.
+      - destruct (Sort.is_propositional b) eqn:kb; [|reflexivity].
+        assert (ka' : Sort.is_propositional a)
+          by (eapply leq_prop_is_propositonal; [exact lab|exact kb]).
+        unfold is_true in ka'. congruence. }
     destruct (normal_sort_eqb Σ a s') eqn:e2.
     + exists R. refine (hwR, (_, (_, _))).
       * refine (conv_trans c1 _).
         exact (conv_up_refl typing Σ Γ  _ _ _ hR ws'
           (proj1 (normal_sort_eqb_spec _ _ _) e2)).
-      * intros W0 la. refine (lagree_same_core _ pR _ la); [reflexivity|exact (eq_sym cR)].
-      * intros W0 la. refine (lagree_same_core pR _ _ la); [reflexivity|exact cR].
-    + exists (tUp a s' R). refine (whnf_up_retarget hw e2, (c1, (_, _))).
-      all: intros W0 la; refine (lagree_same_core _ _ _ la); reflexivity.
+      * intros W0 la. refine (lagree_same_core _ la). exact (eq_sym cR).
+      * intros W0 la. refine (lagree_same_core _ la). exact cR.
+    + exists (tUp a s' R). refine (whnf_up_retarget hw e2 kR, (c1, (_, _))).
+      all: intros W0 la; refine (lagree_same_core _ la); reflexivity.
   }
-  pose proof (hInj Γ  W W s1 s1 s1 hw hw hW hW (conv_refl_sort hW)) as ag.
+  pose proof (inj_same Γ W s1 hw hW) as ag.
   depelim ag.
   - (* sort *)
     exists (tUp s1 s' (tSort s)).
     refine (dn_whnf_up_sort _ _ _ _ _ e, (up, (_, _))).
-    all: intros W0 la; refine (lagree_same_core _ _ _ la); reflexivity.
+    all: intros W0 la; refine (lagree_same_core _ la); reflexivity.
   - (* product *)
     cbn in idx.
     pose proof (proj1 (normal_sort_eqb_spec _ _ _) idx) as eqp.
     assert (lp : leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA sB) s').
     { etransitivity; [|exact l]. apply eq_leq_sort. symmetry. exact eqp. }
-    destruct (sort_of_product_up _ _ _ _ lp) as [lB _].
     pose proof (inversion_Prod_codom hW) as hB.
     pose proof (annotated_prod_decl hW) as hdA.
     pose proof (conv_boundary_vass_typ hdA) as hA.
     assert (wp : wf_sort Σ (Sort.sort_of_product sA sB)).
     { exact (wf_sort_product (typing_wf_sort wfΣ hA) (typing_wf_sort wfΣ hB)). }
+    destruct (Bool.bool_dec (Sort.is_propositional sB) (Sort.is_propositional s'))
+      as [kk|kk].
+    2:{ (* the lift changes the kind: it is stuck on the product *)
+      exists (tUp s1 s' (tProd na sA sB A B)).
+      refine (dn_whnf_up_prod _ _ _ _ _ _ _ _ _ e _, (up, (_, _))).
+      - rewrite (eq_sort_kind eqp) kind_product. exact kk.
+      - intros W0 la; refine (lagree_same_core _ la); reflexivity.
+      - intros W0 la; refine (lagree_same_core _ la); reflexivity. }
+    destruct (sort_of_product_up _ _ _ _ lp kk) as [lB _].
     exists (tProd na sA s' A (tUp sB s' B)).
     refine (dn_whnf_prod _ _ _ _ _ _ _, (_, (_, _))).
     + refine (conv_trans up (conv_trans _ _)).
       * exact (conv_Up typing Σ Γ  _ _ _ _ _ _ ws1 ws' wp ws'
           eqp ltac:(reflexivity) l lp (conv_refl_sort hW)).
-      * exact (conv_up_Prod typing Σ Γ  _ _ _ _ _ _ hdA hB ws' lp).
-    + intros W0 la. depelim la; [|discriminate|discriminate].
-      match goal with
-      | hd : Chain _ _ _ _, hcod : forall a, _ -> Chain _ _ _ _ |- _ =>
-        eapply lagree_prod; [assumption|exact hd|];
-        intros a ha;
-        pose proof (chain_retype hd ha) as haA;
-        pose proof (substitution0 hB haA) as hBa; cbn in hBa;
-        refine (chain_trans (hcod a ha) (chain_raise hBa ws' lB _)); constructor
-      end.
-    + intros W0 la. depelim la; [|discriminate|discriminate].
-      match goal with
-      | hd : Chain _ _ _ _, hcod : forall a, _ -> Chain _ _ _ _ |- _ =>
-        eapply lagree_prod; [assumption|exact hd|];
-        intros a ha;
-        pose proof (chain_retype hd ha) as haA;
-        pose proof (substitution0 hB haA) as hBa; cbn in hBa;
-        refine (chain_trans (hcod a ha) (chain_lower hBa ws' lB _)); constructor
-      end.
+      * exact (conv_up_Prod typing Σ Γ  _ _ _ _ _ _ hdA hB ws' lp kk).
+    + intros W0 la. destruct la as [na0 sA0 sB0 A0 B0 na1 sA1 sB1 A1 B1 le1 le2 an0 hd0 hcod0
+        |? ? pU0 ?|? ? ? ? ? ? ? ? ? le2 ? ? ? ?]; [|discriminate pU0|discriminate le2].
+      cbn [lift_core] in le2. injection le2; intros; subst.
+      eapply lagree_prod; [exact le1|reflexivity|exact an0|exact hd0|].
+      intros a ha.
+      pose proof (chain_retype hd0 ha) as haA.
+      pose proof (substitution0 hB haA) as hBa; cbn in hBa.
+      refine (chain_trans (hcod0 a ha) (chain_raise hBa ws' lB _)); constructor.
+    + intros W0 la. destruct la as [na0 sA0 sB0 A0 B0 na1 sA1 sB1 A1 B1 le1 le2 an0 hd0 hcod0
+        |? ? pU0 ?|? ? ? ? ? ? ? ? ? le2 ? ? ? ?]; [|discriminate pU0|discriminate le2].
+      cbn [lift_core] in le2. injection le2; intros; subst.
+      eapply lagree_prod; [exact le1|reflexivity|exact an0|exact hd0|].
+      intros a ha.
+      pose proof (chain_retype hd0 ha) as haA.
+      pose proof (substitution0 hB haA) as hBa; cbn in hBa.
+      refine (chain_trans (hcod0 a ha) (chain_lower hBa ws' lB _)); constructor.
   - (* inductive *)
     exact (indcase _ _ _ eq_refl).
   - (* neutral *)
     lazymatch goal with hw : whnf _ _ ?W, w : whne _ _ ?W |- _ =>
       exists (tUp s1 s' W); rename w into wne end.
     refine (dn_whnf_up_ne _ _ _ _ _ e wne, (up, (_, _))).
-    + intros W0 la. refine (lagree_same_core (whne_not_prod wne) _ _ la);
-      [reflexivity|exact (whne_core wne)].
-    + intros W0 la. refine (lagree_same_core _ (whne_not_prod wne) _ la);
-      [reflexivity|exact (eq_sym (whne_core wne))].
+    + intros W0 la. refine (lagree_same_core _ la). exact (whne_core wne).
+    + intros W0 la. refine (lagree_same_core _ la). exact (eq_sym (whne_core wne)).
   - (* lift *)
     exact (upcase _ _ _ eq_refl).
   - (* two nodes of a cumulative block *)
@@ -665,7 +840,8 @@ Corollary chain_product_collapse {Γ na sA sB A B na' sA' sB' A' B' s0} :
 Proof.
   intros h ch.
   pose proof (chain_lagree h ltac:(apply dn_whnf_prod) ltac:(apply dn_whnf_prod) ch) as la.
-  depelim la; [|discriminate|discriminate].
+  la_cases la; [|cbn in pU0; discriminate pU0|cbn in le2; discriminate le2].
+  cbn in le1, le2. injection le1; intros; subst. injection le2; intros; subst.
   split; assumption.
 Qed.
 
@@ -676,10 +852,11 @@ Corollary chain_neutral_collapse {Γ Q1 Q2 s0} :
 Proof.
   intros h w1 w2 ch.
   pose proof (chain_lagree h (dn_whnf_ne _ _ _ w1) (dn_whnf_ne _ _ _ w2) ch) as la.
-  revert w1 w2. destruct la as [na sA sB A B na' sA' sB' A' B' hd hcod|T U r pT pU c
-    |T U i u u' args args' mdecl idecl v e1 e2 hd hv hcmp hch];
+  revert w1 w2. destruct la as [na sA sB A B na' sA' sB' A' B' eP eP' an hd hcod|r pT pU c
+    |i u u' args args' mdecl idecl v e1 e2 hd hv hcmp hch];
     intros w1 w2.
-  - exfalso. exact (certified_whne_not_prod Σ Γ _ _ _ _ _ w1).
+  - exfalso. rw (whne_core w1) in eP. rw eP in w1.
+    exact (certified_whne_not_prod Σ Γ _ _ _ _ _ w1).
   - rw (whne_core w1) (whne_core w2) in c. exists r. exact c.
   - exfalso. rw (whne_core w1) in e1. rw e1 in w1.
     exact (deep_whne_not_ind _ _ _ _ _ w1).
@@ -701,10 +878,12 @@ Proof.
   intros wfΓ ws ch.
   pose proof (type_Sort _ _ _ wfΓ ws) as h.
   pose proof (chain_lagree h ltac:(apply dn_whnf_sort) ltac:(apply dn_whnf_sort) ch) as la.
-  depelim la; [|cbn in *; discriminate]. cbn in c.
+  destruct la as [na sA sB A B na' sA' sB' A' B' eP eP' an hd hcod|r pT pU c
+    |i u u' args args' mdecl idecl v e1 e2 hd hv hcmp hch];
+    [cbn in eP; discriminate eP| |cbn in e1; discriminate e1]. cbn in c.
   pose proof (conv_typing wfΣ Γ  _ _ _ c) as [t0 t1].
-  pose proof (hInj Γ  _ _ r r r ltac:(apply dn_whnf_sort) ltac:(apply dn_whnf_sort) t0 t1 c)
-    as ag.
+  pose proof (inj_free_l Γ  _ _ r r r ltac:(apply dn_whnf_sort) ltac:(apply dn_whnf_sort) t0 t1 c
+    eq_refl) as ag.
   depelim ag; [assumption| |].
   - exfalso. exact (certified_whne_not_sort w).
   - exfalso. match goal with l : lift_pair _ _ _ _ |- _ => inversion l end.
@@ -746,9 +925,9 @@ Corollary chain_core_collapse {Γ X Y s0} :
 Proof.
   intros h wX wY pX cX cY ch.
   pose proof (chain_lagree h wX wY ch) as la.
-  destruct la as [na sA sB A B na' sA' sB' A' B' hd hcod|T U r pT pU c
-    |T U i u u' args args' mdecl idecl v e1 e2 hd hv hcmp hch].
-  - discriminate pX.
+  destruct la as [na sA sB A B na' sA' sB' A' B' eP eP' an hd hcod|r pT pU c
+    |i u u' args args' mdecl idecl v e1 e2 hd hv hcmp hch].
+  - rw cX in eP. rw eP in pX. discriminate pX.
   - left. rw cX cY in c. exact (conversion_retype wfΣ c h).
   - right. rw cX in e1. rw cY in e2.
     exists i, u, u', args, args', mdecl, idecl, v.
@@ -771,7 +950,7 @@ Lemma chain_ind_prod_absurd {Γ i u l na sA sB A B s0} :
 Proof.
   intros h ch.
   pose proof (chain_lagree h ltac:(apply dn_whnf_ind) ltac:(apply dn_whnf_prod) ch) as la.
-  depelim la; cbn in *; discriminate.
+  la_cases la; cbn in *; discriminate.
 Qed.
 
 Lemma chain_prod_ind_absurd {Γ i u l na sA sB A B s0} :
@@ -780,7 +959,7 @@ Lemma chain_prod_ind_absurd {Γ i u l na sA sB A B s0} :
 Proof.
   intros h ch.
   pose proof (chain_lagree h ltac:(apply dn_whnf_prod) ltac:(apply dn_whnf_ind) ch) as la.
-  depelim la; cbn in *; discriminate.
+  la_cases la; cbn in *; discriminate.
 Qed.
 
 (** Sorts of one type compare. *)
@@ -792,7 +971,7 @@ Lemma chain_prod_sort_absurd {Γ na sA sB A B s s0} :
 Proof.
   intros h ch.
   pose proof (chain_lagree h ltac:(apply dn_whnf_prod) ltac:(apply dn_whnf_sort) ch) as la.
-  depelim la; cbn in *; discriminate.
+  la_cases la; cbn in *; discriminate.
 Qed.
 
 Lemma sort_of_type_compare {Γ X s s'} :
@@ -910,9 +1089,10 @@ Proof.
   intros hX hY wX wY cX cY ch.
   pose proof (chain_lagree hX wX wY ch) as la.
   revert hX hY wX wY cX cY ch.
-  destruct la as [na sA sB A B na' sA' sB' A' B' an hd hcod|T U r pT pU c
-    |T U i u u' args args' mdecl idecl v e1 e2 hd hv hcmp hch];
+  destruct la as [na sA sB A B na' sA' sB' A' B' eP eP' an hd hcod|r pT pU c
+    |i u u' args args' mdecl idecl v e1 e2 hd hv hcmp hch];
     intros hX hY wX wY cX cY ch.
+  1: rw cX in eP; rw cY in eP'; subst X Y.
   - pose proof (conv_boundary_vass_typ (annotated_prod_decl hX)) as hA.
     pose proof (conv_boundary_vass_typ (annotated_prod_decl hY)) as hA'.
     pose proof (inversion_Prod_codom hX) as hB.
@@ -935,11 +1115,82 @@ Proof.
     + exact ((chain_product_codomains hX ch)).
   - rw cX cY in c.
     pose proof (conv_typing wfΣ Γ  _ _ _ c) as [tT tU].
-    exact (hInj Γ  T U r r r wX wY tT tU c).
-  - rw cX in e1. rw cY in e2. subst T U.
+    rw cX cY in pT pU. exact (inj_noprod Γ  X Y r r r wX wY tT tU c pT pU).
+  - rw cX in e1. rw cY in e2. subst X Y.
     eapply dtca_Ind_irr; [exact hd|exact hv| | |exact hcmp|exact hch|constructor].
     + exact (ind_typing_consistent wfΣ _ _ _ _ _ _ _ hd hX).
     + exact (ind_typing_consistent wfΣ _ _ _ _ _ _ _ hd hY).
+Qed.
+
+(** ** Kinds along a chain that ends on a sort
+
+    A chain may cross from [Prop] to a [Type] (TO_REVIEW, Prop below Type),
+    so the two ends of a chain need not have sorts of the same kind.  A type
+    related by a chain to a sort is not a proposition: its weak-head normal
+    form is a sort, possibly under a stuck lift, whose sort is a [Type]. *)
+Lemma sort_typed_wf {Γ s X} : Σ ⨾ Γ ⊢ tSort s : X -> wf_sort Σ s.
+Proof.
+  intro h. remember (tSort s) as t eqn:e.
+  induction h; try discriminate; try exact (IHh1 e); try solve [eauto].
+  injection e; intros; subst. assumption.
+Qed.
+
+Lemma sort_typed_kind {Γ s a} :
+  Σ ⨾ Γ ⊢ tSort s : tSort a -> Sort.is_propositional a = false.
+Proof.
+  intro h.
+  pose proof (type_Sort Σ Γ s (typing_wf_local h) (sort_typed_wf h)) as h'.
+  rewrite (eq_sort_kind (sort_of_type_compare h h')). destruct s; reflexivity.
+Qed.
+
+Lemma ctor_agree_sort_r {Γ C l} :
+  deep_type_ctor_agree Σ Γ C (tSort l) -> ∑ s, C = tSort s.
+Proof.
+  intro ag. depelim ag.
+  - eexists; reflexivity.
+  - exfalso. match goal with w : whne _ _ (tSort _) |- _ =>
+      exact (certified_whne_not_sort w) end.
+  - exfalso. match goal with l : lift_pair _ _ _ _ |- _ => inversion l end.
+Qed.
+
+Lemma chain_sort_end_kind {Γ X l sX} :
+  Σ ⨾ Γ ⊢ X : tSort sX -> Chain Σ Γ X (tSort l) ->
+  Sort.is_propositional sX = false.
+Proof.
+  intros hX ch.
+  destruct (whnf_at_sort hX) as [W [[hW cXW] _]].
+  pose proof (conv_typing wfΣ Γ _ _ _ cXW) as [_ tW].
+  pose proof (chain_cons (existT _ sX (conv_sym cXW)) ch) as ch'.
+  pose proof (chain_lagree tW hW ltac:(apply dn_whnf_sort) ch') as la.
+  destruct (whnf_lift_core hW) as [wc _].
+  la_cases la; [cbn in le2; discriminate le2| |cbn in le2; discriminate le2].
+  cbn [lift_core] in c0.
+  pose proof (conv_typing wfΣ Γ _ _ _ c0) as [t0 t1].
+  destruct (ctor_agree_sort_r
+    (inj_free_r Γ _ _ r0 r0 r0 wc ltac:(apply dn_whnf_sort) t0 t1 c0 eq_refl)) as [s e].
+  destruct W; cbn in e; try discriminate e.
+  - exact (sort_typed_kind tW).
+  - subst. destruct (inversion_tUp tW) as [hR [wb lab]].
+    pose proof (sort_typed_kind hR) as ka.
+    pose proof (type_Up _ _ _ _ _ hR wb lab) as tW'.
+    rewrite (eq_sort_kind (sort_of_type_compare tW tW')).
+    match type of lab with leq_sort _ ?a ?b =>
+      destruct (Sort.is_propositional b) eqn:kb; [|reflexivity];
+      assert (ka' : is_true (Sort.is_propositional a))
+        by (eapply leq_prop_is_propositonal; [exact lab|exact kb]) end.
+    unfold is_true in ka'. congruence.
+Qed.
+
+(** The sort of a type is unique up to [eq_sort], so a product typed at
+    [tSort S] has the kind of [S] as the kind of its codomain sort. *)
+Lemma prod_typed_kind {Γ na sA sB A B S} :
+  Σ ⨾ Γ ⊢ tProd na sA sB A B : tSort S ->
+  Sort.is_propositional S = Sort.is_propositional sB.
+Proof.
+  intro h.
+  pose proof (type_Prod _ _ _ _ _ _ _ (annotated_prod_decl h)
+    (inversion_Prod_codom h)) as h'.
+  rewrite (eq_sort_kind (sort_of_type_compare h h')). apply kind_product.
 Qed.
 
 End ChainCollapse.

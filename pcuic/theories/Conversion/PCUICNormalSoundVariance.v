@@ -310,18 +310,11 @@ Definition up_core_property (j : normalization_judgment) : Type :=
   | _ => unit
   end.
 
-(** No type form is a stuck lift over a node of a variance block: the lift
-    is absorbed by the node form. *)
-Lemma certified_up_core j (h : certified_derivation Σ j) : up_core_property j.
-Proof.
-  induction h; cbn [up_core_property] in *; try exact tt; try assumption;
-    intros iX sX mX aX eX; try (cbn in eX; discriminate eX); try exact eX.
-  - pose proof (normal_derivation_neutral_nf Σ _ h2) as hf.
-    cbn [neutral_nf_property] in hf. destruct nA; cbn in hf, eX |- *; congruence.
-  - destruct nA; cbn in eX |- *; try discriminate eX; try exact eX.
-    pose proof (IHh _ _ _ _ eX) as hh. discriminate hh.
-Qed.
-
+(** A type form may be a stuck lift over a node of a variance block, when
+    the lift changes the kind of the sort (TO_REVIEW, Prop <= Type): the
+    former lemma [certified_up_core], which excluded it, is false and is
+    removed.  The comparison up to lifts goes through
+    [deep_type_whnf_strip_up_conv]. *)
 Theorem deep_type_indV_both i s m a :
   argsV_sound a -> DeepTypeBothAt Σ (nfIndV i s m a).
 Proof.
@@ -351,11 +344,32 @@ Proof.
     exact (conv_up_refl typing Σ Γ B S1 S0 tB wS eS).
   - intros Γ Δ A B m' S0 S1 hbr hA hB e.
     destruct (el_gen_indV_inv _ _ _ _ _ _ _ _ _ e) as (s2 & m2 & a2 & est & em & ea).
-    pose proof (certified_up_core _ hB _ _ _ _ est) as ->.
+    destruct (deep_type_reduction_certificate Σ Δ B m' S1 hB) as [B' [hRed hBwh]].
+    assert (hwB' : whnf Σ Δ B').
+    { clear -hRed. unfold deep_red_type in hRed. depelim hRed. assumption. }
+    destruct (deep_type_whnf_strip_up_conv wfΣ m' Δ B' S1 hwB' hBwh)
+      as [B0 [hwB0 [hB0 [lc cB]]]].
+    rewrite est in hB0.
+    pose proof (deep_type_whnf_to_type Σ Δ B0 _ _ hwB0 hB0) as hB0t.
+    destruct (indV_two_sides Γ Δ A B0 _ _ _ _ _ _ _ S0 (nf_core_sort S1 m') S0
+      hbr hA hB0t em ea hV) as [[c [l0 l1]] _].
     split.
-    + exact (indV_two_sides Γ Δ A B _ _ _ _ _ _ _ S0 S1 S0 hbr hA hB em ea hV).1.
+    + exists c. split; [exact l0|]. transitivity (nf_core_sort S1 m'); assumption.
     + intros U wU lU lU'.
-      exact ((indV_two_sides Γ Δ A B _ _ _ _ _ _ _ S0 S1 U hbr hA hB em ea hV).2 wU lU lU').
+      assert (lcU : leq_sort (global_ext_constraints Σ) (nf_core_sort S1 m') U)
+        by (transitivity S1; assumption).
+      pose proof ((indV_two_sides Γ Δ A B0 _ _ _ _ _ _ _ S0 (nf_core_sort S1 m') U
+        hbr hA hB0t em ea hV).2 wU lU lcU) as c1.
+      destruct (normal_derivation_atom_sound wfΣ _ hRed) as [tB cBB'].
+      pose proof (typing_wf_sort wfΣ tB) as wS'.
+      pose proof (normal_ctx_bridge_conv wfΣ hbr cBB') as cBB'Γ.
+      pose proof (normal_ctx_bridge_conv wfΣ hbr (cB U wU lU')) as cB'Γ.
+      pose proof (typing_closed_context (deep_type_has_type Σ _ _ _ _ hA)) as hcl.
+      eapply conv_Trans; [exact hcl|exact c1|].
+      apply conv_Sym.
+      eapply conv_Trans; [exact hcl| |exact cB'Γ].
+      exact (conv_Up typing Σ Γ B B' S1 U S1 U wS' wU wS' wU
+        (eq_sort_refl S1) (eq_sort_refl U) lU' lU' cBB'Γ).
 Qed.
 
 (** *** The node as a term *)
@@ -423,6 +437,9 @@ Proof. exact snd. Qed.
 Definition indV_args_sound (n : normal_form) : Type :=
   match n with
   | nfIndV _ _ _ a => argsV_sound a
+  (* the body of a lift: needed under a product whose codomain form is an
+     outward lift, which [nf_prod] moves above the product *)
+  | nfUp _ _ b => DeepTypeBothAt Σ b
   | _ => unit
   end.
 
@@ -646,6 +663,64 @@ Proof.
     hm hrT hrW hcL hT).
 Qed.
 
+Lemma both_nf_up_full s s' n :
+  DeepTypeBothAt Σ n -> indV_args_sound n ->
+  DeepTypeBothAt Σ (nf_up s s' n) × indV_args_sound (nf_up s s' n).
+Proof.
+  intros hb he.
+  destruct (nf_up_shape s s' n) as [e|(i & s0 & m & a & e1 & e2)].
+  - rewrite e. split; [|exact hb].
+    destruct hb. eapply (deep_type_up_both wfΣ); assumption.
+  - rewrite e2. subst n. cbn [indV_args_sound] in *.
+    split; [|exact he]. eapply deep_type_indV_both; exact he.
+Qed.
+
+Lemma both_nf_prod_full r sA sB nA nB :
+  DeepTypeBothAt Σ nA -> DeepTypeBothAt Σ nB -> indV_args_sound nB ->
+  DeepTypeBothAt Σ (nf_prod r sA sB nA nB) × indV_args_sound (nf_prod r sA sB nA nB).
+Proof.
+  intros hA hB he.
+  destruct (nf_prod_shape r sA sB nA nB) as [[e _]|(s & s'' & nQ & eB & _ & e)].
+  - rewrite e. split; [|exact tt].
+    eapply (deep_type_product_both wfΣ); apply both_el; assumption.
+  - rewrite e. subst nB. cbn [indV_args_sound] in *.
+    assert (hP : DeepTypeBothAt Σ (nfProd r sA s nA nQ))
+      by (eapply (deep_type_product_both wfΣ); apply both_el; assumption).
+    split; [|exact hP].
+    destruct hP. eapply (deep_type_up_both wfΣ); assumption.
+Qed.
+
+Lemma normal_nf_prod_full r sA sB nA nB :
+  DeepTypeBothAt Σ nA -> DeepTypeBothAt Σ nB -> indV_args_sound nB ->
+  DeepNormalContextComparisonAt Σ (nf_prod r sA sB nA nB) ×
+    (DeepTypeElUpperAt Σ (nf_prod r sA sB nA nB) × lam_body_sound (nf_prod r sA sB nA nB)).
+Proof.
+  intros hA hB he.
+  pose proof (both_nf_prod_full r sA sB nA nB hA hB he) as [hb _].
+  split; [|split; [exact (both_el _ hb)|]].
+  - destruct (nf_prod_shape r sA sB nA nB) as [[e _]|(s & s'' & nQ & eB & _ & e)].
+    + rewrite e. eapply (deep_normal_product_context_comparison wfΣ); apply both_el; assumption.
+    + rewrite e. subst nB. cbn [indV_args_sound] in he.
+      eapply (deep_normal_up_context_comparison wfΣ).
+      exact (fst (deep_type_product_both wfΣ r sA s nA nQ (both_el _ hA) (both_el _ he))).
+  - nf_prod_cases; exact tt.
+Qed.
+
+Lemma normal_nf_up_full s s' n :
+  DeepTypeBothAt Σ n -> indV_args_sound n ->
+  DeepNormalContextComparisonAt Σ (nf_up s s' n) ×
+    (DeepTypeElUpperAt Σ (nf_up s s' n) × lam_body_sound (nf_up s s' n)).
+Proof.
+  intros hb he.
+  pose proof (both_nf_up_full s s' n hb he) as [hu _].
+  split; [|split; [exact (both_el _ hu)|]].
+  - destruct (nf_up_shape s s' n) as [e|(i & s0 & m & a & e1 & e2)].
+    + rewrite e. eapply (deep_normal_up_context_comparison wfΣ). exact (fst hb).
+    + rewrite e2. subst n. cbn [indV_args_sound] in he.
+      eapply deep_normal_indV_context_comparison; exact he.
+  - nf_up_cases; exact tt.
+Qed.
+
 Ltac full_extra :=
   first
   [ exact tt
@@ -713,6 +788,10 @@ Proof.
     | H : args_comparison_sound _ _ × args_el_sound _ |- _ =>
         let E := fresh "E" in destruct H as [H E]
     end.
+  all: try solve [eapply both_nf_prod_full; eassumption].
+  all: try solve [eapply normal_nf_prod_full; eassumption].
+  all: try solve [eapply both_nf_up_full; eassumption].
+  all: try solve [eapply normal_nf_up_full; eassumption].
   all: try solve [cbn [mfix_comparison_sound]; refine (_, (_, _)); assumption].
   all: try solve [first [eapply (deep_neutral_case_context_comparison wfΣ)
     | eapply (deep_neutral_case_irrel_context_comparison wfΣ)
@@ -775,7 +854,10 @@ Proof.
   - eapply (deep_neutral_case_empty_context_comparison wfΣ); eauto.
     split; assumption.
   - cbn [spine_comparison_sound].
-    refine (_, (_, (IHh3, IHh7))); first [assumption | split; assumption].
+    refine (_, (_, (IHh3, IHh7))); first [assumption | split; assumption].  - cbn [spine_comparison_sound].
+    refine (_, (_, (_, _))); first [assumption | split; assumption].
+  - cbn [spine_comparison_sound].
+    refine (_, (_, (_, _))); first [assumption | split; assumption].
 Qed.
 
 End VarianceForms.

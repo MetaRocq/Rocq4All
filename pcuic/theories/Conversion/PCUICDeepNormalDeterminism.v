@@ -721,7 +721,8 @@ Proof.
     | H : _ = mkApps _ ?l |- _ =>
         destruct l using rev_ind; [discriminate|rw mkApps_app in H; discriminate]
     end).
-  all: first [eapply dn_whnf_ne; eassumption | eapply dn_whnf_ind | eapply dn_whnf_sort].
+  all: first [eapply dn_whnf_ne; eassumption | eapply dn_whnf_ind | eapply dn_whnf_sort
+             | eapply dn_whnf_prod].
 Qed.
 
 Lemma whnf_up_sorts Γ s s' A : whnf Σ Γ (tUp s s' A) -> normal_sort_eqb Σ s s' = false.
@@ -737,9 +738,13 @@ Proof.
 Qed.
 
 Lemma whnf_up_body Γ s s' A : whnf Σ Γ (tUp s s' A) ->
-  match A with tUp _ _ _ | tProd _ _ _ _ _ => False | _ => True end.
+  match A with
+  | tUp _ _ _ => False
+  | tProd _ _ _ _ _ => Sort.is_propositional s <> Sort.is_propositional s'
+  | _ => True
+  end.
 Proof.
-  unfold whnf. intros h. inversion h; subst; try exact I.
+  unfold whnf. intros h. inversion h; subst; try exact I; try assumption.
   all: try (exfalso; eapply whne_not_up; eassumption).
   all: try (exfalso; match goal with
     | H : mkApps _ ?l = _ |- _ =>
@@ -845,6 +850,7 @@ Proof.
   all: try (match goal with
     | hs : normal_derivation _ (nj_step _ (tInd _ _ _) _) |- _ => inversion hs
     | hs : normal_derivation _ (nj_step _ (tSort _) _) |- _ => inversion hs
+    | hs : normal_derivation _ (nj_step _ (tProd _ _ _ _ _) _) |- _ => inversion hs
     end).
   all: try (match goal with
     | H : mkApps _ ?l = _ |- _ =>
@@ -923,12 +929,9 @@ Proof.
        | H : normal_derivation Σ (nj_whne _ (tProd _ _ _ _ _)) |- _ =>
            pose proof (whne_not_value_former _ _ H) as hv; discriminate hv
        end).
-  cbn [normal_form_eqb]. rw !eqb_refl !normal_sort_eqb_refl.
-  rw (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ h1 h'1)
-    (normal_sort_eqb_refl _ _)).
-  rw (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ h2 h'2)
-    (normal_sort_eqb_refl _ _)).
-  reflexivity.
+  apply normal_form_eqb_nf_prod.
+  - exact (htype _ _ _ _ _ _ h1 h'1).
+  - exact (htype _ _ _ _ _ _ h2 h'2).
 Qed.
 
 Lemma type_product_unique (htype : TypeNormalUnique)
@@ -1847,6 +1850,149 @@ Proof.
 Qed.
 
 
+(** Prop <= Type: the lift of a product out of a propositional sort into a
+    non propositional one takes no step, so it is a type head as a value
+    former is (rules N1 to N5 of the certificate). *)
+Lemma red_from_out_up {Γ s s' na sA sB A B X} :
+  Sort.is_propositional s = true -> Sort.is_propositional s' = false ->
+  whred Σ Γ (tUp s s' (tProd na sA sB A B)) X ->
+  X = tUp s s' (tProd na sA sB A B).
+Proof.
+  intros hp hs h. depelim h; [reflexivity|]. exfalso.
+  depelim h1;
+    try solve [pose proof (step_not_value_former _ _ _ h1) as hv;
+      discriminate hv].
+  all: try solve [apply (f_equal head) in H; rw head_mkApps in H;
+    discriminate H].
+  all: try solve [match goal with
+    | H : normal_sort_eqb _ _ _ = true |- _ =>
+        apply normal_sort_eqb_is_propositional in H
+    end; congruence].
+  all: congruence.
+Qed.
+
+Definition stuck_type_head (t : term) : bool :=
+  match t with
+  | tUp s s' (tProd _ _ _ _ _) =>
+      Sort.is_propositional s && negb (Sort.is_propositional s')
+  | t => value_former t
+  end.
+
+Lemma red_from_stuck_type_head Γ t u :
+  stuck_type_head t = true -> whred Σ Γ t u -> u = t.
+Proof.
+  intros hv h.
+  destruct t; try exact (red_from_value_former _ _ _ hv h);
+    try discriminate hv.
+  destruct t; try discriminate hv.
+  cbn in hv. apply andb_true_iff in hv as [hp hs].
+  apply negb_true_iff in hs.
+  exact (red_from_out_up hp hs h).
+Qed.
+
+Lemma strip_ind_up_stuck_type_head t :
+  stuck_type_head t = true -> strip_ind_up t = t.
+Proof.
+  intro hv. destruct t; try reflexivity.
+  destruct t; try reflexivity; discriminate hv.
+Qed.
+
+Lemma neutral_types_related_stuck {Γ A B} :
+  neutral_types_related Γ A B ->
+  stuck_type_head A = true -> stuck_type_head B = true -> A = B.
+Proof.
+  intros h hA hB.
+  destruct (h _ (dn_red_refl Σ _ _)) as (C & D & h1 & h2 & e).
+  rw (red_from_stuck_type_head _ _ _ hA h1)
+    (red_from_stuck_type_head _ _ _ hB h2) in e.
+  rw (strip_ind_up_stuck_type_head _ hA)
+    (strip_ind_up_stuck_type_head _ hB) in e.
+  exact e.
+Qed.
+
+Lemma stuck_out_up s s' na sA sB A B :
+  Sort.is_propositional s = true -> Sort.is_propositional s' = false ->
+  stuck_type_head (tUp s s' (tProd na sA sB A B)) = true.
+Proof. intros hp hs. cbn. rw hp hs. reflexivity. Qed.
+
+Lemma sort_of_product_propositional sA sB :
+  Sort.is_propositional sB = true ->
+  Sort.is_propositional (Sort.sort_of_product sA sB) = true.
+Proof. destruct sB; try discriminate; destruct sA; reflexivity. Qed.
+
+Lemma product_kind_clash S S' sA sB :
+  normal_sort_eqb Σ S S' = true ->
+  (normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true)
+  + (normal_sort_eqb Σ S' (Sort.sort_of_product sA sB) = true) ->
+  Sort.is_propositional sB = true ->
+  (Sort.is_propositional S = false) + (Sort.is_propositional S' = false) ->
+  False.
+Proof.
+  intros e e' hb hs.
+  apply normal_sort_eqb_is_propositional in e.
+  pose proof (sort_of_product_propositional sA sB hb) as hp.
+  destruct e' as [e'|e']; apply normal_sort_eqb_is_propositional in e';
+    destruct hs; congruence.
+Qed.
+
+(** The cases of two application rules met on one application node, and of
+    two spine steps on one argument. *)
+Ltac app_head_ih ej :=
+  match goal with
+  | IH : forall m B s', deep_neutral _ _ ?f m B s' -> _,
+    hm : normal_derivation _ (nj_neutral _ ?f _ _ _) |- _ =>
+      let ef := fresh "ef" in destruct (IH _ _ _ hm) as [ef ej]; clear IH
+  end.
+Ltac app_type_ih :=
+  repeat match goal with
+  | IH : forall m s', deep_type _ ?G ?T m s' -> _,
+    hm : normal_derivation _ (nj_type ?G ?T _ _) |- _ =>
+      let e := fresh "et" in let e' := fresh "es" in
+      destruct (IH _ _ hm) as [e e']; clear IH
+  | IH : (forall m mA s', deep_normal _ ?G ?t m ?T mA s' -> _) × _,
+    hm : normal_derivation _ (nj_normal ?G ?t _ ?T _ _) |- _ =>
+      let e := fresh "earg" in
+      destruct (fst IH _ _ _ hm) as [e _]; clear IH
+  end.
+Ltac app_kind_clash :=
+  solve [exfalso; congruence
+        | exfalso; eapply product_kind_clash;
+          [eassumption|(left + right); eassumption|eassumption
+          |(left + right); eassumption]].
+Ltac app_forms_close :=
+  cbn [normal_form_eqb]; rw !eqb_refl;
+  repeat match goal with
+  | H : normal_form_eqb _ _ _ = true |- _ =>
+      progress (rw ?(normal_form_eqb_el _ _ _ _ _ H (normal_sort_eqb_refl _ _)) ?H)
+  end; reflexivity.
+Ltac app_pair :=
+  let ej := fresh "ej" in
+  app_head_ih ej;
+  let same := fresh "same" in
+  (unshelve epose proof (neutral_types_related_stuck ej _ _) as same;
+   [first [reflexivity | apply stuck_out_up; assumption]..|]);
+  noconf same;
+  app_type_ih;
+  first [app_kind_clash
+        | split; [app_forms_close|apply neutral_types_related_refl]].
+Ltac spine_pair :=
+  match goal with
+  | IH : forall A'' s', _ -> _ = A'',
+    hm : normal_derivation _ (nj_red_type _ _ _ _) |- _ =>
+      let same := fresh "same" in pose proof (IH _ _ hm) as same; clear IH;
+      noconf same
+  end;
+  first [exfalso; congruence
+  | app_type_ih;
+    match goal with
+    | IH : forall m V, deep_spine _ _ ?h ?T _ m V -> _,
+      hm : normal_derivation _ (nj_spine _ ?h ?T _ _ _) |- _ =>
+        let es := fresh "es" in let ej := fresh "ej" in
+        destruct (IH _ _ hm) as [es ej]; split; [|exact ej]
+    end;
+    app_forms_close].
+
+
 
 (** Two sorts that compare equal are both propositions or neither is.  This is
     what tells the proof rule from the reduction rule: the certificate relation
@@ -1943,6 +2089,13 @@ Proof.
     eapply IHx; eassumption.
 Qed.
 
+Lemma el_sort_nf_prod_false u s S r sA sB nA nB :
+  normal_type_el_eqb Σ u (nfSort s) S (nf_prod r sA sB nA nB) = false.
+Proof.
+  destruct nB; cbn; try (now rw ?andb_false_r).
+  destruct (_ && negb _); cbn; now rw ?andb_false_r.
+Qed.
+
 (** A weak head normal type whose normal form is a sort up to lifts takes no
     step: it is a sort or a stuck lift of a sort. *)
 Lemma whnf_sort_type_no_step Γ W n S s u :
@@ -1962,7 +2115,18 @@ Proof.
     pose proof (whnf_up_body _ _ _ _ hw) as hb'.
     destruct (whred1_up_inv _ _ _ _ _ hs) as [[e'|hb]|[A' hA]].
     + congruence.
-    + destruct A; cbn in hb, hb'; contradiction.
+    + destruct A; cbn in hb, hb'; try contradiction.
+      depelim ht.
+      all: try (cbn in he; apply andb_true_iff in he; destruct he as [_ he]; discriminate he).
+      all: try (rw el_sort_nf_prod_false in he; discriminate he).
+      match goal with H : normal_derivation _ (nj_whne _ (tProd _ _ _ _ _)) |- _ =>
+        inversion H end.
+      all: match goal with
+        | H : mkApps _ ?l = _ |- _ =>
+            destruct l using rev_ind; [discriminate|rw mkApps_app in H; discriminate]
+        | H : _ = mkApps _ ?l |- _ =>
+            destruct l using rev_ind; [discriminate|rw mkApps_app in H; discriminate]
+        end.
     + depelim ht; cbn in hb'; try contradiction.
       all: try (cbn in he; apply andb_true_iff in he; destruct he as [_ he]; discriminate he).
       all: try (pose proof (step_not_value_former _ _ _ hA) as hv;
@@ -2077,6 +2241,68 @@ Proof.
         split; [|shelve]
     | |- (forall A'' s', _ -> _ = A'') × _ => split; [|shelve]
     end.
+  (* Prop <= Type, rules N1 to N5: the five goals of the rules for a head
+     at a lifted propositional product come last and are treated first. *)
+  all: cycle -5.
+  1:{ intros m B0 s' hm. unfold deep_neutral in hm.
+      remember (nj_neutral Γ (tApp na sA sB A B f a) m B0 s')
+        as j' eqn:ej' in hm.
+      revert m B0 s' ej'.
+      induction hm; intros m2 B2 sB2 ej'; noconf ej'.
+      - app_pair.
+      - exfalso. symmetry in H. apply (f_equal head) in H.
+        rw (head_tapp (mk_app_annot na sA sB A B a) f)
+          head_mkApps in H.
+        match goal with e : isFixApp f = false |- _ =>
+          unfold isFixApp in e; rw H in e; discriminate e end.
+      - destruct (IHhm _ _ _ eq_refl) as [en ej].
+        split; [exact en|]. exact (neutral_types_related_lower_r ej).
+      - destruct (IHhm1 _ _ _ eq_refl) as [en ej].
+        split; [exact en|].
+        depelim hm2. exact (neutral_types_related_red_r hm2_1 ej).
+      - app_pair.
+      - app_pair.
+      - app_pair. }
+  1:{ intros m B0 s' hm. unfold deep_neutral in hm.
+      remember (nj_neutral Γ (tApp na sA sB A B f a) m B0 s')
+        as j' eqn:ej' in hm.
+      revert m B0 s' ej'.
+      induction hm; intros m2 B2 sB2 ej'; noconf ej'.
+      - app_pair.
+      - exfalso. symmetry in H. apply (f_equal head) in H.
+        rw (head_tapp (mk_app_annot na sA sB A B a) f)
+          head_mkApps in H.
+        match goal with e : isFixApp f = false |- _ =>
+          unfold isFixApp in e; rw H in e; discriminate e end.
+      - destruct (IHhm _ _ _ eq_refl) as [en ej].
+        split; [exact en|]. exact (neutral_types_related_lower_r ej).
+      - destruct (IHhm1 _ _ _ eq_refl) as [en ej].
+        split; [exact en|].
+        depelim hm2. exact (neutral_types_related_red_r hm2_1 ej).
+      - app_pair.
+      - app_pair.
+      - app_pair. }
+  1:{ intros m B0 s' hm. unfold deep_neutral in hm.
+      remember (nj_neutral Γ (tApp na sA sB A B f a) m B0 s')
+        as j' eqn:ej' in hm.
+      revert m B0 s' ej'.
+      induction hm; intros m2 B2 sB2 ej'; noconf ej'.
+      - app_pair.
+      - exfalso. symmetry in H. apply (f_equal head) in H.
+        rw (head_tapp (mk_app_annot na sA sB A B a) f)
+          head_mkApps in H.
+        match goal with e : isFixApp f = false |- _ =>
+          unfold isFixApp in e; rw H in e; discriminate e end.
+      - destruct (IHhm _ _ _ eq_refl) as [en ej].
+        split; [exact en|]. exact (neutral_types_related_lower_r ej).
+      - destruct (IHhm1 _ _ _ eq_refl) as [en ej].
+        split; [exact en|].
+        depelim hm2. exact (neutral_types_related_red_r hm2_1 ej).
+      - app_pair.
+      - app_pair.
+      - app_pair. }
+  1:{ intros m V hm. depelim hm; spine_pair. }
+  1:{ intros m V hm. depelim hm; spine_pair. }
   all: try solve [intro hw; eapply beta_not_whnf; exact hw].
   all: try solve [intro hw; eapply zeta_not_whnf; exact hw].
   all: try solve [intro hw; eapply delta_not_whnf; eassumption].
@@ -2265,9 +2491,7 @@ Proof.
       - destruct (IHh1 _ _ hm1) as [ea _].
         destruct (IHh2 _ _ hm2) as [eb _].
         split.
-        + cbn [normal_form_eqb].
-          rw !eqb_refl ?normal_sort_eqb_refl (normal_form_eqb_el _ _ _ _ _ ea (normal_sort_eqb_refl _ _)) (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
-          reflexivity.
+        + exact (normal_form_eqb_nf_prod _ _ _ _ _ _ _ _ ea eb).
         + eapply normal_sort_eqb_trans;
             [eassumption|apply normal_sort_eqb_sym; eassumption].
       - exfalso.
@@ -2384,9 +2608,7 @@ Proof.
         destruct (IHh3 _ _ hm3) as [eb _].
         destruct (IHh1 _ _ hm1) as [_ es].
         split.
-        + cbn [normal_form_eqb].
-          rw !eqb_refl ?normal_sort_eqb_refl (normal_form_eqb_el _ _ _ _ _ ea (normal_sort_eqb_refl _ _)) (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
-          reflexivity.
+        + exact (normal_form_eqb_nf_prod _ _ _ _ _ _ _ _ ea eb).
         + split; [apply normal_form_eqb_refl|exact es].
       - exfalso.
         match goal with
@@ -2410,9 +2632,7 @@ Proof.
               (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
             reflexivity.
           * split.
-            -- cbn [normal_form_eqb].
-               rw !eqb_refl ?normal_sort_eqb_refl (normal_form_eqb_el _ _ _ _ _ ea (normal_sort_eqb_refl _ _)) (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
-               reflexivity.
+            -- exact (normal_form_eqb_nf_prod _ _ _ _ _ _ _ _ ea eb).
             -- eapply normal_sort_eqb_trans;
                  [eassumption|apply normal_sort_eqb_sym; eassumption].
         + exfalso. exact y.
@@ -2423,9 +2643,7 @@ Proof.
         + destruct (IHh2 _ _ hm1) as [ea _].
           destruct (IHh3 _ _ hm2) as [eb _].
           split.
-          * cbn [normal_form_eqb].
-            rw !eqb_refl ?normal_sort_eqb_refl (normal_form_eqb_el _ _ _ _ _ ea (normal_sort_eqb_refl _ _)) (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
-            reflexivity.
+          * exact (normal_form_eqb_nf_prod _ _ _ _ _ _ _ _ ea eb).
           * eapply normal_sort_eqb_trans;
               [eassumption|apply normal_sort_eqb_sym; eassumption].
         + exfalso.
@@ -2812,7 +3030,10 @@ Proof.
         split; [exact en|]. exact (neutral_types_related_lower_r ej).
       - destruct (IHhm1 _ _ _ eq_refl) as [en ej].
         split; [exact en|].
-        depelim hm2. exact (neutral_types_related_red_r hm2_1 ej). }
+        depelim hm2. exact (neutral_types_related_red_r hm2_1 ej).
+      - app_pair.
+      - app_pair.
+      - app_pair. }
   1:{ intros m B s' hm. unfold deep_neutral in hm.
       remember (nj_neutral Γ (tProj p u params s c) m B s')
         as j' eqn:ej' in hm.
@@ -2968,7 +3189,52 @@ Proof.
         split; [exact en|]. exact (neutral_types_related_lower_r ej).
       - destruct (IHhm1 _ _ _ eq_refl) as [en ej].
         split; [exact en|].
-        depelim hm2. exact (neutral_types_related_red_r hm2_1 ej). }
+        depelim hm2. exact (neutral_types_related_red_r hm2_1 ej).
+      - exfalso.
+        match goal with
+        | H' : tApp ?na0 ?sa0 ?sb0 ?dA0 ?dB0 ?ff ?aa = _,
+          hfa : isFixApp ?ff = false |- _ =>
+            apply (f_equal head) in H';
+            rw (head_tapp (mk_app_annot na0 sa0 sb0 dA0 dB0 aa) ff)
+              head_mkApps in H';
+            unfold isFixApp in hfa; rw H' in hfa; discriminate hfa
+        | H' : _ = tApp ?na0 ?sa0 ?sb0 ?dA0 ?dB0 ?ff ?aa,
+          hfa : isFixApp ?ff = false |- _ =>
+            symmetry in H'; apply (f_equal head) in H';
+            rw (head_tapp (mk_app_annot na0 sa0 sb0 dA0 dB0 aa) ff)
+              head_mkApps in H';
+            unfold isFixApp in hfa; rw H' in hfa; discriminate hfa
+        end.
+      - exfalso.
+        match goal with
+        | H' : tApp ?na0 ?sa0 ?sb0 ?dA0 ?dB0 ?ff ?aa = _,
+          hfa : isFixApp ?ff = false |- _ =>
+            apply (f_equal head) in H';
+            rw (head_tapp (mk_app_annot na0 sa0 sb0 dA0 dB0 aa) ff)
+              head_mkApps in H';
+            unfold isFixApp in hfa; rw H' in hfa; discriminate hfa
+        | H' : _ = tApp ?na0 ?sa0 ?sb0 ?dA0 ?dB0 ?ff ?aa,
+          hfa : isFixApp ?ff = false |- _ =>
+            symmetry in H'; apply (f_equal head) in H';
+            rw (head_tapp (mk_app_annot na0 sa0 sb0 dA0 dB0 aa) ff)
+              head_mkApps in H';
+            unfold isFixApp in hfa; rw H' in hfa; discriminate hfa
+        end.
+      - exfalso.
+        match goal with
+        | H' : tApp ?na0 ?sa0 ?sb0 ?dA0 ?dB0 ?ff ?aa = _,
+          hfa : isFixApp ?ff = false |- _ =>
+            apply (f_equal head) in H';
+            rw (head_tapp (mk_app_annot na0 sa0 sb0 dA0 dB0 aa) ff)
+              head_mkApps in H';
+            unfold isFixApp in hfa; rw H' in hfa; discriminate hfa
+        | H' : _ = tApp ?na0 ?sa0 ?sb0 ?dA0 ?dB0 ?ff ?aa,
+          hfa : isFixApp ?ff = false |- _ =>
+            symmetry in H'; apply (f_equal head) in H';
+            rw (head_tapp (mk_app_annot na0 sa0 sb0 dA0 dB0 aa) ff)
+              head_mkApps in H';
+            unfold isFixApp in hfa; rw H' in hfa; discriminate hfa
+        end. }
   1:{ intros m B s'' hm.
       destruct (IHh _ _ _ hm) as [en ej].
       split; [exact en|]. exact (neutral_types_related_lower_l ej). }
@@ -2984,18 +3250,7 @@ Proof.
   (* [dn_spine_cons]: the two walks consume the same annotation, since they
      consume the same list, and continue at the same product, the weak-head
      normal form the incoming type reduces to. *)
-  1:{ intros m V hm. depelim hm.
-  all: try (exfalso; match goal with | H : _ = prim_type _ _ |- _ => prim_type_absurd H | H : prim_type _ _ = _ |- _ => prim_type_absurd H | H : _ = tPrim _ |- _ => discriminate H | H : tPrim _ = _ |- _ => discriminate H end).
-      destruct (IHh2 _ _ hm2) as [ea _].
-      destruct (IHh3 _ _ hm3) as [eb _].
-      destruct (fst IHh4 _ _ _ hm4) as [earg _].
-      pose proof (IHh5 _ _ hm5) as same. noconf same.
-      destruct (IHh8 _ _ hm8) as [es ej].
-      split; [|exact ej].
-      cbn [normal_form_eqb].
-      rw !eqb_refl ?normal_sort_eqb_refl (normal_form_eqb_el _ _ _ _ _ ea (normal_sort_eqb_refl _ _)) earg es
-        (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
-      reflexivity. }
+  1:{ intros m V hm. depelim hm; spine_pair. }
   all: try solve [intros m hm; depelim hm;
     apply normal_form_eqb_refl].
   1:{ intros m hm. depelim hm.
@@ -3072,6 +3327,18 @@ Proof.
     | H : _ = mkApps _ ?l |- _ =>
         destruct l using rev_ind; [discriminate|rw mkApps_app in H; discriminate]
     end]].
+  all: try solve [intros hw; pose proof (whnf_up_body _ _ _ _ hw) as hb;
+    cbn in hb; congruence].
+  all: try solve [intros u0 hu; unfold whred1 in hu; inversion hu; subst;
+    try congruence;
+    first [match goal with
+      | H : mkApps _ ?l = _ |- _ =>
+          destruct l using rev_ind; [discriminate|rw mkApps_app in H; discriminate]
+      | H : _ = mkApps _ ?l |- _ =>
+          destruct l using rev_ind; [discriminate|rw mkApps_app in H; discriminate]
+      end
+    | match goal with H : normal_derivation _ (nj_step _ (tProd _ _ _ _ _) _) |- _ =>
+        pose proof (step_not_value_former _ _ _ H) as hv; discriminate hv end]].
   1:{ intros m s0 hm.
       destruct (type_whnf_up_inv hm) as [nA' [[-> e'] hA]].
       destruct (IHh _ _ hA) as [en _].

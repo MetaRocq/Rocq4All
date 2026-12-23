@@ -125,13 +125,20 @@ Proof.
   destruct (chain_core_right wfΣ hNorm hInj tA0 whA notProd coreA tB0 whB ch0)
     as [[r [R [tC [wC conv]]]]|lifted];
     [|exfalso; exact (deep_type_whnf_core_not_var wfΣ core hA0 lifted)].
-  destruct (deep_type_whnf_lift_core whB hB0) as [[_ hC]|lifted];
-    [|exfalso; exact (core_conv_var_node_absurd wfΣ hInj core hA0 whA wC tA0 tC conv lifted)].
+  destruct (deep_type_whnf_lift_core wfΣ whB hB0) as [[[_ hC]|lifted]|[isP _]];
+    [|exfalso; exact (core_conv_var_node_absurd wfΣ hNorm hInj core hA0 whA wC tA0 tC conv lifted)
+     |exfalso; destruct B0; try discriminate isP;
+      exact (core_conv_prod_absurd wfΣ hNorm hInj core hA0 whA wC tA0 tC conv eq_refl)].
   pose proof (normal_derivation_type_sorting Σ _ hC) as tC'.
   destruct (deep_type_whnf_neutral_inv Γ A0 n S
     (structural_neutral_form_neutral n shape) hA0) as [sA [UA neLeft]].
   pose proof (normal_derivation_neutral_whne wfΣ neLeft) as neutralLeft.
-  pose proof (hInj Γ  A0 (lift_core B0) S (nf_core_sort S' m) r
+  assert (pf : prod_free_head A0 = true)
+    by (destruct A0; try reflexivity;
+        first [discriminate notProd
+              |exfalso; eapply certified_whne_not_up; exact neutralLeft]).
+  pose proof (type_ctor_inj_prod_free wfΣ hNorm hInj Γ A0 (lift_core B0) S
+    (nf_core_sort S' m) r pf
     (dn_whnf_ne Σ Γ A0 neutralLeft) wC tA0 tC' conv) as typeAgreement.
   pose proof (type_agreement_neutral_right typeAgreement neutralLeft)
     as neutralRight.

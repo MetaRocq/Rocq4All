@@ -120,10 +120,10 @@ Proof.
   intros h hw nu ch.
   pose proof (chain_lagree wfΣ hNorm hInj h hw ltac:(apply dn_whnf_sort) ch) as la.
   depelim la.
-  2:{ match goal with e : lift_core (tSort _) = tInd _ _ _ |- _ =>
-        cbn [lift_core] in e; discriminate e end. }
+  1,3: match goal with e : lift_core (tSort _) = _ |- _ =>
+        cbn [lift_core] in e; discriminate e end.
   cbn [lift_core] in c. rw (not_up_core nu) in c.
-  destruct (whnf_conv_sort wfΣ hInj hw (conv_Sym _ _ _  _ _ _ c)) as [sx [-> _]].
+  destruct (whnf_conv_sort wfΣ hNorm hInj hw (conv_Sym _ _ _  _ _ _ c)) as [sx [-> _]].
   reflexivity.
 Qed.
 
@@ -138,8 +138,8 @@ Proof.
   - exact c.
   - rw (chain_to_sort_head h hw nu c) in cls. discriminate.
   - destruct (raise_prod_target wfΣ hNorm hInj h hw (raise_chain _ _ _ _ c))
-      as (? & ? & ? & ? & ? & ->).
-    discriminate.
+      as (? & ? & ? & ? & ? & e).
+    rw (not_up_core nu) in e. rw e in cls. discriminate cls.
 Qed.
 
 (** A sort raises into a type chained from a sort. *)
@@ -167,7 +167,7 @@ Proof.
     + destruct HY; try discriminate c1.
       destruct (raise_prod_source wfΣ hNorm hInj hY hc ltac:(apply dn_whnf_sort)
         (raise_chain_right _ rY (chain_sym ch))) as (? & ? & ? & ? & ? & e).
-      discriminate e.
+      cbn [lift_core] in e. discriminate e.
     + pose proof (chain_to_sort_head hY wY nY
         (chain_trans (raise_core_chain hY wY nY c2 rY) (chain_sym ch))) as e.
       rw e in c2. discriminate.
@@ -175,7 +175,7 @@ Proof.
     destruct (raise_prod_source wfΣ hNorm hInj hX hY wY
       (raise_chain_right _ rX (chain_sym (raise_core_chain hY wY nY c2 rY))))
       as (? & ? & ? & ? & ? & e).
-    subst HY. discriminate c2.
+    rw (not_up_core nY) in e. subst HY. discriminate c2.
 Qed.
 
 (** Two heads raised into the same type have the same class. *)

@@ -19,6 +19,7 @@ From MetaRocq.PCUIC Require Import PCUICClosedTyp PCUICUnivSubst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICAlphaCase.
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalRenaming.
+From MetaRocq.PCUIC Require PCUICAlphaAdmissible.
 Set Default Goal Selector "!".
 
 (** * Erasure determinism of computational normal forms (route B, step 3)
@@ -1674,7 +1675,7 @@ Proof.
     wfΣ hNorm hInj hHeads d s tA) as [_ cA].
   pose proof (ComputationalCertification.computational_derivation_certification
     wfΣ hNorm hInj hHeads d' s tA') as [_ cA'].
-  exact (el_eqb_strict_at_sort cA cA' (normal_sort_eqb_refl _ _) el).
+  exact (el_eqb_strict_at_sort wfΣ cA cA' (normal_sort_eqb_refl _ _) el).
 Qed.
 
 Lemma context_type_conv {Γ Γ' A A' nA nA' s} :
@@ -3075,6 +3076,47 @@ Proof.
   exact tA.
 Qed.
 
+(** Prop <= Type: [el_gen] on the forms [nf_prod] builds, which may be the
+    outward lift of a propositional product. *)
+Lemma el_gen_up_l eqf phi sx s s' x sy y :
+  el_gen eqf phi sx (nfUp s s' x) sy y = el_gen eqf phi s x sy y.
+Proof. reflexivity. Qed.
+
+Lemma el_gen_nf_prod_intro eqf phi sx sy r sa sb a b sa' sb' a' b' :
+  relevance_of_sort sa = relevance_of_sort sa' ->
+  relevance_of_sort sb = relevance_of_sort sb' ->
+  el_gen eqf phi sa a sa' a' = true -> el_gen eqf phi sb b sb' b' = true ->
+  (forall s s2 q, b = nfUp s s2 q -> nf_out b = true ->
+    relevance_of_sort s = relevance_of_sort sb) ->
+  (forall s s2 q, b' = nfUp s s2 q -> nf_out b' = true ->
+    relevance_of_sort s = relevance_of_sort sb') ->
+  el_gen eqf phi sx (nf_prod r sa sb a b) sy (nf_prod r sa' sb' a' b') = true.
+Proof.
+  intros h1 h2 h3 h4 hb hb'.
+  destruct (nf_prod_shape r sa sb a b) as [[-> _]|(s & s2 & q & eb & ob & ->)];
+  destruct (nf_prod_shape r sa' sb' a' b') as [[-> _]|(s' & s2' & q' & eb' & ob' & ->)].
+  all: rw el_gen_strip_l; cbn [nf_strip_up nf_core_sort];
+    eapply el_gen_prod_intro;
+    [cbn [nf_strip_up]; reflexivity|rw h1; apply eqb_refl| |exact h3|].
+  all: try (rw (hb _ _ _ eb ob)); try (rw (hb' _ _ _ eb' ob')).
+  all: try (rw h2; apply eqb_refl).
+  all: try rw eb in h4; try rw eb' in h4; rw ?el_gen_up_r ?el_gen_up_l in h4; exact h4.
+Qed.
+
+Lemma out_form_relevance {Γ B nB sB} :
+  normal_derivation Σ (nj_type Γ B nB sB) -> Σ ⨾ Γ ⊢ B : tSort sB ->
+  forall s s2 q, nB = nfUp s s2 q -> nf_out nB = true ->
+  relevance_of_sort s = relevance_of_sort sB.
+Proof.
+  intros d t s s2 q e o.
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads d sB t) as [_ c].
+  destruct (PCUICNormalInjectivity.out_witness_d wfΣ c o)
+    as (p & S & nQ & Q & en & _ & hp & hs & hl & _).
+  assert (s = p) as -> by congruence.
+  clear -hp hs hl. destruct p, sB; cbn in *; try discriminate; try contradiction; reflexivity.
+Qed.
+
 Lemma type_prod_erasure {Γ na sA sB A B S nA nB} :
   wf_sort Σ S -> isSortRel sA na.(binder_relevance) ->
   normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
@@ -3082,7 +3124,7 @@ Lemma type_prod_erasure {Γ na sA sB A B S nA nB} :
   normal_derivation Σ (nj_type (Γ ,, vass na sA A) B nB sB) ->
   erasure_property (nj_type (Γ ,, vass na sA A) B nB sB) ->
   erasure_property (nj_type_whnf Γ (tProd na sA sB A B)
-    (nfProd na.(binder_relevance) sA sB nA nB) S).
+    (nf_prod na.(binder_relevance) sA sB nA nB) S).
 Proof.
   intros wS hr eS dA ihA dB ihB.
   refine (type_whnf_of_core (whnf_value_erasure (t := tProd na sA sB A B) eq_refl) _).
@@ -3109,10 +3151,9 @@ Proof.
     (normal_ctx_move_typing wfΣ mvxs tB0)) as rB.
   assert (rA : relevance_of_sort sA = relevance_of_sort sA0).
   { rw hr e0. reflexivity. }
-  apply (el_gen_prod_intro _ _ _ _ _ _ _ _ _ _ sA0 sB0 nA0 nB0);
-    [reflexivity| | |exact elA|exact elB].
-  - rw rA. apply eqb_refl.
-  - rw rB. apply eqb_refl.
+  apply el_gen_nf_prod_intro;
+    [exact rA|rw rB; reflexivity|exact elA|exact elB
+    |exact (out_form_relevance dB tB)|exact (out_form_relevance d''2 tB0)].
 Qed.
 
 (** * Weak head normal forms of terms *)
@@ -3226,6 +3267,210 @@ Proof.
   exact (sort_of_type_compare wfΣ hNorm hInj h (type_Ind _ _ _ _ _ _ _ wfΓ hd cu ci)).
 Qed.
 
+(** ** Prop <= Type: lifted propositional products against products
+
+    The body of a stuck lift may be a propositional product.  Its form, the
+    lift of an [nfProd], is compared with the form [nf_prod] builds for a
+    product at the larger sort whose codomain form is an outward lift. *)
+Lemma sop_prop_eq (a p : sort) :
+  Sort.is_propositional p = true -> Sort.sort_of_product a p = p.
+Proof. destruct p; try discriminate; reflexivity. Qed.
+
+Lemma prop_form_not_out {Γ B nB sB} :
+  normal_derivation Σ (nj_type Γ B nB sB) -> Σ ⨾ Γ ⊢ B : tSort sB ->
+  Sort.is_propositional sB = true -> nf_out nB = false.
+Proof.
+  intros d t hp. destruct (nf_out nB) eqn:o; [|reflexivity]. exfalso.
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads d sB t) as [_ c].
+  destruct (PCUICNormalInjectivity.out_witness_d wfΣ c o)
+    as (p & S & nQ & Q & en & _ & _ & hs & _).
+  rewrite hp in hs. discriminate hs.
+Qed.
+
+Lemma el_kind_out_n {Γ Δ A B x y sx sy} :
+  normal_derivation Σ (nj_type Γ A x sx) -> Σ ⨾ Γ ⊢ A : tSort sx ->
+  normal_derivation Σ (nj_type Δ B y sy) -> Σ ⨾ Δ ⊢ B : tSort sy ->
+  Sort.is_propositional sx = true -> Sort.is_propositional sy = false ->
+  normal_type_el_eqb Σ sx x sy y = true -> nf_out y = true.
+Proof.
+  intros dx tx dy ty hx hy h.
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads dx sx tx) as [_ cx].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads dy sy ty) as [_ cy].
+  exact (el_kind_out_r wfΣ _ x eq_refl _ _ _ _ _ _ _ cx cy hx hy h).
+Qed.
+
+(** Two lifted propositional products with element-equal bodies. *)
+Lemma lifted_prod_forms_eqb s s' r sA sB a b s0 s0' r0 sA0 sB0 a0 b0 sx sy :
+  Sort.is_propositional sB = true -> Sort.is_propositional sB0 = true ->
+  normal_sort_eqb Σ s (Sort.sort_of_product sA sB) = true ->
+  normal_sort_eqb Σ s0 (Sort.sort_of_product sA0 sB0) = true ->
+  normal_sort_eqb Σ s' s0' = true ->
+  normal_type_el_eqb Σ sx (nfProd r sA sB a b) sy (nfProd r0 sA0 sB0 a0 b0) = true ->
+  normal_form_eqb Σ (nfUp s s' (nfProd r sA sB a b))
+    (nfUp s0 s0' (nfProd r0 sA0 sB0 a0 b0)) = true.
+Proof.
+  intros hB hB0 es es0 es' h.
+  cbn [el_gen] in h.
+  apply andb_true_iff in h as [h hb]. apply andb_true_iff in h as [h ha].
+  apply andb_true_iff in h as [h rb]. apply andb_true_iff in h as [hr ra].
+  assert (eB : sB = sB0).
+  { apply eqb_eq in rb. clear -hB hB0 rb.
+    destruct sB, sB0; cbn in hB, hB0, rb; try discriminate; reflexivity. }
+  subst sB0.
+  rewrite (sop_prop_eq sA sB hB) in es. rewrite (sop_prop_eq sA0 sB hB) in es0.
+  cbn [normal_form_eqb].
+  rewrite (sop_prop_eq sA sB hB) (sop_prop_eq sA0 sB hB).
+  rewrite (normal_sort_eqb_trans _ _ _ _ es (normal_sort_eqb_sym _ _ _ es0)) es' hr ra
+    normal_sort_eqb_refl rb ha hb.
+  reflexivity.
+Qed.
+
+(** A lifted propositional product against the form of a product at a non
+    propositional sort: the latter is outward and the bodies agree. *)
+Lemma lifted_prod_vs_prod_eqb {ΓB B ΔB B0 s s' r sA sB a b r0 sA0 sB0 a0 b0 sx sy} :
+  normal_derivation Σ (nj_type ΓB B b sB) -> Σ ⨾ ΓB ⊢ B : tSort sB ->
+  normal_derivation Σ (nj_type ΔB B0 b0 sB0) -> Σ ⨾ ΔB ⊢ B0 : tSort sB0 ->
+  Sort.is_propositional sB = true -> Sort.is_propositional sB0 = false ->
+  normal_sort_eqb Σ s (Sort.sort_of_product sA sB) = true ->
+  normal_sort_eqb Σ s' (Sort.sort_of_product sA0 sB0) = true ->
+  normal_type_el_eqb Σ sx (nfProd r sA sB a b) sy (nf_prod r0 sA0 sB0 a0 b0) = true ->
+  normal_form_eqb Σ (nfUp s s' (nfProd r sA sB a b)) (nf_prod r0 sA0 sB0 a0 b0) = true.
+Proof.
+  intros dB tB dB0 tB0 hB hB0 es es' h.
+  destruct (nf_prod_shape r0 sA0 sB0 a0 b0) as [[e no]|(p & s2 & q & eb & ob & e)];
+    rewrite e in h |- *.
+  - exfalso. cbn [el_gen] in h. apply andb_true_iff in h as [_ hb].
+    rewrite (el_kind_out_n dB tB dB0 tB0 hB hB0 hb) in no. discriminate no.
+  - subst b0. cbn [nf_out] in ob. apply andb_true_iff in ob as [hp _].
+    rewrite el_gen_up_r in h.
+    refine (lifted_prod_forms_eqb _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hB hp es _ es' h).
+    rewrite (sop_prop_eq sA0 p hp). apply normal_sort_eqb_refl.
+Qed.
+
+(** The form of a product read as a weak head type. *)
+Lemma prod_type_whnf_inv {Γ na sA sB A B n s} :
+  normal_derivation Σ (nj_type_whnf Γ (tProd na sA sB A B) n s) ->
+  Σ ⨾ Γ ⊢ tProd na sA sB A B : tSort s ->
+  ∑ a b, (n = nf_prod na.(binder_relevance) sA sB a b) ×
+    (normal_sort_eqb Σ s (Sort.sort_of_product sA sB) = true) ×
+    normal_derivation Σ (nj_type (Γ ,, vass na sA A) B b sB) ×
+    (Σ ⨾ Γ ,, vass na sA A ⊢ B : tSort sB).
+Proof.
+  intros d t. destruct (prod_parts_typing t) as [tA tB].
+  depelim d.
+  - exists nA, nB. repeat split; assumption.
+  - exfalso. pose proof (PCUICDeepNormalDeterminism.whne_not_value_former _ _ d2) as hv.
+    discriminate hv.
+Qed.
+
+(** The form of a propositional product is a plain [nfProd]. *)
+Lemma prop_prod_type_whnf_inv {Γ na sA sB A B n s} :
+  normal_derivation Σ (nj_type_whnf Γ (tProd na sA sB A B) n s) ->
+  Σ ⨾ Γ ⊢ tProd na sA sB A B : tSort s -> Sort.is_propositional s = true ->
+  ∑ a b, (n = nfProd na.(binder_relevance) sA sB a b) ×
+    (Sort.is_propositional sB = true) ×
+    (normal_sort_eqb Σ s (Sort.sort_of_product sA sB) = true) ×
+    normal_derivation Σ (nj_type (Γ ,, vass na sA A) B b sB) ×
+    (Σ ⨾ Γ ,, vass na sA A ⊢ B : tSort sB).
+Proof.
+  intros d t hp. destruct (prod_type_whnf_inv d t) as (a & b & -> & es & dB & tB).
+  assert (hB : Sort.is_propositional sB = true).
+  { pose proof (normal_sort_eqb_is_propositional _ _ _ es) as ek.
+    rewrite hp in ek. clear -ek. destruct sA, sB; cbn in *; congruence. }
+  exists a, b. rewrite (nf_prod_not_out _ _ _ _ _ (prop_form_not_out dB tB hB)).
+  repeat split; assumption.
+Qed.
+
+Lemma sop_kind (a b : sort) :
+  Sort.is_propositional (Sort.sort_of_product a b) = Sort.is_propositional b.
+Proof. destruct a, b; reflexivity. Qed.
+
+Lemma kind_change_out_n {s s'} :
+  leq_sort (global_ext_constraints Σ) s s' ->
+  Sort.is_propositional s <> Sort.is_propositional s' ->
+  (Sort.is_propositional s = true) × (Sort.is_propositional s' = false).
+Proof.
+  intros l ne. destruct (Sort.is_propositional s') eqn:E.
+  - exfalso. apply ne. eapply leq_prop_is_propositonal in l; [|rewrite E; reflexivity].
+    exact l.
+  - destruct (Sort.is_propositional s); [split; reflexivity|]. exfalso. apply ne. reflexivity.
+Qed.
+
+(** Outward forms are matched by outward forms at a non propositional sort. *)
+Lemma out_forms_agree {Γ Δ B B0 nB nB0 sB sB0} :
+  normal_derivation Σ (nj_type Γ B nB sB) -> Σ ⨾ Γ ⊢ B : tSort sB ->
+  normal_derivation Σ (nj_type Δ B0 nB0 sB0) -> Σ ⨾ Δ ⊢ B0 : tSort sB0 ->
+  Sort.is_propositional sB0 = false ->
+  normal_type_el_eqb Σ sB nB sB0 nB0 = true -> nf_out nB = true -> nf_out nB0 = true.
+Proof.
+  intros d t d0 t0 h0 h o.
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads d sB t) as [_ c].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads d0 sB0 t0) as [_ c0].
+  destruct (PCUICNormalInjectivity.out_witness_d wfΣ c o)
+    as (p & S & nQ & Q & en & _ & hp & hs & hl & tQ & dQ & _).
+  subst nB.
+  exact (el_kind_out_r wfΣ _ nQ eq_refl _ _ _ _ _ _ _ dQ c0 hp h0 h).
+Qed.
+
+(** The forms [nf_prod] builds for two products with element-equal parts. *)
+Lemma nf_prod_forms_eqb {Γ Δ B B0 r sA sB nA nB sA0 sB0 nA0 nB0} :
+  normal_derivation Σ (nj_type Γ B nB sB) -> Σ ⨾ Γ ⊢ B : tSort sB ->
+  normal_derivation Σ (nj_type Δ B0 nB0 sB0) -> Σ ⨾ Δ ⊢ B0 : tSort sB0 ->
+  relevance_of_sort sA = relevance_of_sort sA0 ->
+  relevance_of_sort sB = relevance_of_sort sB0 ->
+  normal_sort_eqb Σ (Sort.sort_of_product sA sB) (Sort.sort_of_product sA0 sB0) = true ->
+  normal_type_el_eqb Σ sA nA sA0 nA0 = true ->
+  normal_type_el_eqb Σ sB nB sB0 nB0 = true ->
+  normal_form_eqb Σ (nf_prod r sA sB nA nB) (nf_prod r sA0 sB0 nA0 nB0) = true.
+Proof.
+  intros d t d0 t0 rA rB esop elA elB.
+  pose proof (normal_sort_eqb_is_propositional _ _ _ esop) as ek.
+  rewrite !sop_kind in ek.
+  pose proof (out_form_relevance d t) as hrel.
+  pose proof (out_form_relevance d0 t0) as hrel0.
+  destruct (nf_prod_shape r sA sB nA nB) as [[e no]|(p & s2 & q & eb & ob & e)];
+  destruct (nf_prod_shape r sA0 sB0 nA0 nB0) as [[e0 no0]|(p0 & s20 & q0 & eb0 & ob0 & e0)];
+  rewrite e e0.
+  - cbn [normal_form_eqb]. rw rA rB elA elB esop !eqb_refl. reflexivity.
+  - exfalso.
+    assert (hk : Sort.is_propositional sB = false).
+    { rewrite ek. destruct (Sort.is_propositional sB0) eqn:E; [|reflexivity].
+      rewrite (prop_form_not_out d0 t0 E) in ob0. discriminate ob0. }
+    rewrite (out_forms_agree d0 t0 d t hk (normal_type_el_eqb_sym _ _ _ _ _ elB) ob0) in no.
+    discriminate no.
+  - exfalso.
+    assert (hk : Sort.is_propositional sB0 = false).
+    { rewrite -ek. destruct (Sort.is_propositional sB) eqn:E; [|reflexivity].
+      rewrite (prop_form_not_out d t E) in ob. discriminate ob. }
+    rewrite (out_forms_agree d t d0 t0 hk elB ob) in no0. discriminate no0.
+  - pose proof (hrel _ _ _ eb ob) as rp. pose proof (hrel0 _ _ _ eb0 ob0) as rp0.
+    subst nB nB0. cbn [nf_out] in ob, ob0.
+    apply andb_true_iff in ob as [hp _]. apply andb_true_iff in ob0 as [hp0 _].
+    refine (lifted_prod_forms_eqb _ _ _ _ _ _ _ _ _ _ _ _ _ _ sA sA0 hp hp0 _ _ esop _).
+    + rewrite (sop_prop_eq sA p hp). apply normal_sort_eqb_refl.
+    + rewrite (sop_prop_eq sA0 p0 hp0). apply normal_sort_eqb_refl.
+    + rewrite el_gen_up_r in elB. cbn [el_gen] in elB |- *.
+      rw rA rp rp0 rB elA elB !eqb_refl. reflexivity.
+Qed.
+
+(** A stuck lift of a product changes the kind of its sort. *)
+Lemma whnf_up_prod_kinds {Γ s s' na sA sB A B} :
+  normal_derivation Σ (PCUICDeepNormal.nj_whnf Γ (tUp s s' (tProd na sA sB A B))) ->
+  Sort.is_propositional s <> Sort.is_propositional s'.
+Proof.
+  intro w. depelim w; try assumption; exfalso.
+  all: try solve [exact (PCUICDeepNormalDeterminism.whne_not_up _ _ _ _ w)
+                 |apply mkApps_eq_up in H; discriminate H
+                 |symmetry in H; apply mkApps_eq_up in H; discriminate H].
+  pose proof (PCUICDeepNormalDeterminism.whne_not_value_former _ _ w) as hv.
+  discriminate hv.
+Qed.
+
 (** Two type codes in one context with equal erasures, one a sort or an
     inductive and the other no lift, live at comparable sorts. *)
 Lemma code_sorts_agree {Δ X Y sX sY} :
@@ -3249,20 +3494,26 @@ Proof.
 Qed.
 
 (** A stuck lift at a sort cannot have the erasure of a sort or an inductive
-    read at the same sort: its code sits at the source sort, strictly below. *)
+    read at the same sort: its code sits at the source sort, strictly below.
+    Prop <= Type: the one exception is a lifted propositional product, whose
+    erasure is that of a product at the larger sort. *)
 Lemma up_code_clash {Δ t S s1 s2 A1 S2} :
   Σ ⨾ Δ ⊢ t : tSort S -> not_up t -> value_former (ea t) = true ->
   Chain Σ Δ (tSort S) (tSort S2) -> normal_sort_eqb Σ S2 s2 = true ->
   normal_sort_eqb Σ s1 s2 = false -> whnf Σ Δ (tUp s1 s2 A1) ->
-  Σ ⨾ Δ ⊢ A1 : tSort s1 -> ea A1 = ea t -> False.
+  Σ ⨾ Δ ⊢ A1 : tSort s1 -> ea A1 = ea t ->
+  ∑ na sA sB A B, A1 = tProd na sA sB A B.
 Proof.
   intros ht nt vt ch e2 ne w hA1 e.
-  assert (ef : match A1 with tSort _ | tInd _ _ _ => True | _ => False end).
-  { depelim w; try exact I; exfalso.
+  assert (ef : (match A1 with tSort _ | tInd _ _ _ => True | _ => False end : Prop)
+    + (∑ na sA sB A B, A1 = tProd na sA sB A B)).
+  { depelim w; try solve [left; exact I]; try solve [right; do 5 eexists; reflexivity];
+      exfalso.
     all: try solve [exact (PCUICDeepNormalDeterminism.whne_not_up _ _ _ _ w)
                    |apply mkApps_eq_up in H; discriminate H
                    |symmetry in H; apply mkApps_eq_up in H; discriminate H].
     pose proof (whne_value_former_erase _ _ w) as hv. rw e0 vt in hv. discriminate hv. }
+  destruct ef as [ef|ef]; [exfalso|exact ef].
   pose proof (code_sorts_agree hA1 ht e ltac:(destruct A1; cbn; tauto) nt ef) as e1.
   pose proof (chain_sorts_collapse wfΣ hNorm hInj (typing_wf_local ht)
     (typing_wf_sort wfΣ ht) ch) as cS.
@@ -3303,8 +3554,11 @@ Ltac up_side_clash :=
     tu : _ ;;; _ |- tUp _ _ ?A1 : _, ch : Chain _ _ _ _,
     hw : normal_derivation _ (PCUICDeepNormal.nj_whnf _ (tUp _ _ ?A1)),
     e1 : normal_sort_eqb _ _ _ = true, e2 : normal_sort_eqb _ _ _ = false |- _ =>
-    exfalso; refine (up_code_clash (normal_ctx_move_typing wfΣ em.1 tt) I eq_refl
+    exfalso;
+    destruct (up_code_clash (normal_ctx_move_typing wfΣ em.1 tt) I eq_refl
       (chain_move em.1 ch) e1 e2 hw (up_code_typing tu) (eq_sym e))
+      as (? & ? & ? & ? & ? & eprod);
+    rewrite eprod in e; cbn in e; discriminate e
   end.
 
 Lemma normal_sort_erasure {Γ s S U} :
@@ -3438,7 +3692,7 @@ Lemma normal_prod_erasure {Γ na sA sB A B S U nA nB} :
   normal_derivation Σ (nj_type (Γ ,, vass na sA A) B nB sB) ->
   erasure_property (nj_type (Γ ,, vass na sA A) B nB sB) ->
   erasure_property (nj_normal_whnf Γ (tProd na sA sB A B)
-    (nfProd na.(binder_relevance) sA sB nA nB) (tSort S) (nfSort S) U).
+    (nf_prod na.(binder_relevance) sA sB nA nB) (tSort S) (nfSort S) U).
 Proof.
   intros hr dS eS dA ihA dB ihB.
   refine (normal_whnf_of_core (whnf_value_erasure (t := tProd na sA sB A B) eq_refl) _).
@@ -3456,6 +3710,29 @@ Proof.
   all: try solve [exfalso; match goal with hn : normal_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
       pose proof (neutral_erase_not_value hn) as hv end; rw -e in hv; discriminate hv].
   all: try solve [up_side_clash].
+  2: { (* Prop <= Type: the other side is the stuck lift of a propositional
+          product, whose form is compared through the type-level reading. *)
+    rename d''2 into hw0, d''3 into dA0.
+    pose proof (tA0 := up_code_typing hP').
+    pose proof (chain_sorts_collapse wfΣ hNorm hInj (typing_wf_local tSA)
+      (typing_wf_sort wfΣ hP) ch) as cS.
+    assert (eS2 : normal_sort_eqb Σ S S0 = true) by now apply normal_sort_eqb_spec.
+    destruct (up_code_clash (normal_ctx_move_typing wfΣ em.1 hP) I eq_refl
+      (chain_move em.1 ch) e0 e1 hw0 tA0 (eq_sym e)) as (na0 & sA0 & sB0 & A00 & B00 & ->).
+    destruct (kind_change_out_n l (whnf_up_prod_kinds hw0)) as [hp0 hs0].
+    pose proof (type_prod_erasure (typing_wf_sort wfΣ hP) hr eS dA ihA dB ihB) as ihP.
+    pose proof (ihP Γ' (tProd na0 sA0 sB0 A00 B00) nA0 s S s em e hP tA0 (inr dA0)) as h.
+    destruct (prop_prod_type_whnf_inv dA0 tA0 hp0) as (a0 & b0 & -> & hB0 & es0 & dB0 & tB0).
+    destruct (prod_parts_typing hP) as [tA tB'].
+    assert (hk : Sort.is_propositional sB = false).
+    { rewrite -(sop_kind sA sB) -(normal_sort_eqb_is_propositional _ _ _ eS)
+        (normal_sort_eqb_is_propositional _ _ _ eS2)
+        (normal_sort_eqb_is_propositional _ _ _ e0). exact hs0. }
+    cbn [nf_up]. apply normal_form_eqb_sym.
+    refine (lifted_prod_vs_prod_eqb dB0 tB0 dB tB' hB0 hk es0 _
+      (normal_type_el_eqb_sym _ _ _ _ _ h)).
+    exact (normal_sort_eqb_trans _ _ _ _ (normal_sort_eqb_sym _ _ _ e0)
+      (normal_sort_eqb_trans _ _ _ _ (normal_sort_eqb_sym _ _ _ eS2) eS)). }
   cbn in e. injection e as <- eA eB.
   destruct (prod_parts_typing hP) as [tA tB'].
   destruct (prod_parts_typing hP') as [tA0 tB0].
@@ -3480,7 +3757,16 @@ Proof.
     (Sort.sort_of_product sA0 sB0) = true).
   { exact (normal_sort_eqb_trans _ _ _ _ (normal_sort_eqb_sym _ _ _ eS)
       (normal_sort_eqb_trans _ _ _ _ eS2 e1)). }
-  cbn [normal_form_eqb]. rw rA rB elA elB esop !eqb_refl. reflexivity.
+  exact (nf_prod_forms_eqb dB tB' d''3 tB0 rA rB esop elA elB).
+Qed.
+
+(** A typed type that is not a sort lift is not a lift at all: an arity lift
+    is never a type. *)
+Lemma not_up_of_type {Δ X s} :
+  match X with tUp _ _ _ => False | _ => True end -> Σ ⨾ Δ ⊢ X : tSort s -> not_up X.
+Proof.
+  intros n h. destruct X; cbn in *; try exact I; try exact n.
+  exact (upA_not_type h).
 Qed.
 
 (** The form of a weak head normal type that is neither a product nor a lift
@@ -3499,23 +3785,28 @@ Qed.
 Lemma nf_up_core s s' n : nf_el_core n = true -> nf_up s s' n = nfUp s s' n.
 Proof. destruct n; cbn; try discriminate; reflexivity. Qed.
 
-(** The code of a stuck lift is weak head neutral, an inductive or a sort. *)
+(** The code of a stuck lift is weak head neutral, an inductive, a sort or,
+    with Prop <= Type, a propositional product. *)
 Lemma whnf_up_inv {Γ s s' A} : normal_derivation Σ (PCUICDeepNormal.nj_whnf Γ (tUp s s' A)) ->
-  normal_derivation Σ (nj_whne Γ A) + (∑ i u args, A = tInd i u args) + (∑ k, A = tSort k).
+  normal_derivation Σ (nj_whne Γ A) + (∑ i u args, A = tInd i u args) + (∑ k, A = tSort k)
+  + (∑ na sA sB A' B', A = tProd na sA sB A' B').
 Proof.
   intro w. depelim w.
   all: try solve [exfalso; first [exact (PCUICDeepNormalDeterminism.whne_not_up _ _ _ _ w)
                    |apply mkApps_eq_up in H; discriminate H
                    |symmetry in H; apply mkApps_eq_up in H; discriminate H]].
-  - left; left. exact w.
-  - left; right. exists i, u, args. reflexivity.
-  - right. exists k. reflexivity.
+  - left; left; left. exact w.
+  - left; left; right. exists i, u, args. reflexivity.
+  - left; right. exists k. reflexivity.
+  - right. do 5 eexists. reflexivity.
 Qed.
 
 Lemma whnf_up_code_shape {Γ s s' A} : normal_derivation Σ (PCUICDeepNormal.nj_whnf Γ (tUp s s' A)) ->
-  match A with tProd _ _ _ _ _ | tUp _ _ _ => False | _ => True end.
+  (∑ na sA sB A' B', A = tProd na sA sB A' B') +
+  (match A with tProd _ _ _ _ _ | tUp _ _ _ => False | _ => True end : Prop).
 Proof.
-  intro w. destruct (whnf_up_inv w) as [[wA|[i [u [args ->]]]]|[k ->]]; cbn; try exact I.
+  intro w. destruct (whnf_up_inv w) as [[[wA|[i [u [args ->]]]]|[k ->]]|hp];
+    [right|right; exact I|right; exact I|left; exact hp].
   destruct A; try exact I.
   all: first [exact (PCUICDeepNormalDeterminism.whne_not_up _ _ _ _ wA)
              |pose proof (PCUICDeepNormalDeterminism.whne_not_value_former _ _ wA) as hv;
@@ -3575,13 +3866,64 @@ Proof.
   assert (shape : TypingCertificates.whnf Σ Γ B -> ∑ S2, B = tSort S2).
   { intro wB. exact (sort_chain_sort hS (normal_ctx_move_typing wfΣ mvs tB) wB nu ch). }
   pose proof (tA0 := up_code_typing tt).
-  pose proof (shA := whnf_up_code_shape dw).
   cbn in e.
+  pose proof (cS0 := fun S2 (ch2 : Chain Σ Γ (tSort S) (tSort S2)) =>
+    chain_sorts_collapse wfΣ hNorm hInj (typing_wf_local tA) wS ch2).
+  destruct (whnf_up_code_shape dw) as [(naP & sAP & sBP & AP & BP & ->)|shA].
+  { (* Prop <= Type: the code is a propositional product.  The other side is
+       a product at the larger sort or another lifted propositional product;
+       the forms agree through the type-level reading of the code. *)
+    destruct (kind_change_out_n le (whnf_up_prod_kinds dw)) as [hp hs].
+    destruct (prop_prod_type_whnf_inv dA tA0 hp) as (a & b & -> & hB & es & dB & tB1).
+    cbn [nf_up].
+    pose proof d' as d''. depelim d''.
+    all: try solve [destruct nu].
+    all: try solve [cbn in e; discriminate e].
+    all: try solve [exfalso;
+      destruct (shape (TypingCertificates.dn_whnf_prod _ _ _ _ _ _ _)) as [? ex];
+      discriminate ex].
+    all: try solve [exfalso;
+      destruct (shape (TypingCertificates.dn_whnf_ind _ _ _ _ _)) as [? ex];
+      discriminate ex].
+    all: try solve [exfalso; match goal with
+      hn : normal_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
+      pose proof (neutral_erase_not_value hn) as hv end; rw -e in hv; discriminate hv].
+    - rename d''2 into dA1, d''3 into dB1, e0 into hr0, e1 into eS0.
+      assert (eSS : normal_sort_eqb Σ S S0 = true)
+        by (apply normal_sort_eqb_spec; exact (cS0 _ ch)).
+      destruct (prod_parts_typing tu) as [tA1 tB1'].
+      pose proof (dn_type_prod Σ Γ' _ _ _ _ _ S0 _ _ (typing_wf_sort wfΣ tu) hr0 eS0 dA1 dB1)
+        as dP.
+      pose proof (ihA Γ' _ _ S0 s S0 em e tA0 tu (inr dP)) as h.
+      assert (hk : Sort.is_propositional sB = false).
+      { rewrite -(sop_kind sA sB) -(normal_sort_eqb_is_propositional _ _ _ eS0)
+          -(normal_sort_eqb_is_propositional _ _ _ eSS)
+          (normal_sort_eqb_is_propositional _ _ _ eS). exact hs. }
+      refine (lifted_prod_vs_prod_eqb dB tB1 dB1 tB1' hB hk es _ h).
+      exact (normal_sort_eqb_trans _ _ _ _ (normal_sort_eqb_sym _ _ _ eS)
+        (normal_sort_eqb_trans _ _ _ _ eSS eS0)).
+    - rename d''2 into hw0, d''3 into dA0, e0 into eS0.
+      pose proof (tA1 := up_code_typing tu).
+      assert (eSS : normal_sort_eqb Σ S S0 = true)
+        by (apply normal_sort_eqb_spec; exact (cS0 _ ch)).
+      pose proof (normal_sort_eqb_trans _ _ _ _ (normal_sort_eqb_sym _ _ _ eS)
+        (normal_sort_eqb_trans _ _ _ _ eSS eS0)) as hs2.
+      destruct (whnf_up_inv hw0)
+        as [[[wA0|[? [? [? ->]]]]|[? ->]]|(na0 & sA0 & sB0 & A00 & B00 & ->)];
+        [exfalso; pose proof (whne_value_former_erase _ _ wA0) as hv; cbn in e;
+         rw -e in hv; discriminate hv
+        |cbn in e; discriminate e|cbn in e; discriminate e|].
+      destruct (kind_change_out_n l (whnf_up_prod_kinds hw0)) as [hp0 hs0].
+      pose proof (ihA Γ' (tProd na0 sA0 sB0 A00 B00) nA s0 s s0 em e tA0 tA1 (inr dA0)) as h.
+      destruct (prop_prod_type_whnf_inv dA0 tA1 hp0)
+        as (a0 & b0 & -> & hB0 & es0 & dB0 & tB0).
+      cbn [nf_up].
+      exact (lifted_prod_forms_eqb _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hB hB0 es es0 hs2 h). }
   assert (clash : forall S2, Σ ;;; Γ' |- u : tSort S2 -> Chain Σ Γ (tSort S) (tSort S2) ->
     not_up u -> value_former (ea u) = true -> False).
   { intros S2 tu2 ch2 nu2 vu.
-    exact (up_code_clash (normal_ctx_move_typing wfΣ mvs tu2) nu2 vu (chain_sym ch2) eS ne dw
-      tA0 e). }
+    destruct (up_code_clash (normal_ctx_move_typing wfΣ mvs tu2) nu2 vu (chain_sym ch2) eS ne dw
+      tA0 e) as (? & ? & ? & ? & ? & ->). exact shA. }
   pose proof d' as d''. depelim d''.
   all: try solve [destruct nu].
   all: try solve [exfalso; destruct (shape (TypingCertificates.dn_whnf_prod _ _ _ _ _ _ _)) as [? ex];
@@ -3589,11 +3931,10 @@ Proof.
   all: try solve [exfalso; destruct (shape (TypingCertificates.dn_whnf_ind _ _ _ _ _)) as [? ex];
     discriminate ex].
   all: try solve [exfalso; exact (clash _ tu ch I eq_refl)].
-  all: try solve [exfalso; destruct (whnf_up_inv dw) as [[wA|[? [? [? ->]]]]|[? ->]];
+  all: try solve [exfalso;
+    destruct (whnf_up_inv dw) as [[[wA|[? [? [? ->]]]]|[? ->]]|(? & ? & ? & ? & ? & ->)];
     [pose proof (whne_value_former_erase _ _ wA) as hv; rw e in hv; discriminate hv
-    |cbn in e; discriminate e|cbn in e; discriminate e]].
-  all: pose proof (cS0 := fun S2 (ch2 : Chain Σ Γ (tSort S) (tSort S2)) =>
-    chain_sorts_collapse wfΣ hNorm hInj (typing_wf_local tA) wS ch2).
+    |cbn in e; discriminate e|cbn in e; discriminate e|exact shA]].
   - exfalso. rename d''1 into dB, d''2 into dn, d''3 into dA', e2 into el.
     pose proof (ComputationalCertification.computational_derivation_certification
       wfΣ hNorm hInj hHeads (type_whnf_not_up_whnf dB nu) _ tB) as wB.
@@ -3610,8 +3951,14 @@ Proof.
     assert (eSS : normal_sort_eqb Σ S S0 = true) by (apply normal_sort_eqb_spec; exact (cS0 _ ch)).
     pose proof (normal_sort_eqb_trans _ _ _ _ (normal_sort_eqb_sym _ _ _ eS)
       (normal_sort_eqb_trans _ _ _ _ eSS eS0)) as hs2.
+    assert (shA0 : match A0 with tProd _ _ _ _ _ | tUp _ _ _ => False | _ => True end).
+    { destruct (whnf_up_code_shape hw0) as [(? & ? & ? & ? & ? & ->)|sh]; [|exact sh].
+      exfalso. destruct (whnf_up_inv dw)
+        as [[[wA|[? [? [? ->]]]]|[? ->]]|(? & ? & ? & ? & ? & ->)];
+      [pose proof (whne_value_former_erase _ _ wA) as hv; rw e in hv; discriminate hv
+      |cbn in e; discriminate e|cbn in e; discriminate e|exact shA]. }
     destruct (type_whnf_form_cases dA shA) as [core|[iL [sL [mL [aL ->]]]]];
-      destruct (type_whnf_form_cases dA0 (whnf_up_code_shape hw0))
+      destruct (type_whnf_form_cases dA0 shA0)
         as [core0|[iR [sR [mR [aR ->]]]]].
     + rw (el_gen_generic (normal_form_eqb Σ) Σ s nA s0 nA0 core) in h.
       destruct (nf_el_core_strip nA0 s0 core0) as [h1 h2].
@@ -3625,7 +3972,44 @@ Proof.
       rw (nf_el_core_strip nA0 s0 core0).1 in es. subst nA0. discriminate core0.
     + destruct (el_gen_indV_inv _ _ _ _ _ _ _ _ _ h) as [sR' [mR' [aR' [es [emask eargs]]]]].
       cbn [nf_strip_up] in es. injection es as <- <- <- <-.
-      cbn [nf_up normal_form_eqb]. rw eqb_refl hs2 emask eargs. reflexivity.
+      (* Prop <= Type: the lift of a block node keeps its inner sort when
+         the kind changes; both inner sorts are then the declared sort. *)
+      pose proof (tA1 := up_code_typing tu).
+      assert (nuA : not_up A).
+      { refine (not_up_of_type _ tA0). clear -shA. destruct A; try exact I; exact shA. }
+      assert (nuA0 : not_up A0).
+      { refine (not_up_of_type _ tA1). clear -shA0. destruct A0; try exact I; exact shA0. }
+      pose proof (ComputationalCertification.computational_derivation_certification
+        wfΣ hNorm hInj hHeads (type_whnf_not_up_whnf dA nuA) _ tA0) as wA.
+      pose proof (ComputationalCertification.computational_derivation_certification
+        wfΣ hNorm hInj hHeads (type_whnf_not_up_whnf dA0 nuA0) _ tA1) as wA0.
+      destruct (ComputationalCertification.computational_derivation_certification
+        wfΣ hNorm hInj hHeads dA s tA0) as [_ cA].
+      destruct (ComputationalCertification.computational_derivation_certification
+        wfΣ hNorm hInj hHeads dA0 s0 tA1) as [_ cA0].
+      first [pose proof (deep_type_whnf_indV_sort cA) as eL
+            |pose proof (deep_type_whnf_indV_sort wfΣ cA) as eL].
+      first [pose proof (deep_type_whnf_indV_sort cA0) as eR
+            |pose proof (deep_type_whnf_indV_sort wfΣ cA0) as eR].
+      destruct (indV_form_kind wA cA) as (md & id & hd & hk & hpe).
+      destruct (indV_form_kind wA0 cA0) as (md0 & id0 & hd0 & hk0 & hpe0).
+      pose proof (declared_inductive_same wfΣ hd hd0) as eid. subst id0.
+      assert (ks : Sort.is_propositional s = Sort.is_propositional s0).
+      { rewrite (normal_sort_eqb_is_propositional _ _ _ eL)
+          (normal_sort_eqb_is_propositional _ _ _ eR) hk hk0. reflexivity. }
+      pose proof (normal_sort_eqb_is_propositional _ _ _ hs2) as ks'.
+      cbn [nf_up]. rewrite -ks -ks'.
+      destruct (eqb (Sort.is_propositional s) (Sort.is_propositional s')) eqn:E.
+      * cbn [normal_form_eqb]. rw eqb_refl hs2 emask eargs. reflexivity.
+      * assert (nk : Sort.is_propositional s <> Sort.is_propositional s').
+        { intro ek. rewrite ek eqb_refl in E. discriminate E. }
+        destruct (kind_change_out_n le nk) as [hp _].
+        pose proof hp as hp0. rewrite ks in hp0.
+        pose proof (prop_eqb_eq eL hp) as x1. subst sL.
+        pose proof (prop_eqb_eq eR hp0) as x2. subst sR.
+        pose proof (hpe hp) as x3. pose proof (hpe0 hp0) as x4.
+        cbn [normal_form_eqb].
+        rewrite x3 -x4. rw !normal_sort_eqb_refl hs2 eqb_refl emask eargs. reflexivity.
 Qed.
 
 (** ** Constructor classes of weak-head normal types
@@ -3642,15 +4026,6 @@ Definition core_class (T : term) : nat * option inductive :=
 
 Definition type_class (T : term) : nat * option inductive := core_class (lift_core T).
 
-(** A typed type that is not a sort lift is not a lift at all: an arity lift
-    is never a type. *)
-Lemma not_up_of_type {Δ X s} :
-  match X with tUp _ _ _ => False | _ => True end -> Σ ⨾ Δ ⊢ X : tSort s -> not_up X.
-Proof.
-  intros n h. destruct X; cbn in *; try exact I; try exact n.
-  exact (upA_not_type h).
-Qed.
-
 Lemma whnf_lift_core {Δ X} : TypingCertificates.whnf Σ Δ X ->
   TypingCertificates.whnf Σ Δ (lift_core X)
   × (match lift_core X with tUp _ _ _ => False | _ => True end : Prop).
@@ -3660,6 +4035,7 @@ Proof.
   all: try solve [exfalso; eapply certified_whne_not_up; eassumption].
   all: try match goal with H : mkApps _ _ = _ |- _ =>
     apply mkApps_eq_up in H; discriminate H end.
+  all: try solve [split; [apply TypingCertificates.dn_whnf_prod|exact I]].
   - split; [apply TypingCertificates.dn_whnf_ne; assumption|].
     destruct X; try exact I. exfalso; eapply certified_whne_not_up; eassumption.
   - split; [apply TypingCertificates.dn_whnf_ind|exact I].
@@ -3688,12 +4064,16 @@ Lemma chain_type_class {Δ X Y sX} :
 Proof.
   intros h wX wY ch.
   destruct (chain_lagree wfΣ hNorm hInj h wX wY ch)
-    as [|T U r pT pU c|T U i u u' args args' md id v eT eU hdV hvV hcV hargsV].
-  - reflexivity.
+    as [? ? ? ? ? ? ? ? ? ? eT eU ? ? ?|r pT pU c
+        |i u u' args args' md id v eT eU hdV hvV hcV hargsV].
+  - unfold type_class. rw eT eU. reflexivity.
   - destruct (whnf_lift_core wX) as [wT nT]. destruct (whnf_lift_core wY) as [wU nU].
     pose proof (conv_typing wfΣ _  _ _ _ c) as [tT tU].
-    exact (dtca_class (hInj Δ  _ _ r r r wT wU tT tU c)
-      (not_up_of_type (X := lift_core T) nT tT) (not_up_of_type (X := lift_core U) nU tU)).
+    assert (pf : prod_free_head (lift_core X) = true).
+    { clear -pT nT. revert pT nT. generalize (lift_core X) as z. intros z pT nT.
+      destruct z; try reflexivity; first [discriminate pT|contradiction nT]. }
+    exact (dtca_class (type_ctor_inj_prod_free wfΣ hNorm hInj Δ _ _ r r r pf wT wU tT tU c)
+      (not_up_of_type (X := lift_core X) nT tT) (not_up_of_type (X := lift_core Y) nU tU)).
   - unfold type_class. rw eT eU. reflexivity.
 Qed.
 
@@ -3725,7 +4105,7 @@ Lemma normal_fun_erasure {Γ na sA sB f A B S nA nB nf} :
     (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 f) (tRel 0)) nf B nB sB) ->
   erasure_property (nj_normal_whnf Γ f
     (nfLambda na.(binder_relevance) sA sB nA nB nf)
-    (tProd na sA sB A B) (nfProd na.(binder_relevance) sA sB nA nB) S).
+    (tProd na sA sB A B) (nf_prod na.(binder_relevance) sA sB nA nB) S).
 Proof.
   intros dw ihw wS hr eS dA ihA dB ihB db ihb.
   refine (normal_whnf_of_core ihw _).
@@ -4296,8 +4676,8 @@ Proof.
     injection cls as ei. subst ind0.
     pose proof (etA _ _ _ _ _ eq_refl (proj1 d)) as ef. congruence. }
   exfalso. rename d''2 into hw0, d''3 into dA0, e0 into eS, e1 into ne.
-  destruct (whnf_up_inv hw0) as [[wA0|[? [? [? ->]]]]|[? ->]];
-    [|cbn in hv; discriminate hv|cbn in hv; discriminate hv].
+  destruct (whnf_up_inv hw0) as [[[wA0|[? [? [? ->]]]]|[? ->]]|(? & ? & ? & ? & ? & ->)];
+    [|cbn in hv; discriminate hv|cbn in hv; discriminate hv|cbn in hv; discriminate hv].
   depelim dA0.
   1-4: exfalso; pose proof (PCUICDeepNormalDeterminism.whne_not_value_former _ _ wA0) as hv0;
        discriminate hv0.
@@ -4549,6 +4929,10 @@ Definition neutral_base Γ t n A :=
     forall d' : normal_derivation Σ (nj_neutral Γ' u m B s'), neutral_root_not_red d' ->
     (normal_form_eqb Σ n m = true) × Chain Σ Γ A B.
 
+(** Backtracking assumption: the rules of Prop <= Type have several premises
+    of one shape, so the first matching hypothesis need not be the right one. *)
+Ltac massum := multimatch goal with H : _ |- _ => exact H end.
+
 Lemma neutral_of_base {Γ t n A} :
   neutral_base Γ t n A ->
   forall Γ' u m B s' T U,
@@ -4564,6 +4948,7 @@ Proof.
   induction d'; intros B0 s0 ej; try discriminate ej.
   all: injection ej as ? ? ? ? ?; subst.
   all: try solve [exact (base _ _ _ _ _ _ _ em e tt tu ltac:(econstructor; eassumption) I)].
+  all: try solve [exact (base _ _ _ _ _ _ _ em e tt tu ltac:(econstructor; massum) I)].
   1:{ (* a lowering (note 44): the chain ends with a lower *)
     destruct (IHd' _ _ eq_refl) as [en ch]. split; [exact en|].
     pose proof (ComputationalCertification.computational_derivation_certification
@@ -4591,67 +4976,113 @@ Proof.
   subst f. rw isFixApp_mkApps_fix in hfx. discriminate hfx.
 Qed.
 
-Lemma neutral_app_erasure {Γ na sA sB A B f a S nf nA nB narg na' sA' sB' A' B' nTf} :
-  isFixApp f = false ->
-  erasure_property (nj_whne Γ (tApp na sA sB A B f a)) ->
-  normal_derivation Σ (nj_neutral Γ f nf (tProd na' sA' sB' A' B') S) ->
-  erasure_property (nj_neutral Γ f nf (tProd na' sA' sB' A' B') S) ->
-  normal_derivation Σ (nj_type Γ (tProd na' sA' sB' A' B') nTf S) ->
+(** The comparison of two application nodes, whichever of the application
+    rules read each of them.  Only the annotations of the two nodes are used:
+    the two heads have the two annotation products as types, the head
+    hypothesis chains the types the heads stand at, and the product collapse
+    gives the components.  The result types are both types of the node. *)
+Lemma neutral_app_tail {Γ Γ' na sA sB A B f a nf nA nB narg H S R sR
+    na0 sA0 sB0 A0 B0 f0 a0 nf0 nA0 nB0 narg0 H0 S0 R0 sR0 T U} :
+  erasure_move Γ Γ' ->
+  ea f = ea f0 -> ea a = ea a0 ->
+  Σ ⨾ Γ ⊢ tApp na sA sB A B f a : T ->
+  Σ ⨾ Γ' ⊢ tApp na0 sA0 sB0 A0 B0 f0 a0 : U ->
+  isSortRel sA na.(binder_relevance) -> isSortRel sA0 na0.(binder_relevance) ->
+  normal_derivation Σ (nj_neutral Γ f nf H S) ->
+  erasure_property (nj_neutral Γ f nf H S) ->
   normal_derivation Σ (nj_type Γ A nA sA) ->
-  normal_form_eqb Σ nTf (nfProd na.(binder_relevance) sA sB nA nB) = true ->
+  normal_derivation Σ (nj_type (Γ ,, vass na sA A) B nB sB) ->
   normal_derivation Σ (nj_normal Γ a narg A nA sA) ->
   erasure_property (nj_normal Γ a narg A nA sA) ->
-  erasure_property (nj_neutral Γ (tApp na sA sB A B f a)
-    (nfApp na.(binder_relevance) sA sB nf nA nB narg) (B' {0 := a}) sB').
+  normal_derivation Σ (nj_neutral Γ (tApp na sA sB A B f a)
+    (nfApp na.(binder_relevance) sA sB nf nA nB narg) R sR) ->
+  normal_derivation Σ (nj_neutral Γ' f0 nf0 H0 S0) ->
+  normal_derivation Σ (nj_type Γ' A0 nA0 sA0) ->
+  normal_derivation Σ (nj_type (Γ' ,, vass na0 sA0 A0) B0 nB0 sB0) ->
+  normal_derivation Σ (nj_normal Γ' a0 narg0 A0 nA0 sA0) ->
+  normal_derivation Σ (nj_neutral Γ' (tApp na0 sA0 sB0 A0 B0 f0 a0)
+    (nfApp na0.(binder_relevance) sA0 sB0 nf0 nA0 nB0 narg0) R0 sR0) ->
+  (normal_form_eqb Σ (nfApp na.(binder_relevance) sA sB nf nA nB narg)
+    (nfApp na0.(binder_relevance) sA0 sB0 nf0 nA0 nB0 narg0) = true)
+  × Chain Σ Γ R R0.
 Proof.
-  intros hfx ihw df ihf dTf dA enT da iha.
-  split; [exact ihw|].
-  apply neutral_of_base. intros Γ' u m B0 s' T U em e tt tu d' nr.
+  intros em ef ea0 tt tu hr hr0 df ihf dA dB da iha dfull df0 dA0 dB0 da0 dfull0.
   pose proof (mvs := normal_ctx_move_sym (typing_wf_local tt) em.1).
-  depelim d'; try solve [cbn in e; discriminate e | destruct nr].
-  2: { exfalso. exact (app_fix_clash tt hfx (neutral_spine_up_free df) e). }
-  cbn in e. injection e as ef ea0.
   destruct (annotated_app_inversion tt) as [hA [hB [hf ha]]].
   destruct (annotated_app_inversion tu) as [hA0 [hB0 [hf0 ha0]]].
-  rename d'2 into df0, d'3 into dTf0, d'4 into dA0, e3 into enT0, d'6 into da0.
   destruct (snd ihf Γ' _ _ _ _ _ _ em ef hf hf0 df0) as [enf chf].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj hHeads df _ hf) as [tfP [tP _]].
+    wfΣ hNorm hInj hHeads df _ hf) as [tfH _].
   pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj hHeads df0 _ hf0) as [tfP0 [tP0 _]].
-  pose proof (chain_computational_type_el em.1 tP tP0 dTf dTf0 chf) as elT.
-  pose proof (normal_type_el_eqb_trans _ _ _ _ _ _ _
-    (normal_type_el_eqb_sym _ _ _ _ _
-      (normal_form_eqb_el _ _ _ _ _ enT (normal_sort_eqb_refl _ _)))
-    (normal_type_el_eqb_trans _ _ _ _ _ _ _ elT
-      (normal_form_eqb_el _ _ _ _ _ enT0 (normal_sort_eqb_refl _ _)))) as elP.
-  destruct (el_gen_prod_inv _ _ _ _ _ _ _ _ _ _ elP)
-    as [sa1 [sb1 [a1 [b1 [es [r1 [r2 [elA elB]]]]]]]].
-  cbn in es. injection es as er esa esb ena enb. subst sa1 sb1 a1 b1.
+    wfΣ hNorm hInj hHeads df0 _ hf0) as [tfH0 _].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads dfull _ tt) as [tR _].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads dfull0 _ tu) as [tR0 _].
   pose proof (tA := unlift_TypUniv hA). pose proof (tA0 := unlift_TypUniv hA0).
-  pose proof (chA := computational_type_el_chain em.1 tA tA0 dA dA0 elA).
-  pose proof (ena := iha Γ' _ _ _ _ _ em ea0 tA tA0 ha ha0 chA (inl da0)).
-  pose proof (cva := computational_normal_conv em.1 ha ha0 dA da dA0 da0 ena).
   pose proof (hP := type_Prod _ _ _ _ _ _ _ hA hB).
-  pose proof (chP := typing_unique wfΣ _ _ _ _ hf tfP).
-  destruct (chain_product_collapse wfΣ hNorm hInj hP chP) as [cAA' _].
-  destruct (chain_product_collapse wfΣ hNorm hInj tP chf) as [cA' cB'].
-  pose proof (cAA0' := chain_trans cAA' cA').
-  pose proof (haA' := type_chain_with_sortings _ (chain_target_sortings_of wfΣ cAA') _ ha).
-  pose proof (haA0' := type_chain_with_sortings _ (chain_target_sortings_of wfΣ cAA0') _ ha).
-  pose proof (tP0Γ := normal_ctx_move_typing wfΣ mvs tP0).
-  destruct (prod_parts_typing tP0Γ) as [tA0'Γ tB0'Γ].
   pose proof (hP0 := type_Prod _ _ _ _ _ _ _ hA0 hB0).
-  destruct (chain_product_collapse wfΣ hNorm hInj hP0 (typing_unique wfΣ _ _ _ _ hf0 tfP0))
-    as [cA0 _].
-  pose proof (ha0Γ := normal_ctx_move_typing wfΣ mvs
-    (type_chain_with_sortings _ (chain_target_sortings_of wfΣ cA0) _ ha0)).
+  pose proof (chPP := chain_trans (typing_unique wfΣ _ _ _ _ hf tfH)
+    (chain_trans chf (chain_move mvs (typing_unique wfΣ _ _ _ _ tfH0 hf0)))).
+  destruct (chain_product_collapse wfΣ hNorm hInj hP chPP) as [cA cB].
+  pose proof (chB := chain_product_codomains wfΣ hNorm hInj hP chPP).
+  pose proof (elA := chain_computational_type_el em.1 tA tA0 dA dA0 cA).
+  pose proof (mvx := normal_ctx_move_vass_chain wfΣ em.1 (typing_wf_local hB0)
+    (typing_wf_local hB) (chain_sym (chain_move em.1 cA))).
+  pose proof (elB := chain_computational_type_el mvx hB hB0 dB dB0 chB).
+  pose proof (mvxs := normal_ctx_move_sym (typing_wf_local hB) mvx).
+  pose proof (chain_sort_relevance wfΣ hNorm hInj chB hB
+    (normal_ctx_move_typing wfΣ mvxs hB0)) as rB.
+  pose proof (chain_sort_relevance wfΣ hNorm hInj cA tA
+    (normal_ctx_move_typing wfΣ mvs tA0)) as rA.
+  assert (er : binder_relevance na = binder_relevance na0).
+  { rw -hr -hr0. exact rA. }
+  pose proof (ena := iha Γ' _ _ _ _ _ em ea0 tA tA0 ha ha0 cA (inl da0)).
+  pose proof (cva := computational_normal_conv em.1 ha ha0 dA da dA0 da0 ena).
   split.
   - cbn [normal_form_eqb].
-    rw er eqb_refl r1 r2 enf elA elB ena. reflexivity.
-  - refine (chain_trans (cB' _ haA') _).
+    rw er eqb_refl rA rB enf elA elB ena !eqb_refl. reflexivity.
+  - pose proof (hc := type_App _ _ _ _ _ _ _ _ _ hA hB hf ha).
+    pose proof (hc0 := type_App _ _ _ _ _ _ _ _ _ hA0 hB0 hf0 ha0).
+    pose proof (haA0 := type_chain_with_sortings cA (chain_target_sortings_of wfΣ cA) _ ha).
+    pose proof (ha0Γ := normal_ctx_move_typing wfΣ mvs ha0).
+    destruct (prod_parts_typing (normal_ctx_move_typing wfΣ mvs hP0)) as [_ hB0Γ].
+    refine (chain_trans (typing_unique wfΣ _ _ _ _ tR hc) _).
+    refine (chain_trans (cB _ ha) _).
+    refine (chain_trans _ (chain_move mvs (typing_unique wfΣ _ _ _ _ hc0 tR0))).
     eapply chain_cons; [|apply chain_nil]. eexists.
-    exact (conv_subst0 tB0'Γ haA0' ha0Γ (conversion_retype wfΣ cva haA0')).
+    exact (conv_subst0 hB0Γ haA0 ha0Γ (conversion_retype wfΣ cva haA0)).
+Qed.
+
+(** One statement serves [dn_neutral_app] and the three mixed rules
+    [dn_neutral_app_lower], [dn_neutral_app_up] and [dn_neutral_app_low]: the
+    head type [H] and the result type [R] are whatever the rule reads. *)
+Lemma neutral_app_erasure {Γ na sA sB A B f a S nf nA nB narg H R sR} :
+  isFixApp f = false ->
+  erasure_property (nj_whne Γ (tApp na sA sB A B f a)) ->
+  isSortRel sA na.(binder_relevance) ->
+  normal_derivation Σ (nj_neutral Γ f nf H S) ->
+  erasure_property (nj_neutral Γ f nf H S) ->
+  normal_derivation Σ (nj_type Γ A nA sA) ->
+  normal_derivation Σ (nj_type (Γ ,, vass na sA A) B nB sB) ->
+  normal_derivation Σ (nj_normal Γ a narg A nA sA) ->
+  erasure_property (nj_normal Γ a narg A nA sA) ->
+  normal_derivation Σ (nj_neutral Γ (tApp na sA sB A B f a)
+    (nfApp na.(binder_relevance) sA sB nf nA nB narg) R sR) ->
+  erasure_property (nj_neutral Γ (tApp na sA sB A B f a)
+    (nfApp na.(binder_relevance) sA sB nf nA nB narg) R sR).
+Proof.
+  intros hfx ihw hr df ihf dA dB da iha dfull.
+  split; [exact ihw|].
+  apply neutral_of_base. intros Γ' u m B0 s' T U em e tt tu d' nr.
+  depelim d'; try solve [cbn in e; discriminate e | destruct nr].
+  all: try solve [exfalso; exact (app_fix_clash tt hfx (neutral_spine_up_free df) e)].
+  all: cbn in e; injection e as ef ea0.
+  all: eapply (neutral_app_tail em ef ea0 tt tu hr); try eassumption.
+  all: first [ solve [eapply dn_neutral_app; massum]
+    | solve [eapply dn_neutral_app_lower; massum]
+    | solve [eapply dn_neutral_app_up; massum]
+    | solve [eapply dn_neutral_app_low; massum] ].
 Qed.
 
 
@@ -5270,6 +5701,208 @@ Proof.
   depelim d'. split; [reflexivity|exact ch].
 Qed.
 
+(** The typing of one spine step at the type its continuation stands at,
+    which is what distinguishes the three spine rules. *)
+Definition spine_cont_typing Γ h a T Cont : Type :=
+  forall V, Σ ⨾ Γ ⊢ h : T ->
+    Σ ⨾ Γ ⊢ tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod) h a.(aa_arg) : V ->
+    Σ ⨾ Γ ⊢ tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod) h a.(aa_arg) : Cont.
+
+Lemma spine_up_leq {p pB sA' S sB : sort} :
+  eq_sort Σ p (Sort.sort_of_product sA' pB) ->
+  leq_sort (global_ext_constraints Σ) p S ->
+  Sort.is_propositional pB = true -> Sort.is_propositional S = false ->
+  Sort.is_propositional sB = false ->
+  leq_sort (global_ext_constraints Σ) pB sB.
+Proof.
+  destruct p, pB, sA', S, sB; cbn; intros e l h1 h2 h3;
+    try discriminate; try contradiction; try exact l; try exact I.
+Qed.
+
+Lemma spine_cont_cons {Γ h a T nT sT na' sA' sB' A' B'} :
+  normal_derivation Σ (nj_type Γ T nT sT) ->
+  normal_derivation Σ (nj_red_type Γ T (tProd na' sA' sB' A' B') sT) ->
+  spine_cont_typing Γ h a T (B'{0 := a.(aa_arg)}).
+Proof.
+  intros dT dred V th happ.
+  destruct (annotated_app_inversion happ) as [hj [hB [hf ha]]].
+  destruct (annotated_typing_boundary th) as [s0 hT].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads dT _ hT) as [hTs _].
+  pose proof (ComputationalCertification.computation_type_red_sound
+    wfΣ hNorm hInj hHeads dred hTs) as [hP' hcP].
+  pose proof (hfP := type_Conv Σ Γ _ _ _ _ th hP' hcP).
+  pose proof (hProd := type_Prod _ _ _ _ _ _ _ hj hB).
+  destruct (chain_product_collapse wfΣ hNorm hInj hProd
+    (typing_unique wfΣ Γ h _ _ hf hfP)) as [cA cB].
+  pose proof (hc := type_App _ _ _ _ _ _ _ _ _ hj hB hf ha).
+  exact (type_chain_with_sortings (cB _ ha) (chain_target_sortings_of wfΣ _) _ hc).
+Qed.
+
+Lemma spine_cont_lower {Γ h a T nT sT na' sA' p pB A' Q'} :
+  normal_derivation Σ (nj_type Γ T nT sT) ->
+  normal_derivation Σ (nj_red_type Γ T (tUp p sT (tProd na' sA' pB A' Q')) sT) ->
+  spine_cont_typing Γ h a T (Q'{0 := a.(aa_arg)}).
+Proof.
+  intros dT dred V th happ.
+  destruct (annotated_app_inversion happ) as [hj [hB [hf ha]]].
+  destruct (annotated_typing_boundary th) as [s0 hT].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads dT _ hT) as [hTs _].
+  pose proof (ComputationalCertification.computation_type_red_sound
+    wfΣ hNorm hInj hHeads dred hTs) as [hP' hcP].
+  pose proof (hfU := type_Conv Σ Γ _ _ _ _ th hP' hcP).
+  destruct (inversion_tUp hP') as [hP [wS hl]].
+  pose proof (hfP := type_Lower Σ Γ _ _ p sT hfU hP wS hl).
+  pose proof (hProd := type_Prod _ _ _ _ _ _ _ hj hB).
+  destruct (chain_product_collapse wfΣ hNorm hInj hProd
+    (typing_unique wfΣ Γ h _ _ hf hfP)) as [cA cB].
+  pose proof (hc := type_App _ _ _ _ _ _ _ _ _ hj hB hf ha).
+  exact (type_chain_with_sortings (cB _ ha) (chain_target_sortings_of wfΣ _) _ hc).
+Qed.
+
+Lemma spine_cont_up {Γ h a T nT sT na' sA' p pB A' Q'} :
+  normal_derivation Σ (nj_type Γ T nT sT) ->
+  normal_derivation Σ (nj_red_type Γ T (tUp p sT (tProd na' sA' pB A' Q')) sT) ->
+  Sort.is_propositional pB = true ->
+  Sort.is_propositional sT = false ->
+  Sort.is_propositional a.(aa_scod) = false ->
+  spine_cont_typing Γ h a T (tUp pB a.(aa_scod) (Q'{0 := a.(aa_arg)})).
+Proof.
+  intros dT dred hpB hsT hsc V th happ.
+  destruct (annotated_app_inversion happ) as [hj [hB [hf ha]]].
+  destruct (annotated_typing_boundary th) as [s0 hT].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads dT _ hT) as [hTs _].
+  pose proof (ComputationalCertification.computation_type_red_sound
+    wfΣ hNorm hInj hHeads dred hTs) as [hP' hcP].
+  pose proof (hfU := type_Conv Σ Γ _ _ _ _ th hP' hcP).
+  destruct (inversion_tUp hP') as [hP [wS hl]].
+  pose proof (hfP := type_Lower Σ Γ _ _ p sT hfU hP wS hl).
+  pose proof (hProd := type_Prod _ _ _ _ _ _ _ hj hB).
+  destruct (chain_product_collapse wfΣ hNorm hInj hProd
+    (typing_unique wfΣ Γ h _ _ hf hfP)) as [cA cB].
+  destruct (PCUICAlphaAdmissible.inversion_tProd hP) as [hj' hB'].
+  pose proof (ha' := type_chain_with_sortings cA (chain_target_sortings_of wfΣ cA) _ ha).
+  pose proof (hc := type_App _ _ _ _ _ _ _ _ _ hj hB hf ha).
+  pose proof (hc' := type_chain_with_sortings (cB _ ha)
+    (chain_target_sortings_of wfΣ _) _ hc).
+  pose proof (hres := substitution0 (wfΣ := wfΣ) hB' ha').
+  assert (hlB : leq_sort (global_ext_constraints Σ) pB a.(aa_scod)).
+  { refine (spine_up_leq (p := p) (sA' := sA') (S := sT) _ hl hpB hsT hsc).
+    exact (sort_of_type_compare wfΣ hNorm hInj hP (type_Prod Σ Γ na' A' Q' sA' pB hj' hB')). }
+  exact (type_Raise Σ Γ _ _ pB _ hc' hres (typing_wf_sort wfΣ hB) hlB).
+Qed.
+
+(** The comparison of two spine steps, whichever of the three spine rules
+    read each of them.  The two stored annotation products are compared
+    through the forms of the incoming types as before; the continuation types
+    are chained through the two annotation products, which both type the
+    head, so the shape the incoming type reduces to is not used. *)
+Lemma spine_cons_tail {Γ Γ' h a args nA nB narg nargs T' T nT sT Cont
+    h' a' args' nA0 nB0 narg0 nargs0 T2' T2 nT0 sT0 Cont0 U U'} :
+  erasure_move Γ Γ' -> ea h = ea h' ->
+  map erase_annot (a :: args) = map erase_annot (a' :: args') ->
+  Σ ⨾ Γ ⊢ mkApps h (a :: args) : U -> Σ ⨾ Γ ⊢ h : T ->
+  Σ ⨾ Γ' ⊢ mkApps h' (a' :: args') : U' -> Σ ⨾ Γ' ⊢ h' : T2 ->
+  Chain Σ Γ T T2 ->
+  normal_derivation Σ (nj_type Γ T nT sT) ->
+  normal_derivation Σ (nj_type Γ a.(aa_dom) nA a.(aa_sdom)) ->
+  normal_type_el_eqb Σ sT nT (Sort.sort_of_product a.(aa_sdom) a.(aa_scod))
+    (nfProd a.(aa_name).(binder_relevance) a.(aa_sdom) a.(aa_scod) nA nB) = true ->
+  normal_derivation Σ (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
+  erasure_property (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
+  spine_cont_typing Γ h a T Cont ->
+  erasure_property (nj_spine Γ (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod) h a.(aa_arg)) Cont args nargs T') ->
+  normal_derivation Σ (nj_type Γ' T2 nT0 sT0) ->
+  normal_derivation Σ (nj_type Γ' a'.(aa_dom) nA0 a'.(aa_sdom)) ->
+  normal_type_el_eqb Σ sT0 nT0 (Sort.sort_of_product a'.(aa_sdom) a'.(aa_scod))
+    (nfProd a'.(aa_name).(binder_relevance) a'.(aa_sdom) a'.(aa_scod) nA0 nB0) = true ->
+  normal_derivation Σ (nj_normal Γ' a'.(aa_arg) narg0 a'.(aa_dom) nA0 a'.(aa_sdom)) ->
+  normal_derivation Σ (nj_spine Γ' (tApp a'.(aa_name) a'.(aa_sdom) a'.(aa_scod) a'.(aa_dom) a'.(aa_cod) h' a'.(aa_arg)) Cont0 args' nargs0 T2') ->
+  spine_cont_typing Γ' h' a' T2 Cont0 ->
+  (normal_form_eqb Σ
+    (nfCons (nfArg a.(aa_name).(binder_relevance) a.(aa_sdom) a.(aa_scod) nA nB narg) nargs)
+    (nfCons (nfArg a'.(aa_name).(binder_relevance) a'.(aa_sdom) a'.(aa_scod) nA0 nB0 narg0) nargs0)
+    = true) × Chain Σ Γ T' T2'.
+Proof.
+  intros em eh eargs tt th tu th' ch dT dA elT da iha hcont ihs dT0 dA0 elT0 da0 dsp0 hcont0.
+  cbn in eargs. injection eargs as earg eargs.
+  pose proof (mvs := normal_ctx_move_sym (typing_wf_local th) em.1).
+  cbn [mkApps] in tt, tu.
+  destruct (annotated_mkApps_head tt) as [V happ].
+  destruct (annotated_app_inversion happ) as [hj [hB [hf ha]]].
+  destruct (annotated_mkApps_head tu) as [V0 happ0].
+  destruct (annotated_app_inversion happ0) as [hj0 [hB0 [hf0 ha0]]].
+  destruct (annotated_typing_boundary th) as [s0 hT].
+  destruct (annotated_typing_boundary th') as [s1 hT0].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads dT _ hT) as [hTs _].
+  pose proof (ComputationalCertification.computational_derivation_certification
+    wfΣ hNorm hInj hHeads dT0 _ hT0) as [hTs0 _].
+  pose proof (hProd := type_Prod _ _ _ _ _ _ _ hj hB).
+  pose proof (hProd0 := type_Prod _ _ _ _ _ _ _ hj0 hB0).
+  pose proof (hc := type_App _ _ _ _ _ _ _ _ _ hj hB hf ha).
+  pose proof (hc' := hcont _ th happ).
+  pose proof (hc0 := type_App _ _ _ _ _ _ _ _ _ hj0 hB0 hf0 ha0).
+  pose proof (hc0' := hcont0 _ th' happ0).
+  (* the stored products agree *)
+  pose proof (elTT := chain_computational_type_el em.1 hTs hTs0 dT dT0 ch).
+  pose proof (normal_type_el_eqb_trans _ _ _ _ _ _ _
+    (normal_type_el_eqb_sym _ _ _ _ _ elT)
+    (normal_type_el_eqb_trans _ _ _ _ _ _ _ elTT elT0)) as elP.
+  destruct (el_gen_prod_inv _ _ _ _ _ _ _ _ _ _ elP)
+    as [sa1 [sb1 [a1 [b1 [es [r1 [r2 [elA elB]]]]]]]].
+  cbn in es. injection es as er esa esb ena enb. subst sa1 sb1 a1 b1.
+  pose proof (tA := unlift_TypUniv hj). pose proof (tA0 := unlift_TypUniv hj0).
+  pose proof (chA := computational_type_el_chain em.1 tA tA0 dA dA0 elA).
+  pose proof (ena := iha Γ' _ _ _ _ _ em earg tA tA0 ha ha0 chA (inl da0)).
+  pose proof (cva := computational_normal_conv em.1 ha ha0 dA da dA0 da0 ena).
+  (* the continuation types are chained through the annotation products *)
+  pose proof (chPP := chain_trans (typing_unique wfΣ _ _ _ _ hf th)
+    (chain_trans ch (chain_move mvs (typing_unique wfΣ _ _ _ _ th' hf0)))).
+  destruct (chain_product_collapse wfΣ hNorm hInj hProd chPP) as [cAA cBB].
+  pose proof (haA0 := type_chain_with_sortings cAA (chain_target_sortings_of wfΣ cAA) _ ha).
+  pose proof (ha0Γ := normal_ctx_move_typing wfΣ mvs ha0).
+  destruct (prod_parts_typing (normal_ctx_move_typing wfΣ mvs hProd0)) as [_ hB0Γ].
+  assert (chB : Chain Σ Γ Cont Cont0).
+  { refine (chain_trans (typing_unique wfΣ _ _ _ _ hc' hc) _).
+    refine (chain_trans (cBB _ ha) _).
+    refine (chain_trans _ (chain_move mvs (typing_unique wfΣ _ _ _ _ hc0 hc0'))).
+    eapply chain_cons; [|apply chain_nil]. eexists.
+    exact (conv_subst0 hB0Γ haA0 ha0Γ (conversion_retype wfΣ cva haA0)). }
+  assert (eh' : ea (tApp (aa_name a) (aa_sdom a) (aa_scod a) (aa_dom a) (aa_cod a) h (aa_arg a))
+    = ea (tApp (aa_name a') (aa_sdom a') (aa_scod a') (aa_dom a') (aa_cod a') h' (aa_arg a'))).
+  { cbn [erase_annotations]. rw eh earg. reflexivity. }
+  destruct (ihs Γ' _ _ _ _ _ _ _ em eh' eargs tt hc' tu hc0' chB dsp0) as [es chT].
+  split; [|exact chT].
+  cbn [normal_form_eqb]. rw er eqb_refl r1 r2 elA elB ena es. reflexivity.
+Qed.
+
+Lemma spine_cons_gen {Γ h a args nA nB narg nargs T' T nT sT Cont} :
+  normal_derivation Σ (nj_type Γ T nT sT) ->
+  normal_derivation Σ (nj_type Γ a.(aa_dom) nA a.(aa_sdom)) ->
+  normal_type_el_eqb Σ sT nT (Sort.sort_of_product a.(aa_sdom) a.(aa_scod))
+    (nfProd a.(aa_name).(binder_relevance) a.(aa_sdom) a.(aa_scod) nA nB) = true ->
+  normal_derivation Σ (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
+  erasure_property (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
+  spine_cont_typing Γ h a T Cont ->
+  erasure_property (nj_spine Γ (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod) h a.(aa_arg)) Cont args nargs T') ->
+  erasure_property (nj_spine Γ h T (a :: args)
+    (nfCons (nfArg a.(aa_name).(binder_relevance)
+      a.(aa_sdom) a.(aa_scod) nA nB narg) nargs) T').
+Proof.
+  intros dT dA elT da iha hcont ihs.
+  intros Γ' h' T2 args0 m T2' U U' em eh eargs tt th tu th' ch d'.
+  destruct args0 as [|a' args']; [discriminate eargs|].
+  depelim d'.
+  all: eapply (spine_cons_tail em eh eargs tt th tu th' ch dT dA elT da iha hcont ihs);
+    try eassumption.
+  all: first [ solve [eapply spine_cont_cons; eassumption]
+    | solve [eapply spine_cont_up; eassumption]
+    | solve [eapply spine_cont_lower; eassumption] ].
+Qed.
+
 Lemma spine_cons_erasure {Γ h a args nA nB narg nargs T' T nT sT na' sA' sB' A' B'} :
   relevance_of_sort sT =
     relevance_of_sort (Sort.sort_of_product a.(aa_sdom) a.(aa_scod)) ->
@@ -5294,74 +5927,51 @@ Lemma spine_cons_erasure {Γ h a args nA nB narg nargs T' T nT sT na' sA' sB' A'
       a.(aa_sdom) a.(aa_scod) nA nB narg) nargs) T').
 Proof.
   intros relS dT isr dA dB elT da iha dred dsp ihs.
-  intros Γ' h' T2 args0 m T2' U U' em eh eargs tt th tu th' ch d'.
-  destruct args0 as [|a' args']; [discriminate eargs|].
-  cbn in eargs. injection eargs as earg eargs.
-  pose proof (mvs := normal_ctx_move_sym (typing_wf_local th) em.1).
-  depelim d'.
-  rename e1 into elT0, d'1 into dT0, d'2 into dA0, d'4 into da0, d'5 into dred0, d'8 into dsp0.
-  cbn [mkApps] in tt, tu.
-  destruct (annotated_mkApps_head tt) as [V happ].
-  destruct (annotated_app_inversion happ) as [hj [hB [hf ha]]].
-  destruct (annotated_mkApps_head tu) as [V0 happ0].
-  destruct (annotated_app_inversion happ0) as [hj0 [hB0 [hf0 ha0]]].
-  destruct (annotated_typing_boundary th) as [s0 hT].
-  destruct (annotated_typing_boundary th') as [s1 hT0].
-  pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj hHeads dT _ hT) as [hTs _].
-  pose proof (ComputationalCertification.computational_derivation_certification
-    wfΣ hNorm hInj hHeads dT0 _ hT0) as [hTs0 _].
-  pose proof (ComputationalCertification.computation_type_red_sound
-    wfΣ hNorm hInj hHeads dred hTs) as [hP' hcP].
-  pose proof (ComputationalCertification.computation_type_red_sound
-    wfΣ hNorm hInj hHeads dred0 hTs0) as [hP'0 hcP0].
-  pose proof (hfP := type_Conv Σ Γ _ _ _ _ th hP' hcP).
-  pose proof (hfP0 := type_Conv Σ Γ' _ _ _ _ th' hP'0 hcP0).
-  pose proof (hProd := type_Prod _ _ _ _ _ _ _ hj hB).
-  pose proof (hProd0 := type_Prod _ _ _ _ _ _ _ hj0 hB0).
-  destruct (chain_product_collapse wfΣ hNorm hInj hProd
-    (typing_unique wfΣ Γ h _ _ hf hfP)) as [cA cB].
-  destruct (chain_product_collapse wfΣ hNorm hInj hProd0
-    (typing_unique wfΣ Γ' h' _ _ hf0 hfP0)) as [cA0 cB0].
-  pose proof (hc := type_App _ _ _ _ _ _ _ _ _ hj hB hf ha).
-  pose proof (hc' := type_chain_with_sortings (cB _ ha)
-    (chain_target_sortings_of wfΣ _) _ hc).
-  pose proof (hc0 := type_App _ _ _ _ _ _ _ _ _ hj0 hB0 hf0 ha0).
-  pose proof (hc0' := type_chain_with_sortings (cB0 _ ha0)
-    (chain_target_sortings_of wfΣ _) _ hc0).
-  (* the stored products agree *)
-  pose proof (elTT := chain_computational_type_el em.1 hTs hTs0 dT dT0 ch).
-  pose proof (normal_type_el_eqb_trans _ _ _ _ _ _ _
-    (normal_type_el_eqb_sym _ _ _ _ _ elT)
-    (normal_type_el_eqb_trans _ _ _ _ _ _ _ elTT elT0)) as elP.
-  destruct (el_gen_prod_inv _ _ _ _ _ _ _ _ _ _ elP)
-    as [sa1 [sb1 [a1 [b1 [es [r1 [r2 [elA elB]]]]]]]].
-  cbn in es. injection es as er esa esb ena enb. subst sa1 sb1 a1 b1.
-  pose proof (tA := unlift_TypUniv hj). pose proof (tA0 := unlift_TypUniv hj0).
-  pose proof (chA := computational_type_el_chain em.1 tA tA0 dA dA0 elA).
-  pose proof (ena := iha Γ' _ _ _ _ _ em earg tA tA0 ha ha0 chA (inl da0)).
-  (* the continuation types are chained *)
-  pose proof (chP := chain_cons (existT _ sT hcP) (chain_nil Σ Γ _)).
-  pose proof (chP0 := chain_cons (existT _ sT0 hcP0) (chain_nil Σ Γ' _)).
-  pose proof (chPP := chain_trans (chain_sym chP) (chain_trans ch (chain_move mvs chP0))).
-  destruct (chain_product_collapse wfΣ hNorm hInj hP' chPP) as [cAA cBB].
-  pose proof (haA' := type_chain_with_sortings cA (chain_target_sortings_of wfΣ cA) _ ha).
-  pose proof (cAA0 := chain_trans cA cAA).
-  pose proof (haA0' := type_chain_with_sortings cAA0 (chain_target_sortings_of wfΣ cAA0) _ ha).
-  pose proof (ha0' := type_chain_with_sortings cA0 (chain_target_sortings_of wfΣ cA0) _ ha0).
-  pose proof (ha0Γ := normal_ctx_move_typing wfΣ mvs ha0').
-  destruct (prod_parts_typing (normal_ctx_move_typing wfΣ mvs hP'0)) as [_ tB0'Γ].
-  pose proof (cva := computational_normal_conv em.1 ha ha0 dA da dA0 da0 ena).
-  assert (chB : Chain Σ Γ (B' {0 := aa_arg a}) (B'0 {0 := aa_arg a'})).
-  { refine (chain_trans (cBB _ haA') _).
-    eapply chain_cons; [|apply chain_nil]. eexists.
-    exact (conv_subst0 tB0'Γ haA0' ha0Γ (conversion_retype wfΣ cva haA0')). }
-  assert (eh' : ea (tApp (aa_name a) (aa_sdom a) (aa_scod a) (aa_dom a) (aa_cod a) h (aa_arg a))
-    = ea (tApp (aa_name a') (aa_sdom a') (aa_scod a') (aa_dom a') (aa_cod a') h' (aa_arg a'))).
-  { cbn [erase_annotations]. rw eh earg. reflexivity. }
-  destruct (ihs Γ' _ _ _ _ _ _ _ em eh' eargs tt hc' tu hc0' chB dsp0) as [es chT].
-  split; [|exact chT].
-  cbn [normal_form_eqb]. rw er eqb_refl r1 r2 elA elB ena es. reflexivity.
+  exact (spine_cons_gen dT dA elT da iha (spine_cont_cons dT dred) ihs).
+Qed.
+
+Lemma spine_cons_up_erasure {Γ h a args nA nB narg nargs T' T nT sT na' sA' p pB A' Q'} :
+  normal_derivation Σ (nj_type Γ T nT sT) ->
+  normal_derivation Σ (nj_red_type Γ T (tUp p sT (tProd na' sA' pB A' Q')) sT) ->
+  Sort.is_propositional pB = true ->
+  Sort.is_propositional sT = false ->
+  Sort.is_propositional a.(aa_scod) = false ->
+  normal_derivation Σ (nj_type Γ a.(aa_dom) nA a.(aa_sdom)) ->
+  normal_type_el_eqb Σ sT nT (Sort.sort_of_product a.(aa_sdom) a.(aa_scod))
+    (nfProd a.(aa_name).(binder_relevance) a.(aa_sdom) a.(aa_scod) nA nB) = true ->
+  normal_derivation Σ (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
+  erasure_property (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
+  erasure_property (nj_spine Γ
+    (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod) h a.(aa_arg))
+    (tUp pB a.(aa_scod) (Q'{0 := a.(aa_arg)})) args nargs T') ->
+  erasure_property (nj_spine Γ h T (a :: args)
+    (nfCons (nfArg a.(aa_name).(binder_relevance)
+      a.(aa_sdom) a.(aa_scod) nA nB narg) nargs) T').
+Proof.
+  intros dT dred hpB hsT hsc dA elT da iha ihs.
+  exact (spine_cons_gen dT dA elT da iha (spine_cont_up dT dred hpB hsT hsc) ihs).
+Qed.
+
+Lemma spine_cons_lower_erasure {Γ h a args nA nB narg nargs T' T nT sT na' sA' p pB A' Q'} :
+  normal_derivation Σ (nj_type Γ T nT sT) ->
+  normal_derivation Σ (nj_red_type Γ T (tUp p sT (tProd na' sA' pB A' Q')) sT) ->
+  Sort.is_propositional pB = true ->
+  Sort.is_propositional sT = false ->
+  Sort.is_propositional a.(aa_scod) = true ->
+  normal_derivation Σ (nj_type Γ a.(aa_dom) nA a.(aa_sdom)) ->
+  normal_type_el_eqb Σ sT nT (Sort.sort_of_product a.(aa_sdom) a.(aa_scod))
+    (nfProd a.(aa_name).(binder_relevance) a.(aa_sdom) a.(aa_scod) nA nB) = true ->
+  normal_derivation Σ (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
+  erasure_property (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
+  erasure_property (nj_spine Γ
+    (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod) h a.(aa_arg))
+    (Q'{0 := a.(aa_arg)}) args nargs T') ->
+  erasure_property (nj_spine Γ h T (a :: args)
+    (nfCons (nfArg a.(aa_name).(binder_relevance)
+      a.(aa_sdom) a.(aa_scod) nA nB narg) nargs) T').
+Proof.
+  intros dT dred hpB hsT hsc dA elT da iha ihs.
+  exact (spine_cons_gen dT dA elT da iha (spine_cont_lower dT dred) ihs).
 Qed.
 
 Lemma nat_literal_keeps Γ ind value :
@@ -5385,11 +5995,16 @@ Proof.
   induction h.
   all: try solve [apply nat_literal_keeps].
   all: try solve [apply str_literal_keeps].
-  all: try first [ solve [eapply args_nil_erasure; eassumption] | solve [eapply args_ass_erasure; eassumption] | solve [eapply args_def_erasure; eassumption] | solve [eapply context_nil_erasure; eassumption] | solve [eapply context_assum_erasure; eassumption] | solve [eapply context_def_erasure; eassumption] | solve [eapply prims_nil_erasure; eassumption] | solve [eapply prims_cons_erasure; eassumption] | solve [eapply branches_nil_erasure; eassumption] | solve [eapply branches_cons_erasure; eassumption] | solve [eapply mfix_nil_erasure; eassumption] | solve [eapply mfix_cons_erasure; eassumption] | solve [eapply whnf_ne_erasure; eassumption] | solve [eapply whnf_up_ne_erasure; eassumption] | solve [eapply whnf_value_erasure; eassumption] | solve [eapply whnf_cofix_app_erasure; eassumption] | solve [eapply red_refl_erasure; eassumption] | solve [eapply red_step_erasure; eassumption] | solve [eapply red_whnf_erasure; eassumption] | solve [eapply red_type_erasure; eassumption] | solve [eapply red_term_erasure; eassumption] | solve [eapply beta_keeps; eassumption] | solve [eapply zeta_keeps; eassumption] | solve [eapply rel_keeps; eassumption] | solve [eapply delta_keeps; eassumption] | solve [eapply up_refl_keeps; eassumption] | solve [eapply up_up_keeps; eassumption] | solve [eapply up_prod_keeps; eassumption] | solve [eapply step_up_keeps; eassumption] | solve [eapply step_app_keeps; eassumption] | solve [eapply upA_beta_keeps; eassumption] | solve [eapply step_upA_keeps; eassumption] | solve [eapply whnf_upA_erasure; eassumption] | solve [eapply cofix_proj_keeps; eassumption] | solve [eapply proj_keeps; eassumption] | solve [eapply step_proj_keeps; eassumption] | solve [eapply iota_keeps; eassumption] | solve [eapply step_case_keeps; eassumption] | solve [eapply fix_keeps; eassumption] | solve [eapply fix_arg_keeps; eassumption] | solve [eapply quot_lift_keeps; eassumption] | solve [eapply quot_lift_arg_keeps; eassumption] | solve [eapply quot_ind_keeps; eassumption] | solve [eapply iota_irrel_keeps; eassumption] | solve [eapply rel_whne_erasure; eassumption] | solve [eapply const_whne_erasure; eassumption] | solve [eapply app_whne_erasure; eassumption] | solve [eapply case_whne_erasure; eassumption] | solve [eapply case_irrel_whne_erasure; eassumption] | solve [eapply case_empty_whne_erasure; eassumption] | solve [eapply proj_whne_erasure; eassumption] | solve [eapply fix_undef_whne_erasure; eassumption] | solve [eapply fix_short_whne_erasure; eassumption] | solve [eapply fix_stuck_whne_erasure; eassumption] | solve [eapply fix_irrel_whne_erasure; eassumption] | solve [eapply quot_lift_stuck_whne_erasure; eassumption] | solve [eapply quot_lift_irrel_whne_erasure; eassumption] | solve [eapply quot_ind_whne_erasure; eassumption] | solve [eapply type_red_erasure; eassumption] | solve [eapply type_sort_erasure; eassumption] | solve [eapply type_up_erasure; eassumption] | solve [eapply type_neutral_erasure; eassumption] | solve [eapply type_ind_erasure; eassumption] | solve [eapply type_indV_erasure; eassumption] | solve [eapply normal_indV_erasure; eassumption] | solve [eapply normal_constructV_erasure; eassumption] | solve [eapply type_prod_erasure; eassumption] | solve [eapply normal_sort_erasure; eassumption] | solve [eapply normal_ind_erasure; eassumption] | solve [eapply normal_prod_erasure; eassumption] | solve [eapply normal_up_erasure; eassumption] | solve [eapply normal_fun_erasure; eassumption] | solve [eapply normal_construct_erasure; eassumption] | solve [eapply normal_record_erasure; eassumption] | solve [eapply normal_prim_int_erasure; eassumption] | solve [eapply normal_prim_float_erasure; eassumption] | solve [eapply normal_prim_string_erasure; eassumption] | solve [eapply normal_prim_array_erasure; eassumption] | solve [eapply normal_cofix_erasure; eassumption] | solve [eapply normal_neutral_erasure; eassumption] | solve [eapply normal_at_up_erasure; eassumption] | solve [eapply normal_red_erasure; eassumption] | solve [eapply normal_proof_erasure; eassumption] | solve [eapply neutral_rel_erasure; eassumption] | solve [eapply neutral_const_erasure; eassumption] | solve [eapply neutral_red_erasure; eassumption] | solve [eapply neutral_lower_erasure; eassumption] | solve [eapply neutral_app_erasure; eassumption] | solve [eapply neutral_proj_erasure; eassumption] | solve [eapply neutral_case_erasure; eassumption] | solve [eapply neutral_case_irrel_erasure; eassumption] | solve [eapply neutral_case_empty_erasure; eassumption] | solve [eapply neutral_fix_erasure; eassumption] | solve [eapply spine_nil_erasure; eassumption] | solve [eapply spine_cons_erasure; eassumption] ].
+  all: try first [ solve [eapply args_nil_erasure; eassumption] | solve [eapply args_ass_erasure; eassumption] | solve [eapply args_def_erasure; eassumption] | solve [eapply context_nil_erasure; eassumption] | solve [eapply context_assum_erasure; eassumption] | solve [eapply context_def_erasure; eassumption] | solve [eapply prims_nil_erasure; eassumption] | solve [eapply prims_cons_erasure; eassumption] | solve [eapply branches_nil_erasure; eassumption] | solve [eapply branches_cons_erasure; eassumption] | solve [eapply mfix_nil_erasure; eassumption] | solve [eapply mfix_cons_erasure; eassumption] | solve [eapply whnf_ne_erasure; eassumption] | solve [eapply whnf_up_ne_erasure; eassumption] | solve [eapply whnf_value_erasure; eassumption] | solve [eapply whnf_cofix_app_erasure; eassumption] | solve [eapply red_refl_erasure; eassumption] | solve [eapply red_step_erasure; eassumption] | solve [eapply red_whnf_erasure; eassumption] | solve [eapply red_type_erasure; eassumption] | solve [eapply red_term_erasure; eassumption] | solve [eapply beta_keeps; eassumption] | solve [eapply zeta_keeps; eassumption] | solve [eapply rel_keeps; eassumption] | solve [eapply delta_keeps; eassumption] | solve [eapply up_refl_keeps; eassumption] | solve [eapply up_up_keeps; eassumption] | solve [eapply up_prod_keeps; eassumption] | solve [eapply step_up_keeps; eassumption] | solve [eapply step_app_keeps; eassumption] | solve [eapply upA_beta_keeps; eassumption] | solve [eapply step_upA_keeps; eassumption] | solve [eapply whnf_upA_erasure; eassumption] | solve [eapply cofix_proj_keeps; eassumption] | solve [eapply proj_keeps; eassumption] | solve [eapply step_proj_keeps; eassumption] | solve [eapply iota_keeps; eassumption] | solve [eapply step_case_keeps; eassumption] | solve [eapply fix_keeps; eassumption] | solve [eapply fix_arg_keeps; eassumption] | solve [eapply quot_lift_keeps; eassumption] | solve [eapply quot_lift_arg_keeps; eassumption] | solve [eapply quot_ind_keeps; eassumption] | solve [eapply iota_irrel_keeps; eassumption] | solve [eapply rel_whne_erasure; eassumption] | solve [eapply const_whne_erasure; eassumption] | solve [eapply app_whne_erasure; eassumption] | solve [eapply case_whne_erasure; eassumption] | solve [eapply case_irrel_whne_erasure; eassumption] | solve [eapply case_empty_whne_erasure; eassumption] | solve [eapply proj_whne_erasure; eassumption] | solve [eapply fix_undef_whne_erasure; eassumption] | solve [eapply fix_short_whne_erasure; eassumption] | solve [eapply fix_stuck_whne_erasure; eassumption] | solve [eapply fix_irrel_whne_erasure; eassumption] | solve [eapply quot_lift_stuck_whne_erasure; eassumption] | solve [eapply quot_lift_irrel_whne_erasure; eassumption] | solve [eapply quot_ind_whne_erasure; eassumption] | solve [eapply type_red_erasure; eassumption] | solve [eapply type_sort_erasure; eassumption] | solve [eapply type_up_erasure; eassumption] | solve [eapply type_neutral_erasure; eassumption] | solve [eapply type_ind_erasure; eassumption] | solve [eapply type_indV_erasure; eassumption] | solve [eapply normal_indV_erasure; eassumption] | solve [eapply normal_constructV_erasure; eassumption] | solve [eapply type_prod_erasure; eassumption] | solve [eapply normal_sort_erasure; eassumption] | solve [eapply normal_ind_erasure; eassumption] | solve [eapply normal_prod_erasure; eassumption] | solve [eapply normal_up_erasure; eassumption] | solve [eapply normal_fun_erasure; eassumption] | solve [eapply normal_construct_erasure; eassumption] | solve [eapply normal_record_erasure; eassumption] | solve [eapply normal_prim_int_erasure; eassumption] | solve [eapply normal_prim_float_erasure; eassumption] | solve [eapply normal_prim_string_erasure; eassumption] | solve [eapply normal_prim_array_erasure; eassumption] | solve [eapply normal_cofix_erasure; eassumption] | solve [eapply normal_neutral_erasure; eassumption] | solve [eapply normal_at_up_erasure; eassumption] | solve [eapply normal_red_erasure; eassumption] | solve [eapply normal_proof_erasure; eassumption] | solve [eapply neutral_rel_erasure; eassumption] | solve [eapply neutral_const_erasure; eassumption] | solve [eapply neutral_red_erasure; eassumption] | solve [eapply neutral_lower_erasure; eassumption] | solve [eapply neutral_proj_erasure; eassumption] | solve [eapply neutral_case_erasure; eassumption] | solve [eapply neutral_case_irrel_erasure; eassumption] | solve [eapply neutral_case_empty_erasure; eassumption] | solve [eapply neutral_fix_erasure; eassumption] | solve [eapply spine_nil_erasure; eassumption] | solve [eapply spine_cons_erasure; eassumption] | solve [eapply spine_cons_up_erasure; eassumption] | solve [eapply spine_cons_lower_erasure; eassumption] ].
   all: try solve [apply whnf_value_erasure; reflexivity].
   all: try solve [eapply neutral_proj_erasure with (u' := u') (args := args)
     (nfield' := nfield') (src := src) (sr := sr);try eassumption;
     eapply dn_neutral_proj;eassumption].
+  all: try solve [eapply neutral_app_erasure; try eassumption;
+    first [ solve [eapply dn_neutral_app; massum]
+      | solve [eapply dn_neutral_app_lower; massum]
+      | solve [eapply dn_neutral_app_up; massum]
+      | solve [eapply dn_neutral_app_low; massum] ]].
   all: first [ solve [eapply neutral_case_empty_erasure; try eassumption; econstructor; eassumption]
     | solve [first [eapply neutral_proj_erasure | eapply neutral_case_erasure
     | eapply neutral_case_irrel_erasure | eapply neutral_fix_erasure];

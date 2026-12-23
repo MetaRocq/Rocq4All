@@ -1665,13 +1665,20 @@ Proof.
     cbn. eapply conv_up_refl; tea. exact (ihA _ _ hΔ hσ).
   - intros Γ  A s s' s'' hA ihA w1 w2 l1 l2 Δ σ hΔ hσ hΓ.
     cbn. eapply conv_up_up; tea. exact (ihA _ _ hΔ hσ).
-  - intros Γ  na A B sA sB s' X hB ihB hws hle Δ σ hΔ hσ hΓ.
+  - intros Γ  na A B sA sB s' X hB ihB hws hle hk Δ σ hΔ hσ hΓ.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na A.[σ] sA))
       by exact (lt_inst (j := j_vass_s na A sA) X hΔ hσ).
     assert (wfext : wf_local Σ (Δ ,, vass na sA A.[σ]))
       by (constructor; [exact hΔ|exact HA]).
     cbn. rw !inst_up_Up. eapply conv_up_Prod; tea.
     eapply ihB; [exact wfext|now eapply well_subst_Up].
+  - intros Γ  na A Q sA sB s'' X hQ ihQ hp hws hnp hle Δ σ hΔ hσ hΓ.
+    assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na A.[σ] sA))
+      by exact (lt_inst (j := j_vass_s na A sA) X hΔ hσ).
+    assert (wfext : wf_local Σ (Δ ,, vass na sA A.[σ]))
+      by (constructor; [exact hΔ|exact HA]).
+    cbn. rw !inst_up_Up. eapply conv_prod_up_out; tea.
+    eapply ihQ; [exact wfext|now eapply well_subst_Up].
   - intros Γ  na A B s1 s1' s2 X hB ihB hB' ihB' w1 w2 l Δ σ hΔ hσ hΓ.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na A.[σ] s1))
       by exact (lt_inst (j := j_vass_s na A s1) X hΔ hσ).

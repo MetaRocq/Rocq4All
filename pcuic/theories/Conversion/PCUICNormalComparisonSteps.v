@@ -266,24 +266,39 @@ Proof.
   - unfold deep_spine in left, right. depelim left. depelim right.
     apply normal_form_eqb_refl.
   - destruct r as [names [domSort [codSort [domains [codomains [Q arguments]]]]]].
-    unfold deep_spine in left, right. depelim left. depelim right.
-    assert (edom : normal_type_el_eqb Σ (aa_sdom x) nA (aa_sdom y) nA0 = true).
-    { eapply elComplete;
-        [cbn [nf_size] in smaller; lia|exact bridge|exact left1|exact right1|exact domains]. }
+    unfold deep_spine in left, right. depelim left; depelim right.
+    (* Prop <= Type: each side is one of the three rules for a consumed
+       argument (plain, N4, N5); they record the same premises for the
+       annotation and produce the same form. *)
+    all: match goal with
+      | left1 : certified_derivation _ (nj_type _ (aa_dom ?x) ?nA _),
+        right1 : certified_derivation _ (nj_type _ (aa_dom ?y) ?nA0 _),
+        left2 : certified_derivation _ (nj_type _ (aa_cod ?x) ?nB _),
+        right2 : certified_derivation _ (nj_type _ (aa_cod ?y) ?nB0 _),
+        left3 : certified_derivation _ (nj_normal _ (aa_arg ?x) ?narg (aa_dom ?x) _ _),
+        right3 : certified_derivation _ (nj_normal _ (aa_arg ?y) ?narg0 (aa_dom ?y) _ _),
+        left7 : certified_derivation _ (nj_spine _ (tApp _ _ _ _ _ _ (aa_arg ?x)) _ _ ?ns _),
+        right7 : certified_derivation _ (nj_spine _ (tApp _ _ _ _ _ _ (aa_arg ?y)) _ _ ?ms _)
+        |- normal_form_eqb _ (nfCons (nfArg _ _ _ ?nA ?nB ?narg) ?ns)
+             (nfCons (nfArg _ _ _ ?nA0 ?nB0 ?narg0) ?ms) = true =>
+    assert (edom : normal_type_el_eqb Σ (aa_sdom x) nA (aa_sdom y) nA0 = true)
+      by (eapply elComplete;
+        [cbn [nf_size] in smaller; lia|exact bridge|exact left1|exact right1|exact domains]);
     pose proof (normal_ctx_bridge_vass_chain wfΣ bridge
       (typing_wf_local (deep_type_has_type Σ _ _ _ _ left2))
       (typing_wf_local (deep_type_has_type Σ _ _ _ _ right2))
-      domains) as extended.
-    assert (ecod : normal_type_el_eqb Σ (aa_scod x) nB (aa_scod y) nB0 = true).
-    { eapply elComplete;
-        [cbn [nf_size] in smaller; lia|exact extended|exact left2|exact right2|exact codomains]. }
-    assert (earg : normal_form_eqb Σ narg narg0 = true).
-    { eapply termsComplete;
-        [cbn [nf_size] in smaller; lia|exact bridge|exact left3|exact right3|exact arguments]. }
+      domains) as extended;
+    assert (ecod : normal_type_el_eqb Σ (aa_scod x) nB (aa_scod y) nB0 = true)
+      by (eapply elComplete;
+        [cbn [nf_size] in smaller; lia|exact extended|exact left2|exact right2|exact codomains]);
+    assert (earg : normal_form_eqb Σ narg narg0 = true)
+      by (eapply termsComplete;
+        [cbn [nf_size] in smaller; lia|exact bridge|exact left3|exact right3|exact arguments]);
     pose proof (IHagreement _ _ _ _ _ _ _ _ left7 right7
-      ltac:(cbn [nf_size] in smaller; lia)) as erest.
-    cbn [normal_form_eqb]. unfold eq_binder_annot in names.
-    now rw names domSort codSort !eqb_refl edom ecod earg erest.
+      ltac:(cbn [nf_size] in smaller; lia)) as erest;
+    cbn [normal_form_eqb]; unfold eq_binder_annot in names;
+    now rw names domSort codSort !eqb_refl edom ecod earg erest
+    end.
 Qed.
 
 (** The list walk keeps the same recursive contexts while taking the tail.
@@ -692,7 +707,7 @@ Proof.
     eq_refl eq_refl tT wT ch)
     as [(r & R & tC & wC & cv)
        |(i0 & u0 & u' & a0 & args' & md' & id' & v' & e & e' & d' & hv' & cmp & ach)].
-  - pose proof (injective Δ _ _ S R r (dn_whnf_ind Σ Δ i u args) wC tX tC cv) as ag.
+  - pose proof (type_ctor_inj_prod_free wfΣ normalizes injective Δ (tInd i u args) _ S R r eq_refl (dn_whnf_ind Σ Δ i u args) wC tX tC cv) as ag.
     destruct (deep_ind_agreement_left ag)
       as [(u' & args' & md' & id' & node' & d' & inst & inst' & instances & convertedArgs)
          |(u' & args' & md' & id' & v' & d' & hv' & inst & inst' & cmp & ach & shape)].
@@ -756,14 +771,14 @@ Lemma deep_type_whnf_core_indV {Γ B m S i u args} md id v :
 Proof.
   intros core hd hv cert.
   destruct B; cbn [lift_core] in core; try discriminate core.
-  all: first
-    [ injection core as -> -> ->;
-      destruct (deep_type_whnf_indV_parts md id v hd hv cert) as (nargs & sx & -> & hargs);
-      exists nargs, sx; split; [reflexivity|exact hargs]
-    | subst;
-      destruct (deep_type_whnf_up_parts cert) as [nA [e hA]];
-      destruct (deep_type_whnf_indV_parts md id v hd hv hA) as (nargs & sx & -> & hargs);
-      subst m; exists nargs; eexists; split; [reflexivity|exact hargs] ].
+  - subst.
+    destruct (deep_type_whnf_up_parts cert) as [nA [e hA]].
+    destruct (deep_type_whnf_indV_parts md id v hd hv hA) as (nargs & sx & -> & hargs).
+    subst m. cbn [nf_up]. try destruct (eqb _ _).
+    all: exists nargs; eexists; split; [cbn; reflexivity|exact hargs].
+  - injection core as -> -> ->.
+    destruct (deep_type_whnf_indV_parts md id v hd hv cert) as (nargs & sx & -> & hargs).
+    exists nargs, sx; split; [reflexivity|exact hargs].
 Qed.
 
 (** The chain comparison at a node of a movable cumulative block
@@ -836,7 +851,7 @@ Proof.
 Qed.
 
 Theorem type_ind_declarative_comparison_step
-    (injective : DeepTypeCtorInjStatement Σ) {k Γ Δ A B i u nargs m S S' R} :
+    (normalizes : DeepNormalizationIn Σ) (injective : DeepTypeCtorInjStatement Σ) {k Γ Δ A B i u nargs m S S' R} :
   term_comparison_below Σ k -> normal_ctx_bridge Σ Γ Δ ->
   deep_type Σ Γ A (nfInd i (normal_instance u) nargs) S ->
   deep_type Σ Δ B m S' ->
@@ -855,7 +870,7 @@ Proof.
     as (u0 & args & md & id & node & instance & declared & sorted & sortEq & arguments).
   pose proof (normal_instance_injective _ _ (eq_sym instance)) as sameInstance.
   subst u0 A0.
-  pose proof (injective Δ  _ B0 S S' S
+  pose proof (type_ctor_inj_prod_free wfΣ normalizes injective Δ (tInd i u args) B0 S S' S eq_refl
     (dn_whnf_ind Σ Δ i u args) (deep_type_red_whnf redRight)
     (normal_ctx_bridge_typing_reverse wfΣ bridge wfΔ sorted)
     (normal_derivation_type_sorting Σ _ headRight)
@@ -905,19 +920,57 @@ Proof.
   destruct (deep_type_whnf_product_inv _ _ _ _ _ _ _ _ headLeft)
     as (na & X & Y & node & rel & sorted & sortEq & domain & codomain).
   subst A0.
-  pose proof (injective Δ  _ B0 S S' S
-    (dn_whnf_prod Σ Δ na sa sb X Y) (deep_type_red_whnf redRight)
-    (normal_ctx_bridge_typing_reverse wfΣ bridge wfΔ sorted)
-    (normal_derivation_type_sorting Σ _ headRight)
-    (normal_ctx_bridge_conv_reverse wfΣ bridge wfΔ headConv)) as agreementΔ.
-  destruct (deep_product_agreement_left agreementΔ)
-    as (na' & sa' & sb' & X' & Y' & node' & rest).
+  pose proof (deep_type_red_whnf redRight) as whB0.
+  pose proof (normal_derivation_type_sorting Σ _ headRight) as sortedB0.
+  destruct (type_ctor_inj_product_left wfΣ normalizes injective Δ na sa sb X Y B0 S S' S
+    (dn_whnf_prod Σ Δ na sa sb X Y) whB0
+    (normal_ctx_bridge_typing_reverse wfΣ bridge wfΔ sorted) sortedB0
+    (normal_ctx_bridge_conv_reverse wfΣ bridge wfΔ headConv))
+    as [(na' & sa' & sb' & X' & Y' & node' & rest)|mixedΔ].
+  (* Prop <= Type: the right head cannot be the stuck lift of a product out
+     of the propositions, because the codomain form on the left would then
+     be outward and the left form would not be a product form *)
+  2:{ exfalso.
+      destruct mixedΔ as (na0 & sA0 & sB0 & A00 & Bc0 & na' & sA' & p & pB & S''
+        & A0' & Q' & _ & e2 & _).
+      subst B0.
+      pose proof (PCUICNormalComplete.whnf_up_body _ _ _ _ whB0) as kinds.
+      cbn in kinds.
+      assert (whΓ : whnf Σ Γ (tUp p S'' (tProd na' sA' pB A0' Q'))).
+      { apply dn_whnf_up_prod; [|exact kinds].
+        destruct (normal_sort_eqb Σ p S'') eqn:E; [|reflexivity].
+        apply normal_sort_eqb_is_propositional in E. congruence. }
+      pose proof (normal_ctx_bridge_typing wfΣ bridge sortedB0) as sortedB0Γ.
+      destruct (type_ctor_inj_product_left wfΣ normalizes injective Γ na sa sb X Y _ S S' S
+        (dn_whnf_prod Σ Γ na sa sb X Y) whΓ sorted sortedB0Γ headConv)
+        as [(? & ? & ? & ? & ? & e & _)|mixed]; [discriminate e|].
+      destruct mixed as (? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & e1 & e2
+        & _ & hpB' & hsb' & _ & _ & _ & domains & codomains).
+      injection e1 as <- <- <- <- <-.
+      injection e2 as <- <- <- <- <- <- <-.
+      destruct (PCUICConversionBoundary.inversion_tUp sortedB0) as [hX _].
+      destruct (prod_form wfΣ normalizes hX)
+        as (n0 & nS0 & U0 & nA0 & nQ & _ & _ & _ & dA0 & dQ).
+      pose proof (normal_ctx_bridge_vass_chain wfΣ bridge
+        (typing_wf_local (deep_type_has_type Σ _ _ _ _ codomain))
+        (typing_wf_local (deep_type_has_type Σ _ _ _ _ dQ)) domains) as extended.
+      assert (el : normal_type_el_eqb Σ sb nB pB nQ = true).
+      { eapply elComplete;
+          [cbn [nf_size] in smaller; lia|exact extended|exact codomain|exact dQ|exact codomains]. }
+      pose proof (el_kind_out_l wfΣ codomain dQ hsb' hpB' el) as out.
+      destruct (deep_type_whnf_product_parts headLeft) as (nA1 & nB1 & e & _).
+      symmetry in e. apply nf_prod_nfProd_inv in e as (_ & _ & _ & _ & e5 & ho).
+      congruence. }
   subst B0.
   pose proof (normal_ctx_bridge_typing wfΣ bridge
     (normal_derivation_type_sorting Σ _ headRight)) as sorted'.
-  pose proof (injective Γ  _ _ S S' S
+  destruct (type_ctor_inj_product_left wfΣ normalizes injective Γ na sa sb X Y _ S S' S
     (dn_whnf_prod Σ Γ na sa sb X Y) (dn_whnf_prod Σ Γ na' sa' sb' X' Y')
-    sorted sorted' headConv) as agreement.
+    sorted sorted' headConv) as [agreement|mixed];
+    [|destruct mixed as (? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & _ & e & _);
+      discriminate e].
+  destruct agreement as (? & ? & ? & ? & ? & enode & agreement).
+  injection enode as <- <- <- <- <-.
   destruct (deep_type_whnf_product_parts headRight)
     as (mA & mB & shape & domain' & codomain').
   subst m.
@@ -925,14 +978,14 @@ Proof.
      product sort and the sorts agree along the conversion *)
   assert (equalProductSort : normal_sort_eqb Σ
     (Sort.sort_of_product sa sb) (Sort.sort_of_product sa' sb') = true).
-  { destruct (deep_type_whnf_product_inv _ _ _ _ _ _ _ _ headRight)
-      as (na'' & X'' & Y'' & node'' & _ & _ & sortEq' & _).
-    noconf node''.
+  { destruct (prod_form wfΣ normalizes sorted')
+      as (? & ? & ? & ? & ? & _ & _ & sortEq' & _).
+    apply (normal_sort_eqb_spec Σ) in sortEq'.
     pose proof (conv_sorts_agree wfΣ normalizes injective sorted sorted'
       headConv) as sortsAgree.
     eapply normal_sort_eqb_trans; [apply normal_sort_eqb_sym; exact sortEq|].
     eapply normal_sort_eqb_trans; [exact sortsAgree|exact sortEq']. }
-  destruct (deep_product_agreement agreement)
+  destruct agreement
     as [binders [domainSort [domainWf [codomainRel [codomainWf [domains codomains]]]]]].
   pose proof (codomains) as codomainChain.
   assert (equalDomainSort :
@@ -953,6 +1006,21 @@ Proof.
   assert (codomainEqual : normal_type_el_eqb Σ sb nB sb' mB = true).
   { eapply elComplete;
       [cbn [nf_size] in smaller; lia|exact extended|exact codomain|exact codomain'|exact codomainChain]. }
+  assert (notOut : nf_out mB = false).
+  { destruct (nf_out mB) eqn:eo; [exfalso|reflexivity].
+    destruct (out_witness_d wfΣ codomain' eo)
+      as (p & S0 & nQ & Q & eB & _ & hp & hsb' & _ & _ & dQ & _).
+    subst mB.
+    rw el_gen_up_r in codomainEqual.
+    assert (hsb : Sort.is_propositional sb = false).
+    { rw -(inj_kind_product sa sb)
+        (normal_sort_eqb_is_propositional _ _ _ equalProductSort)
+        inj_kind_product. exact hsb'. }
+    pose proof (el_kind_out_l wfΣ codomain dQ hsb hp codomainEqual) as out.
+    destruct (deep_type_whnf_product_parts headLeft) as (nA1 & nB1 & e & _).
+    symmetry in e. apply nf_prod_nfProd_inv in e as (_ & _ & _ & _ & e5 & ho).
+    congruence. }
+  rw (nf_prod_not_out _ _ _ _ _ notOut).
   cbn [normal_form_eqb].
   now rw equalBinder equalDomainSort equalProductSort equalCodomainRel
     domainEqual codomainEqual.
@@ -1048,10 +1116,9 @@ Theorem lambda_whnf_declarative_comparison_step
 Proof.
   intros typesComplete termsComplete elComplete bridge left right converted smaller.
   destruct (deep_normal_whnf_lambda_inv Σ Γ f TL nTL S r sa sb nD nC nf left)
-    as (na & Dom & Cod & node & typeForm & rel & typed & sorted & sortEq & domain & codomain & body).
+    as (na & Dom & Cod & S0 & node & typeForm & rel & typed & sorted & sortEq & domain & codomain & body).
   destruct (deep_normal_whnf_lambda_inv Σ Δ g TR nTR S' r' sa' sb' mD mC mf right)
-    as (na' & Dom' & Cod' & node' & typeForm' & rel' & typed' & sorted' & sortEq' & domain' & codomain' & body').
-  subst TL TR.
+    as (na' & Dom' & Cod' & S0' & node' & typeForm' & rel' & typed' & sorted' & sortEq' & domain' & codomain' & body').
   pose proof (conversion_retype wfΣ converted typed) as convertedAtProduct.
   pose proof (normal_ctx_bridge_typing wfΣ bridge typed') as tgΓ.
   pose proof (typing_unique wfΣ Γ g _ _
@@ -1170,6 +1237,22 @@ Proof.
   do 3 eexists. reflexivity.
 Qed.
 
+(** The same at a possibly lifted product type (Prop <= Type, design (C')):
+    the outward lift of a product still classifies function forms only. *)
+Lemma normal_whnf_product_core_form {Γ f T na sa sb Dom Cod n nT S} :
+  deep_normal_whnf Σ Γ f n T nT S ->
+  lift_core T = tProd na sa sb Dom Cod ->
+  ∑ r sa' sb' nD nC nf, n = nfLambda r sa' sb' nD nC nf.
+Proof.
+  intros cert core. unfold deep_normal_whnf in cert.
+  depelim cert; try (cbn in core; discriminate core).
+  all: try (do 6 eexists; reflexivity).
+  all: try (exfalso; destruct T; cbn in core; try discriminate core; contradiction).
+  destruct A; cbn in core; try discriminate core.
+  destruct (normal_whnf_product_form cert2) as (nD & nC & nf & ->).
+  do 6 eexists; reflexivity.
+Qed.
+
 (** A function form on the left recovers a function form on the right by
     type injectivity. No shape restriction is imposed on the target. *)
 Theorem lambda_declarative_comparison_step
@@ -1208,20 +1291,20 @@ Proof.
   pose proof (normal_reduct_conversion bridge redLeft redRight converted) as headConv.
   destruct (deep_normal_whnf_lambda_inv Σ Γ f' TL nA S
     r sa sb nD nC nf headLeft)
-    as (na & Dom & Cod & node & typeForm & rel & typed & sorted & sortEq & domain & codomain & body).
-  subst TL.
+    as (na & Dom & Cod & S0 & node & typeForm & rel & typed & sorted & sortEq & domain & codomain & body).
   pose proof (deep_normal_whnf_boundary Σ _ _ _ _ _ _ headRight) as rightHeadType.
   pose proof (normal_derivation_type_sorting Σ _ rightHeadType) as rightSorted.
   pose proof (typing_unique wfΣ Γ g' _ _
     (conv_typing wfΣ _  _ _ _ headConv).2
     (normal_ctx_bridge_typing wfΣ bridge
-      (normal_derivation_typing Σ _ headRight))) as headTypes.
+      (normal_derivation_typing Σ _ headRight))) as headTypes0.
+  pose proof (raises_chain node headTypes0) as headTypes.
   pose proof (typing_wf_local rightSorted) as wfΔ.
   destruct (chain_product_right wfΣ normalizes injective bridge wfΔ sorted
     (deep_type_red_whnf typeRedRight) headTypes)
     as (na' & sa' & sb' & Dom' & Cod' & node').
-  subst TR.
-  destruct (normal_whnf_product_form headRight) as (mD & mC & mf & shape).
+  destruct (normal_whnf_product_core_form headRight node')
+    as (r' & sa'' & sb'' & mD & mC & mf & shape).
   subst m.
   exact (lambda_whnf_declarative_comparison_step normalizes injective
     typesComplete termsComplete elComplete bridge headLeft headRight headConv smaller).
@@ -1312,20 +1395,34 @@ Proof.
   destruct (deep_type_reduction_certificate Σ Δ B _ s' right)
     as [B0 [redRight headRight]].
   pose proof (deep_type_reduct_conversion wfΣ bridge redLeft redRight converted) as headConv.
-  destruct (deep_type_whnf_up_inv Σ Γ A0 _ _ _ s headLeft)
-    as [A1 [-> [_ [w [_ [l hA1]]]]]].
-  destruct (certified_whnf_up_body Σ Γ _ _ A1 (deep_type_red_whnf redLeft)) as [whA1 _].
-  pose proof (deep_type_whnf_to_type Σ _ _ _ _ whA1 hA1) as tA1.
   pose proof (deep_type_whnf_to_type Σ _ _ _ _ (deep_type_red_whnf redRight) headRight) as tB0.
-  pose proof (chain_raise (deep_type_has_type Σ _ _ _ _ tA1) w l
-    (chain_cons (existT _ s headConv) (chain_nil _ _ _))) as ch.
+  assert (body : ∑ A1, deep_type Σ Γ A1 n' s0 × Chain Σ Γ A1 B0).
+  { destruct (deep_type_whnf_up_inv wfΣ Γ A0 _ _ _ s headLeft)
+      as [[A1 [-> [_ [w [_ [l hA1]]]]]]|ho].
+    - destruct (certified_whnf_up_body Σ Γ _ _ A1 (deep_type_red_whnf redLeft)) as [whA1 _].
+      pose proof (deep_type_whnf_to_type Σ _ _ _ _ whA1 hA1) as tA1.
+      exists A1. split; [exact tA1|].
+      exact (chain_raise (deep_type_has_type Σ _ _ _ _ tA1) w l
+        (chain_cons (existT _ s headConv) (chain_nil _ _ _))).
+    - (* an outward product: the body is the product at the propositional
+         sort recorded by the outward witness *)
+      destruct (out_witness_d_whnf wfΣ headLeft (deep_type_red_whnf redLeft) ho)
+        as (p & S1 & nQ & Q & en & eS & hp & hs & hl & hQ & dQ & hc).
+      injection en as e1 e2 e3. subst p S1 nQ.
+      exists Q. split; [exact dQ|].
+      pose proof (conv_typing wfΣ _ _ _ _ hc) as [tA0 _].
+      refine (chain_raise hQ (typing_wf_sort wfΣ tA0) hl
+        (chain_cons (existT _ s _) (chain_nil _ _ _))).
+      eapply conv_Trans; [exact (typing_closed_context tA0)|
+        apply conv_Sym; exact hc|exact headConv]. }
+  destruct body as [A1 [tA1 ch]].
   pose proof (elComplete n' ltac:(cbn [nf_size] in smaller; lia) Γ Δ A1 B0 m s0 s'
     bridge tA1 tB0 ch) as el.
   change (normal_type_el_eqb Σ s (nfUp s0 s1 n') s' m = true) in el.
   pose proof (conv_sorts_agree wfΣ normalizes injective (deep_type_has_type Σ _ _ _ _ left)
     (normal_ctx_bridge_typing wfΣ bridge (deep_type_has_type Σ _ _ _ _ right)) converted)
     as sorts.
-  exact (el_eqb_strict_at_sort left right sorts el).
+  exact (el_eqb_strict_at_sort wfΣ left right sorts el).
 Qed.
 
 (** A node of a movable cumulative block compares through the chain
@@ -1356,7 +1453,7 @@ Proof.
   pose proof (conv_sorts_agree wfΣ normalizes injective (deep_type_has_type Σ _ _ _ _ left)
     (normal_ctx_bridge_typing wfΣ bridge (deep_type_has_type Σ _ _ _ _ right)) converted)
     as sorts.
-  exact (el_eqb_strict_at_sort left right sorts el).
+  exact (el_eqb_strict_at_sort wfΣ left right sorts el).
 Qed.
 
 (** Reading a type-valued normal form as a type avoids comparing it twice.
@@ -1386,7 +1483,7 @@ Proof.
       _ _ _ _ _ _ _ _ bridge leftType rightType convertedAtSort).
   - exact (type_product_declarative_comparison_step normalizes injective
       typesComplete elComplete bridge leftType rightType convertedAtSort smaller).
-  - exact (type_ind_declarative_comparison_step injective termsComplete
+  - exact (type_ind_declarative_comparison_step normalizes injective termsComplete
       bridge leftType rightType convertedAtSort smaller).
   - exact (type_indV_declarative_comparison_step normalizes injective elComplete
       termsComplete bridge leftType rightType convertedAtSort smaller).
@@ -1611,7 +1708,7 @@ Proof.
       destruct (declared_inductive_inj di di0) as [<- <-].
       destruct (ind_var_movable _ _ _ _ variance) as [movable _].
       rw (ind_movable_no_eta _ _ _ movable) in record. discriminate record. }
-  pose proof (injective Δ  _ (lift_core TR) sIL R r
+  pose proof (type_ctor_inj_prod_free wfΣ normalizes injective Δ (tInd ind u params) (lift_core TR) sIL R r eq_refl
     (dn_whnf_ind Σ Δ ind u params) coreWhnf
     (normal_ctx_bridge_typing_reverse wfΣ bridge wfΔ leftSorted) coreSorted coreConv)
     as agreement.
@@ -1949,7 +2046,7 @@ Proof.
   all: try solve [cbn [lift_core] in *; congruence].
   match goal with hc : convSpec0 _ _ _  (lift_core _) (lift_core _) (tSort _) |- _ =>
     cbn [lift_core] in hc;
-    destruct (deep_ind_agreement_left (typeInjective Γ  _ _ _ _ _
+    destruct (deep_ind_agreement_left (type_ctor_inj_prod_free wfΣ normalizes typeInjective Γ (tInd i v args) _ _ _ _ eq_refl
       (dn_whnf_ind Σ Γ i v args) (dn_whnf_sort Σ Γ R) sortedInd sortedSort hc))
       as [(v' & args' & md & id & impossible & rest)
          |(v' & args' & md & id & vr & _ & _ & _ & _ & _ & _
@@ -3275,6 +3372,17 @@ Proof.
     destruct n; cbn in hf, shape; discriminate end].
   all: try solve [exfalso; match goal with H : prim_nf (nf_up _ _ ?n0) = true |- _ =>
     destruct n0; discriminate H end].
+  all: try solve [exfalso; match goal with H : prim_nf (nf_up _ _ _) = true |- _ =>
+    unfold nf_up in H;
+    repeat match type of H with
+      | context [match ?x with _ => _ end] => destruct x
+      | context [if ?x then _ else _] => destruct x
+      end;
+    discriminate H end].
+  all: try solve [exfalso; match goal with H : prim_nf (nf_prod _ _ _ _ _) = true |- _ =>
+    unfold nf_prod in H;
+    repeat match type of H with context [match ?x with _ => _ end] => destruct x end;
+    discriminate H end].
   all: try subst t'.
   all: pose proof (hT := normal_derivation_typing Σ _ cert3'); cbn [normalization_typing] in hT.
   all: destruct (inversion_tPrim hT) as (c' & cd & _ & hc & hd & hinv & hyps).
@@ -3296,12 +3404,12 @@ Proof.
   destruct (deep_normal_lambda_reduction_certificate Σ _ _ _ _ _ _ _ _ _ _ _ right)
     as (u' & B' & reduced' & form).
   destruct (deep_normal_whnf_lambda_inv Σ _ _ _ _ _ _ _ _ _ _ _ form)
-    as (na & Dom & Cod & node & rest). subst B'.
+    as (na & Dom & Cod & S0 & node & _ & _ & typedAtProduct & _).
   pose proof (conversion_retype wfΣ
     (normal_reduct_conversion bridge reduced reduced' converted) typedPositive) as headsConverted.
   eapply (positive_type_not_product wfΣ typeInjective normalizes positive).
   - exact (conv_typing wfΣ _  _ _ _ headsConverted).2.
-  - exact (normal_ctx_bridge_typing wfΣ bridge (normal_derivation_typing Σ _ form)).
+  - exact (normal_ctx_bridge_typing wfΣ bridge typedAtProduct).
 Qed.
 
 Lemma proof_form_type_irrelevant {Γ t p A nA s} :

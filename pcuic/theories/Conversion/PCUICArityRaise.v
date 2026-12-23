@@ -32,6 +32,8 @@ Definition sort_join (b a : sort) : option sort :=
   match b, a with
   | sType u, sType v => Some (sType (Universe.sup u v))
   | sProp, sProp => Some sProp
+  | sProp, sType v => Some (sType v)
+  | sType u, sProp => Some (sType u)
   | sSProp, sSProp => Some sSProp
   | _, _ => None
   end.
@@ -48,7 +50,7 @@ Lemma sort_join_lub φ a b c : leq_sort φ b c -> leq_sort φ a c ->
 Proof.
   destruct a, b, c; cbn; intros lb la; try contradiction.
   all: eexists; split; [reflexivity|]; repeat split.
-  all: try reflexivity.
+  all: try reflexivity; try assumption; try exact I.
   all: first [apply leq_universe_sup_l|apply leq_universe_sup_r|now apply leq_universe_sup_lub].
 Qed.
 
@@ -286,7 +288,7 @@ Proof.
   pose proof (chain_lagree wfΣ hNorm hInj (type_Sort Σ Γ a wΓ wa)
     ltac:(apply dn_whnf_sort) ltac:(apply dn_whnf_sort) ch) as la.
   depelim la; try (cbn in *; discriminate). cbn [lift_core] in *.
-  destruct (whnf_conv_sort wfΣ hInj ltac:(apply dn_whnf_sort) c) as [sx [ex cmp]].
+  destruct (whnf_conv_sort wfΣ hNorm hInj ltac:(apply dn_whnf_sort) c) as [sx [ex cmp]].
   injection ex as ->. exact cmp.
 Qed.
 
@@ -339,6 +341,14 @@ Proof.
   - exfalso. exact (chain_prod_sort_absurd wΓ wa (chain_sym c)).
 Qed.
 
+(** The product alternative of [chain_lagree] states its equations through
+    [lift_core]; on literal products they are plain equations. *)
+Ltac lagree_prod_eqs :=
+  repeat match goal with
+  | e : lift_core (tProd _ _ _ _ _) = tProd _ _ _ _ _ |- _ =>
+      cbn [lift_core] in e; injection e as ? ? ? ? ?; subst
+  end.
+
 (** A raise between products: the domains are related by a chain, and the
     codomains by a raise at every argument. *)
 Lemma raise_prod_inv {Γ na sD sX D X na' sD' sA D' A s s'} :
@@ -354,16 +364,16 @@ Proof.
     subst P Q.
   - pose proof (chain_lagree wfΣ hNorm hInj h
       ltac:(apply dn_whnf_prod) ltac:(apply dn_whnf_prod) c) as la.
-    depelim la; [|cbn in *; discriminate..]. split; [exact (chain_sym c0)|].
+    depelim la; [|cbn in *; discriminate..]. lagree_prod_eqs. split; [exact (chain_sym c0)|].
     intros a ha. apply raise_chain. apply c1. exact (chain_retype wfΣ (chain_sym c0) ha).
   - exfalso. exact (chain_prod_sort_absurd (typing_wf_local h) w (chain_sym c')).
   - pose proof (chain_lagree wfΣ hNorm hInj h
       ltac:(apply dn_whnf_prod) ltac:(apply dn_whnf_prod) c) as la1.
-    depelim la1; [|cbn in *; discriminate..].
+    depelim la1; [|cbn in *; discriminate..]. lagree_prod_eqs.
     destruct (chain_target_sorted_any wfΣ (chain_sym c') s' h') as [s1 h1].
     pose proof (chain_lagree wfΣ hNorm hInj h1
       ltac:(apply dn_whnf_prod) ltac:(apply dn_whnf_prod) c') as la2.
-    depelim la2; [|cbn in *; discriminate..].
+    depelim la2; [|cbn in *; discriminate..]. lagree_prod_eqs.
     split; [exact (chain_trans (chain_sym c2) (chain_trans cd (chain_sym c0)))|].
     intros a ha.
     pose proof (chain_retype wfΣ (chain_sym c2) ha) as hE'.
@@ -400,19 +410,21 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
   {Σ : global_env_ext} (wfΣ : wf Σ).
 Context (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ).
 
-(** A weak head normal type raised into a product is a product. *)
+(** A weak head normal type raised into a product is a product, possibly
+    under a stuck lift out of the propositions (outward rule, TO_REVIEW
+    Prop <= Type section, Thirteenth session). *)
 Lemma raise_prod_target {Γ H na sa sb A B s} :
   Σ ⨾ Γ ⊢ H : tSort s -> whnf Σ Γ H ->
   Raise Σ Γ H (tProd na sa sb A B) ->
-  ∑ na' sa' sb' A' B', H = tProd na' sa' sb' A' B'.
+  ∑ na' sa' sb' A' B', lift_core H = tProd na' sa' sb' A' B'.
 Proof.
   intros h hw r. remember (tProd na sa sb A B) as Q eqn:eQ.
   destruct r as [P Q c|P Q a b c c' w l|P Q nb sE sY E Y nb' sE' sB E' B' c cd c' r]; subst Q.
   - pose proof (chain_lagree wfΣ hNorm hInj h hw ltac:(apply dn_whnf_prod) c) as la.
-    depelim la; [now repeat eexists|cbn in *; discriminate..].
+    depelim la; [cbn [lift_core] in *; now repeat eexists|cbn in *; discriminate..].
   - exfalso. exact (chain_prod_sort_absurd wfΣ hNorm hInj (typing_wf_local h) w (chain_sym c')).
   - pose proof (chain_lagree wfΣ hNorm hInj h hw ltac:(apply dn_whnf_prod) c) as la.
-    depelim la; [now repeat eexists|cbn in *; discriminate..].
+    depelim la; [cbn [lift_core] in *; now repeat eexists|cbn in *; discriminate..].
 Qed.
 
 (** Two sorts raised into the same type are below a common sort. *)
@@ -429,22 +441,23 @@ Proof.
   etransitivity; [exact lb|]. now apply eq_leq_sort.
 Qed.
 
-(** A weak head normal type raised from a product is a product. *)
+(** A weak head normal type raised from a product is a product, possibly
+    under a stuck lift out of the propositions. *)
 Lemma raise_prod_source {Γ H na sa sb A B s s0} :
   Σ ⨾ Γ ⊢ tProd na sa sb A B : tSort s0 ->
   Σ ⨾ Γ ⊢ H : tSort s -> whnf Σ Γ H ->
   Raise Σ Γ (tProd na sa sb A B) H ->
-  ∑ na' sa' sb' A' B', H = tProd na' sa' sb' A' B'.
+  ∑ na' sa' sb' A' B', lift_core H = tProd na' sa' sb' A' B'.
 Proof.
   intros hp h hw r. remember (tProd na sa sb A B) as Q eqn:eQ.
   destruct r as [P Q c|P Q a b c c' w l|P Q nb sE sY E Y nb' sE' sB E' B' c cd c' r]; subst P.
   - pose proof (chain_lagree wfΣ hNorm hInj h hw ltac:(apply dn_whnf_prod) (chain_sym c)) as la.
-    depelim la; [now repeat eexists|cbn in *; discriminate..].
+    depelim la; [cbn [lift_core] in *; now repeat eexists|cbn in *; discriminate..].
   - exfalso. pose proof (chain_lagree wfΣ hNorm hInj hp ltac:(apply dn_whnf_prod)
       ltac:(apply dn_whnf_sort) c) as la.
     depelim la; cbn in *; discriminate.
   - pose proof (chain_lagree wfΣ hNorm hInj h hw ltac:(apply dn_whnf_prod) (chain_sym c')) as la.
-    depelim la; [now repeat eexists|cbn in *; discriminate..].
+    depelim la; [cbn [lift_core] in *; now repeat eexists|cbn in *; discriminate..].
 Qed.
 
 (** A raise into an inductive type is a chain. *)
@@ -459,7 +472,7 @@ Proof.
     pose proof (chain_lagree wfΣ hNorm hInj (type_Sort Σ Γ b (typing_wf_local h) w)
       ltac:(apply dn_whnf_sort) ltac:(apply dn_whnf_ind) c') as la.
     depelim la; try (cbn in *; discriminate). cbn [lift_core] in *.
-    destruct (whnf_conv_sort wfΣ hInj ltac:(apply dn_whnf_ind) c0) as [sx [ex _]].
+    destruct (whnf_conv_sort wfΣ hNorm hInj ltac:(apply dn_whnf_ind) c0) as [sx [ex _]].
     discriminate ex.
   - exfalso.
     destruct (chain_target_sorted_any wfΣ (chain_sym c') s h) as [s1 h1].

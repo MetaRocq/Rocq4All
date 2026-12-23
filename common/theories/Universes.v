@@ -1896,6 +1896,7 @@ Section SortCompare.
   Definition leq_sort_ {univ} (leq_universe : univ -> univ -> Prop) s s' : Prop :=
     match s, s' with
     | sSProp, sSProp | sProp, sProp => True
+    | sProp, sType _ => True
     | sType u, sType u' => leq_universe u u'
     | _, _ => False
     end.
@@ -1905,6 +1906,7 @@ Section SortCompare.
   Definition leqb_sort_ {univ} (leqb_universe : bool -> univ -> univ -> bool) b s s' : bool :=
     match s, s' with
     | sSProp, sSProp | sProp, sProp => negb b
+    | sProp, sType _ => true
     | sType u, sType u' => leqb_universe b u u'
     | _, _ => false
     end.
@@ -2044,7 +2046,8 @@ Section SortCompare.
   Proof using Type.
     intros Hle1 Hle2.
     destruct v, v'; cbn in Hle2 |- *; auto.
-    apply csort_sup_mon; assumption.
+    - now destruct u'.
+    - apply csort_sup_mon; assumption.
   Qed.
 
   Lemma impredicative_csort_product {univ} {univ_sup} {l u} :
@@ -2279,7 +2282,8 @@ Lemma leq_sort_product_mon ϕ s1 s1' s2 s2' :
 Proof.
   destruct s2 as [| | u2], s2' as [| | u2']; cbnr; try absurd;
   destruct s1 as [| | u1], s1' as [| | u1']; cbnr; try absurd; trivial.
-  apply leq_universe_sup_mon.
+  2: now apply leq_universe_sup_mon.
+  intros _ h. etransitivity; [exact h|]. apply leq_universe_sup_r.
 Qed.
 
 Lemma impredicative_product {ϕ l u} :
@@ -2294,9 +2298,10 @@ Qed.
     with codomain sort [s'] lives at [s']. *)
 Lemma sort_of_product_up ϕ sA sB s' :
   leq_sort ϕ (Sort.sort_of_product sA sB) s' ->
+  Sort.is_propositional sB = Sort.is_propositional s' ->
   leq_sort ϕ sB s' /\ eq_sort ϕ (Sort.sort_of_product sA s') s'.
 Proof.
-  destruct sB as [| | uB], s' as [| | u'], sA as [| | uA]; cbn => //= h.
+  destruct sB as [| | uB], s' as [| | u'], sA as [| | uA]; cbn => //= h hk.
   all: split; cbn; try exact I; try exact h; try reflexivity.
   all: unfold eq_universe, eq0_universe, leq_universe, leq0_universe in *;
     intros v Hv; specialize (h v Hv); rw ?val_sup in h |- *; lia.
@@ -2376,10 +2381,10 @@ Section no_prop_leq_type.
 
   Lemma leq_prop_is_propositonal {s1 s2} :
     leq_sort ϕ s1 s2 ->
-    Sort.is_propositional s1 <-> Sort.is_propositional s2.
+    Sort.is_propositional s2 -> Sort.is_propositional s1.
   Proof using Type.
     intros ps.
-    destruct s1, s2; cbn; try absurd; split; trivial.
+    destruct s1, s2; cbn; try absurd; trivial.
     all:inversion ps.
   Qed.
 

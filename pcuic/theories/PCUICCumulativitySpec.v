@@ -1782,8 +1782,23 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
     typing Σ (Γ ,, vass na sA A) B (tSort sB) ->
     wf_sort Σ s' ->
     leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA sB) s' ->
+    Sort.is_propositional sB = Sort.is_propositional s' ->
     Σ ⨾ Γ ⊢ tUp (Sort.sort_of_product sA sB) s' (tProd na sA sB A B)
         ≡ tProd na sA s' A (tUp sB s' B) : tSort s'
+
+(* A lift out of a propositional sort in a product codomain moves OUT of the
+   product, to its root (Prop <= Type, outward rule; TO_REVIEW, Prop <= Type section).
+   The product of the right side lives at [sB], since [sB] is propositional. *)
+| conv_prod_up_out : forall na A Q sA sB s'',
+    lift_typing typing Σ Γ (j_vass_s na A sA) ->
+    typing Σ (Γ ,, vass na sA A) Q (tSort sB) ->
+    Sort.is_propositional sB = true ->
+    wf_sort Σ s'' ->
+    Sort.is_propositional s'' = false ->
+    leq_sort (global_ext_constraints Σ) sB s'' ->
+    Σ ⨾ Γ ⊢ tProd na sA s'' A (tUp sB s'' Q)
+        ≡ tUp sB (Sort.sort_of_product sA s'') (tProd na sA sB A Q)
+        : tSort (Sort.sort_of_product sA s'')
 
 (* A lift on a product domain moves to the root of the code (Assaf, "A
    Calculus of Constructions with Explicit Subtyping", TYPES 2014, reflecting
@@ -2397,8 +2412,20 @@ Section ConvSpec0IndAll.
         lift_typing typing Σ Γ (j_vass_s na A sA) ->
         typing Σ (Γ ,, vass na sA A) B (tSort sB) ->
         wf_sort Σ s' -> leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA sB) s' ->
+        Sort.is_propositional sB = Sort.is_propositional s' ->
         P Γ  (tUp (Sort.sort_of_product sA sB) s' (tProd na sA sB A B))
           (tProd na sA s' A (tUp sB s' B)) (tSort s')) ->
+
+    (* 36b. conv_prod_up_out *)
+    (forall Γ  na A Q sA sB s'',
+        lift_typing typing Σ Γ (j_vass_s na A sA) ->
+        typing Σ (Γ ,, vass na sA A) Q (tSort sB) ->
+        Sort.is_propositional sB = true ->
+        wf_sort Σ s'' -> Sort.is_propositional s'' = false ->
+        leq_sort (global_ext_constraints Σ) sB s'' ->
+        P Γ  (tProd na sA s'' A (tUp sB s'' Q))
+          (tUp sB (Sort.sort_of_product sA s'') (tProd na sA sB A Q))
+          (tSort (Sort.sort_of_product sA s''))) ->
 
     (* 37. conv_up_dom *)
     (forall Γ  na A B s1 s1' s2,
@@ -2500,7 +2527,7 @@ Section ConvSpec0IndAll.
     intros Xtrans Xsym Xrefl Xconversion Xind Xconstruct Xsort Xconst Xapp Xlambda
            Xprod Xletin Xcase Xproj Xfix Xcofix Xprim Xbeta Xzeta Xrel Xiotarel
            Xiotairrel Xunfoldfix Xcofixproj Xdelta Xprojc Xquotlift Xquotind XPI
-           Xetafun Xetarecord Xraise Xlower Xup Xuprefl Xupup Xupprod Xupdom
+           Xetafun Xetarecord Xraise Xlower Xup Xuprefl Xupup Xupprod Xprodupout Xupdom
            Xcaseup Xfixup Xcofixup XUpA XupAbeta XupInd XConstructIrr Xnatview Xstrview.
     (* [fix aux 5] introduces the six leading binders itself, taking their
        names from the goal (cf. PCUICInduction.v:49, PCUICWcbvEval.v:451). *)
@@ -2567,7 +2594,8 @@ Section ConvSpec0IndAll.
       | A A' s s' t t' Hws Hws' Hwt Hwt' Hst Hst' Hle Hle' HAA  (* 33 Up      *)
       | A s s' HA Hws' Hss'                                     (* 34 up_refl *)
       | A s s' s'' HA Hws' Hws'' Hle Hle'                       (* 35 up_up   *)
-      | na A B sA sB s' Hj HB Hws' Hle                          (* 36 up_Prod *)
+      | na A B sA sB s' Hj HB Hws' Hle Hk                       (* 36 up_Prod *)
+      | na A Q sA sB s'' Hj HQ Hp Hws'' Hnp Hle                 (* 36b prod_up_out *)
       | na A B s1 s1' s2 Hj HB HB' Hw Hw' Hl                    (* 37 up_dom  *)
       | ci p c brs s' T Hw Hl Ht Hu                            (* 38 case_up *)
       | mfix mfix' idx T Ht Hu Hmfix                            (* 39 fix_up *)
@@ -2755,7 +2783,8 @@ Section ConvSpec0IndAll.
                         HAA (aux _ _ _ _ HAA)).
     (* 34 *) - exact (Xuprefl Γ  A s s' HA Hws' Hss').
     (* 35 *) - exact (Xupup Γ  A s s' s'' HA Hws' Hws'' Hle Hle').
-    (* 36 *) - exact (Xupprod Γ  na A B sA sB s' Hj HB Hws' Hle).
+    (* 36 *) - exact (Xupprod Γ  na A B sA sB s' Hj HB Hws' Hle Hk).
+    (* 36b *) - exact (Xprodupout Γ  na A Q sA sB s'' Hj HQ Hp Hws'' Hnp Hle).
     (* 37 *) - exact (Xupdom Γ  na A B s1 s1' s2 Hj HB HB' Hw Hw' Hl).
     (* 38 *) - exact (Xcaseup Γ  ci p c brs s' T Hw Hl Ht Hu).
     (* 39 *) - refine (Xfixup Γ  mfix mfix' idx T Ht Hu _).
@@ -3296,8 +3325,17 @@ Section ConvSpec0Rect.
     (* 36. conv_up_Prod *)
     (forall Γ  na A B sA sB s' (Hj : lift_typing typing Σ Γ (j_vass_s na A sA))
         (HB : typing Σ (Γ ,, vass na sA A) B (tSort sB)) (Hw : wf_sort Σ s')
-        (Hl : leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA sB) s'),
-        P _ _ _ _ (@conv_up_Prod cf gc typing Σ Γ  na A B sA sB s' Hj HB Hw Hl)) ->
+        (Hl : leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA sB) s')
+        (Hk : Sort.is_propositional sB = Sort.is_propositional s'),
+        P _ _ _ _ (@conv_up_Prod cf gc typing Σ Γ  na A B sA sB s' Hj HB Hw Hl Hk)) ->
+
+    (* 36b. conv_prod_up_out *)
+    (forall Γ  na A Q sA sB s'' (Hj : lift_typing typing Σ Γ (j_vass_s na A sA))
+        (HQ : typing Σ (Γ ,, vass na sA A) Q (tSort sB))
+        (Hp : Sort.is_propositional sB = true) (Hw : wf_sort Σ s'')
+        (Hnp : Sort.is_propositional s'' = false)
+        (Hl : leq_sort (global_ext_constraints Σ) sB s''),
+        P _ _ _ _ (@conv_prod_up_out cf gc typing Σ Γ  na A Q sA sB s'' Hj HQ Hp Hw Hnp Hl)) ->
 
     (* 37. conv_up_dom *)
     (forall Γ  na A B s1 s1' s2 (Hj : lift_typing typing Σ Γ (j_vass_s na A s1))
@@ -3403,7 +3441,7 @@ Section ConvSpec0Rect.
     intros Xtrans Xsym Xrefl Xconversion Xind Xconstruct Xsort Xconst Xapp Xlambda
            Xprod Xletin Xcase Xproj Xfix Xcofix Xprim Xbeta Xzeta Xrel Xiotarel
            Xiotairrel Xunfoldfix Xcofixproj Xdelta Xprojc Xquotlift Xquotind XPI
-           Xetafun Xetarecord Xraise Xlower Xup Xuprefl Xupup Xupprod Xupdom
+           Xetafun Xetarecord Xraise Xlower Xup Xuprefl Xupup Xupprod Xprodupout Xupdom
            Xcaseup Xfixup Xcofixup XUpA XupAbeta XupInd XConstructIrr Xnatview Xstrview.
     fix aux 5.
     intros Γ  t u A Xlast.
@@ -3463,7 +3501,8 @@ Section ConvSpec0Rect.
       | A A' s s' t t' Hws Hws' Hwt Hwt' Hst Hst' Hle Hle' HAA  (* 33 Up      *)
       | A s s' HA Hws' Hss'                                     (* 34 up_refl *)
       | A s s' s'' HA Hws' Hws'' Hle Hle'                       (* 35 up_up   *)
-      | na A B sA sB s' Hj HB Hws' Hle                          (* 36 up_Prod *)
+      | na A B sA sB s' Hj HB Hws' Hle Hk                       (* 36 up_Prod *)
+      | na A Q sA sB s'' Hj HQ Hp Hws'' Hnp Hle                 (* 36b prod_up_out *)
       | na A B s1 s1' s2 Hj HB HB' Hw Hw' Hl                    (* 37 up_dom  *)
       | ci p c brs s' T Hw Hl Ht Hu                            (* 38 case_up *)
       | mfix mfix' idx T Ht Hu Hmfix                            (* 39 fix_up *)
@@ -3644,7 +3683,8 @@ Section ConvSpec0Rect.
                         HAA (aux _ _ _ _ HAA)).
     (* 34 *) - exact (Xuprefl Γ  A s s' HA Hws' Hss').
     (* 35 *) - exact (Xupup Γ  A s s' s'' HA Hws' Hws'' Hle Hle').
-    (* 36 *) - exact (Xupprod Γ  na A B sA sB s' Hj HB Hws' Hle).
+    (* 36 *) - exact (Xupprod Γ  na A B sA sB s' Hj HB Hws' Hle Hk).
+    (* 36b *) - exact (Xprodupout Γ  na A Q sA sB s'' Hj HQ Hp Hws'' Hnp Hle).
     (* 37 *) - exact (Xupdom Γ  na A B s1 s1' s2 Hj HB HB' Hw Hw' Hl).
     (* 38 *) - exact (Xcaseup Γ  ci p c brs s' T Hw Hl Ht Hu).
     (* 39 *) - refine (Xfixup Γ  mfix mfix' idx T Ht Hu Hmfix _).

@@ -57,16 +57,17 @@ Proof.
   assert (wW : whnf Σ Γ W).
   { destruct W; try contradiction; [apply dn_whnf_sort|apply dn_whnf_prod]. }
   pose proof (chain_lagree wfΣ hNorm hInj h wW wX ch) as la.
-  depelim la.
-  - discriminate hX.
-  - destruct T; try contradiction; [|discriminate].
-    destruct U; try discriminate hX; cbn [lift_core] in c.
-    all: pose proof (hInj _ _ _ _ _ _ wW wX (conv_typing wfΣ _ _ _ _ c).1
-           (conv_typing wfΣ _ _ _ _ c).2 c) as ag.
+  destruct la as [? ? ? ? ? ? ? ? ? ? e1 e2 ? ? ?|r p1 p2 c|? ? ? ? ? ? ? ? e1 e2 ? ? ? ?].
+  - destruct X; try discriminate hX; cbn in e2; discriminate e2.
+  - destruct W; try contradiction; [|cbn in p1; discriminate p1].
+    destruct X; try discriminate hX; cbn [lift_core] in c.
+    all: pose proof (fun hf => type_ctor_inj_prod_free wfΣ hNorm hInj _ _ _ _ _ _ hf wW wX
+           (conv_typing wfΣ _ _ _ _ c).1 (conv_typing wfΣ _ _ _ _ c).2 c) as ag;
+         specialize (ag eq_refl).
     all: depelim ag.
     all: try solve [exfalso; eapply deep_whne_not_sort; eassumption].
     all: depelim l.
-  - destruct T; try contradiction; discriminate.
+  - destruct W; try contradiction; cbn in e1; discriminate e1.
 Qed.
 
 (** A term whose erasure the closed clause accepts, at a type related to a
