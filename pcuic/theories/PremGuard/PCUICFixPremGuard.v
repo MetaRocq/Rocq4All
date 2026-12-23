@@ -341,15 +341,13 @@ Definition check_fix_shape (Σ : global_env) (mfix : mfixpoint) : bool :=
   | None => false
   end.
 
-(** Read only the sort of the entry match. Its structure and its scrutinee
-    are checked separately on the annotation skeleton. *)
-Fixpoint initial_match_sort (n : nat) (body : term) : option sort :=
-  match body with
-  | tUp _ _ tail | tUpA _ _ tail => initial_match_sort n tail
-  | tLambda _ _ _ _ _ tail =>
-    match n with 0 => None | S n => initial_match_sort n tail end
-  | tCase _ p _ _ =>
-    match n with 0 => Some p.(psort) | S _ => None end
+(** Working restriction for compilation to eliminators: the leading
+    lambdas and the match on the structural variable must be exposed in
+    the annotated body. The encoder reads this shape directly to extract
+    its methods. The skeleton check separately verifies structural descent. *)
+Definition initial_match_sort (n : nat) (body : term) : option sort :=
+  match strip_lambdas n body with
+  | Some (tCase _ p (tRel 0) _) => Some p.(psort)
   | _ => None
   end.
 
