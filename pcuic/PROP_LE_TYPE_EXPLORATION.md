@@ -4006,3 +4006,113 @@ identity lifts), which is the model stage itself.
 Remaining for Option A (not started in sources): the quotient rules, the
 `type_Fix` domain obligations, and the model restatement of
 `typed_singleton_unfold`, as designed above.
+
+## Option A, session two: fixpoints and quotient rules (STOPPED, tree unchanged)
+
+State: sources are back at 32549cf99; nothing but this section is committed.
+The work in progress is
+`/home/rocq4lean/metalean-handoff-20261204/r188/prople/wip-optA2.patch`
+(`git diff 32549cf99`, 10 pcuic files, no new file), with working notes in
+`optA2-design-notes.txt` and the scratch files `AczelFix.v`, `AczelQuot.v`
+next to it. The patch touched `PCUICTyping.v`, so the `.vo` files of pcuic and
+of everything downstream are stale and a plain rebuild is needed before the
+tree is green again.
+
+### What the model needs (machine checked over the Aczel layer)
+
+`AczelFix.v` (`fix_read_sem`): reading a tower of body lambdas at a tuple taken
+in the product domains of the TYPE is sound as soon as, at each level, (i) the
+component lies in the lambda's own domain and (ii) where the lambda's own
+codomain sort is propositional, its body is a proof at its own codomain.
+Without (i) or (ii) the one lambda counterexamples are `lam_dom_false` and
+`beta_mixed_needs_body`. Only `type_Fix` and `conv_Fix` (both blocks) use this;
+the unfolding rule `conv_fix` and `conv_fix_up` only use the typing of the
+whole redex. A closed form obligation (`on_obligation`, the closed lambda at
+the closed product) is not enough: when a sort on the lambda side is
+propositional the closed lambda is the empty set.
+
+`AczelQuot.v` (`quot_spine_sem`, `quot_ind_reduct_sem`): `conv_quot_lift`
+needs the six arguments of the `Quot.lift` spine and the three of the
+`Quot.mk` spine in the domains of the DECLARED telescopes; `conv_quot_ind`
+needs only its fourth argument typed at a product whose codomain sort is
+propositional (the left side is empty because the spine is dead: hand
+argument, as in the model's `dead_node`).
+
+### Premises tried
+
+A nested inductive inside `typing` was rejected: the safechecker mirrors
+`typing` for positivity (`nested-checker/PCUICNativeTypingData.v`, fixed list
+of containers), so the premise is an `All` over a computed list.
+
+In `PCUICFixObligation.v`: `dom_obligations Δ b T` walks `T` (through `tUp`)
+and `b` together while `T` is a product and `b` a lambda, and emits, for
+`tLambda _ s1L s2L AL BL b'` against `tProd na s1 _ A B`, with
+`Δ' := Δ ,, vass na s1 A`: `Δ ⊢ A : tSort s1`, `Δ' ⊢ tRel 0 : lift0 1 AL`,
+`Δ' ⊢ BL : tSort s2L`, `Δ' ⊢ b' : BL`, then recurses in `Δ'`.
+`domain_obligations mfix := flat_map (fun d => dom_obligations [] d.(dbody)
+(lift0 #|mfix| d.(dtype))) mfix`, and the new last premise of `type_Fix` (and,
+for `mfix` and `mfix'`, of `conv_Fix`) was
+
+    All (fun ob => typing Σ (Γ ,,, fix_context mfix ,,, ob_ctx ob)
+                     (ob_term ob) (ob_type ob)) (domain_obligations mfix)
+
+Quotients: `spine_obligations args T` pairs each argument with the domain of
+the current product and substitutes; `conv_quot_lift` got
+`All (fun p => typing Σ Γ p.1 p.2) (spine_obligations (map aa_arg [n1; ...; n6]) decl.(cst_type)@[u])`
+and the same for `[m1; m2; m3]` at `decl'.(cst_type)@[u']`; `conv_quot_ind`
+got binders `na4 sA4 sB4 A4 B4` and premises
+`typing Σ Γ n4.(aa_arg) (tProd na4 sA4 sB4 A4 B4)`,
+`Sort.is_propositional sB4 = true`.
+
+Compiled with these: `PCUICFixObligation.v`, `PCUICTyping.v` (size and both
+induction principles), `PCUICCumulativitySpec.v` (rules and both principles),
+`PCUICCumulSize.v`, `Typing/PCUICWeakeningEnvTyp.v`, `PCUICCompletion.v`,
+`PCUICBodyWeakeningEnv.v`, `Conversion/PCUICOnFreeVarsSpec.v`,
+`Typing/PCUICRenameTyp.v` (all four rules: renaming keeps `tRel` a `tRel`, and
+the quotient telescopes are closed).
+
+### Why it stopped: the fix premise is not stable under substitution
+
+First red file and line: `pcuic/theories/Typing/PCUICInstTyp.v`, the new lemma
+`dom_agree_inst` (about l.292 with the patch applied), goal
+
+    dom_agree (typing Σ) Δ b.[σ] (σ n)
+
+from a hypothesis that is `unit` (the walk had stopped at `T = tRel n`).
+A substitution can turn a variable type into a product, and a variable body
+into a lambda, so the substituted fixpoint has MORE obligations than the
+original and nothing supplies them: they are exactly domain agreement of a
+lambda typed at a convertible product, which needs injectivity of products
+(`DeepTypeCtorInjStatement`), and `PCUICInstTyp.v` sits below everything that
+has it. Any syntactic walk whose depth is read off the terms has this defect.
+The quotient premises are not affected (closed declared telescopes). Also red
+and not yet looked at: `Typing/PCUICContextConversionTyp.v` l.491 and
+`Typing/PCUICUnivSubstitutionTyp.v` l.593 (expected routine).
+
+The depth cannot be taken from existing spec data either: `wf_fixpoint` only
+gives `isLambda_up` of the body (one lambda) and counts the binders of the type
+through `tLetIn`; the model reads `m` lambdas and products where `m` is the
+depth of the guard's shape (`#|fs_rest ++ fs_tele|`, safechecker
+`GuardChecker/PCUICFixShape.v`), which can exceed `rarg + 1`, and `fix_guard`
+is abstract in pcuic.
+
+### Options for the next session (a decision is needed)
+
+1. Record the depth: a number per definition stable under substitution (a new
+   premise such as "body has `k` lambdas and type has `k` products, `tUp`
+   aside" as a boolean, with the walk bounded by `k`). `k = rarg + 1` needs no
+   new data but restricts `type_Fix` to bodies with `rarg + 1` syntactic
+   lambdas and types with as many syntactic products (no `tLetIn` among them),
+   and the model would have to read only `rarg + 1` levels instead of the
+   guard's depth; whether the model can do that is not checked.
+2. Expose the guard's depth in `GuardChecker` (a class change that reaches the
+   root theorems: needs approval).
+3. Keep the unbounded walk and give the substitution lemma the injectivity
+   statement: not possible without moving the assumed statements below the
+   basic transports.
+
+Producer survey for `type_Fix` and `conv_Fix` (who carries, who must build the
+premise) and the route for the quotient producers (`spine_step` in
+`Conversion/PCUICQuotReductRetyping.v`, both producers have the assumed
+statements) are in `optA2-design-notes.txt`. No producer was edited. No
+executable function, root theorem or assumed statement was changed.
