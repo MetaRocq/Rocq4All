@@ -402,6 +402,64 @@ Fixpoint check_recursive_app_sorts_spine
 Definition check_recursive_app_sorts (defs : mfixpoint) is_prop t :=
   check_recursive_app_sorts_spine (map rarg defs) is_prop 0 t [].
 
+(** A recursive binder retains the structural argument position of its
+    definition. The last definition is the innermost binder. *)
+Definition recursive_argument_position (rargs : list nat) (depth index : nat) : option nat :=
+  if (depth <=? index) && (index <? depth + #|rargs|) then
+    nth_error rargs (#|rargs| - 1 - (index - depth))
+  else None.
+
+(** Read a local variable through ordinary applications only. The shape
+    check independently requires the variable to be a recursive field. *)
+Fixpoint raw_field_head (depth : nat) (t : term) : option nat :=
+  match t with
+  | tRel index => if index <? depth then Some index else None
+  | tApp _ _ _ _ _ f _ => raw_field_head depth f
+  | _ => None
+  end.
+
+(** A recursive call must reach its structural argument through ordinary
+    applications. Reset the spine at a universe lift so that a lift around
+    an already sufficiently applied call remains admissible. Each spine entry
+    records the local head of its argument, when exposed by applications. *)
+Fixpoint check_recursive_app_syntax_spine
+    (rargs : list nat) (depth : nat) (t : term)
+    (spine : list (option nat)) {struct t} : bool :=
+  let check depth t := check_recursive_app_syntax_spine rargs depth t [] in
+  match t with
+  | tRel index =>
+      match recursive_argument_position rargs depth index with
+      | Some rarg => match nth_error spine rarg with
+          | Some (Some _) => true
+          | _ => false
+          end
+      | None => true
+      end
+  | tApp _ _ _ _ _ f a =>
+      check depth a &&
+      check_recursive_app_syntax_spine rargs depth f (raw_field_head depth a :: spine)
+  | tUp _ _ A | tUpA _ _ A => check depth A
+  | tLambda _ _ _ A _ b | tProd _ _ _ A b => check depth A && check (S depth) b
+  | tLetIn _ _ v A b _ => check depth v && check depth A && check (S depth) b
+  | tInd _ _ args | tConstruct _ _ _ args => forallb (check depth) args
+  | tCase _ p c brs =>
+      forallb (check depth) p.(pparams) &&
+      forallb (check depth) p.(pindices) &&
+      check (depth + #|p.(pcontext)|) p.(preturn) &&
+      check depth c &&
+      forallb (fun b => check (depth + #|b.(bcontext)|) b.(bbody)) brs
+  | tProj _ _ _ _ c => check depth c
+  | tFix ds _ | tCoFix ds _ =>
+      forallb (fun d => check depth d.(dtype) &&
+        check (depth + #|ds|) d.(dbody)) ds
+  | tPrim p => test_prim (check depth) p
+  | tStr _ _ e => check depth e
+  | tEvar _ _ | tVar _ | tSort _ | tConst _ _ | tNat _ _ => true
+  end.
+
+Definition check_recursive_app_syntax (defs : mfixpoint) : bool :=
+  forallb (fun d => check_recursive_app_syntax_spine (map rarg defs) 0 d.(dbody) []) defs.
+
 (** Read the propositionality of the result immediately after the structural
     argument, and check that all preceding codomain sorts have that class.
     Lifts on products do not change the stored codomain sorts. *)
@@ -510,9 +568,38 @@ Fixpoint annotation_free_vars (inside_annotation : bool) (p : nat -> bool) (t : 
 Definition fixpoint_annotations_free (defs : mfixpoint) : bool :=
   forallb (fun def => annotation_free_vars false (fun i => #|defs| <=? i) def.(dbody)) defs.
 
+(** Read the structural application's arguments without erasing any of
+    their annotations. The prefix shape is checked separately. *)
+Definition structural_arguments (rarg : nat) (dtype : term) : option (list term) :=
+  let* (_, ty) := strip_prods rarg dtype in
+  match strip_up ty with
+  | tProd _ _ _ domain _ =>
+      let* (_, _, args) := view_appplied_tInd (strip_lifts domain) in
+      Some args
+  | _ => None
+  end.
+
+(** The uniform arguments are moved outside the non-uniform parameters and
+    indices. They may refer to any fixed argument or ambient variable. *)
+Definition check_uniform_arguments (nuniform nfixed : nat) (def : def sort term) : bool :=
+  match structural_arguments def.(rarg) def.(dtype) with
+  | Some args =>
+      forallb (annotation_free_vars true (fun i => def.(rarg) - nfixed <=? i))
+        (firstn nuniform args)
+  | None => false
+  end.
+
+Definition check_uniform_scopes (Σ : global_env) (defs : mfixpoint) : bool :=
+  match recover_fixpoint_block Σ (map skeleton_def defs) with
+  | Some (_, _, _, prefix) =>
+      forallb (check_uniform_arguments #|prefix.(prefix_uniform)| prefix.(prefix_nfixed)) defs
+  | None => false
+  end.
+
 Definition check_fix_annotations (Σ : global_env) (defs : mfixpoint) : bool :=
-  (check_sort_classes Σ defs && check_common_result_sort defs) &&
-    fixpoint_annotations_free defs.
+  (((check_sort_classes Σ defs && check_common_result_sort defs) &&
+    fixpoint_annotations_free defs) && check_recursive_app_syntax defs) &&
+    check_uniform_scopes Σ defs.
 
 Definition check_fix (Σ : global_env_ext) (_ : context) (defs : mfixpoint) : bool :=
   check_fix_shape Σ.1 defs && check_fix_annotations Σ.1 defs.

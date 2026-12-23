@@ -5,6 +5,7 @@ From MetaRocq.PCUIC.PremGuard Require Import PCUICFixPremGuard.
 From MetaRocq.PCUIC.PremGuard Require PCUICPremGuardToElimGuard.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICReflect.
 From MetaRocq.PCUIC.ElimGuard Require PCUICFixElimGuardTests.
+From MetaRocq.PCUIC.GuardCompilation Require Import PCUICGuardCompilation.
 From MetaRocq.PCUIC.PremGuard Require PCUICFixPremGuard.
 From MetaRocq.PCUIC.SyntacticPositivity Require Import PCUICSyntacticPositivityEliminators.
 From MetaRocq.PCUIC.SyntacticPositivity Require PCUICSyntacticPositivityEliminatorsTests.
@@ -672,16 +673,18 @@ Example dependent_fixed_arguments_and_result :
 Proof. vm_compute. reflexivity. Qed.
 
 (** The fixed value is an ambient variable, outside the recursive block. *)
-Definition captured_function : def sort term :=
+Definition function_capturing (zero_branch : term) : def sort term :=
   {| dname := test_name; dtype := nat_function_type; rarg := 0; dsort := test_sort;
      dbody := test_lambda
        (tCase {| ci_ind := nat_ind; ci_npar := 0; ci_relevance := Relevant |}
          {| puinst := Instance.empty; psort := test_sort; pparams := []; pindices := [];
             pcontext := [vass test_name test_sort nat_type]; preturn := nat_type |}
          (tRel 0)
-         [{| bcontext := []; bbody := tRel 2 |};
+         [{| bcontext := []; bbody := zero_branch |};
           {| bcontext := [vass test_name test_sort nat_type];
              bbody := test_app (tRel 2) (tRel 0) |}]) |}.
+Definition captured_function := function_capturing (tRel 2).
+
 Example captured_ambient_function_encoded :
   encoding_succeeded (PE.encode_fix test_env [captured_function] 0) = true.
 Proof. reflexivity. Qed.
@@ -689,6 +692,12 @@ Proof. reflexivity. Qed.
 Example encoding_respects_ambient_lifting_on_captured_argument :
   PE.encode_fix test_env [map_def (lift0 1) (lift 1 1) captured_function] 0 =
   option_map (lift0 1) (PE.encode_fix test_env [captured_function] 0).
+Proof. vm_compute. reflexivity. Qed.
+
+Example encoding_respects_debruijn_lift_at_nonzero_cutoff :
+  let captured := function_capturing (test_app (tRel 3) (tRel 2)) in
+  PE.encode_fix test_env [map_def (lift 2 1) (lift 2 2) captured] 0 =
+  option_map (lift 2 1) (PE.encode_fix test_env [captured] 0).
 Proof. vm_compute. reflexivity. Qed.
 
 Example encoding_respects_ambient_substitution_on_captured_argument :
@@ -734,3 +743,286 @@ Example annotated_uniform_preserved :
   Some [MutualLayout.uniform_left].
 Proof. vm_compute. reflexivity. Qed.
 End EncodingTests.
+
+Module UniformArgumentScopes.
+Import IndexedPrefix.
+
+Definition block : mutual_inductive_body :=
+  {| ind_finite := Finite; ind_npars := 1; ind_npars_rec := 1;
+     ind_params := [vass test_name test_sort nat_type]; ind_bodies := [indexed_body 1 []];
+     ind_universes := Monomorphic_ctx; ind_variance := None |}.
+
+Definition example_with_uniform_annotation annotation :=
+  let uniform := tLambda test_name test_sort test_sort nat_type annotation (tRel 0) in
+  indexed_definition 2 (test_lambda (test_lambda
+    (indexed_lambda [uniform; tRel 0] (indexed_case [tRel 1] [])))).
+
+Example dependency_on_index_hidden_in_annotation :
+  let defs := [example_with_uniform_annotation (tRel 1)] in
+  check_fix_shape (indexed_environment block) defs = true /\
+  check_fix (indexed_environment block) [] defs = false.
+Proof. split; reflexivity. Qed.
+
+Example dependency_on_fixed_argument_in_annotation :
+  let defs := [example_with_uniform_annotation (tRel 2)] in
+  check_fix (indexed_environment block) [] defs = true.
+Proof. reflexivity. Qed.
+End UniformArgumentScopes.
+
+(** A lift around a call that already supplies the structural argument
+    stays around the IH. Subsequent applications stay outside the lift. *)
+Example arity_lift_on_structural_call :
+  let tail := tProd test_name test_sort Sort.type1 nat_type (tSort test_sort) in
+  let raised_tail := arity_up tail Sort.type1 in
+  let method_context := [vass test_name Sort.type1 tail;
+    vass test_name test_sort nat_type] in
+  let call := tApp test_name test_sort Sort.type1 nat_type tail (tRel 2) (tRel 1) in
+  let applied := tApp test_name test_sort (Sort.super Sort.type1) nat_type
+    (tSort Sort.type1) (tUpA raised_tail Sort.type1 (tUpA tail Sort.type1 call)) test_zero in
+  PCUICPremGuardToElimGuard.substitute_reccall [(2, 0)] method_context 0 applied [] =
+    tApp test_name test_sort (Sort.super Sort.type1) nat_type (tSort Sort.type1)
+      (tUpA raised_tail Sort.type1 (tUpA tail Sort.type1 (tRel 0))) test_zero.
+Proof. reflexivity. Qed.
+
+Module NonUniformParameterCalls.
+Module PE := PCUICPremGuardToElimGuard.
+
+Definition plist_name : kername := (MPfile ["PremGuardTests"], "plist").
+Definition plist_ind := mkInd plist_name 0.
+Definition plist_type A := tInd plist_ind [] [A].
+Definition product_type A := tInd (mkInd (MPfile ["PremGuardTests"], "prod") 0) [] [A; A].
+
+(** [cons] changes its recursive field's parameter from [A] to [A × A]. *)
+Definition cons_fields :=
+  [vass test_name test_sort (plist_type (product_type (tRel 1)));
+   vass test_name test_sort (tRel 0)].
+
+Definition plist_body : one_inductive_body :=
+  {| ind_name := "plist"; ind_indices := []; ind_sort := test_sort;
+     ind_type := test_dummy; ind_type_sort := Sort.type1;
+     ind_kelim := Some IntoAny; ind_relevance := Relevant;
+     ind_ctors := [test_ctor "nil" []; test_ctor "cons" cons_fields];
+     ind_projs := [] |}.
+
+Definition plist_block : mutual_inductive_body :=
+  {| ind_finite := Finite; ind_npars := 1; ind_npars_rec := 0;
+     ind_params := [vass test_name Sort.type1 test_dummy]; ind_bodies := [plist_body];
+     ind_universes := Monomorphic_ctx; ind_variance := None |}.
+
+Definition plist_env : global_env_ext :=
+  GeneratedEliminatorTests.Fixtures.make_environment
+    [(plist_name, InductiveDecl plist_block); (nat_name, InductiveDecl nat_block)].
+
+Definition plist_return_telescope (result : term) (result_sort : sort) :=
+  tProd test_name test_sort result_sort (plist_type (tRel 0)) result.
+
+Definition plist_function (result : term) (result_sort : sort) (on_nil on_cons : term) :
+    def sort term :=
+  let residual := plist_return_telescope result result_sort in
+  {| dname := test_name; dtype := tProd test_name Sort.type1 result_sort test_dummy residual;
+     dbody := tLambda test_name Sort.type1 result_sort test_dummy residual
+       (tLambda test_name test_sort result_sort (plist_type (tRel 0)) result
+         (tCase {| ci_ind := plist_ind; ci_npar := 1; ci_relevance := Relevant |}
+           {| puinst := []; psort := result_sort; pparams := [tRel 1]; pindices := [];
+              pcontext := [vass test_name test_sort (plist_type (tRel 0))]; preturn := result |}
+           (tRel 0)
+           [{| bcontext := []; bbody := on_nil |};
+            {| bcontext := cons_fields; bbody := on_cons |}]));
+     rarg := 1; dsort := Sort.type1 |}.
+
+Definition plist_size := plist_function nat_type test_sort test_zero.
+Definition cons_parameter := product_type (tRel 3).
+Definition apply_parameter result result_sort head parameter :=
+  tApp test_name Sort.type1 result_sort test_dummy
+    (plist_return_telescope result result_sort) head parameter.
+Definition apply_tail result result_sort head parameter tail :=
+  tApp test_name test_sort result_sort (plist_type parameter) result head tail.
+Definition size_call parameter :=
+  apply_tail nat_type test_sort
+    (apply_parameter nat_type test_sort (tRel 4) parameter) parameter (tRel 0).
+
+Definition plain_size := [plist_size (size_call cons_parameter)].
+Definition raised_parameter_size :=
+  [plist_size (size_call (tUp test_sort test_sort cons_parameter))].
+
+Definition compile_size (defs : mfixpoint) := PE.encode_fix plist_env defs 0.
+
+Example nonuniform_parameter_recovered :
+  count_uniform_parameters plist_name plist_block = 0.
+Proof. reflexivity. Qed.
+
+Example recursive_parameter_conversion_accepted :
+  check_fix plist_env [] plain_size = true /\
+  check_fix plist_env [] raised_parameter_size = true.
+Proof. vm_compute. split; reflexivity. Qed.
+
+Example recursive_parameter_conversion_compiles_to_the_same_closed_term :
+  match compile_size plain_size with
+  | Some compiled => closedn 0 compiled
+  | None => false
+  end = true /\
+  compile_size plain_size = compile_size raised_parameter_size.
+Proof. vm_compute. split; reflexivity. Qed.
+
+Definition ordinary_lift_on_partial_call :=
+  let partial := apply_parameter nat_type test_sort (tRel 4) cons_parameter in
+  apply_tail nat_type test_sort (tUp test_sort test_sort partial) cons_parameter (tRel 0).
+
+Definition lift_on_recursive_field :=
+  apply_tail nat_type test_sort
+    (apply_parameter nat_type test_sort (tRel 4) cons_parameter)
+    cons_parameter (tUp test_sort test_sort (tRel 0)).
+
+Definition family_type := tSort test_sort.
+Definition plist_family := plist_function family_type Sort.type1 nat_type.
+Definition family_tail_arity := tProd test_name test_sort Sort.type1
+  (plist_type cons_parameter) family_type.
+Definition arity_lift_on_partial_call :=
+  let partial := apply_parameter family_type Sort.type1 (tRel 4) cons_parameter in
+  apply_tail family_type Sort.type1
+    (tUpA family_tail_arity test_sort partial) cons_parameter (tRel 0).
+
+Example arity_lift_on_partial_call_rejected :
+  let defs := [plist_family arity_lift_on_partial_call] in
+  check_fix_shape plist_env defs = true /\
+  check_fix plist_env [] defs = false.
+Proof. vm_compute. split; reflexivity. Qed.
+
+Example ordinary_lift_on_partial_call_rejected :
+  let defs := [plist_size ordinary_lift_on_partial_call] in
+  check_fix_shape plist_env defs = true /\
+  check_fix plist_env [] defs = false.
+Proof. vm_compute. split; reflexivity. Qed.
+
+Example lift_on_recursive_field_rejected :
+  let defs := [plist_size lift_on_recursive_field] in
+  check_fix_shape plist_env defs = true /\
+  check_fix plist_env [] defs = false.
+Proof. vm_compute. split; reflexivity. Qed.
+
+Example arity_lift_on_recursive_head_rejected :
+  let arity := tProd test_name Sort.type1 Sort.type1 test_dummy
+    (plist_return_telescope family_type Sort.type1) in
+  let lifted_head := tUpA arity test_sort (tRel 4) in
+  let partial := apply_parameter family_type Sort.type1 lifted_head cons_parameter in
+  let defs := [plist_family (apply_tail family_type Sort.type1 partial cons_parameter (tRel 0))] in
+  check_fix_shape plist_env defs = true /\
+  check_fix plist_env [] defs = false.
+Proof. vm_compute. split; reflexivity. Qed.
+
+Example lift_on_complete_recursive_call_accepted_and_encoded :
+  let partial := apply_parameter family_type Sort.type1 (tRel 4) cons_parameter in
+  let call := apply_tail family_type Sort.type1 partial cons_parameter (tRel 0) in
+  let defs := [plist_family (tUp test_sort test_sort call)] in
+  check_fix plist_env [] defs = true /\
+  match PE.encode_fix plist_env defs 0 with
+  | Some compiled => closedn 0 compiled
+  | None => false
+  end = true.
+Proof. vm_compute. split; reflexivity. Qed.
+Example arity_lift_after_structural_argument_accepted_and_encoded :
+  let tail := tProd test_name test_sort Sort.type1 nat_type family_type in
+  let parameter := lift0 1 cons_parameter in
+  let partial := apply_parameter tail Sort.type1 (tRel 5) parameter in
+  let call := apply_tail tail Sort.type1 partial parameter (tRel 1) in
+  let raised := tUpA tail Sort.type1 call in
+  let applied := tApp test_name test_sort (Sort.super Sort.type1)
+    nat_type (tSort Sort.type1) raised test_zero in
+  let branch body := tLambda test_name test_sort Sort.type1 nat_type family_type body in
+  let defs := [plist_function tail Sort.type1 (branch nat_type) (branch applied)] in
+  check_fix plist_env [] defs = true /\
+  match PE.encode_fix plist_env defs 0 with
+  | Some compiled => closedn 0 compiled
+  | None => false
+  end = true.
+Proof. vm_compute. split; reflexivity. Qed.
+End NonUniformParameterCalls.
+
+(** Compiling a nested fixpoint copies its result type into application
+    annotations. An outer recursive call in that type must stay visible
+    to recursive-call replacement. *)
+Module NestedFixpointAnnotations.
+Module PE := PCUICPremGuardToElimGuard.
+
+Definition inner_fixpoint : def sort term :=
+  let outer_call := test_app (tRel 3) (tRel 1) in
+  let result := tLetIn test_name test_sort outer_call nat_type nat_type test_dummy in
+  {| dname := test_name; dtype := tProd test_name test_sort test_sort nat_type result;
+     dbody := test_lambda (test_case (tRel 0) test_zero); rarg := 0; dsort := test_sort |}.
+
+Definition outer_fixpoint : def sort term :=
+  test_definition (test_lambda (test_case (tRel 0)
+    (test_app (tFix [inner_fixpoint] 0) (tRel 0)))).
+
+Definition compile_nested_fixpoints := translate_fixpoints PE.encode_fix test_env.
+
+Example nested_fixpoint_acceptance :
+  check_fix test_env [] [outer_fixpoint] = true /\
+  check_fix test_env [] [inner_fixpoint] = true.
+Proof. vm_compute. split; reflexivity. Qed.
+
+Example nested_encoding_exposes_outer_calls_in_annotations :
+  match translate_mfixpoint compile_nested_fixpoints [outer_fixpoint] with
+  | Some compiled => fixpoint_annotations_free compiled = false
+  | None => False
+  end.
+Proof. vm_compute. reflexivity. Qed.
+
+Example nested_encoding_replaces_outer_calls_in_annotations :
+  match compile_nested_fixpoints (tFix [outer_fixpoint] 0) with
+  | Some compiled => closedn 0 compiled
+  | None => false
+  end = true.
+Proof. vm_compute. reflexivity. Qed.
+(** The inner successor branch makes its own recursive call while its
+    result type still refers to the outer recursive function. *)
+Definition recursive_inner_fixpoint : def sort term :=
+  {| dname := inner_fixpoint.(dname); dtype := inner_fixpoint.(dtype);
+     dbody := direct_body; rarg := inner_fixpoint.(rarg); dsort := inner_fixpoint.(dsort) |}.
+
+Definition outer_with_recursive_inner : def sort term :=
+  test_definition (test_lambda (test_case (tRel 0)
+    (test_app (tFix [recursive_inner_fixpoint] 0) (tRel 0)))).
+
+Example nested_recursive_fixpoint_acceptance :
+  check_fix test_env [] [outer_with_recursive_inner] = true /\
+  check_fix test_env [] [recursive_inner_fixpoint] = true.
+Proof. vm_compute. split; reflexivity. Qed.
+
+(** The innermost binder of the successor method is its induction
+    hypothesis. Its body must refer to that binder. *)
+Example nested_recursive_fixpoint_uses_inner_hypothesis :
+  match PE.compute_methods_of_body nat_name Instance.empty 0 nat_block
+    [recursive_inner_fixpoint] 0 test_sort [] 0 nat_body recursive_inner_fixpoint with
+  | Some [_; tLambda _ _ _ _ _ (tLambda _ _ _ _ _ (tRel 0))] => true
+  | _ => false
+  end = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example nested_recursive_fixpoint_preserves_outer_call :
+  match translate_mfixpoint compile_nested_fixpoints [outer_with_recursive_inner] with
+  | Some compiled => fixpoint_annotations_free compiled = false
+  | None => False
+  end.
+Proof. vm_compute. reflexivity. Qed.
+
+Example nested_recursive_fixpoint_uses_outer_hypothesis_in_annotation :
+  match translate_mfixpoint compile_nested_fixpoints [outer_with_recursive_inner] with
+  | Some ([outer] as defs) =>
+      match PE.compute_methods_of_body nat_name Instance.empty 0 nat_block
+        defs 0 test_sort [] 0 nat_body outer with
+      | Some [_; tLambda _ _ _ _ _ (tLambda _ _ _ _ _ body)] =>
+          annotation_free_vars false (fun index => negb (index =? 0)) body
+      | _ => true
+      end
+  | _ => true
+  end = false.
+Proof. vm_compute. reflexivity. Qed.
+
+Example nested_recursive_fixpoint_replaces_outer_call :
+  match compile_nested_fixpoints (tFix [outer_with_recursive_inner] 0) with
+  | Some compiled => closedn 0 compiled
+  | None => false
+  end = true.
+Proof. vm_compute. reflexivity. Qed.
+End NestedFixpointAnnotations.
