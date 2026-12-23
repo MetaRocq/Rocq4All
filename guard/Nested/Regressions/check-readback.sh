@@ -23,7 +23,9 @@ Extraction Language OCaml.
 Set Extraction Output Directory "$work".
 Separate Extraction EnvironmentTests.run EnvironmentTests.duplicate EnvironmentTests.forward_reference
   EnvironmentTests.variable_run EnvironmentTests.method_run EnvironmentTests.mismatch_run
-  EnvironmentTests.nested_run EnvironmentTests.let_run EnvironmentTests.two_run.
+  EnvironmentTests.nested_run EnvironmentTests.let_run EnvironmentTests.two_run
+  EnvironmentTests.alias_run EnvironmentTests.product_run EnvironmentTests.indexed_run EnvironmentTests.record_run
+  EnvironmentTests.helper_run EnvironmentTests.missing_helper.
 EOF_V
 rocq c "${paths[@]}" "$work/SmokeExtraction.v"
 cd "$work"
@@ -54,6 +56,14 @@ let () =
   test "non-decreasing open fix" (E.variable_run (S O)) false;
   test "non-decreasing nested open fix" (E.nested_run (S (S O))) false;
   test "duplicate declaration" (E.duplicate O) false;
+  test "captured type alias" (E.alias_run O) true;
+  test "alias in captured method type" (E.product_run O) true;
+  test "indexed family" (E.indexed_run O) true;
+  test "non-decreasing indexed capture" (E.indexed_run (S O)) false;
+  test "record projection" (E.record_run O) true;
+  test "invalid projection" (E.record_run (S O)) false;
+  test "recursive constant from the prefix" (E.helper_run O) true;
+  test "missing recursive constant" (E.missing_helper O) false;
   test "forward reference" (E.forward_reference O) false
 EOF_ML
 dune exec --root . -j 4 ./smoke.bc

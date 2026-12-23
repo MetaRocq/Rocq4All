@@ -159,3 +159,4 @@ pipeline/*.exe
 
 # Python build and extraction helpers
 __pycache__/
+/pipeline/_build_readback/
