@@ -13,6 +13,8 @@ From MetaRocq.PCUIC Require Import PCUICAstUtils PCUICWeakeningEnv PCUICInductio
 From MetaRocq.PCUIC.ElimGuard Require PCUICFixElimGuardCorrect.
 From Equations.Prop Require Import DepElim.
 
+From MetaRocq.PCUIC Require Import PCUICRecursionSyntax.
+Import RecursionSyntax.
 Import PCUICEnvironment.
 
 (** * Environment changes *)
@@ -263,22 +265,39 @@ Qed.
 Module T := PCUICFixPremGuardLemmas.TelescopeSorts.
 Module S := PCUICFixPremGuardLemmas.RecursiveApplicationSorts.
 From MetaRocq.PCUIC Require Import PCUICReflect.
+From MetaRocq.PCUIC Require Import PCUICRecursionSyntax.
+Import RecursionSyntax.
 Import PCUICEnvironment.
 
-Lemma initial_match_sort_inst body n s :
+Local Lemma initial_match_sort_inst_aux body n s σ :
+  (n = 0 -> σ 0 = tRel 0) ->
   initial_match_sort n body = Some s ->
-  forall σ, initial_match_sort n (inst σ body) = Some s.
+  initial_match_sort n (inst σ body) = Some s.
 Proof.
-  induction body in n |- *; cbn; try discriminate; eauto.
-  - destruct n; [discriminate|eauto].
+  unfold initial_match_sort.
+  induction n in body, σ |- *; destruct body; cbn [strip_lambdas]; try discriminate.
+  - intros fixed. destruct body; try discriminate.
+    destruct n; try discriminate. cbn [inst strip_lambdas].
+    now rewrite (fixed eq_refl).
+  - intros _ accepted. cbn [inst strip_lambdas].
+    now apply IHn.
+Qed.
+
+Lemma initial_match_sort_inst body n s :
+  initial_match_sort (S n) body = Some s ->
+  forall σ, initial_match_sort (S n) (inst σ body) = Some s.
+Proof.
+  intros accepted σ. eapply initial_match_sort_inst_aux; [discriminate|exact accepted].
 Qed.
 
 Lemma initial_match_sort_instance body n u :
   initial_match_sort n (subst_instance u body) =
   option_map (subst_instance_sort u) (initial_match_sort n body).
 Proof.
-  induction body in n |- *; cbn; try reflexivity; auto.
-  all: now destruct n.
+  unfold initial_match_sort.
+  induction n in body |- *; destruct body; cbn [subst_instance strip_lambdas]; try reflexivity.
+  - destruct body; try reflexivity. now destruct n.
+  - apply IHn.
 Qed.
 
 Lemma initial_match_sort_upto_names body :
@@ -287,11 +306,39 @@ Lemma initial_match_sort_upto_names body :
       napp body body' ->
     initial_match_sort n body = initial_match_sort n body'.
 Proof.
-  induction body; intros n0 napp body' eqt; depelim eqt; cbn;
-    try reflexivity; eauto.
-  - now destruct n0.
-  - destruct n0; [|reflexivity].
-    destruct e as [_ [_ [[same] _]]]. now rw same.
+  unfold initial_match_sort.
+  intros n. revert body.
+  induction n as [|n IH]; intros body napp body' eqt;
+    destruct body; depelim eqt; cbn [strip_lambdas]; try reflexivity.
+  - destruct e as [_ [_ [[same] _]]].
+    match goal with
+    | scrutinee_eq : eq_term_upto_univ_napp _ _ _ _ _ _ |- _ =>
+        depelim scrutinee_eq
+    end; try reflexivity.
+    now rewrite same.
+  - eapply IH. eassumption.
+Qed.
+
+Lemma guarded_entry_match Σ Γ defs d :
+  check_fix Σ Γ defs ->
+  In d defs ->
+  exists ci p branches,
+    strip_lambdas (S d.(rarg)) d.(dbody) = Some (tCase ci p (tRel 0) branches).
+Proof.
+  unfold check_fix, check_fix_annotations.
+  move/andP => [_ /andP [/andP [/andP [/andP [sorts _] _] _] _]] member.
+  unfold check_sort_classes, check_block_sorts in sorts.
+  destruct defs as [|first rest]; [contradiction|].
+  destruct (fix_telescope_propositional (S first.(rarg)) first.(dtype)); [|discriminate].
+  apply forallb_forall with (x := d) in sorts; [|exact member].
+  destruct (fix_telescope_propositional (S d.(rarg)) d.(dtype)); [|discriminate].
+  move/andP: sorts => [_ /andP [_ entry]].
+  unfold check_initial_match_sort, initial_match_sort in entry.
+  destruct (strip_lambdas _ _) as [core|] eqn:stripped; [|discriminate].
+  destruct core; try discriminate.
+  destruct core; try discriminate.
+  destruct n; try discriminate.
+  eauto.
 Qed.
 
 Lemma fix_result_sort_inst n ty σ s :

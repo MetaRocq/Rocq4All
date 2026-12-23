@@ -467,6 +467,43 @@ Example direct_call_passes_both_checks :
   check_fix test_env [] [test_definition direct_body] = true.
 Proof. reflexivity. Qed.
 
+(** The skeleton still recognizes the recursion. The annotated checker
+    rejects wrappers on the part of the body used to extract methods. *)
+Definition rejected_entry (d : def sort term) :=
+  check_fix_shape test_env [d] = true /\ check_fix test_env [] [d] = false.
+
+Example lift_around_fixpoint_body_rejected :
+  let d := test_definition direct_body in
+  rejected_entry (map_def id (tUpA d.(dtype) test_sort) d).
+Proof. split; reflexivity. Qed.
+
+Example lift_between_initial_lambdas_rejected :
+  let inner := test_lambda
+    (test_case (tRel 0) (test_app (test_app (tRel 3) (tRel 2)) (tRel 0))) in
+  let body := test_lambda inner in
+  let d := {| dname := test_name; dtype := fixture_type 2 body;
+              dbody := body; rarg := 1; dsort := test_sort |} in
+  rejected_entry (map_def id (fun _ =>
+    test_lambda (tUpA (fixture_type 1 inner) test_sort inner)) d).
+Proof. split; reflexivity. Qed.
+
+Example lift_around_entry_match_rejected :
+  let body := test_lambda (tUp test_sort test_sort
+    (test_case (tRel 0) (test_app (tRel 2) (tRel 0)))) in
+  rejected_entry (test_definition body).
+Proof. split; reflexivity. Qed.
+
+Example lift_on_entry_scrutinee_rejected :
+  let body := test_lambda
+    (test_case (tUp test_sort test_sort (tRel 0)) (test_app (tRel 2) (tRel 0))) in
+  rejected_entry (test_definition body).
+Proof. split; reflexivity. Qed.
+
+Example lift_on_declared_type_accepted :
+  let d := test_definition direct_body in
+  check_fix test_env [] [map_def (tUp test_sort Sort.type1) id d] = true.
+Proof. reflexivity. Qed.
+
 Example match_sort_mutation_preserves_shape :
   let d := test_definition (test_lambda
     (changed_match_sort (test_case (tRel 0) (test_app (tRel 2) (tRel 0))))) in
