@@ -19319,3 +19319,48 @@ stage (session one): NOT DONE, design check negative"). The parts of `guard/`
 compiled by the pcuic project (4 files) and by the safechecker project (51
 files: `*/Checker`, `*/Template`, `Tests/Checker`, `Tests/Irrelevant`,
 `Unchecked/Boundary`) are compiled, all green except the two files above.
+
+#### Elimination guard, ruling applied: still stopped (session of 2026-12-24)
+
+Ruling received: the Template/PCUIC guard connection is meant against the
+bidirectionally reannotated term. No tracked source changed. Details in
+`pcuic/PROP_LE_TYPE_EXPLORATION.md`, section "Elimination guard after
+rebase". Attempt saved as
+`/home/rocq4lean/metalean-handoff-20261204/r188/prople/wip-elim1.patch`.
+
+- The unverified hand counterexample is now machine checked on the
+  executable side (`prople/PropLiftCx.v`): two typed candidates with the
+  same Template erasure, the Template guard accepts, the PCUIC guard accepts
+  the one without lift and rejects the one whose result is
+  `tUp sProp (sType _) (P e)` with `psort` in Type. The typing of the lifted
+  candidate is a hand argument.
+- Root statement that the patch WOULD change (not applied in the tree):
+  old `template_elim_guard_sound Σ ds Γ defs wfΣ staged hInj hNorm
+  hComparison : wf_local Σ Γ -> All on_def_type defs -> All on_def_body
+  defs -> wf_fixpoint Σ defs -> TG.check_fix ds (trans_local Γ) (map
+  template_erased_definition defs) = true -> PG.check_fix Σ Γ defs = true`;
+  new: the same with the extra arguments `source` and `hHeads :
+  DeclarativeNeutralInjectivity Σ` and the extra hypothesis
+  `annotation_derivation wfΣ hInj hHeads hNorm hComparison (ej_mfix Γ
+  (fix_context defs) source defs)` after `wf_local`. The instance
+  `elim_guard_correspondence : TemplateGuardCorrespondence` would be
+  REMOVED (its soundness field is false with Prop <= Type) and replaced by
+  `elim_guard_compatible_on allow : guard_compatible_on allow` and
+  `elim_guard_sound_on`; `sound_resources` and `complete_resources` of the
+  tests file would go with it.
+- Why it is not applied: a second false lemma in the same file,
+  `chain_prop_flag` (l.2999), then `assigned_prop_flag`,
+  `erased_code_prop_flag`, `copied_model_view_aligned`,
+  `align_checked_pair`: "same annotation skeleton and both typed implies
+  same `model_sort_view`" fails, since `model_sort_view` records the
+  propositional flag of every sort cache and Raise can move a cache from
+  Prop to Type. With the two lift cases of `chain_prop_flag` admitted
+  (diagnostic only, reverted) the patched file compiles; nothing else is
+  red in it. A repair needs a principal flag theorem for reannotated terms
+  AND for the generated reference block, or an executable change of
+  `model_sort_view`, or dropping Template soundness of this guard on the
+  branch. NEEDS A RULING among (a) (b) (c) of the note.
+- `TemplateFixElimGuardTests.v` is also red before its import of the
+  correctness file (l.430, `conv_beta` has eight premises since
+  f151cdc11). NOT REPAIRED.
+- Still NOT VERIFIED: setmodel hosted guard files behind these two.

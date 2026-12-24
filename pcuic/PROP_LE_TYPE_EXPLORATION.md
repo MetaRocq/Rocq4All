@@ -4405,3 +4405,258 @@ rebased branch. No source file changed.
 
 Remaining: the ruling on the Elim guard item; the setmodel hosted part of
 `guard/`; the fixpoint premise of Option A (unchanged).
+
+## Elimination guard after rebase
+
+Tip a62064bac. Verdict: STOPPED, form (iii). No tracked source is changed
+by this session; the attempted repair is saved as
+`/home/rocq4lean/metalean-handoff-20261204/r188/prople/wip-elim1.patch`
+(against a62064bac, touches only
+`guard/Elimination/Template/TemplateFixElimGuardCorrect.v`).
+`TemplateFixElimGuardCorrect.v` and `TemplateFixElimGuardTests.v` are still
+red, the safechecker project is not green. Tags: MACHINE (compiled), READ,
+HAND.
+
+### 1. What the design is
+
+READ. `safechecker/theories/template-typechecker/TemplateGuardSpecification.v`
+has two families of contracts.
+
+- Over ARBITRARY typed blocks: class `TemplateGuardCorrespondence` (l.137,
+  fields `template_guard_acceptance_sound`,
+  `template_guard_acceptance_complete`; hypotheses `wf`, staged translation,
+  the two deep statements, comparison injectivity, `wf_local`,
+  `All on_def_type`, `All on_def_body`, `wf_fixpoint`; no annotation trace)
+  and class `TemplateGuardObligations` (l.184). The header comment calls
+  them "separate contracts for clients starting from PCUIC erasure". They
+  are consumed by `template_guard_sound`, `template_guard_resources`,
+  `template_guard_resources_complete`, `certify_direct_kernel_environment`
+  (`TemplateDirectInductiveCorrectness.v` l.314, 642, 421) and by
+  `guard_readback_iff`, `guard_source_iff`, `recursive_guard_view_iff`
+  (`TemplateGuardReadback.v` l.150 to 225).
+- Over the bidirectional REANNOTATION: `TemplateGuardAgreement` /
+  `TemplateGuardCompatibility` (same file l.50) and, in
+  `TemplateGuardReadback.v` l.222 to 320, `checked_reannotation` (which
+  holds `TemplateBidirectional.annotation_derivation .. (ej_mfix Γ
+  (fix_context out) source out)`), `guard_comparison_on`,
+  `guard_compatible_on`, `guard_sound_on`, `compatible_sound_on`,
+  `guard_blocks_on`, `certify_kernel_on`. The Nested guards are stated this
+  way (`guard/Nested/Model/NestedCertificate.v` l.246 `independent_sound`,
+  l.328 `sound_on`; `guard/Nested/Checker/TemplateNestedStructuralGuardTyping.v`
+  l.341 `guard_compatible_on`; `guard/README.md` l.85 to 100, 200 to 232,
+  308 to 318).
+
+The elimination guard was still on the first family: instance
+`elim_guard_correspondence : TemplateGuardCorrespondence` (l.5002) built
+from the root `template_elim_guard_sound` (l.4969), and
+`elim_guard_template_obligations` (l.5016, trivial, the guard has no
+obligations). Consumers of the instance: the `Section Readback` of the same
+file and, in `TemplateFixElimGuardTests.v`, `sound_resources` and
+`complete_resources` (l.531 to 543) and `lifted_cast_view_iff` (l.799).
+Nothing else in the tree uses it (the setmodel hosted Replay and Nested
+files use only `TemplateFixElimGuardLayout.SyntaxReadback.annotation_skeleton_nl`).
+So the user's ruling fits: the elimination guard should move to the second
+family, and its class instance over arbitrary typed blocks should go.
+
+### 2. The hand counterexample is real
+
+MACHINE for the executable half, scratch file
+`/home/rocq4lean/metalean-handoff-20261204/r188/prople/PropLiftCx.v`
+(prefix l.1 to 527 of the tests file with its one broken step admitted, see
+5, plus a module `PropLift`). With `E` the empty inductive of the tests,
+`lo = Sort.type0`, `P : E -> Prop` and `px i := P applied to tRel 0` read
+at de Bruijn index `i`:
+
+    plain  := fix of type Π P, Π e, px 1, body λ P e. match e return px 2, psort sProp
+    lifted := the same with result tUp sProp lo (px _) in both places, psort lo
+
+`template_erased_definition plain = template_erased_definition lifted`,
+`TemplateFixElimGuard.check_fix .. [erased lifted] = true`,
+`PCUICFixElimGuard.check_fix Σ [] [plain] = true`,
+`PCUICFixElimGuard.check_fix Σ [] [lifted] = false`, all by `vm_compute`.
+HAND: `lifted` is typed on this branch (`type_Up` with
+`leq_sort sProp (sType _)`, `type_Case` at `ps = lo`, no branch). So the
+old root statement and `TemplateGuardCorrespondence` for the elimination
+guard are false with Prop <= Type; form (ii) is not available.
+
+### 3. Form (i): what was done and where it stops
+
+The patch (MACHINE for everything listed here, modulo the point below):
+
+- deletes `sort_family_leq`;
+- adds `plain_result_spine : term -> bool` (false on `tUp` and `tUpA`,
+  descends product codomain, lambda body, let body, application head, case
+  `preturn`) and `plain_result_def d` (type and body);
+- adds the premise `plain_result_spine t = true` to
+  `typed_motive_application`, `motive_application_sort_family`,
+  `typed_observed_motive_sort`; the premise `plain_result_def` (one
+  definition, or `forallb` on the block) to `declared_motive_cached_family`,
+  `case_motive_cached_family`, `checked_component_result_sorts`,
+  `checked_block_result_sorts`, `template_elim_guard_sound_from_recovery`;
+  new lemmas `decomposed_plain_spine`, `opened_plain_return`;
+- proves `reannotated_plain_judgment` by induction on
+  `annotation_derivation`: no rule outputs `tUp` or `tUpA` on the result
+  spine, hence `reannotated_plain_result : annotation_derivation .. (ej_mfix
+  Γ Ξ source defs) -> forallb plain_result_def defs = true`;
+- restates the root with the trace (old and new in TO_REVIEW.md), removes
+  `elim_guard_correspondence`, adds `elim_guard_compatible_on allow :
+  guard_compatible_on allow` and `elim_guard_sound_on`, and reproves the
+  `Section Readback` lemmas under a boolean plainness hypothesis.
+
+It stops at a SECOND lemma made false by Prop <= Type, l.2999 of the
+original file, independent of the motive application:
+
+    chain_prop_flag : Chain Σ Γ A B -> A : tSort s -> B : tSort s' ->
+      Sort.is_propositional s = Sort.is_propositional s'
+
+fails in the cases `chain_raise` and `chain_lower`
+(`pcuic/theories/PCUICConversionChain.v` l.13). It feeds
+`assigned_prop_flag` (l.3023: the propositional status of the type of a
+subject does not depend on the type assigned), `erased_code_prop_flag`
+(l.3265) and the whole comparison l.3380 to 4780 ending in
+`copied_model_view_aligned` (l.4779) and `align_checked_pair` (l.4981),
+which give the premise `model_views` of
+`template_elim_guard_sound_from_recovery`: the candidate block and the
+generated reference block, having the same nameless annotation skeleton,
+have the same `model_sort_view`.
+
+HAND. These statements are false for arbitrary typed terms: `t : A : Prop`
+also has `t : tUp sProp (sType u) A : Type` by `type_Raise`, and
+`model_sort_view` (`guard/Elimination/PCUIC/PCUICFixElimGuard.v` l.99)
+records the propositional flag of EVERY sort cache in the term (`tProd`,
+`tLambda`, `tApp` codomain sorts, `psort`, `tProj`), while the skeleton
+forgets them. An application node whose cache is `tUp sProp (sType u) B0`
+with `sb = sType u` has the same skeleton and the other flag. The
+plain spine restriction does not reach these caches, and a syntactic "no
+lift" restriction is not true of reannotated caches (they are copies of
+inferred types, which may contain lifts coming from the context).
+
+MACHINE (diagnostic, reverted): with only the two lift cases of
+`chain_prop_flag` admitted, the whole patched file compiles
+(`BUILD OK safechecker (1 compiled) 11:34:40`). So `chain_prop_flag` is the
+only red point left in the file after the patch.
+
+### 4. Smallest restatement, for a ruling
+
+What is missing is a principal flag theorem: in the output of
+`annotation_derivation`, every sort cache read by `model_sort_view` is the
+sort INFERRED for the cached type (true by construction: `annotate_App`,
+`annotate_Lambda`, `annotate_Prod`, `annotate_Case` copy what `ej_sort` /
+`ej_product` return), and two such principal annotations of terms with the
+same skeleton, typed in contexts related by `normal_ctx_move`, carry the
+same flags. The second half needs "the inferred sort has the least family"
+(if `A : tSort s` is the inferred sorting and `A : tSort s'` is any other,
+`leq_sort s s'`, so `s'` propositional implies `s` propositional), which is
+the bidirectional principality statement at sorts. It has to hold on BOTH
+sides of `align_checked_pair`: the reannotated `defs` and the generated
+reference block, which is produced by the guard and is not the output of
+`annotation_derivation`; either the generator is shown to emit least
+flags, or the comparison is weakened.
+
+Three ways out, for the owner:
+
+(a) `model_sort_view` compares flags only where the PCUIC guard reads them.
+    Changing it is an executable change of the PCUIC guard: excluded by the
+    rules of this session.
+(b) Keep the functions, prove the principal flag theorem for reannotated
+    terms and for the generated reference, then apply the patch. Large:
+    `chain_prop_flag` becomes one directional (`leq`), and the section
+    l.2985 to 4780 must be redone with "least flag" in place of "the flag".
+(c) Drop the Template soundness of the elimination guard on this branch
+    (keep completeness `C.elim_guard_acceptance_complete`, which is
+    unaffected, and the PCUIC side `elim_guard_checker_correct`, which the
+    set model uses), and state soundness as the conditional theorem the
+    patch already proves: `template_elim_guard_sound_from_recovery` with
+    the premise `model_views` left to the caller.
+
+### 5. Third finding: the tests file is red on its own
+
+MACHINE. `TemplateFixElimGuardTests.v` l.430 to 433, before it imports the
+correctness file: `exact (conv_beta typing Σ cx .. judgeY codsort preturn
+argX lambdatyped)` no longer checks, because commit f151cdc11 "Option A
+(beta only)" gave `conv_beta` (`pcuic/theories/PCUICCumulativitySpec.v`
+l.1463) eight premises (the four of the redex at the application's
+annotations, then the same four at the lambda's own annotations). Passing
+the four available proofs twice does not typecheck as is. With that step
+admitted in the scratch copy, the rest of l.1 to 527 compiles. Not
+repaired here.
+
+### 6. Option A fixpoint premise, in the light of the ruling
+
+Question: do reannotated fix bodies have leading lambda annotations equal
+(or equal up to `tUp`) to the fix type's product domains, to the depth each
+guard reads, so that domain agreement can be obtained inside the set model
+guard soundness instead of in `type_Fix`?
+
+READ. No, on both counts.
+
+- Reannotation does not produce syntactic agreement.
+  `TemplateBidirectional.annotation_derivation`: `annotate_mfix_cons` sorts
+  the type (`ej_sort Γ rd.dtype d.(dtype) d.(dsort)`) and CHECKS the body
+  (`ej_check (Γ,,,Ξ) rd.dbody d.(dbody) (lift0 #|Ξ| d.(dtype))`);
+  `annotate_check` is inference followed by one conversion test;
+  `annotate_Lambda` takes the domain from the raw Template lambda's own
+  annotation. So the lambda domains of a reannotated body are the user's
+  domains, convertible to the product domains of the type, not equal:
+  `Fixpoint f (n : nat) : T := fun (n : id nat) => ..` reannotates with
+  `id nat` against `nat`. Agreement up to conversion is what the trace
+  gives, and turning it into the membership the Aczel reading needs is
+  product injectivity plus soundness of conversion in the model.
+- The set model guard soundness has no trace. Its interface is
+  `semantic_guard_sound_with_induction`
+  (`setmodel/theories/SetModelGuardSpecification.v` l.138): `sgs_fix`
+  receives `fix_prems Σ g Γ mfix` (`setmodel/theories/Core/ModelSound.v`
+  l.2219), that is the premises of `type_Fix` under the model's induction
+  hypothesis, for ANY PCUIC block reached by the induction on a typing
+  derivation. PCUIC typing derivations are not reannotation outputs
+  (substitution instances, reducts, the generated reference blocks), and
+  `GuardShape` (`setmodel/theories/Inductive/GuardShape.v`) only fixes the
+  obligation list and excludes cofixpoints. The guard's own view of the
+  block (`def_shape_lk`, `strip_lambdas`, `relprods`) is read on that
+  arbitrary block. The reannotation relation lives on the Template side
+  (`safechecker`), which the model does not see.
+
+READ plus HAND. What the model can use is exactly `fix_prems`, and its last
+component is already a per guard typing channel:
+`All (on_obligation ..) (guard_obligations Σ mfix)`, the existing class
+field (`pcuic/theories/PCUICGuard.v` l.15, premise of `type_Fix` at
+`PCUICTyping.v` l.521, transport laws in `PCUICGuardObligations.v`,
+induction hypothesis included in `fix_prems`). An obligation is
+`Γ ,,, ob_ctx ⊢ ob_term : ob_type` in closed form. The four judgments of
+the proposed walk (`Δ ⊢ A : tSort s1`, `Δ' ⊢ tRel 0 : lift0 1 AL`,
+`Δ' ⊢ BL : tSort s2L`, `Δ' ⊢ b' : BL`) are of that form, with the
+recursive calls abstracted as the structural guard already does in
+`def_obligations` (`guard/Structural/Checker/PCUICFixShape.v` l.455 to
+490). So the class change can be avoided WITHOUT the reannotation fact:
+each guard appends its domain obligations, to its own depth `m`, to its
+`guard_obligations`; `type_Fix`, `conv_Fix` and the class stay as they
+are; the model reads them from `fix_prems` in `uncn_lambdas`.
+
+What would have to be proved for that route:
+1. per guard, the transport laws of `GuardObligationsCorrect` for the
+   enlarged list (for the structural guard this is the fuelled
+   `dom_obligations` lemma of the previous section with `n` read off
+   `def_shape`; for replay and nested list, depth `S rarg`);
+2. that the bodies' reference to the block (`fix_context`) fits the closed
+   form of `on_obligation`, whose context is `Γ` alone: the walk's
+   judgments mention only the type's domains and the lambda annotations up
+   to the last one, `b' : BL`, which sees the recursive calls and must be
+   abstracted like the existing branch obligations (HAND, not checked);
+3. on the Template side, `TemplateGuardObligations` (l.184) for each guard:
+   an accepted typed block has typed obligations. This is where the user's
+   remark helps: for a reannotated block the domain obligation follows from
+   the `annotate_check` conversion and product injectivity
+   (`DeepTypeCtorInjStatement` is a hypothesis there). But the class is
+   stated over arbitrary typed blocks, without trace, like
+   `TemplateGuardCorrespondence`; it would have to be consumed through a
+   reannotation version, as in 1 above. For an arbitrary typed block the
+   obligation is derivable too, by inversion of the body typing and
+   product injectivity, so the trace is a convenience, not a need;
+4. on the model side, the restatement of `uncn_lambdas` with semantic
+   obligations for an arbitrary `m` (unchanged from the previous section).
+
+Assessment: the reannotation ruling does not remove the premise; the
+existing `guard_obligations` field probably removes the need for
+`guard_depth`. The open risk is point 2 and the producers of typing
+derivations (every place that builds `type_Fix` must now supply the larger
+list, which is what the class laws are for). Not implemented, not compiled.
