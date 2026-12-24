@@ -774,8 +774,8 @@ Rocq4All (fast) (see the [performance table](#checker-performance-title)).
 Closing this gap is a matter of proof effort: the remaining optimisations of
 the fast checker have to be proven correct.
 
-The optional fast conversion shortcut (`ROCQ4ALL_FAST_CONVERSION=1` or
-`=direct`, off by default) is proved sound for every implementation of its
+The fast conversion shortcut (on by default in direct mode;
+`ROCQ4ALL_FAST_CONVERSION=1` schedules it, `=0` disables it) is proved sound for every implementation of its
 memo primitives (`FastConversion.primitives` in
 `TemplateLNFastConversion.v`): a memo entry carries a proof of conversion
 (or of head reduction) for its whole key, declaration scope included, and an
