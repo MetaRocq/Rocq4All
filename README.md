@@ -774,6 +774,25 @@ Rocq4All (fast) (see the [performance table](#checker-performance-title)).
 Closing this gap is a matter of proof effort: the remaining optimisations of
 the fast checker have to be proven correct.
 
+The optional fast conversion shortcut (`ROCQ4ALL_FAST_CONVERSION=1` or
+`=direct`, off by default) is proved sound for every implementation of its
+memo primitives (`FastConversion.primitives` in
+`TemplateLNFastConversion.v`): a memo entry carries a proof of conversion
+(or of head reduction) for its whole key, declaration scope included, and an
+entry is used only after proved Rocq comparisons of that key with the
+request, so a table bug, a stale scope or a hash collision can only cause a
+recomputation. The OCaml tables of `Ln_argument_memo.Fast` that replace these
+primitives remain trusted for three things: physical equality (`==`) of
+terms, contexts, declarations and universe comparisons implies their
+equality; every entry they return was produced by the Rocq `certify`
+callback and is never built in OCaml (enforced by code review, not by the
+OCaml types, since proofs are erased); and their polymorphic types are such
+that every other result is the result of the computation they were given.
+Extraction is trusted as for the rest of the checker. Independently, the
+native integer glue of `Syntax_sharing.inst_rel`, which replaces
+`TemplateSyntaxSharing.syntax_inst_rel` (specification
+`syntax_inst_rel_exact`), is not proved and remains trusted.
+
 The checker is currently extracted to OCaml with Rocq's standard extraction,
 which is not verified and is therefore part of the trusted code base. The next
 step is to integrate the certified erasure of MetaRocq
