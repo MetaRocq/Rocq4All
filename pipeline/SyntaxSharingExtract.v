@@ -226,13 +226,25 @@ Extract Constant TemplateConversionPartial.TemplatePartial.p_apply_type =>
  "(fun head context body args -> Syntax_sharing.apply_type call_whnf action_bind lift_option (fun s t -> TemplateSyntaxSharing.shared_subst s Datatypes.O t) head context body args)".
 
 From MetaRocq.SafeChecker Require TemplateLNFastConversion.
-(* FastReplay covers exact depth comparisons and the two separate
-   reduction policies. The native implementation owns declaration scope,
-   key identity and budget accounting. *)
+(* The soundness theorems of FastConversion.Memo and FastCumul.CumulMemo
+   hold for every value of type [primitives]. Only the three functions of
+   the reference instance [native] are replaced. The native code returns
+   either a result of the given computation or an entry built by the Rocq
+   [certify] callback (polymorphic OCaml types, no Obj on results); Rocq
+   compares the whole key of every proposed entry, declaration scope
+   (ds, us) included, with the request before using it. *)
 (* Both scheduling branches are proved. The choice is fixed before
    any declaration creates its replay tables. *)
 Extract Constant TemplateLNFastConversion.FastConversion.direct => "Ln_argument_memo.direct_conversion".
 Extract Constant TemplateLNFastConversion.FastConversion.cache => "Ln_argument_memo.Fast.cache".
-Extract Constant TemplateLNFastConversion.FastConversion.remember => "Ln_argument_memo.Fast.remember".
-Extract Constant TemplateLNFastConversion.FastConversion.remember_head => "Ln_argument_memo.Fast.head".
-Extract Constant TemplateLNFastConversion.FastConversion.attempt => "Ln_argument_memo.Fast.attempt".
+Extract Constant TemplateLNFastConversion.FastConversion.native_memo => "Ln_argument_memo.Fast.remember".
+Extract Constant TemplateLNFastConversion.FastConversion.native_head => "Ln_argument_memo.Fast.head".
+Extract Constant TemplateLNFastConversion.FastConversion.native_attempt => "Ln_argument_memo.Fast.attempt".
+(* Physical equality implies equality, as for terms (compare_terms). *)
+Extract Constant TemplateLNFastConversion.FastConversion.native_same_declarations =>
+  "(fun x y -> if x == y then Some (Obj.repr ()) else None)".
+Extract Constant TemplateLNFastConversion.FastConversion.native_same_universes =>
+  "(fun x y -> if x == y then Some (Obj.repr ()) else None)".
+(* Physical equality of contexts implies equality, as for terms. *)
+Extract Constant TemplateLNFastConversion.FastConversion.context_physical_shortcut =>
+  "(fun g h r -> g == h || r ())".
