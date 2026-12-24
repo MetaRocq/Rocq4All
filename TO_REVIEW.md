@@ -19248,3 +19248,74 @@ the declared telescope), for fixpoint bodies (leading lambdas of each body
 against the products of its type, proposed as a second obligation list of
 `type_Fix`), and the restatement of `typed_singleton_unfold` on the model
 side.
+
+### After rebase on 30e3b7ddb
+
+State after the textual rebase of the Prop <= Type branch on
+`origin/fully-annotated-syntax` (30e3b7ddb), first compilation of the
+rebased tip. NO source file was changed by this repair: every incoming file
+of utils, common, pcuic, template, export, safechecker and pipeline compiles
+against the branch's spec as it is, with the single exception below. Changed
+statements (public or internal): NONE. Executable functions changed: NONE.
+No new Axiom, Admitted, Parameter or Extract Constant.
+
+Housekeeping only: 49 orphan object files (objects whose source was renamed
+or moved by the incoming commits, for instance
+`safechecker/theories/template-typechecker/GuardChecker/PCUICFixShape.vo`,
+now `guard/Structural/Checker/PCUICFixShape.v`) were removed from the
+untracked build tree, because they made `Require` ambiguous ("Required
+library PCUICFixShape matches several files in path").
+
+STOPPED FOR A RULING (not repaired, file left as it came):
+
+- File `guard/Elimination/Template/TemplateFixElimGuardCorrect.v`, line 1325:
+  `Local Lemma sort_family_leq φ s s' : leq_sort φ s s' -> Sort.to_family s = Sort.to_family s'.`
+  This statement is FALSE under the branch's spec: `leq_sort φ sProp (sType v)`
+  holds and the families are `fProp` and `fType`. Rocq error: "(in proof
+  sort_family_leq): Attempt to save an incomplete proof".
+- It is used (lines 1860 and 1874) in `typed_motive_application`, cases
+  `ma_up` and `ma_upA`, to show that an explicit lift `tUp s s' _` or
+  `tUpA _ s' _` around an application of the declared motive keeps the sort
+  family of the motive's target. From there: `motive_application_sort_family`
+  (l.1880), `typed_observed_motive_sort` (l.2052),
+  `declared_motive_cached_family`, `case_motive_cached_family`,
+  `checked_component_result_sorts` (l.2199), `checked_block_result_sorts`
+  (l.2452), `template_elim_guard_sound_from_recovery` (l.4894) and the root
+  `template_elim_guard_sound` (l.4969), then the instances
+  `elim_guard_correspondence` and `elim_guard_template_obligations`.
+- Why this is not a local proof repair: the executable PCUIC check
+  `PCUICFixElimGuard.check_result_sorts` (guard/Elimination/PCUIC/PCUICFixElimGuard.v
+  l.87) compares `Sort.is_propositional` of the target with that of the
+  result sort read from the declared type (`decompose_prod_decls`, which
+  looks through `tUp` and returns the SOURCE sort) and with the `psort` of
+  the terminal match. The Template translation erases `tUp` and `tUpA`.
+  With Prop <= Type a typed PCUIC candidate can carry a lift from Prop to
+  Type that the Template side does not see: for a motive `P : I -> Prop`,
+  return predicate `tUp sProp (sType u) (P i)` with `psort = sType u`
+  (branches typed by `type_Raise`), or the head `tUpA _ (sType u) P`. Its
+  erasure is the one of the canonical eliminator, so the Template check
+  accepts, while `check_result_sorts sProp` compares `true` with `false` and
+  the PCUIC check rejects. So the root statement
+  `template_elim_guard_sound : ... TG.check_fix ds (trans_local Γ) (map template_erased_definition defs) = true -> PG.check_fix Σ Γ defs = true`
+  appears FALSE under the branch's spec whenever the inductive is allowed to
+  eliminate into Type. This counterexample is an analysis of the statements;
+  it was NOT machine checked.
+- Possible rulings (none applied): (a) change the executable
+  `check_result_sorts` (and the sort flags of `model_sort_view`) so that a
+  result raised from Prop to Type is accepted or normalised; (b) restrict the
+  root theorem to candidates without a Prop to Type lift at the motive
+  application; (c) make the Template side see the lift.
+- Consequence for the build: `TemplateFixElimGuardCorrect.vo` and its only
+  dependent in the safechecker project, `guard/Elimination/Template/TemplateFixElimGuardTests.v`,
+  are not built. The pipeline does not require them. The files of `guard/`
+  hosted by the setmodel project that require it (`guard/Replay/Model/{ReplaySelection,LookupReplay,RepresentativeReplay,ReplayFallback,ClosedReplay}.v`,
+  `guard/Nested/Model/RecursorView.v`) are behind it.
+
+NOT VERIFIED: the part of `guard/` that is compiled by the setmodel project
+(`make -C setmodel guard`: the `*/Instance`, `*/Model`, `*/Semantics` and
+`*/Regressions` directories, 43 files plus 25 tests). It needs the set model
+objects, and the set model was never adapted to this branch (see "Set model
+stage (session one): NOT DONE, design check negative"). The parts of `guard/`
+compiled by the pcuic project (4 files) and by the safechecker project (51
+files: `*/Checker`, `*/Template`, `Tests/Checker`, `Tests/Irrelevant`,
+`Unchecked/Boundary`) are compiled, all green except the two files above.

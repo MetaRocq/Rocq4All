@@ -4374,3 +4374,34 @@ two); whether `guard_depth` should rather be a list returned for the block
 does today); the fallback if the class change is refused is option 1 with
 the structural guard restricted to `nrest = 0`, which rejects accumulator
 style definitions.
+
+## After rebase, session one
+
+Base 30e3b7ddb, tip before this session dea170891. First compilation of the
+rebased branch. No source file changed.
+
+- utils, common, pcuic, template, export, pipeline: green without any repair.
+- safechecker: green except one chain. First (and only) red file and line:
+  `guard/Elimination/Template/TemplateFixElimGuardCorrect.v`, line 1325,
+  `sort_family_leq` (`leq_sort φ s s' -> Sort.to_family s = Sort.to_family s'`),
+  false under Prop <= Type. It feeds the root `template_elim_guard_sound`,
+  which appears false as stated (a Prop to Type lift at the motive
+  application is erased by the Template translation but rejected by
+  `check_result_sorts`). STOPPED for a ruling; details and possible rulings
+  in TO_REVIEW.md, "After rebase on 30e3b7ddb". Not built behind it:
+  `guard/Elimination/Template/TemplateFixElimGuardTests.v`.
+- guard: the files compiled by the pcuic project (4 of 4) and by the
+  safechecker project (49 of 51) are green. The files compiled by the
+  setmodel project (`make -C setmodel guard`) were NOT built: the set model
+  is not adapted to this branch.
+- Orphan objects of renamed sources must be removed after such a rebase
+  (49 here), otherwise `Require` is ambiguous.
+- Chain `chain.sh i69 i67`: pipeline tests `failures: 0`
+  (`natlit_tests: 447734 checks, 0 failures`), BINARY NEW, 38 ACCEPT,
+  VERDICTS SAME, ASSUM SAME 60, FIX DIFF. The fixture difference is two
+  fixtures absent from the baseline list `fix_rb.txt`:
+  `MutualProp32.ndjson ACCEPT` and `QuotProp32.ndjson DECLINED`; every
+  fixture present in the baseline has the same verdict.
+
+Remaining: the ruling on the Elim guard item; the setmodel hosted part of
+`guard/`; the fixpoint premise of Option A (unchanged).
