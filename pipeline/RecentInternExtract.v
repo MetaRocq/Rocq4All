@@ -16,5 +16,6 @@ Extract Inlined Constant Z.eqb => "( = )".
 Extract Inlined Constant Z.add => "( + )".
 Extraction Inline wrap.
 Extraction Inline probe.
+Extraction Inline Fix Fix_F local_search_step.
 Set Extraction Output Directory "extracted_recent".
-Extraction "recent_intern.ml" capacity slot intern slots_count bounded_recent local_search.
+Extraction "recent_intern.ml" capacity slot intern slots_count bounded_recent local_search Canonical.resolve Numbered.locate DirectSubst.hit.

@@ -140,6 +140,8 @@ Proof.
 Qed.
 End CastCheck.
 
+From MetaRocq.SafeChecker Require TemplateLNFastConversion.
+
 Module Folded.
 Import PCUICAst PCUICTyping.
 Import TemplateSyntaxEquality TemplateConversionPartial UntypedConversionSoundness.
@@ -200,29 +202,8 @@ Definition folded_delta Γ t other :=
   | None => t
   end.
 
-(** If two record projections have the same field, expose the record
-    on one side while retaining the other record's head. Always compare
-    the resulting terms in the original order. *)
-Definition projection_target t other :=
-  match t, other with
-  | Ast.tProj p x, Ast.tProj q y =>
-    match folded_constant x, folded_constant y with
-    | Some k, Some l =>
-      if ReflectEq.eqb p q && negb (ReflectEq.eqb k l) then Some l else None
-    | _, _ => None
-    end
-  | _, _ => None
-  end.
-
-Definition align_projection Γ t other :=
-  match projection_target t other with
-  | Some l =>
-    match guarded_eval declarations universes (fun c => ReflectEq.eqb c l) 96 Γ t with
-    | Some w => w
-    | None => t
-    end
-  | None => t
-  end.
+Definition projection_target := TemplateLNFastConversion.FastConversion.projection_target.
+Definition align_projection := TemplateLNFastConversion.FastConversion.align_projection declarations universes.
 
 (** When one definition has higher priority, stop unfolding as soon
     as the other head is exposed. Otherwise use the usual delta step. *)
@@ -287,85 +268,12 @@ Definition common_definition t u :=
   | _, _ => false
   end.
 
-(** A saturated projection can discard most of the receiver. If
-    the field itself takes arguments, compare those first when the
-    parameters and receiver coincide and the operands have matching
-    heads. As in the fast checker this only schedules reduction. *)
-Fixpoint matching_operands (xs ys : list Ast.term) :=
-  match xs, ys with
-  | [], [] => true
-  | x :: xs, y :: ys =>
-      (TemplateSyntaxEquality.eqb_template_term x y || same_spine_head x y) &&
-      matching_operands xs ys
-  | _, _ => false
-  end.
+Definition projected_field := TemplateLNFastConversion.FastConversion.projected_field.
+Definition prefer_projection := TemplateLNFastConversion.FastConversion.prefer_projection declarations.
 
-Fixpoint projected_field (same : bool) (xs ys : list Ast.term) (body : Ast.term)
-    {struct body} :=
-  match body with
-  | Ast.tLambda _ _ b =>
-      match xs, ys with
-      | x :: xs, y :: ys =>
-          projected_field (same && TemplateSyntaxEquality.eqb_template_term x y) xs ys b
-      | _, _ => false
-      end
-  | Ast.tCast b _ _ => projected_field same xs ys b
-  | Ast.tProj _ (Ast.tRel _) =>
-      match xs with [] => true | _ => negb (same && matching_operands xs ys) end
-  | _ => false
-  end.
-
-Definition prefer_projection t u :=
-  match t, u with
-  | Ast.tApp (Ast.tConst k _) xs, Ast.tApp _ ys =>
-      match template_lookup declarations k with
-      | Some (Ast.Env.ConstantDecl cb) =>
-          match cb.(Ast.Env.cst_body) with
-          | Some body => projected_field true xs ys body
-          | None => false
-          end
-      | _ => false
-      end
-  | _, _ => false
-  end.
-
-(** A constructor against a neutral record can be compared field by
-    field even when the neutral term has no constant head. Let the
-    untyped kernel determine whether record eta applies and generate
-    the projection obligations. *)
-Definition constructor_spine t :=
-  match t with Ast.tApp (Ast.tConstruct _ _ _) _ => true | _ => false end.
-
-(** A stuck match may hide a variable or a projection when its
-    scrutinee is a folded definition. When both sides are blocked
-    computations, let ordinary conversion choose the next step. *)
-Definition retry_application t other :=
-  match t with
-  | Ast.tApp (Ast.tConst name instance) args =>
-      constructor_spine other ||
-      match TemplateLNKernelSubstitution.quotient_eliminator declarations universes name instance with
-      | Some n => Nat.ltb n (length args)
-      | None => false
-      end
-  | _ => false
-  end.
-
-(** An eliminator can expose a constructor only after its major
-    premise reduces. In particular, keeping every definition folded
-    can leave a quotient lift blocked on a projected morphism. *)
-Definition retry_against Γ t other :=
-  if retry_application t other then
-    match guarded_eval declarations universes (fun _ => false) 128 Γ t with
-    | Some w => w
-    | None => t
-    end
-  else
-  if match t with Ast.tCase _ _ _ _ | Ast.tApp (Ast.tCase _ _ _ _) _ => true | _ => false end &&
-     match other with
-     | Ast.tRel _ | Ast.tProj _ _ | Ast.tApp (Ast.tProj _ _) _ => false
-     | _ => true
-     end
-  then t else reduce_projection true Γ t.
+Definition constructor_spine := TemplateLNFastConversion.FastConversion.constructor_spine.
+Definition retry_application := TemplateLNFastConversion.FastConversion.retry_application declarations universes.
+Definition retry_against := TemplateLNFastConversion.FastConversion.retry_against declarations universes.
 
 Definition compare_fields_with (family : bool) cmp Γ t u :=
   (* In a dependent family or relation a projected record may be reconstructed
@@ -678,11 +586,8 @@ Qed.
 Lemma align_projection_sound Γ t other :
   whnf_sound (Σ := Σ) Γ t (Some (align_projection declarations universes Γ t other)).
 Proof.
-  unfold align_projection.
-  destruct (projection_target t other) as [l|]; [|apply unchanged_sound].
-  destruct (guarded_eval declarations universes _ _ Γ t) as [w|] eqn:run.
-  - rewrite <- run. exact (proj1 (guarded_eval_sound wfΣ hInj hHeads hNorm hComparison translated _ _ Γ t)).
-  - apply unchanged_sound.
+  exact (TemplateLNFastConversion.FastConversion.align_projection_sound
+    wfΣ hInj hHeads hNorm hComparison translated Γ t other).
 Qed.
 
 Lemma align_delta_sound Γ t other :
@@ -707,13 +612,8 @@ Qed.
 Lemma retry_against_sound Γ t other :
   whnf_sound (Σ := Σ) Γ t (Some (retry_against declarations universes Γ t other)).
 Proof.
-  unfold retry_against.
-  destruct (retry_application declarations universes t other).
-  { destruct (guarded_eval declarations universes _ _ Γ t) as [w|] eqn:run; [|apply unchanged_sound].
-    rewrite <- run. exact (proj1 (guarded_eval_sound wfΣ hInj hHeads hNorm hComparison translated _ _ Γ t)). }
-  match goal with |- context [if ?c then _ else _] => destruct c end.
-  - apply unchanged_sound.
-  - apply reduce_projection_sound.
+  exact (TemplateLNFastConversion.FastConversion.retry_against_sound
+    wfΣ hInj hHeads hNorm hComparison translated Γ t other).
 Qed.
 
 Lemma expose_field_sound Γ t :
@@ -1019,10 +919,22 @@ Definition computed_literals t u :=
   | _, _ => false
   end.
 
+Definition computed_spine :=
+  TemplateLNNatShortcut.TemplateLNNatShortcut.computed_spine.
+
 Local Definition compare_local_types_with (context : unit -> Ast.Env.context)
     (locals : K.context) (actual expected : K.term) :=
   match unfolds with
   | R.ln_only _ =>
+      (* A direct success discharges the type comparison. On a decline
+         preserve the scheduled arguments, folded comparisons and their
+         registration policy, including for open arithmetic certificates. *)
+      (TemplateLNFastConversion.FastConversion.direct &&
+       (let t := K.close (length locals) actual in
+        let u := K.close (length locals) expected in
+        TemplateSyntaxEquality.eqb_template_term t u ||
+        negb (computed_spine (K.syntax actual) (K.syntax expected)) &&
+        TemplateLNFastConversion.FastCumul.try_cumul declarations universes (context tt) t u)) ||
       (* Reuse the delayed closing hint only after scheduling a comparison. *)
       let structured := TemplateLNNatShortcut.TemplateLNNatShortcut.structured_context declarations locals in
       let same_head :=
@@ -1050,6 +962,10 @@ Local Definition compare_local_types_with (context : unit -> Ast.Env.context)
       let t := K.close (length locals) actual in
       let u := K.close (length locals) expected in
       negb (TemplateSyntaxEquality.eqb_template_term t u) &&
+      (* A failed lazy comparison is inconclusive. Keep the existing
+         local probes and the cumulative checker available unchanged. *)
+      (TemplateLNFastConversion.FastConversion.try_conversion declarations universes
+         (context tt) t u ||
       (* A relation over a bundled type can expose projections directly.
          Compare the projected arguments before descending into the full
          instance through the local argument comparison. *)
@@ -1061,7 +977,7 @@ Local Definition compare_local_types_with (context : unit -> Ast.Env.context)
       ordinary && compare_type_arguments false (deep && negb (folded_relation_pair t u)) deep
         (if deep then 6 else if operand_redex then 2 else if same_head then 0 else if family then 9 else
           match budget with 0 => 6 | S _ => budget end)
-        (context tt) t u)
+        (context tt) t u))
   | _ => false
   end.
 
@@ -1121,6 +1037,8 @@ Local Definition different_spines (actual expected : K.term) :=
   Folded.different_spines (K.syntax actual) (K.syntax expected).
 
 Local Definition skip_registered actual expected :=
+  negb (TemplateLNFastConversion.FastConversion.direct &&
+    computed_spine (K.syntax actual) (K.syntax expected)) &&
   (different_spines actual expected || direct_relation actual expected) &&
   negb (TemplateLNNatShortcut.TemplateLNNatShortcut.linear_argument (K.syntax actual) ||
         TemplateLNNatShortcut.TemplateLNNatShortcut.linear_argument (K.syntax expected)).
@@ -1180,6 +1098,11 @@ Definition structural_types_with (context : unit -> Ast.Env.context)
     | Ast.tApp _ _, Ast.tApp _ _ => true
     | _, _ => false
     end) &&
+    (* Keep the argument fallback independent of the shared work
+       allowance. Use open syntax only to schedule this attempt. *)
+    ((negb (TemplateSyntaxEquality.eqb_template_term t u) &&
+      TemplateLNFastConversion.FastConversion.try_conversion declarations universes
+       (context tt) (K.close (length locals) actual) (K.close (length locals) expected)) ||
     (* Try the bounded argument comparison before descending under
        binders and unfolding projections on both sides. *)
     ((negb (TemplateSyntaxEquality.eqb_template_term t u ||
@@ -1207,7 +1130,7 @@ Definition structural_types_with (context : unit -> Ast.Env.context)
        for paired numeral computations deferred to arithmetic above. *)
     (negb (Folded.early_probe t u) &&
      Folded.folded_types declarations universes (context tt)
-       (K.close (length locals) actual) (K.close (length locals) expected)))
+       (K.close (length locals) actual) (K.close (length locals) expected))))
   | _ => false
   end.
 
@@ -2653,9 +2576,27 @@ Lemma compare_local_types_sound Γ B A sB sA :
 Proof.
   intros hB hA accepted.
   unfold compare_local_types, compare_local_types_with in accepted. destruct unfolds; try discriminate.
+  apply orb_true_iff in accepted as [first|accepted].
+  { apply andb_true_iff in first as [_ accepted].
+    apply orb_true_iff in accepted as [identical|accepted].
+    { rewrite K.read_context_length, !K.close_read in identical.
+      pose proof (TemplateLNFastConversion.FastConversion.same_sound
+        wfΣ hInj hHeads hNorm hComparison (trans_local Γ) _ _ identical eq_refl Γ B A eq_refl eq_refl eq_refl
+        (tSort sB) (tSort sA) hB hA (inl (inr (sB; (sA; (eq_refl, eq_refl)))))) as chain.
+      destruct chain as [chain]. exact (sq (PCUICArityRaise.raise_chain _ _ _ _ chain)). }
+    apply andb_true_iff in accepted as [_ accepted].
+    rewrite K.read_context_length, K.close_read_context, !K.close_read in accepted.
+    exact (TemplateLNFastConversion.FastCumul.try_cumul_sound
+      wfΣ hInj hHeads hNorm hComparison translated Γ B A sB sA hB hA accepted).
+  }
   apply andb_true_iff in accepted as [_ accepted].
   apply andb_true_iff in accepted as [_ accepted].
   rewrite K.read_context_length, K.close_read_context, !K.close_read in accepted.
+  apply orb_true_iff in accepted as [fast|accepted].
+  { pose proof (TemplateLNFastConversion.FastConversion.try_conversion_sound
+      wfΣ hInj hHeads hNorm hComparison translated _ _ _ fast eq_refl Γ B A eq_refl eq_refl eq_refl
+      (tSort sB) (tSort sA) hB hA (inl (inr (sB; (sA; (eq_refl, eq_refl)))))) as chain.
+    destruct chain as [chain]. exact (sq (PCUICArityRaise.raise_chain _ _ _ _ chain)). }
   apply orb_true_iff in accepted as [first|accepted].
   { apply andb_true_iff in first as [_ folded].
     pose proof (Folded.folded_types_sound
@@ -2681,6 +2622,12 @@ Proof.
   apply andb_true_iff in accepted as [_ accepted].
   rename accepted into compared.
   rewrite K.read_context_length, K.close_read_context, !K.close_read in compared.
+  apply orb_true_iff in compared as [fast|compared].
+  { apply andb_true_iff in fast as [_ fast].
+    pose proof (TemplateLNFastConversion.FastConversion.try_conversion_sound
+      wfΣ hInj hHeads hNorm hComparison translated _ _ _ fast eq_refl Γ B A eq_refl eq_refl eq_refl
+      (tSort sB) (tSort sA) hB hA (inl (inr (sB; (sA; (eq_refl, eq_refl)))))) as chain.
+    destruct chain as [chain]. exact (sq (PCUICArityRaise.raise_chain _ _ _ _ chain)). }
   rewrite Bool.orb_comm in compared. apply orb_true_iff in compared as [folded|compared].
   { apply andb_true_iff in folded as [_ folded].
     pose proof (Folded.folded_types_sound

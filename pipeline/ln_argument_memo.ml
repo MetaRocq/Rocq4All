@@ -247,7 +247,7 @@ let share_evaluation cache fuel ctx term run =
    any depth covering all the calls it made. Include unsuccessful
    branches and hits in the demand. A computation that reached zero
    still has an exact entry, but must never contribute to a replay at
-   a different depth. This hook is specific to folded_compare. *)
+   a different depth. *)
 module Pairs = Hashtbl.Make (struct
   type t = Ast.Env.context * Ast.term * Ast.term
   let equal (ctx, t, u) (other, x, y) =
@@ -402,4 +402,173 @@ module Binder_leaf = struct
                Answers.replace exhausted key (if Answers.mem exhausted key then 2 else 1)
            | _ -> ());
           result
+end
+
+(* Every client of try_conversion uses the same projection ordering.
+   A scope holds at most one environment and universe comparator at a
+   time. A change of either, or of staging, discards the old tables.
+   Direct mode gives each root its own work allowance, so an expensive
+   comparison cannot disable conversion for the rest of the declaration. *)
+let direct_conversion = Sys.getenv_opt "ROCQ4ALL_FAST_CONVERSION" = Some "direct"
+let fast_conversion = direct_conversion || Sys.getenv_opt "ROCQ4ALL_FAST_CONVERSION" = Some "1"
+let fast_capacity = 16_384
+let fast_remaining = ref fast_capacity
+
+module Fast = struct
+  module Heads = Hashtbl.Make (struct
+    type t = Ast.Env.context * Ast.term
+    let equal (g,t) (h,u) = t == u && Context_evidence.Context.equal g h
+    let hash (_,t) = Syntax_sharing.hash t
+  end)
+
+  type tables = {
+    comparisons : bool Table.t;
+    proved : int Pairs.t;
+    core : Ast.term Heads.t;
+    delta : Ast.term Heads.t;
+  }
+  let create () =
+    { comparisons = Table.create 32; proved = Pairs.create 32; core = Heads.create 16; delta = Heads.create 16 }
+
+  let current = ref None
+  let () =
+    if fast_conversion then Whnf_memo.on_scope_end (fun () ->
+      current := None; fast_remaining := fast_capacity)
+
+  let tables ds us =
+    let d = Obj.repr ds and v = Obj.repr us and s = !Whnf_memo.staging in
+    match !current with
+    | Some (e,w,z,t) when d == e && v == w && Whnf_memo.same_staging s z -> t
+    | _ ->
+        let t = create () in
+        current := Some (d,v,s,t);
+        t
+
+  (* These are the two fixed, total reduction functions in FastConversion.
+     The output can be unchanged. Never reuse core for a delta step. *)
+  let head ds us unfold ctx t run =
+    match !Whnf_memo.active with
+    | None -> run ()
+    | Some _ when not fast_conversion -> run ()
+    | Some _ ->
+        let tables = tables ds us in
+        let tab = if unfold then tables.delta else tables.core in
+        let key = ctx,t in
+        let store answer () =
+          if Heads.length tab >= 2 * fast_capacity then Heads.clear tab;
+          Heads.replace tab key answer
+        in
+        let check old fresh () =
+          if not (Context_evidence.Context.same_term old fresh) then
+            failwith "LN conversion head replay mismatch"
+        in
+        Ln_replay_policy.replay (Heads.find_opt tab key) !Whnf_memo.check
+          run store (fun () -> ()) check (fun answer () -> answer) ()
+
+  type cache = {
+    answers : bool Table.t;
+    positive : int Pairs.t;
+    mutable caller : (Datatypes.nat * int) option;
+    mutable required : int;
+    mutable remaining : int;
+    mutable failures_left : int;
+  }
+  let direct_capacity = 65_536
+  let failure_limit = 128
+  let start tables remaining =
+    { answers = tables.comparisons; positive = tables.proved;
+      caller = None; required = 0; remaining; failures_left = failure_limit }
+
+  (* Exact fuel, ordered pair and context. A completed false only
+     replays a declined probe. Exceptions and cutoffs publish no answer. *)
+  let exact c fuel ctx t u run =
+    let key = fuel,ctx,t,u in
+    let compute () =
+      if c.remaining <= 0 then raise Folded_limit;
+      c.remaining <- c.remaining - 1;
+      let answer = run () in
+      c.failures_left <- c.failures_left + (if answer then 1 else -1);
+      if c.failures_left <= 0 then raise Folded_limit;
+      answer
+    in
+    let store answer () = Table.replace c.answers key answer in
+    let check old fresh () =
+      if old <> fresh then failwith "LN conversion replay mismatch"
+    in
+    Ln_replay_policy.replay (Table.find_opt c.answers key) !Whnf_memo.check
+      compute store (fun () -> ()) check (fun answer () -> answer) ()
+
+  (* Direct comparisons only observe whether fuel is zero. Every recursive
+     request gets the predecessor. Record one plus the largest child
+     requirement, including failed alternatives. A zero-fuel visit or an
+     exact hit without a known requirement makes all its ancestors exact.
+     Only successful comparisons with enough depth enter the second table.
+     See FastReplay.completed_exact. *)
+  let remember c fuel ctx t u run =
+    if not direct_conversion then exact c fuel ctx t u run else
+    let parent = c.caller and previous = c.required in
+    let depth = match parent with
+      | None -> depth_of 0 fuel
+      | Some (Datatypes.S n, d) when n == fuel -> d - 1
+      | Some _ -> invalid_arg "direct comparison did not descend by one"
+    in
+    let key = ctx,t,u in
+    let observe need =
+      c.caller <- parent;
+      c.required <- match parent with
+        | None -> 0
+        | Some _ -> max previous (need + 1)
+    in
+    let compute () =
+      if c.remaining <= 0 then raise Folded_limit;
+      c.remaining <- c.remaining - 1;
+      c.caller <- Some (fuel,depth);
+      c.required <- 1;
+      match run () with
+      | answer ->
+          let need = c.required in
+          observe need;
+          c.failures_left <- if answer then min failure_limit (c.failures_left + 1)
+                             else c.failures_left - 1;
+          if c.failures_left <= 0 then raise Folded_limit;
+          if answer && need <= depth then Pairs.replace c.positive key need
+          else Table.replace c.answers (fuel,ctx,t,u) answer;
+          answer
+      | exception e ->
+          c.caller <- parent;
+          c.required <- previous;
+          raise e
+    in
+    let hit need answer =
+      if !Whnf_memo.check && compute () <> answer then
+        failwith "direct comparison replay mismatch";
+      observe need;
+      answer
+    in
+    match Pairs.find_opt c.positive key with
+    | Some need when need <= depth -> hit need true
+    | _ ->
+        match Table.find_opt c.answers (fuel,ctx,t,u) with
+        | Some answer -> hit (depth + 1) answer
+        | None -> compute ()
+
+  let attempt ds us run =
+    fast_conversion &&
+    let scoped = Stdlib.Option.is_some !Whnf_memo.active in
+    (* Charge all speculative conversion roots to the same declaration.
+       Exhaustion only declines the shortcut. Outside a declaration the
+       standalone entry point still has its own bounded allowance. *)
+    let left = if scoped then !fast_remaining
+               else if direct_conversion then direct_capacity else fast_capacity in
+    left > 0 &&
+    let tab = if scoped then tables ds us else create () in
+    if direct_conversion &&
+       Table.length tab.comparisons + Pairs.length tab.proved >= direct_capacity then begin
+      Table.clear tab.comparisons;
+      Pairs.clear tab.proved
+    end;
+    let c = start tab left in
+    let result = try run c with Folded_limit -> false in
+    if scoped then fast_remaining := c.remaining;
+    result
 end

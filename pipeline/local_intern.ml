@@ -17,7 +17,7 @@ let first hash mask =
   let mixed = hash * multiplier in
   (mixed lxor (mixed lsr 31)) land mask
 
-let create ~hash ~same ~outside =
+let create_probed ~hash ~same ~outside =
   let initial = Array.make 1024 None in
   let slots = ref initial and used = ref 0 in
   let clear () =
@@ -48,8 +48,103 @@ let create ~hash ~same ~outside =
   in
   let next i = (i+1) land (Array.length !slots - 1) in
   let search = Recent_intern.local_search same get insert next in
-  fun node ->
+  let intern node =
     if not !active then outside node else (
       if 3 * !used >= 2 * Array.length !slots then grow ();
       let capacity = Array.length !slots in
       search node (first (hash node) (capacity-1)) (capacity-1) ())
+
+  in
+  (* The builder allocates only the completed application. It must not
+     call the interner or run a transformation while a slot is reserved. *)
+  let probe h matches build =
+    if not !active then outside (build ()) else (
+      if 3 * !used >= 2 * Array.length !slots then grow ();
+      let mask = Array.length !slots - 1 in
+      Ln_replay_policy.AppSpine.probe get next matches build
+        (fun i x -> insert i x ()) (first h mask) mask)
+  in intern, probe
+
+let create ~hash ~same ~outside = fst (create_probed ~hash ~same ~outside)
+
+(* Give each new representative a number in the insertion path itself.
+   The numbers live beside the slots: the serialized term representation,
+   structural equality and all syntax summaries are independent of them.
+   A number is meaningful only in the interner that issued it. *)
+(* Inline IDs need 23 summary bits plus a positive counter. Never use
+   serialized IDs as evidence of equality. Prefer direct reads when both
+   experiments are explicitly requested. *)
+let inline_ids = enabled && Sys.word_size = 64 &&
+  Sys.getenv_opt "ROCQ4ALL_INLINE_IDS" = Some "1"
+let numbered = enabled && not inline_ids && Sys.getenv_opt "ROCQ4ALL_INTERN_IDS" = Some "1"
+
+let numbered_table ~limit ~hash ~same ~outside =
+  let initial = Array.make 1024 None and original = Array.make 1024 0 in
+  let slots = ref initial and numbers = ref original in
+  let used = ref 0 and fresh = ref 0 in
+  (* Do not recycle IDs, even on eviction or exceptional scope exit.
+     Once the counter is exhausted, callers use their physical keys. *)
+  let clear () =
+    if !used > 0 then (
+      Array.fill initial 0 (Array.length initial) None;
+      slots := initial; numbers := original; used := 0)
+  in
+  resets := clear :: !resets;
+  let grow () =
+    let size = 2 * Array.length !slots in
+    if size > limit then clear () else (
+      let table = Array.make size None and ids = Array.make size 0 in
+      let mask = size - 1 in
+      let rec put entry id i =
+        if table.(i) == None then (table.(i) <- entry; ids.(i) <- id)
+        else put entry id ((i + 1) land mask)
+      in
+      Array.iteri (fun i -> function
+        | None -> ()
+        | Some x as entry -> put entry (!numbers).(i) (first (hash x) mask)) !slots;
+      slots := table; numbers := ids)
+  in
+  let get i = (!slots).(i) in
+  let next i = (i + 1) land (Array.length !slots - 1) in
+  let locate = Recent_intern.Numbered.locate same get next in
+  let rec position x =
+    let mask = Array.length !slots - 1 in
+    match locate x (first (hash x) mask) mask with
+    | None -> -1
+    | Some i when get i == None && 3 * !used >= 2 * Array.length !slots ->
+        (* Evict only for an insertion, never while reading a live ID. *)
+        grow (); position x
+    | Some i ->
+        if get i == None then (
+          let id = !fresh in
+          if id = max_int then (!numbers).(i) <- -1
+          else (incr fresh; (!numbers).(i) <- id);
+          (!slots).(i) <- Some x;
+          incr used);
+        i
+  in
+  let intern x =
+    if not !active then outside x else
+    let i = position x in
+    if i < 0 then x else match get i with Some node -> node | None -> x
+  in
+  let id x =
+    if not !active then -1 else
+    (* A deserialized root can enter the arena here without any rewrite
+       of the imported DAG. Its children still require exact matches. *)
+    let i = position x in if i < 0 then -1 else (!numbers).(i)
+  in
+  intern, id
+
+let create_with_ids ~hash ~same ~outside =
+  if numbered then numbered_table ~limit:2097152 ~hash ~same ~outside
+  else create ~hash ~same ~outside, (fun _ -> -1)
+
+
+let create_for_syntax ~hash ~same ~outside =
+  if numbered then
+    let intern, id = numbered_table ~limit:2097152 ~hash ~same ~outside in
+    intern, id, (fun _ _ build -> intern (build ()))
+  else
+    let intern, probe = create_probed ~hash ~same ~outside in
+    intern, (fun _ -> -1), probe

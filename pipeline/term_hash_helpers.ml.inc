@@ -23,7 +23,7 @@ let cached_hash = function
 | Rocq_tArray(h,s,_,_,_,_) -> h
 | Rocq_tNat(h,s,_,_) -> h
 | Rocq_tStr(h,s,_,_,_) -> h
-let cached_metadata = function
+let cached_word = function
 | Rocq_tRel(h,s,_) -> s
 | Rocq_tVar(h,s,_) -> s
 | Rocq_tEvar(h,s,_,_) -> s
@@ -47,6 +47,14 @@ let cached_metadata = function
 | Rocq_tNat(h,s,_,_) -> s
 | Rocq_tStr(h,s,_,_,_) -> s
 
+(* The low bits are stable across modes, imports and declaration scopes.
+   InlineId.unpack and summary_fits in RecentIntern.v justify the split.
+   A hit in the interner keeps the old representative and its ticket.
+   Reserving skipped numbers avoids a second allocation or mutation. *)
+let cached_id_shift = 23
+let cached_metadata t = cached_word t land ((1 lsl cached_id_shift) - 1)
+let cached_direct_id t = (cached_word t lsr cached_id_shift) - 1
+let cached_fresh_id = ref 0
 let cached_summary t = let payload=(cached_metadata t) lsr 2 in if payload=0 then -1 else if payload=1 then max_int else payload-2
 (* Two low bits describe the exact dispatch traversal; the upper payload is
    0 for noncanonical spines, 1 for unknown range, or cutoff+2. Cutoffs are
@@ -54,7 +62,13 @@ let cached_summary t = let payload=(cached_metadata t) lsr 2 in if payload=0 the
 let cached_literal_flags t=(cached_metadata t) land 3
 let cached_demand_literal t = cached_literal_flags t land 1 <> 0
 let cached_demand_constant t = cached_literal_flags t land 2 <> 0
-let cached_pack_summary summary flags = ((if summary<0 then 0 else if summary=max_int then 1 else summary+2) lsl 2) lor flags
+let cached_pack_summary summary flags =
+ let bits = ((if summary<0 then 0 else if summary=max_int then 1 else summary+2) lsl 2) lor flags in
+ if Local_intern.inline_ids && !Local_intern.active &&
+    !cached_fresh_id < (max_int lsr cached_id_shift) then (
+   incr cached_fresh_id;
+   (!cached_fresh_id lsl cached_id_shift) lor bits)
+ else bits
 (* -1: noncanonical application spine; max_int: conservatively unknown range.
    Otherwise the integer is the exact least supportedness cutoff.  Oversized
    ranges are never truncated into a positive answer: the getter falls back. *)
@@ -80,9 +94,9 @@ let rec cached_syntax_below bound = function
  | _ when bound=0 -> true
  | Datatypes.O -> false
  | Datatypes.S k -> cached_syntax_below (bound-1) k
-let cached_supported k term compute =
+let cached_supported reference k term =
  let summary=cached_summary term in
- if summary<0 then false else if summary=max_int then compute() else cached_syntax_below summary k
+ if summary<0 then false else if summary=max_int then reference k term else cached_syntax_below summary k
 let hash_mix a b = ((a * 65599) lxor b) land max_int
 let hash_meta = Hashtbl.hash
 let hash_list init xs = Stdlib.List.fold_left(fun h t->hash_mix h(cached_hash t))init xs
@@ -202,9 +216,12 @@ let cached_bounded node =
  let recent = Weak.get cached_recent_nodes (Recent_intern.slot h) in
  cached_probe node h (cached_first h) recent ()
 
-let cached_intern_exact =
- Local_intern.create ~hash:cached_hash ~same:cached_same_node
+let cached_intern_exact, cached_table_id, cached_probe_app =
+ Local_intern.create_for_syntax ~hash:cached_hash ~same:cached_same_node
    ~outside:(if cached_probe_enabled then cached_bounded else cached_reference)
+
+let cached_intern_id =
+ if Local_intern.inline_ids then cached_direct_id else cached_table_id
 
 (* The bounded structural hash of a Peano index loses its value once the
    successor chain exceeds the traversal limit. Reuse the support bound
@@ -212,6 +229,13 @@ let cached_intern_exact =
    the interner checks the complete index before reusing a node. *)
 let cached_index_mode = Sys.getenv_opt "ROCQ4ALL_NATIVE_INDICES"
 let cached_small_rels = Array.make 1025 None
+(* This table is indexed by the exact successor bound. Do not construct
+   entries on speculative lookups or bypass the index audit. *)
+let cached_relative bound =
+  if bound > 0 && bound < Array.length cached_small_rels &&
+     cached_index_mode <> Some "0" && cached_index_mode <> Some "check"
+  then cached_small_rels.(bound) else None
+
 let cached_Rocq_tRel x =
   let bound = cached_syntax_rel 1 x in
   let intern () =
@@ -223,7 +247,7 @@ let cached_Rocq_tRel x =
   then intern ()
   else match cached_small_rels.(bound) with
   | Some node ->
-      if cached_index_mode = Some "check" && node <> intern () then
+      if cached_index_mode = Some "check" && not (cached_same_node node (intern ())) then
         failwith "native relative index mismatch";
       node
   | None ->
@@ -244,6 +268,48 @@ let cached_Rocq_tProd n a b = cached_intern_exact ( Rocq_tProd(hash_mix(hash_mix
 let cached_Rocq_tLambda n a b = cached_intern_exact ( Rocq_tLambda(hash_mix(hash_mix(hash_mix 7(hash_meta n))(cached_hash a))(cached_hash b),cached_pack_summary ((cached_syntax_join (cached_summary a) (cached_syntax_under 1 (cached_summary b)))) (0),n,a,b))
 
 let cached_Rocq_tLetIn n a b c = cached_intern_exact ( Rocq_tLetIn(hash_mix(hash_mix(hash_mix(hash_mix 8(hash_meta n))(cached_hash a))(cached_hash b))(cached_hash c),cached_pack_summary ((cached_syntax_join (cached_syntax_join (cached_summary a) (cached_summary b)) (cached_syntax_under 1 (cached_summary c)))) (cached_literal_flags a lor cached_literal_flags c),n,a,b,c))
+
+(* A nested mapping borrows the suffix above [top]. Each slice starts
+   with its rigid head. Only publish the final slice to the callbacks
+   after every recursive transformation has returned. Neither callback
+   transforms terms or calls the interner. *)
+let cached_map_rigid =
+ let data = ref [||] and top = ref 0 and base = ref 0 and code = ref 0 in
+ Local_intern.resets := (fun () -> data := [||]; top := 0) :: !Local_intern.resets;
+ let read i = (!data).(i) in
+ let matches = function
+   | Rocq_tApp(h,_,g,ys) when h = !code && g == read !base ->
+       Ln_replay_policy.AppSpine.matches_from (==) read !top (!base+1) ys
+   | _ -> false in
+ let rec collect i tail summary flags =
+   if i = !base then Rocq_tApp(!code,cached_pack_summary summary flags,read i,tail)
+   else let x = read i in
+     collect (i-1) (x::tail) (cached_syntax_join summary (cached_summary x))
+       (flags lor cached_literal_flags x) in
+ let build () =
+   let f=read !base in
+   collect (!top-1) [] (cached_summary f) (cached_literal_flags f) in
+ let push y =
+   let i = !top in
+   if i = Array.length !data then (
+     let larger = Array.make (Stdlib.max 32 (2*i)) y in
+     Array.blit !data 0 larger 0 i; data := larger);
+   (!data).(i) <- y; top := i+1 in
+ let rec visit transform h = function
+   | x :: rest ->
+       let y = transform x in push y;
+       visit transform (hash_mix h (cached_hash y)) rest
+   | [] -> h in
+ fun _original head args transform ->
+   let saved = !top in
+   push head;
+   match visit transform (hash_mix 9 (cached_hash head)) args with
+   | h ->
+       base := saved; code := h;
+       (match cached_probe_app h matches build with
+        | result -> top := saved; result
+        | exception exn -> top := saved; raise exn)
+   | exception exn -> top := saved; raise exn
 
 let cached_Rocq_tApp f xs = cached_intern_exact ( Rocq_tApp(hash_list(hash_mix 9(cached_hash f))xs,cached_pack_summary (((match f,xs with Rocq_tApp _,_ | _,[] -> -1 | _ -> cached_syntax_join (cached_summary f) (cached_syntax_many xs)))) (Stdlib.List.fold_left(fun bits x->bits lor cached_literal_flags x)(cached_literal_flags f) xs),f,xs))
 

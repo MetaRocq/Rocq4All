@@ -86,22 +86,30 @@ Definition share_renaming (_ : renaming_cache) (_ : nat) (_ : Ast.term)
 
 (** The existing syntax summary certifies that all variables in a
     canonical subtree are bound by the surrounding syntax. *)
-Fixpoint map_free_skipping state cache f depth raw :=
+Local Fixpoint map_free_with (shortcut : nat -> Ast.term -> option Ast.term)
+    state cache f depth raw : Ast.term :=
   if proj1_sig (syntax_supported_cached state depth raw) then raw else
     share_renaming cache depth raw (fun _ =>
-      map_free_step (map_free_skipping state cache f) f depth raw).
+      match shortcut depth raw with
+      | Some result => result
+      | None => map_free_step (map_free_with shortcut state cache f) f depth raw
+      end).
 
-Lemma map_free_skipping_exact state cache f raw : forall depth,
-  map_free_skipping state cache f depth raw = map_free f depth raw.
+Local Lemma map_free_with_exact shortcut state cache f
+    (sound : forall depth raw result, shortcut depth raw = Some result ->
+       result = map_free f depth raw) raw : forall depth,
+  map_free_with shortcut state cache f depth raw = map_free f depth raw.
 Proof.
   revert raw. fix ih 1. intros raw depth.
   destruct raw as [i|name|key args|s|t kind A|na A B|na A b|na v A b|h args
     |kn u|ind u|ind k u|ci p c branches|p c|defs k|defs k|w|x|str|u values default A|ind n|names payload body];
-    cbn [map_free_skipping share_renaming map_free map_free_step];
+    cbn [map_free_with share_renaming map_free map_free_step];
     lazymatch goal with
     | |- (if proj1_sig (syntax_supported_cached state depth ?t) then _ else _) = _ =>
         destruct (proj1_sig (syntax_supported_cached state depth t)) eqn:closed;
-          [symmetry; exact (map_free_supported f depth t closed)|]
+          [symmetry; exact (map_free_supported f depth t closed)|];
+        destruct (shortcut depth t) as [result|] eqn:chosen;
+          [exact (sound depth t result chosen)|]; clear chosen; unfold share_renaming
     end; clear closed; try reflexivity; try solve [now rewrite !ih].
   - f_equal. induction args as [|arg rest tail]; cbn [map]; [reflexivity|].
     now rewrite ih, tail.
@@ -127,11 +135,34 @@ Proof.
     now rewrite ih, tail.
 Qed.
 
+Definition map_free_skipping := map_free_with (fun _ _ => None).
+
+Lemma map_free_skipping_exact state cache f raw : forall depth,
+  map_free_skipping state cache f depth raw = map_free f depth raw.
+Proof. apply map_free_with_exact. discriminate. Qed.
+
+(** A supported root needs no renaming table. Check it before opening
+    the traversal, including when the table would be shared by an entire
+    telescope operation. The recursive check still serves every child. *)
+Definition rename_root state (scope : (renaming_cache -> Ast.term) -> Ast.term)
+    f depth raw :=
+  if proj1_sig (syntax_supported_cached state depth raw) then raw
+  else scope (fun cache => map_free_skipping state cache f depth raw).
+
+Lemma rename_root_exact f depth raw :
+  rename_root tt with_renaming f depth raw = map_free f depth raw.
+Proof.
+  unfold rename_root. destruct (syntax_supported_cached tt depth raw) as [b E].
+  simpl. destruct b.
+  - symmetry. apply map_free_supported. now symmetry.
+  - apply map_free_skipping_exact.
+Qed.
+
 Definition map_free_shared f depth raw :=
   syntax_equal (fun _ => map_free f depth raw)
-    (fun _ => syntax_with_state (fun state => with_renaming (fun cache =>
-      map_free_skipping state cache f depth raw)))
-    (fun _ => map_free_skipping_exact tt tt f raw depth).
+    (fun _ => syntax_with_state (fun state =>
+       rename_root state with_renaming f depth raw))
+    (fun _ => rename_root_exact f depth raw).
 
 Lemma map_free_compose f g next (composed : forall i, g (f i) = next i) raw :
   forall depth, map_free g depth (map_free f depth raw) = map_free next depth raw.
@@ -251,9 +282,8 @@ Definition map_free_indexed closing size count depth raw :=
   let f := indexed_action closing size count in
   syntax_equal (fun _ => map_free f depth raw)
     (fun _ => syntax_with_state (fun state =>
-       with_indexed_renaming closing size count (fun cache =>
-         map_free_skipping state cache f depth raw)))
-    (fun _ => map_free_skipping_exact tt tt f raw depth).
+       rename_root state (with_indexed_renaming closing size count) f depth raw))
+    (fun _ => rename_root_exact f depth raw).
 
 Lemma relative_name_index size index :
   relative_index size (name_index size index) = index.
@@ -439,6 +469,22 @@ Proof.
   - now rewrite (IH body depth scoped).
 Qed.
 
+Local Lemma map_free_identity raw depth : map_free (fun n => n) depth raw = raw.
+Proof.
+  pose proof (map_free_compose (fun n => n) (fun n => n) (fun n => n)
+    (fun n => eq_refl) raw depth) as composed.
+  rewrite <- composed.
+  apply (map_free_cancel (fun n => n) (fun n => n) (fun n => eq_refl)).
+Qed.
+
+Local Lemma map_free_shift amount cutoff raw depth :
+  map_free (fun i => if cutoff <=? i then amount + i else i) depth raw =
+  Ast.lift amount (cutoff + depth) raw.
+Proof.
+  rewrite <- (map_free_lift_insert (fun n => n) amount cutoff raw depth).
+  apply map_free_identity.
+Qed.
+
 Lemma map_free_closed f raw depth :
   Ast.closedn depth raw = true -> map_free f depth raw = raw.
 Proof.
@@ -446,10 +492,7 @@ Proof.
   assert (names : forall n, n < 0 -> f n = n).
   { intros n outside. lia. }
   rewrite (map_free_scoped_congr f (fun n => n) 0 raw names depth scoped).
-  pose proof (map_free_compose (fun n => n) (fun n => n) (fun n => n)
-    (fun n => eq_refl) raw depth) as composed.
-  rewrite <- composed.
-  apply (map_free_cancel (fun n => n) (fun n => n) (fun n => eq_refl)).
+  apply map_free_identity.
 Qed.
 
 (** Lifting an original term across new context entries leaves its
@@ -580,8 +623,43 @@ Qed.
 Local Definition abstract_name size name :=
   if name =? S size then 0 else if name <=? size then S name else name.
 
+(** Free names share the representation of relative indices. If the
+    fresh name is above the support, the remaining free names still
+    shift by one. This lift is independent of the ambient context size. *)
+Local Lemma abstract_older size depth raw :
+  Ast.closedn (S size + depth) raw = true ->
+  shared_lift 1 depth raw = map_free (abstract_name size) depth raw.
+Proof.
+  intro scoped. rewrite shared_lift_exact.
+  pose proof (map_free_shift 1 0 raw depth) as shift. cbn [Nat.add] in shift. rewrite <- shift.
+  apply (map_free_scoped_congr _ _ (S size) raw); [|exact scoped].
+  intros n older. unfold abstract_name.
+  rewrite (proj2 (Nat.eqb_neq n (S size)) ltac:(lia)),
+    (proj2 (Nat.leb_le n size) ltac:(lia)). reflexivity.
+Qed.
+
+Local Definition abstract_shortcut size depth raw :=
+  if Ast.closedn (depth + S size) raw then Some (shared_lift 1 depth raw)
+  else None.
+
+Local Definition abstract_body size raw :=
+  syntax_with_state (fun state => with_renaming (fun cache =>
+    map_free_with (abstract_shortcut size) state cache (abstract_name size) 0 raw)).
+
+Local Lemma abstract_body_exact size raw :
+  abstract_body size raw = map_free (abstract_name size) 0 raw.
+Proof.
+  unfold abstract_body, syntax_with_state, with_renaming.
+  apply map_free_with_exact. intros depth t result chosen.
+  unfold abstract_shortcut in chosen.
+  destruct (Ast.closedn (depth + S size) t) eqn:older; [|discriminate].
+  inversion chosen; subst. apply abstract_older. now rewrite Nat.add_comm.
+Qed.
+
 Definition abstract_binder size (body : term) : term :=
-  encode (map_free_shared (abstract_name size) 0 (syntax body)).
+  encode (syntax_equal (fun _ => map_free (abstract_name size) 0 (syntax body))
+    (fun _ => abstract_body size (syntax body))
+    (fun _ => abstract_body_exact size (syntax body))).
 
 Lemma abstract_open_binder size body :
   abstract_binder size (open_binder size body) = body.
@@ -852,8 +930,25 @@ Qed.
 Local Definition weaken_name size amount name :=
   if name <=? size then name else amount + name.
 
+(** A context extension only changes dangling names. The lift skips
+    each subtree supported by the old context and its local binders. *)
+Local Lemma weaken_lift size amount raw :
+  shared_lift amount (S size) raw = map_free (weaken_name size amount) 0 raw.
+Proof.
+  rewrite shared_lift_exact.
+  replace (S size) with (S size + 0) at 1 by lia.
+  rewrite <- map_free_shift.
+  rewrite <- (map_free_identity (map_free (weaken_name size amount) 0 raw) 0).
+  symmetry. apply map_free_compose. intro i. unfold weaken_name.
+  destruct (i <=? size) eqn:older.
+  - apply Nat.leb_le in older. now rewrite (proj2 (Nat.leb_gt (S size) i) ltac:(lia)).
+  - apply Nat.leb_gt in older. now rewrite (proj2 (Nat.leb_le (S size) i) ltac:(lia)).
+Qed.
+
 Definition weaken size amount (subject : term) : term :=
-  encode (map_free_shared (weaken_name size amount) 0 (syntax subject)).
+  encode (syntax_equal (fun _ => map_free (weaken_name size amount) 0 (syntax subject))
+    (fun _ => shared_lift amount (S size) (syntax subject))
+    (fun _ => weaken_lift size amount (syntax subject))).
 
 Local Lemma weaken_name_insert prefix binders amount index :
   weaken_name prefix amount (name_index (binders + prefix) index) =

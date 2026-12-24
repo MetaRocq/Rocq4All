@@ -253,8 +253,17 @@ let () =
     ignore (finish (ask ~uni:(ref 0) [declaration] one (Some zero))); check (!calls = 9);
     let app = Ast.cached_Rocq_tApp zero [one] in
     let clone : Ast.term = Obj.obj (Obj.dup (Obj.repr app)) in
-    ignore (finish (ask [] app (Some zero))); ignore (finish (ask [] clone (Some zero)));
-    check (!calls = 11);
+    check (app != clone);
+    check (finish (ask [] app (Some zero)) = Some zero);
+    let cached = ask [] clone (Some one) in
+    if Syntax_sharing.canonical_ids then begin
+      check (returned cached); check (finish cached = Some zero); check (!calls = 10)
+    end else begin
+      check (not (returned cached)); check (finish cached = Some one); check (!calls = 11)
+    end;
+    let different = Ast.cached_Rocq_tApp zero [zero] in
+    check (not (returned (ask [] different (Some one))));
+    check (!calls = (if Syntax_sharing.canonical_ids then 11 else 12));
     (* Equal names in two native representations, and rebuilt contexts, match. *)
     let named n = {declaration with TemplateBasicAst.decl_name={name with BasicAst.binder_name=BasicAst.Rocq_nNamed n}} in
     let x = Byte_string.of_string "x" and y = Byte_string.Cons ('x', Byte_string.of_string "") in

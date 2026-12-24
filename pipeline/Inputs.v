@@ -588,6 +588,7 @@ From MetaRocq.SafeChecker.GuardChecker Require PCUICStructuralCallbacks.
 From MetaRocq.SafeChecker.GuardChecker Require TemplateNestedStructuralGuard TemplateDirectListGuard TemplateMixedGuard.
 From MetaRocq.SafeChecker Require TemplateConversionDeltaHeights.
 
+From MetaRocq.Pipeline Require DelayedReduction.
 Set Extraction Output Directory "extracted".
 (* [Driver.streamed_main] (proved equal to [TemplateNestedExportPipeline.run_unified_main]),
    with [Driver.executable_guard_for] on the detected dialect,
@@ -596,7 +597,7 @@ Set Extraction Output Directory "extracted".
    executable's entry points, [export_tests] the test generator's. The
    original main is retained solely for the differential regression
    executable. *)
-Separate Extraction DeclarationIndexExtract.indexed_positivity_rank
+Separate Extraction DelayedReduction.step DeclarationIndexExtract.indexed_positivity_rank
   PCUICStructuralCallbacks.StructuralCallbacks.template
   OraclePrefix.keep_heads OraclePrefix.reusable_heads
   TemplateNestedStructuralGuard.nested_structural_template_guard

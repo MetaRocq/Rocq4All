@@ -8140,6 +8140,7 @@ Proof.
     exact (H.reduce_head_stable _ _ _ _ _ _ _ prefix_run). }
   destruct (ordinary_reflect_insertion _ _ _ _ kept stationary) as [v [before same]].
   destruct v as [v], head as [h]. injection same as same.
+  change (K.map_free shift 0 v = K.map_free shift 0 h) in same.
   apply (f_equal (K.map_free unshift 0)) in same.
   rewrite !K.map_free_cancel in same by apply unshift_shift. now subst h.
 Qed.

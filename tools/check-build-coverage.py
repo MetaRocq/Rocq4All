@@ -15,6 +15,7 @@ import sys
 # new files must be registered or given an explicit build route here.
 LOCAL = {
     "pipeline/Driver.v": "pipeline",
+    "pipeline/DelayedReduction.v": "pipeline",
     "pipeline/OraclePrefix.v": "pipeline",
     "pipeline/Inputs.v": "pipeline",
     "pipeline/RecentIntern.v": "pipeline",

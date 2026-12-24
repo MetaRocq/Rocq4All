@@ -3,20 +3,38 @@
 (* A table fixes the renaming function. The cutoff is still part of the
    key because a shared subtree may occur beneath different binders. *)
 module Key = struct
-  type t = Datatypes.nat * Ast.term
-  let equal (i, t) (j, u) = t == u && (i == j || i = j)
-  let hash (_, t) = Syntax_sharing.hash t
+  type t = int * Ast.term
+  let equal (i, t) (j, u) = i = j && t == u
+  let hash (i, t) =
+    let h = Syntax_sharing.hash t in
+    (h lxor (h lsr 19) lxor (i * 65599)) land max_int
 end
 module Table = Hashtbl.Make (Key)
+
+(* Normalize only the table key. The Rocq traversal still receives the
+   original unary depth. A whole successor chain fits a machine word.
+   Siblings often have physically identical cutoffs. *)
+type traversal = {
+  nodes : Ast.term Table.t;
+  mutable last : Datatypes.nat;
+  mutable depth : int;
+}
+
+let cutoff tr k =
+  if tr.last == k then tr.depth else
+  let n = match k with
+    | Datatypes.S j when j == tr.last -> tr.depth + 1
+    | _ -> Syntax_sharing.index_of_nat 0 k in
+  tr.last <- k; tr.depth <- n; n
 
 (* The extracted module aliases expose the Rocq unit token. Keep the
    traversal's table dynamically scoped in the single-threaded checker.
    Nested traversals and exceptions restore the exact previous table. *)
-let current : Ast.term Table.t option ref = ref None
+let current : traversal option ref = ref None
 
 let with_table table run =
   let previous = !current in
-  current := Some table;
+  current := Some { nodes = table; last = Datatypes.O; depth = 0 };
   Fun.protect ~finally:(fun () -> current := previous) run
 
 let with_renaming run = with_table (Table.create 16) run
@@ -62,21 +80,25 @@ let with_indexed_renaming closing size count run =
     | _ -> ())
     (fun () -> with_table entry.table run)
 
+(* The destination is the table of the active renaming, even if a nested
+   traversal temporarily installs a different one. Store only completed
+   answers, with both depth and physical source identity in the key. *)
+let store cache key result () =
+  if Table.length cache >= 262_144 then Table.clear cache;
+  Table.replace cache key result
+
+let verify known actual () =
+  if not (TemplateSyntaxEquality.eqb_template_term known actual) then
+    failwith "LN renaming replay mismatch"
+
 let share () depth raw compute =
   match !current with
   | None -> compute ()
-  | Some cache ->
-      let key = depth, raw in
-      let store result () =
-          (* The remaining subtrees can share large terms even after the
-             first part of the traversal filled the table. Dropping old
-             entries only causes recomputation under the same renaming. *)
-          if Table.length cache >= 262_144 then Table.clear cache;
-          Table.replace cache key result in
-      let verify known actual () =
-        if known <> actual then failwith "LN renaming replay mismatch" in
-      Ln_replay_policy.replay (Table.find_opt cache key) !Whnf_memo.check compute
-        store (fun () -> ()) verify (fun result () -> result) ()
+  | Some tr ->
+      let cache = tr.nodes in
+      let key = cutoff tr depth, raw in
+      Ln_replay_policy.replay_at (Table.find_opt cache key) !Whnf_memo.check
+        compute store cache key verify (fun result () -> result) ()
 
 (* Keep LN names unary. The separately extracted outer_lookup only uses a
    machine index for the length of an actual suffix of the context. *)

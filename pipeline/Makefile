@@ -46,7 +46,7 @@ all: checker.exe export_tests.exe
 DEPS_VO := $(wildcard ../export/theories/*.vo) $(shell find ../safechecker/theories ../guard/*/Checker ../guard/*/PCUIC ../guard/*/Template -name "*.vo")
 
 # Inputs.v runs the extraction of both programs into extracted/.
-extracted/.stamp: OraclePrefix.vo Driver.v Inputs.v NatLitExtract.vo DeclarationIndexExtract.vo SyntaxSharingExtract.vo Makefile ../Makefile.conf $(DEPS_VO)
+extracted/.stamp: DelayedReduction.vo OraclePrefix.vo Driver.v Inputs.v NatLitExtract.vo DeclarationIndexExtract.vo SyntaxSharingExtract.vo Makefile ../Makefile.conf $(DEPS_VO)
 	rm -rf extracted && mkdir -p extracted
 	rocq compile $(RFLAGS) -R . MetaRocq.Pipeline Driver.v
 	rocq compile $(RFLAGS) -R . MetaRocq.Pipeline Inputs.v
@@ -71,7 +71,10 @@ OraclePrefix.vo: OraclePrefix.v ../safechecker/theories/template-typechecker/Tem
 LNHeadReplay.vo: LNHeadReplay.v ../safechecker/theories/template-typechecker/TemplateLNKernelSubstitution.vo
 	rocq compile $(RFLAGS) -R . MetaRocq.Pipeline $<
 
-LNReplayInstances.vo: LNReplayInstances.v LNReplayPolicy.vo ../safechecker/theories/template-typechecker/TemplateLNKernelTyping.vo
+DelayedReduction.vo: DelayedReduction.v ../safechecker/theories/template-cumulativity-checker/TemplateConversionPartial.vo
+	rocq compile $(RFLAGS) -R . MetaRocq.Pipeline $<
+
+LNReplayInstances.vo: LNReplayInstances.v DelayedReduction.vo LNReplayPolicy.vo RecentIntern.vo ../template/translation/TemplateSyntaxEquality.vo ../safechecker/theories/template-typechecker/TemplateLNKernelTyping.vo ../safechecker/theories/template-cumulativity-checker/TemplateConversionVerdicts.vo ../safechecker/theories/template-cumulativity-checker/TemplateBetaSpine.vo
 	rocq compile $(RFLAGS) -R . MetaRocq.Pipeline $<
 
 extracted_recent/.stamp: RecentInternExtract.v RecentIntern.vo LNReplayExtract.v LNReplayPolicy.vo
