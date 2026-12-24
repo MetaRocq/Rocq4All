@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
-(* Tables are scoped to one declaration. Substitution keys normally
-   compare the full argument list. ROCQ4ALL_SUBST_READS=1 takes precedence
-   over direct and numbered recursive memoization. It checks the source,
+(* Tables are scoped to one declaration. By default, tracking substitution
+   reads takes precedence over direct and numbered recursive memoization.
+   It checks the source,
    depth, vector length and the arguments read by a completed subtree.
    SubstitutionReadReplay.replay_exact requires the recorded mask to cover
    those reads. The native traversal records and merges masks and relies
@@ -12,7 +12,7 @@ let hash term = Hashtbl.hash_param 12 64 term
 (* The syntax equality function depends on this module. Whnf_memo
    installs the declaration-local lookup once both are initialized.
    Only distinct objects with the same hash need an ID comparison. *)
-let canonical_ids = Sys.getenv_opt "ROCQ4ALL_CANONICAL_IDS" = Some "1"
+let canonical_ids = Sys.getenv_opt "ROCQ4ALL_CANONICAL_IDS" <> Some "0"
 let canonical_match : (Ast.term -> Ast.term -> bool) ref = ref (fun _ _ -> false)
 (* Replaced by the metadata pass. Negative IDs always mean unavailable. *)
 let intern_id (_ : Ast.term) = -1
@@ -51,7 +51,7 @@ type instance_cache = Ast.term Instance_nodes.t
    substitution key, as in DirectSubstitutionReplay.replay_exact. A negative
    cutoff marks an empty slot. The initial filler is never an answer. *)
 let direct_inst = Local_intern.inline_ids &&
-  Sys.getenv_opt "ROCQ4ALL_DIRECT_INST" = Some "1"
+  Sys.getenv_opt "ROCQ4ALL_DIRECT_INST" <> Some "0"
 
 type 'a direct_cache = {
   owners : 'a list array;
@@ -73,7 +73,7 @@ let make_direct size term = {
 
 (* Entries live in a single declaration. The slot is only a hint.
    The source, depth and all inspected arguments are checked on a hit. *)
-let memo_reads = Sys.getenv_opt "ROCQ4ALL_SUBST_READS" = Some "1"
+let memo_reads = Sys.getenv_opt "ROCQ4ALL_SUBST_READS" <> Some "0"
 type 'a cell = Vacant | Saved of 'a * int * 'a list * int * 'a
 type 'a memo = { cells : 'a cell array; mutable stores : int }
 let new_memo size = { cells=Array.make size Vacant; stores=0 }
@@ -265,7 +265,7 @@ let read_position tr j =
 (* The template representation admits open arguments. Direct insertion
    therefore depends on the selected argument and the current cutoff.
    InstArgumentReplay.select_exact covers mixed vectors as well. *)
-let direct_args = Sys.getenv_opt "ROCQ4ALL_DIRECT_ARGS" = Some "1"
+let direct_args = Sys.getenv_opt "ROCQ4ALL_DIRECT_ARGS" <> Some "0"
 let closed_argument a = Ast.closedn Datatypes.O a
 
 let inst_rel args k i keep lift_arg =
@@ -388,7 +388,7 @@ let inst_node state args k term compute =
 (* The term-metadata pass replaces this with the exact cached cutoff. *)
 let support_cutoff (_ : Ast.term) = None
 
-let delayed_spine = Sys.getenv_opt "ROCQ4ALL_DELAYED_SPINE" = Some "1"
+let delayed_spine = Sys.getenv_opt "ROCQ4ALL_DELAYED_SPINE" <> Some "0"
 
 (* EmptySpineReplay.canonical_exact covers open terms too. A missing
    cutoff can indicate a noncanonical application, which needs mkApps. *)
@@ -656,7 +656,7 @@ let node_subst state args k term compute =
 (* Only nonempty spines whose rigid head survives substitution unchanged.
    A changed, nested or empty application can require mkApps flattening.
    Numbered mode owns a separate interner and keeps its usual path. *)
-let reuse_apps = Sys.getenv_opt "ROCQ4ALL_REUSE_APPS" = Some "1"
+let reuse_apps = Sys.getenv_opt "ROCQ4ALL_REUSE_APPS" <> Some "0"
 let app_bound (_ : Ast.term) = -1
 let relative_slot (_ : int) : Ast.term option = None
 
@@ -766,4 +766,4 @@ let apply_type whnf bind ret subst head context body args =
   else
     D.apply_eager product_body subst (head context) bind ret body args
 
-let delayed_reduction = Sys.getenv_opt "ROCQ4ALL_DELAYED_REDUCTION" = Some "1"
+let delayed_reduction = Sys.getenv_opt "ROCQ4ALL_DELAYED_REDUCTION" <> Some "0"

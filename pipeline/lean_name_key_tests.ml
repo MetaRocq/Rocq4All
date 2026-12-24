@@ -95,7 +95,7 @@ let () =
   let get n = Lean_name_key_cache.share n (fun () -> incr calls; reference n) in
   let name bytes = [LeanQuotient.NStr bytes; LeanQuotient.NNum (NatLit.to_N Z.one)] in
   let a = name (Byte_string.of_string "A\000B") and b = name (cons "A\000B") in
-  if mode = Some "1" || mode = Some "check" then begin
+  if mode <> Some "0" then begin
     Lean_name_key_cache.with_scope (fun () ->
       let first = get a in
       assert (first == get b && !calls = expected);

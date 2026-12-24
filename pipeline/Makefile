@@ -192,14 +192,16 @@ test: all whnf_evidence_tests.exe whnf_memo_tests.exe argument_memo_tests.exe ln
 	python3 -m unittest discover -s ../tools/tests -p test_cache_term_hashes.py
 	./numeral_candidate_tests.exe
 	./lean_name_key_tests.exe
-	ROCQ4ALL_LEAN_NAMES=1 ./lean_name_key_tests.exe
+	ROCQ4ALL_LEAN_NAMES=0 ./lean_name_key_tests.exe
 	ROCQ4ALL_LEAN_NAMES=check ./lean_name_key_tests.exe
 	./syntax_sharing_tests.exe
+	ROCQ4ALL_FAST_CONVERSION=1 ./syntax_sharing_tests.exe
+	ROCQ4ALL_FAST_CONVERSION=0 ./syntax_sharing_tests.exe
 	./syntax_summary_tests.exe
 	./nightly_decision_tests.exe ../tools/lean-template-import/tests/NightlyStringLiteral.ndjson
 	./cached_term_hashes_tests.exe
 	./exact_sharing_tests.exe
-	ROCQ4ALL_BOUNDED_INTERN=1 ./exact_sharing_tests.exe
+	ROCQ4ALL_BOUNDED_INTERN=0 ./exact_sharing_tests.exe
 	./declaration_index_tests.exe
 	./whnf_evidence_tests.exe
 	./whnf_memo_tests.exe

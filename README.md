@@ -721,6 +721,18 @@ checks that every selected source has a successful build artifact matching its
 current contents. Omit `--local` to check just the default theory build.
 Runtime pipeline tests are separate: `make -C pipeline test`.
 
+For the certified locally nameless checker, run
+`pipeline/checker.exe --lean --template-first INPUT.ndjson`. The default
+uses the proved compact parser, translation-local name sharing, bounded
+interning, cached substitution and direct conversion. Speculative conversion
+shares a work budget across each declaration. If it cannot decide a comparison,
+the checker continues with the existing conversion rules.
+
+For comparison, set `ROCQ4ALL_FAST_CONVERSION=1` for scheduled conversion
+or `ROCQ4ALL_FAST_CONVERSION=0` to disable the fast conversion step.
+Unset the variable or set it to `direct` to use the default. These settings
+leave the structural Lean guard enabled.
+
 For the [annotated Nested guard](guard/README.md#checking-a-file), build
 `make -C pipeline readback` with the patched extraction plugin and run
 `pipeline/checker.exe --readback INPUT.ndjson [OUTPUT.ndjson]`.

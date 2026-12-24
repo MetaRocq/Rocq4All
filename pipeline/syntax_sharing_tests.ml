@@ -918,6 +918,13 @@ let () =
   let irr = {binder with BasicAst.binder_relevance=BasicAst.Irrelevant} in
   let local = {TemplateBasicAst.decl_name=irr;decl_body=None;decl_type=sort} in
   require "irrelevant locals" (run 96 [local;local] (rel 0) (rel 1));
+  (match Sys.getenv_opt "ROCQ4ALL_FAST_CONVERSION" with
+   | None | Some "direct" ->
+       require "direct conversion by default" Ln_argument_memo.direct_conversion
+   | Some "1" ->
+       require "scheduled conversion"
+         (Ln_argument_memo.fast_conversion && not Ln_argument_memo.direct_conversion)
+   | _ -> require "fast conversion disabled" (not Ln_argument_memo.fast_conversion));
   require "skip or succeed" (F.try_conversion ds us [] alias x = Ln_argument_memo.fast_conversion);
   require "decline on mismatch" (not (F.try_conversion ds us [] (const 0) x));
   if Ln_argument_memo.direct_conversion then begin

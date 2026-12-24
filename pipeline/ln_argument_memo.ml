@@ -407,10 +407,13 @@ end
 (* Every client of try_conversion uses the same projection ordering.
    A scope holds at most one environment and universe comparator at a
    time. A change of either, or of staging, discards the old tables.
-   Direct mode gives each root its own work allowance, so an expensive
-   comparison cannot disable conversion for the rest of the declaration. *)
-let direct_conversion = Sys.getenv_opt "ROCQ4ALL_FAST_CONVERSION" = Some "direct"
-let fast_conversion = direct_conversion || Sys.getenv_opt "ROCQ4ALL_FAST_CONVERSION" = Some "1"
+   Scoped roots share a work allowance for each declaration. When it runs
+   out, the caller continues with the ordinary comparison rules. *)
+let direct_conversion, fast_conversion =
+  match Sys.getenv_opt "ROCQ4ALL_FAST_CONVERSION" with
+  | None | Some "direct" -> true, true
+  | Some "1" -> false, true
+  | Some _ -> false, false
 let fast_capacity = 16_384
 let fast_remaining = ref fast_capacity
 

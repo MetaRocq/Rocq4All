@@ -16407,12 +16407,12 @@ well-formedness, resolution and skeleton step for expression records, theorem `c
 `get`, `set`, `length`, `default`) and the `ArrayAxioms` `get_set_same`, `get_set_other`, `length_set`,
 `length_make`, `leb_length`, in addition to the `Uint63` axioms already used. `pipeline/Driver.v` loads
 `ExtrOCamlPArray` with `Extract Constant PrimArray.array "'a" => "Parray.t"` (the stock directive prints an
-invalid type in interfaces), so arrays run on the kernel `Parray` module. The route is used only by
-`--template-first` under `ROCQ4ALL_COMPACT_MATCHER=1`; the `--ln` root theorems do not depend on it. Since stage S3
+invalid type in interfaces), so arrays run on the kernel `Parray` module. The route is the default for
+`--template-first` unless `ROCQ4ALL_COMPACT_MATCHER=0` is set. The `--ln` root theorems do not depend on it. Since stage S3
 (`export/theories/LeanCompactDecl.v`, `LeanCompactParse.v`) the whole route is the extracted
 `compact_parse`, with `compact_parse_reference s : compact_parse s = compact_reference s` (assumptions: the
 `Uint63` and `PrimArray` primitives and axioms listed here, nothing else). The only hand-written code left on
-the flagged route is `prepare_proved` in `pipeline/lean_compact.ml`, which flattens the nested result pair.
+this route is `prepare_proved` in `pipeline/lean_compact.ml`, which flattens the nested result pair.
 `compact_reference` itself is a specification: it ends with a quadratic `List.rev` and is not meant to run.
 
 ## Proofs for the template-first LN alignment
@@ -16560,7 +16560,7 @@ replay, `ROCQ4ALL_LN_HEAD_MEMO=check` to recompute each hit, or
 
 ## Proof of recent-node reuse in the native interner
 
-With `ROCQ4ALL_BOUNDED_INTERN=1`, the interner checks the recent weak
+By default (`ROCQ4ALL_BOUNDED_INTERN=1`), the interner checks the recent weak
 slot first. On a miss it
 probes at most 24 consecutive positions in a second weak array of
 2,097,152 entries. Each position has a separate nonnegative hash tag.
@@ -16596,7 +16596,7 @@ schedule. `different_gc_schedules` proves equality of keys across schedules.
 ## Translation-local Lean name sharing
 
 `LeanTranslate.name_key_shared` still receives an exact reference
-computation. With `ROCQ4ALL_LEAN_NAMES=1`, a translation-local table also
+computation. By default, a translation-local table also
 accepts equal sequences of immutable name components. The extracted
 `LeanQuotient.name_eqb` compares the numeric or string constructor and
 its contents at every position. `DeclarationIndexExtract.reuse_name_key`
@@ -16605,9 +16605,9 @@ this comparison. A hash collision alone never authorizes reuse.
 
 The native implementation trusts immutable keys and a dynamically
 scoped table restored on return or exception. It clears the table before
-inserting past 524,288 entries. The default is weak physical-name sharing,
-which also applies outside this scope. Set `ROCQ4ALL_LEAN_NAMES=check`
-to enable the scope and render and compare every hit.
+inserting past 524,288 entries. Outside this scope, or with
+`ROCQ4ALL_LEAN_NAMES=0`, the checker uses weak physical-name sharing.
+Set `ROCQ4ALL_LEAN_NAMES=check` to render and compare every hit.
 
 ## Addendum 2026-12-11: symbol index hook in the Lean translator (NEW TRUST, accepted by the user)
 

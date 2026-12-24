@@ -72,11 +72,11 @@ let create ~hash ~same ~outside = fst (create_probed ~hash ~same ~outside)
    structural equality and all syntax summaries are independent of them.
    A number is meaningful only in the interner that issued it. *)
 (* Inline IDs need 23 summary bits plus a positive counter. Never use
-   serialized IDs as evidence of equality. Prefer direct reads when both
-   experiments are explicitly requested. *)
+   serialized IDs as evidence of equality. On 64-bit platforms, prefer inline IDs
+   over the separate numbering table when both are enabled. *)
 let inline_ids = enabled && Sys.word_size = 64 &&
-  Sys.getenv_opt "ROCQ4ALL_INLINE_IDS" = Some "1"
-let numbered = enabled && not inline_ids && Sys.getenv_opt "ROCQ4ALL_INTERN_IDS" = Some "1"
+  Sys.getenv_opt "ROCQ4ALL_INLINE_IDS" <> Some "0"
+let numbered = enabled && not inline_ids && Sys.getenv_opt "ROCQ4ALL_INTERN_IDS" <> Some "0"
 
 let numbered_table ~limit ~hash ~same ~outside =
   let initial = Array.make 1024 None and original = Array.make 1024 0 in
