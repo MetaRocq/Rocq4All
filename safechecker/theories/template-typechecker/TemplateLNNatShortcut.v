@@ -33,6 +33,8 @@ From MetaRocq.SafeChecker Require Import TemplateLNKernelReadback TemplateLNKern
   TemplateLNSameHeadShortcut TemplateNatContextValidation.
 From Partial Require Import Partial Util PFix.
 
+From MetaRocq.SafeChecker Require TemplateLNFastConversion.
+
 Module TemplateLNNatShortcut.
 (* No alias of the conversion module: extraction would extract it whole. *)
 Import TemplateLNKernelConversion.TemplateLNKernelConversion.
@@ -886,6 +888,7 @@ Fixpoint arithmetic_arguments declarations universes ind flags fuel (depth : nat
     (Γ : Ast.Env.context) (t u : Ast.term) :=
   TemplateConversionPartial.template_partial_shortcut t u ||
   TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.proof_argument declarations Γ t ||
+  TemplateLNFastConversion.FastConversion.try_conversion declarations universes Γ t u ||
   match depth with
   | 0 => false
   | S k =>
@@ -979,16 +982,70 @@ Definition compare_reflected_result declarations universes ind flags fuel Γ t u
   TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.neutral_with declarations universes
     (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.guard_compare declarations universes ev 256) Γ t u.
 
+(** A closed application may have to compute a value before
+    congruence succeeds. Route these pairs to the registered evaluator
+    before spending the direct conversion budget unfolding the function.
+    Leave open computations to direct conversion, where local definitions
+    can reduce without expanding the entire record. Inspect one further
+    argument list under a common constant. The
+    selection is syntactic only and never justifies a positive answer. *)
+Definition value_operand t :=
+  match t with
+  | Ast.tNat _ _ | Ast.tConstruct _ _ _ | Ast.tApp (Ast.tConstruct _ _ _) _ => true
+  | _ => false
+  end.
+
+Definition computes_value t u :=
+  match t with
+  | Ast.tApp (Ast.tConst _ _) _ => value_operand u && Ast.closedn 0 t
+  | _ => false
+  end.
+
+Definition value_pair t u := computes_value t u || computes_value u t.
+
+Fixpoint paired_operand (test : Ast.term -> Ast.term -> bool) xs ys :=
+  match xs, ys with
+  | x :: xs, y :: ys => test x y || paired_operand test xs ys
+  | _, _ => false
+  end.
+
+Definition computed_operand t u :=
+  value_pair t u ||
+  match t, u with
+  | Ast.tApp (Ast.tConst _ _ as f) xs, Ast.tApp (Ast.tConst _ _ as g) ys =>
+      TemplateSyntaxEquality.eqb_template_term f g && paired_operand value_pair xs ys
+  | _, _ => false
+  end.
+
+Definition computed_spine t u :=
+  match t, u with
+  | Ast.tApp (Ast.tInd _ _ as f) xs, Ast.tApp (Ast.tInd _ _ as g) ys =>
+      TemplateSyntaxEquality.eqb_template_term f g && paired_operand computed_operand xs ys
+  | _, _ => false
+  end.
+
+(** A shared inductive head leaves only argument equalities. Compare
+    those directly, with registered reduction available when an argument
+    computes a constructor or a numeral. Keep congruence probes bounded
+    even when several nested applications share the same function. *)
+Definition computed_arguments declarations universes ind flags fuel Γ t u :=
+  let ev := shortcut_evaluator declarations universes ind flags fuel t u in
+  TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.neutral_with declarations universes
+    (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.case_compare declarations universes ev) Γ t u.
+
 (** The two reflected expressions may use different representations
     of the same polynomial. Compare their denotations with algebraic
     operations folded before normalizing the rational fields. *)
 Definition registered_arguments declarations universes ind flags fuel Γ t u :=
+  (TemplateLNFastConversion.FastConversion.direct && computed_spine t u &&
+    computed_arguments declarations universes ind flags fuel Γ t u) ||
+  (
   compare_linear_relation declarations universes ind flags fuel Γ t u ||
   compare_reflected_result declarations universes ind flags fuel Γ t u ||
   TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.grind_compare declarations universes
     (shortcut_evaluator declarations universes ind flags fuel t u)
     (comparison_depth t u) Γ t u ||
-  arithmetic_arguments declarations universes ind flags fuel (registered_depth t u) Γ t u.
+  arithmetic_arguments declarations universes ind flags fuel (registered_depth t u) Γ t u).
 
 Definition compare_registered declarations universes valid_sort valid_instance fuel
     (context : unit -> Ast.Env.context) (locals : K.context) (lhs rhs : K.term) : partial bool :=
@@ -1910,7 +1967,9 @@ Lemma arithmetic_arguments_sound ind nat_type flags depth
   comparison_sound (Σ := Σ) Γ t u (Some true).
 Proof.
   induction depth as [|depth IH] in Γ, t, u |- *;
-    cbn [arithmetic_arguments]; rewrite !orb_true_iff; intros [[short|proof]|rest].
+    cbn [arithmetic_arguments]; rewrite !orb_true_iff; intros [[[short|proof]|fast]|rest].
+  all: try exact (TemplateLNFastConversion.FastConversion.try_conversion_sound
+    wfΣ hInj hHeads hNorm hComparison translated _ _ _ fast).
   all: try exact (shortcut_sound wfΣ hInj hHeads hNorm hComparison _ _ _ short).
   all: try exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.proof_argument_sound wfΣ hInj hNorm hComparison translated _ _ _ proof).
   - discriminate rest.
@@ -1932,7 +1991,13 @@ Lemma registered_arguments_sound ind nat_type flags
   registered_arguments declarations universes ind flags fuel Γ t u = true ->
   comparison_sound (Σ := Σ) Γ t u (Some true).
 Proof.
-  unfold registered_arguments. rewrite !orb_true_iff. intros [[[linear|computed]|grind]|other].
+  unfold registered_arguments. intro success.
+  apply orb_true_iff in success as [first|success].
+  { apply andb_true_iff in first as [_ compared]. unfold computed_arguments in compared.
+    eapply (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.neutral_with_sound wfΣ hInj hHeads hNorm hComparison translated); [|exact compared].
+    intros Δ x y. eapply TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.case_compare_sound; try eassumption.
+    exact (shortcut_oracle_eval_sound ind _ flags fuel t u checked registered). }
+  rewrite !orb_true_iff in success. destruct success as [[[linear|computed]|grind]|other].
   - unfold compare_linear_relation in linear. apply andb_true_iff in linear as [_ compared].
     eapply TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.guard_compare_sound; try eassumption.
     exact (TemplateLNSameHeadShortcut.guarded_rule_eval_sound wfΣ hInj hHeads hNorm hComparison

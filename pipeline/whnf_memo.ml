@@ -13,7 +13,9 @@
    - a key match implies Rocq equality of the four inputs: the declarations
      and the universe comparison by physical identity, the local context
      field by field (binder name and relevance by value, type and body by
-     physical identity), the term by physical identity;
+     physical identity), the term by physical identity or matching
+     canonical IDs within the scope (see
+     LNReplayInstances.CanonicalSyntax.ids_exact);
    - the request body in force is the reference one for these inputs, or the
      staged one of [TemplateStaged.staged_split_step], which answers the
      signatures of pending inductives itself: that body announces its staged
@@ -149,9 +151,31 @@ module Declaration = struct
 end
 module Declarations = Hashtbl.Make (Declaration)
 
+(* A lazy index for the immutable syntax DAG. Give a number to a root on
+   first use, including roots loaded before this scope. Children need no
+   renumbering: the collision test uses the extracted syntax equality
+   (eqb_template_term_spec), even across distinct physical DAGs. A physical
+   match bypasses that comparison. See RecentIntern.Canonical.intern_exact
+   and identity_exact. The native table must implement exact lookup and
+   append without eviction for the lifetime of an ID. *)
+module Canonical = struct
+  module Index = Hashtbl.Make (struct
+    type t = Ast.term
+    let hash = Syntax_sharing.hash
+    let equal x y = x == y || TemplateSyntaxEquality.eqb_template_term x y
+  end)
+
+  let create () = Index.create 256
+  let id table term =
+    fst (Recent_intern.Canonical.resolve (Index.find_opt table term)
+      (fun () -> Index.length table)
+      (fun id -> Index.add table term id)
+      (fun () -> ()))
+end
+
 module Request = struct
   type t = int * int * Ast.term
-  let equal (e, c, t) (e', c', t') = t == t' && c = c' && e = e'
+  let equal (e, c, t) (e', c', t') = c = c' && e = e' && Syntax_sharing.same_node t t'
   let hash (e, c, t) = Syntax_sharing.hash t lxor (c * 7919) lxor (e * 104729)
 end
 module Requests = Hashtbl.Make (Request)
@@ -162,6 +186,7 @@ type scope = {
   mutable next_context : int;
   front : (Ast.Env.context * int) array;
   mutable front_position : int;
+  identities : int Canonical.Index.t Lazy.t;
   answers : Ast.term option Requests.t;
 }
 
@@ -170,7 +195,15 @@ let front_size = 64
 let new_scope () = {
   environments = []; contexts = Declarations.create 1024; next_context = 0;
   front = Array.make front_size ([], 0); front_position = 0;
+  identities = lazy (Canonical.create ());
   answers = Requests.create 4096 }
+
+let term_id scope = Canonical.id (Lazy.force scope.identities)
+
+let () = Syntax_sharing.canonical_match := (fun x y ->
+  match !active with
+  | None -> false
+  | Some scope -> Syntax_sharing.probe (fun () -> term_id scope x = term_id scope y))
 
 (* One table per checked declaration. A nested scope is the enclosing one. *)
 (* The scope of this table is also the scope of the table of argument
@@ -188,6 +221,7 @@ let with_scope run = match !active with
   | Some _ -> run ()
   | None ->
       active := Some (new_scope ());
+      Syntax_sharing.remaining := 16384;
       Fun.protect ~finally:(fun () -> active := None; !scope_end ()) run
 
 (* The staged declarations of the request body in force, if it is a staged

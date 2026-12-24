@@ -298,11 +298,31 @@ let run file =
    | Ppat_var {txt="deferred_literal";_} when module_name="Syntax_sharing" ->
      {v with pvb_expr=Parse.expression (Lexing.from_string
        "function Ast.Rocq_tStr (_, _, _, _, None) -> true | _ -> false")}
+   | Ppat_var {txt="relative_slot";_} when module_name="Syntax_sharing" ->
+     {v with pvb_expr=ast_helper "cached_relative"}
+   | Ppat_var {txt="syntax_inst_rel_witness";_} when module_name="TemplateSyntaxSharing" ->
+     (* Retain the extracted witness for terms without an exact index and
+        for calls outside the active substitution. *)
+     let select = Parse.expression (Lexing.from_string "Syntax_sharing.select_relative") in
+     {v with pvb_expr=Exp.apply select
+       [Nolabel,variable "syntax_lift_checked"; Nolabel,v.pvb_expr]}
+   | Ppat_var {txt="app_bound";_} when module_name="Syntax_sharing" ->
+     {v with pvb_expr=Parse.expression (Lexing.from_string (alias^".cached_summary"))}
+   | Ppat_var {txt="map_rigid";_} when module_name="Syntax_sharing" ->
+     {v with pvb_expr=Parse.expression (Lexing.from_string (alias^".cached_map_rigid"))}
+   | Ppat_var {txt="intern_id";_} when module_name="Syntax_sharing" ->
+     {v with pvb_expr=Parse.expression (Lexing.from_string (alias^".cached_intern_id"))}
+   | Ppat_var {txt="syntax_supported_cached";_} when module_name="TemplateSyntaxSharing" ->
+     (* Keep the reference dependency visible to Rocq in pruned extractions.
+        After extraction, pass the traversal once instead of allocating a thunk
+        per query. Unknown summaries still call it at the original cutoff. *)
+     {v with pvb_expr=Parse.expression (Lexing.from_string
+       "Syntax_sharing.supported_by syntax_supported")}
    | Ppat_var {txt="support_cutoff";_} when module_name="Syntax_sharing" ->
      let code = "fun term -> Ln_replay_policy.word_cutoff max_int ("^alias^".cached_summary term)" in
      {v with pvb_expr=Parse.expression (Lexing.from_string code)}
-   | Ppat_var {txt=("hash"|"node_hash"|"supported" as name);_} when module_name="Syntax_sharing" && (match v.pvb_expr.pexp_desc with Pexp_fun _ -> true | _ -> false) ->
-     let code=if name="supported" then ("let supported _ k term compute = "^alias^".cached_supported k term compute") else if name="hash" then ("let hash term = "^alias^".cached_hash term") else ("let node_hash _ term = "^alias^".cached_hash term") in
+   | Ppat_var {txt=("hash"|"node_hash"|"supported_by" as name);_} when module_name="Syntax_sharing" && (match v.pvb_expr.pexp_desc with Pexp_fun _ -> true | _ -> false) ->
+     let code=if name="supported_by" then ("let supported_by reference _ k term = "^alias^".cached_supported reference k term") else if name="hash" then ("let hash term = "^alias^".cached_hash term") else ("let node_hash _ term = "^alias^".cached_hash term") in
      let parsed=Parse.implementation(Lexing.from_string code)in
      (match parsed with [{pstr_desc=Pstr_value(_, [binding]);_}]->{v with pvb_expr=binding.pvb_expr}|_->assert false)
    | _ -> v);
@@ -352,7 +372,7 @@ let run file =
    match i.pstr_desc with Pstr_type(_,ds)when module_name="Ast" && Stdlib.List.exists(fun d->Hashtbl.mem types(key d.ptype_loc))ds ->
     let b=Lexing.from_string !helper_source in Location.init b "__cached_hash_helpers.ml";let helpers=Parse.implementation b in
     let names=Hashtbl.fold(fun n _ acc->("let cached_"^n^" = cached_"^n)::acc)constructors[] |> Stdlib.List.sort String.compare in
-    let code="module "^alias^" = struct let cached_hash = cached_hash let cached_summary = cached_summary let cached_demand_literal = cached_demand_literal let cached_demand_constant = cached_demand_constant let cached_supported = cached_supported let cached_force_string_expansion = cached_force_string_expansion let cached_deferred_string_literal = cached_deferred_string_literal "^String.concat " " names^" end"in
+    let code="module "^alias^" = struct let cached_hash = cached_hash let cached_map_rigid = cached_map_rigid let cached_intern_id = cached_intern_id let cached_summary = cached_summary let cached_demand_literal = cached_demand_literal let cached_demand_constant = cached_demand_constant let cached_supported = cached_supported let cached_force_string_expansion = cached_force_string_expansion let cached_deferred_string_literal = cached_deferred_string_literal "^String.concat " " names^" end"in
     mapped::(helpers@Parse.implementation(Lexing.from_string code))
    | _->[mapped])items)}in
  let output=mapper.structure mapper original_source in
@@ -370,7 +390,7 @@ let run file =
  let source=parse_file(stem^".mli")Parse.interface in let source=mapper.signature mapper source in
  let additions=Hashtbl.fold(fun n ts acc -> let ty=Stdlib.List.fold_right(fun a b->Typ.arrow Nolabel a b)ts termty in
  Sig.value(Val.mk(Location.mknoloc("cached_"^n))ty)::acc)constructors [] |> Stdlib.List.sort(fun a b -> match a.psig_desc,b.psig_desc with Psig_value a,Psig_value b -> String.compare a.pval_name.txt b.pval_name.txt | _ -> assert false) in
- let additions=Parse.interface(Lexing.from_string "val cached_hash : term -> int\nval cached_summary : term -> int\nval cached_demand_literal : term -> bool\nval cached_demand_constant : term -> bool\nval cached_supported : Datatypes.nat -> term -> (unit -> bool) -> bool\nval cached_intern_exact : term -> term\nval cached_intern_stats : unit -> int * int * int\nval cached_force_string_expansion : StringLit.string_names -> StringLit.string_payload -> term option -> term\nval cached_deferred_string_literal : StringLit.string_names -> StringLit.string_payload -> term\n")@additions in
+ let additions=Parse.interface(Lexing.from_string "val cached_hash : term -> int\nval cached_map_rigid : term -> term -> term list -> (term -> term) -> term\nval cached_intern_id : term -> int\nval cached_summary : term -> int\nval cached_relative : int -> term option\nval cached_demand_literal : term -> bool\nval cached_demand_constant : term -> bool\nval cached_supported : (Datatypes.nat -> term -> bool) -> Datatypes.nat -> term -> bool\nval cached_intern_exact : term -> term\nval cached_intern_stats : unit -> int * int * int\nval cached_force_string_expansion : StringLit.string_names -> StringLit.string_payload -> term option -> term\nval cached_deferred_string_literal : StringLit.string_names -> StringLit.string_payload -> term\n")@additions in
  write_atomic (stem^".mli") Pprintast.signature(source@(if module_name="Ast" then additions else []))
  end
 let ()=helper_source:=(let f=open_in Sys.argv.(1)in let s=really_input_string f(in_channel_length f)in close_in f;s);

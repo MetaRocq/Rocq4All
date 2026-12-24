@@ -337,6 +337,40 @@ Definition syntax_share_supported (state : syntax_state) k t
 Definition syntax_supported_cached state k t := syntax_share_supported state k t
  (fun _ => @exist _ _ (syntax_supported k t) eq_refl).
 
+(** In an application spine, the same arguments are used at every node.
+    Only the cutoff changes under binders. A hit still requires lifting
+    the argument in the template representation, which may be open. *)
+Definition syntax_inst_rel (s : list term) (k i : nat)
+    (keep : nat -> term) (lift_arg : term -> term) :=
+  if Nat.leb k i then
+    let j := i - k in
+    if Nat.ltb j (List.length s) then
+      match nth_error s j with
+      | Some a => lift_arg a
+      | None => keep (i - List.length s)
+      end
+    else keep (i - List.length s)
+  else keep i.
+
+Lemma syntax_inst_rel_exact s k i keep lift_arg :
+  (forall j, keep j = tRel j) ->
+  (forall a, lift_arg a = Ast.lift k 0 a) ->
+  syntax_inst_rel s k i keep lift_arg = Ast.subst s k (tRel i).
+Proof.
+  intros K L. unfold syntax_inst_rel. cbn [Ast.subst].
+  destruct (Nat.leb k i); [|apply K].
+  destruct (Nat.ltb (i-k) (List.length s)) eqn:E.
+  - destruct (nth_error s (i-k)); [apply L|apply K].
+  - apply Nat.ltb_ge in E. apply nth_error_None in E. rw E. apply K.
+Qed.
+
+Definition syntax_inst_rel_witness state s k t i :
+    {r : term | r = Ast.subst s k (tRel i)} :=
+  @exist _ _ (syntax_inst_rel s k i (syntax_node_rel t)
+    (fun a => proj1_sig (syntax_lift_checked state k 0 a)))
+    (syntax_inst_rel_exact s k i _ _ (fun j => eq_refl)
+      (fun a => proj2_sig (syntax_lift_checked state k 0 a))).
+
 Fixpoint syntax_subst_witness (state : syntax_state) s k t {struct t} : {r : term | r = Ast.subst s k t}.
 Proof.
  destruct (syntax_atomic t) eqn:atomic.
@@ -349,10 +383,7 @@ Proof.
 | tInt i => _ | tFloat fl => _ | tString str => _ | tArray u arr default ty => _
 | tNat ind value => _ | tStr sn sp sx => _
 end atomic).
-{ intro atom_checked. cbn [Ast.subst]. destruct (Nat.leb k i); [destruct (nth_error s (i-k)) as [b|]|].
-  + exact (syntax_lift_checked state k 0 b).
-  + exact (syntax_pure (syntax_node_rel t (i - List.length s))).
-  + exact (syntax_pure (syntax_node_rel t i)). }
+{ intro atom_checked. exact (syntax_inst_rel_witness state s k t i). }
 { intro atom_checked. exact (syntax_pure (syntax_node_var t v)). }
 { intro atom_checked. discriminate atom_checked. }
 { intro atom_checked. exact (syntax_pure (syntax_node_sort t u)). }

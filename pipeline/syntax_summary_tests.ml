@@ -50,6 +50,10 @@ let compare state t =
   require "proved summary/reference"(TemplateSyntaxSummary.summary_check cutoff summary=expected);
   let calls=ref 0 in
   let actual=Syntax_sharing.supported state cutoff t(fun()->incr calls;expected)in
+  require "extracted support/reference"
+    (TemplateSyntaxSharing.syntax_supported_cached state cutoff t=expected);
+  require "support without a per-node thunk"
+    (Syntax_sharing.supported_by (fun _ _ -> failwith "unexpected support traversal") state cutoff t=expected);
   require "inline summary/reference"(actual=expected);
   require "bounded node avoids traversal"(!calls=0)
  done
@@ -59,6 +63,11 @@ let () =
   for i=0 to 2000 do compare state(term 4);if i mod 100=0 then Gc.full_major()done;
   let n=ref Datatypes.O in for _=1 to 1048580 do n:=Datatypes.S !n done;
   let large=Rocq_tRel !n in let calls=ref 0 in
+  require "oversized support passes original arguments"
+    (not (Syntax_sharing.supported_by (fun k t -> require "fallback arguments"
+       (k==Datatypes.O && t==large); incr calls; TemplateSyntaxSharing.syntax_supported k t)
+       state Datatypes.O large) && !calls=1);
+  calls:=0;
   require "oversized bound returns original result"(not(Syntax_sharing.supported state Datatypes.O large(fun()->incr calls;TemplateSyntaxSharing.syntax_supported Datatypes.O large)));
   require "oversized bound falls back"(!calls=1);
   let beyond=Datatypes.S !n in

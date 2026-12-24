@@ -5,7 +5,13 @@ Extract Constant TemplateSyntaxSharing.syntax_state => "Ast.term Syntax_sharing.
 Extract Constant TemplateSyntaxSharing.syntax_with_state => "Syntax_sharing.with_state".
 Extract Constant TemplateSyntaxSharing.syntax_share_lift => "Syntax_sharing.node_lift".
 Extract Constant TemplateSyntaxSharing.syntax_share_lift_root => "Syntax_sharing.lift".
-Extract Constant TemplateSyntaxSharing.syntax_share_subst => "Syntax_sharing.node_subst".
+(** The standalone native inst_index satisfies inst_index_exact. Its argument vector is an immutable copy of the active spine. *)
+Extract Constant TemplateSyntaxSharing.syntax_inst_rel => "Syntax_sharing.inst_rel".
+(** This hook occurs inside [syntax_subst_witness]. Supply that recursive
+    witness to transform any child outside the supported and relative
+    fast paths. [ApplicationReplay] proves the spliced result exact. *)
+Extract Inlined Constant TemplateSyntaxSharing.syntax_share_subst =>
+  "(Syntax_sharing.app_subst syntax_subst_witness)".
 Extract Constant TemplateSyntaxSharing.syntax_share_subst_root => "Syntax_sharing.subst".
 Extract Constant TemplateSyntaxSharing.syntax_share_closed => "Syntax_sharing.closed".
 Extract Inlined Constant TemplateSyntaxSharing.syntax_equal => "(fun reference efficient -> efficient ())".
@@ -120,7 +126,7 @@ Extract Constant TemplateLNNatShortcut.TemplateLNNatShortcut.share_inner_request
 (* Declaration-wide LN memoization replays completed reference answers.
    See ln_declaration_memo.ml for the exact keys and runtime invariant. *)
 From MetaRocq.SafeChecker Require TemplateLNKernelConversion TemplateLNKernelTyping.
-(* Only folded_compare uses the predecessor on every recursive branch.
+(* Folded comparisons use the predecessor on every recursive branch.
    See ln_argument_memo.ml for the conditions for reusing a comparison. *)
 Extract Constant TemplateLNKernelTyping.Folded.folded_cache => "Ln_argument_memo.folded_cache".
 (** This hook implements the one-sided contract of attempt_folded.
@@ -213,3 +219,20 @@ Extract Constant TemplateNatOracleProposal.oracle_rule_scope =>
     environment, staging, universe comparison and full local context. *)
 Extract Constant TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.share_binder_leaf =>
   "Ln_argument_memo.Binder_leaf.share".
+
+(* The execution equivalence in DelayedSpineReplay covers completed
+   answers (including failure) in every local conversion model. *)
+Extract Constant TemplateConversionPartial.TemplatePartial.p_apply_type =>
+ "(fun head context body args -> Syntax_sharing.apply_type call_whnf action_bind lift_option (fun s t -> TemplateSyntaxSharing.shared_subst s Datatypes.O t) head context body args)".
+
+From MetaRocq.SafeChecker Require TemplateLNFastConversion.
+(* FastReplay covers exact depth comparisons and the two separate
+   reduction policies. The native implementation owns declaration scope,
+   key identity and budget accounting. *)
+(* Both scheduling branches are proved. The choice is fixed before
+   any declaration creates its replay tables. *)
+Extract Constant TemplateLNFastConversion.FastConversion.direct => "Ln_argument_memo.direct_conversion".
+Extract Constant TemplateLNFastConversion.FastConversion.cache => "Ln_argument_memo.Fast.cache".
+Extract Constant TemplateLNFastConversion.FastConversion.remember => "Ln_argument_memo.Fast.remember".
+Extract Constant TemplateLNFastConversion.FastConversion.remember_head => "Ln_argument_memo.Fast.head".
+Extract Constant TemplateLNFastConversion.FastConversion.attempt => "Ln_argument_memo.Fast.attempt".

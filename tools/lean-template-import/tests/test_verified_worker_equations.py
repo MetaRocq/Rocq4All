@@ -230,8 +230,8 @@ Definition entry_registration_probe environment inputs (quotient : bool) :=
  end.
 
 
-From MetaRocq.Pipeline Require OraclePrefix.
-Separate Extraction entry_registration_probe OraclePrefix.reusable_heads OraclePrefix.keep_heads initial_bound_probe registration_probe code_probe dependencies_probe bound_map_probe worker_probe frame_probe function_probe step_probe.
+From MetaRocq.Pipeline Require OraclePrefix DelayedReduction.
+Separate Extraction entry_registration_probe DelayedReduction.step OraclePrefix.reusable_heads OraclePrefix.keep_heads initial_bound_probe registration_probe code_probe dependencies_probe bound_map_probe worker_probe frame_probe function_probe step_probe.
 
 """
 

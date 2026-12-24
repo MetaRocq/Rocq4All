@@ -15,6 +15,26 @@ Definition replay {A S R} (known : option A) (verify : bool)
       else finish old s
   end.
 
+(** Renaming has no hit counter and returns the result directly.
+    Pass the destination and key separately so the native loop does not
+    allocate a store closure on each visited node. *)
+Definition replay_at {A S T K} (known : option A) (verify : bool)
+    (reference : S -> A) (store : T -> K -> A -> S -> S)
+    (table : T) (key : K) (check : A -> A -> S -> S) (finish : A -> S -> A) (s : S) : A :=
+  match known with
+  | None => let fresh := reference s in
+      finish fresh (store table key fresh s)
+  | Some old => if verify then let fresh := reference s in
+      finish fresh (check old fresh s)
+    else finish old s
+  end.
+
+Lemma replay_at_eq {A S T K} known verify (reference : S -> A)
+    (store : T -> K -> A -> S -> S) table key check s :
+  replay_at known verify reference store table key check (fun a _ => a) s =
+  replay known verify reference (store table key) (fun x => x) check (fun a _ => a) s.
+Proof. destruct known, verify; reflexivity. Qed.
+
 Definition retain {A S} (owner_matches full : S -> bool) (keep : A -> bool)
     (clear : S -> S) (put : A -> S -> S) (a : A) (s : S) :=
   if owner_matches s && keep a then put a (if full s then clear s else s) else s.
@@ -373,3 +393,251 @@ Proof.
   - apply Nat.leb_le in E. rewrite prefix_at_spec. simpl. tauto.
   - apply Nat.leb_gt in E. split; [discriminate | intros [H _]; lia].
 Qed.
+
+(** Simultaneous substitution. The array reader is used only in bounds.
+    Use the original relative index below the binder cutoff. *)
+Definition inst_index {A R : Type} (size : nat) (get : nat -> A)
+  (k i : nat) (keep : nat -> R) (lift_arg : A -> R) :=
+  if k <=? i then
+    let j := i - k in
+    if j <? size then lift_arg (get j) else keep (i - size)
+  else keep i.
+
+Lemma inst_index_exact {A R : Type} (args : list A) (get : nat -> A)
+  (k i : nat) (keep : nat -> R) (lift_arg : A -> R) :
+  (forall j, j < length args -> nth_error args j = Some (get j)) ->
+  inst_index (length args) get k i keep lift_arg =
+    if k <=? i then
+      match nth_error args (i-k) with
+      | Some x => lift_arg x
+      | None => keep (i - length args)
+      end
+    else keep i.
+Proof.
+  intro read. unfold inst_index. destruct (k <=? i); [|reflexivity].
+  destruct (i-k <? length args) eqn:E.
+  - apply Nat.ltb_lt in E. now rewrite (read _ E).
+  - apply Nat.ltb_ge in E. apply nth_error_None in E. now rewrite E.
+Qed.
+
+(** Inserting a substitution argument at the root needs no lifting.
+    Under a binder, test only the argument actually selected. *)
+Definition inst_arg {A : Type} (k : nat) (closed : A -> bool)
+    (lift_arg : A -> A) (a : A) :=
+  if (k =? 0) || closed a then a else lift_arg a.
+
+Lemma inst_arg_exact {A : Type} (k : nat) (closed : A -> bool)
+    (lift_arg : A -> A) (a : A) :
+  (k = 0 -> lift_arg a = a) ->
+  (closed a = true -> lift_arg a = a) ->
+  inst_arg k closed lift_arg a = lift_arg a.
+Proof.
+  intros root safe. unfold inst_arg.
+  destruct (k =? 0) eqn:E.
+  - apply Nat.eqb_eq in E. symmetry. apply root, E.
+  - destruct (closed a) eqn:C; [symmetry; apply safe; reflexivity|reflexivity].
+Qed.
+
+Definition inst_select {A : Type} (size : nat) (get : nat -> A)
+    (k i : nat) (keep : nat -> A) (closed : A -> bool) (lift_arg : A -> A) :=
+  inst_index size get k i keep (inst_arg k closed lift_arg).
+
+(** Pass the vector, source and lifting context separately. In native code
+    this avoids partial applications at each variable. A shifted entry is
+    optional and must denote the very same lift as the general callback. *)
+Definition inst_at {A V S K : Type} (get : V -> nat -> A) (vector : V)
+    (size k i : nat) (keep : A -> nat -> nat -> A) (source : A)
+    (shifted : nat -> A -> option A) (lift : S -> K -> K -> A -> A)
+    (state : S) (depth zero : K) :=
+  inst_index size (get vector) k i (keep source i)
+    (fun a => if k =? 0 then a else
+              match shifted k a with
+              | Some x => x
+              | None => lift state depth zero a
+              end).
+
+(** In conversion's type reader, consuming a visible product need not
+    traverse its codomain yet. The newest argument is raw. Older arguments
+    have already had their application spines normalized once. *)
+Module DelayedSpine.
+Section Reader.
+  Context {T R : Type} (codomain : T -> option T)
+    (subst : list T -> T -> T) (head : T -> R)
+    (bind : R -> (T -> R) -> R) (ret : option T -> R).
+
+  Definition force (pending : list T) (body : T) :=
+    match pending with [] => body | _ => subst pending body end.
+
+  Definition push (a : T) (pending : list T) :=
+    match pending with
+    | [] => [a]
+    | newest :: older => a :: subst [] newest :: older
+    end.
+
+  Fixpoint apply_pending (pending : list T) (body : T) (args : list T) : R :=
+    match args with
+    | [] => ret (Some (force pending body))
+    | a :: rest =>
+        match codomain body with
+        | Some b => apply_pending (push a pending) b rest
+        | None =>
+            bind (head (force pending body)) (fun exposed =>
+              match codomain exposed with
+              | Some b => apply_pending [a] b rest
+              | None => ret None
+              end)
+        end
+    end.
+
+  (** Retain the original sequence of requests for arbitrary head readers. *)
+  Fixpoint apply_eager (body : T) (args : list T) : R :=
+    match args with
+    | [] => ret (Some body)
+    | a :: rest =>
+        bind (head body) (fun exposed =>
+          match codomain exposed with
+          | Some b => apply_eager (subst [a] b) rest
+          | None => ret None
+          end)
+    end.
+End Reader.
+End DelayedSpine.
+
+(** Probe for an application using its transformed children before
+    allocating a list or a syntax node. The index and hash are hints. *)
+Module AppSpine.
+Section Search.
+  Context {A : Type}.
+  Variable get : nat -> option A.
+  Variable next : nat -> nat.
+  Variable matches : A -> bool.
+  Variable build : unit -> A.
+  Variable insert : nat -> A -> A.
+  Fixpoint probe_spec (i fuel : nat) : A :=
+    match get i with
+    | None => insert i (build tt)
+    | Some old => if matches old then old else
+      match fuel with O => build tt | S n => probe_spec (next i) n end
+    end.
+  (** The native counter is an integer. A structural match on it extracts
+      to an eliminator with two closures per collision. Recursing on the
+      erased accessibility proof lets the loop test the counter directly. *)
+  Definition probe_step (fuel : nat)
+      (go : forall n, (n < fuel)%nat -> nat -> A) (i : nat) : A :=
+    match get i with
+    | None => insert i (build tt)
+    | Some old => if matches old then old else
+      (if Nat.eqb fuel 0 as b return (Nat.eqb fuel 0 = b -> A)
+       then fun _ => build tt
+       else fun h => go (fuel - 1)%nat (ltac:(apply Nat.eqb_neq in h; lia)) (next i)) eq_refl
+    end.
+
+  Definition probe (i fuel : nat) : A :=
+    Fix lt_wf (fun _ => nat -> A) (probe_step) fuel i.
+
+  Lemma probe_spec_eq (i fuel : nat) :
+    probe i fuel = probe_spec i fuel.
+  Proof.
+    unfold probe, Fix. generalize (lt_wf fuel). revert i.
+    induction fuel as [|n IH]; intros i acc; rewrite <- Fix_F_eq;
+      unfold probe_step at 1; cbn [probe_spec]; destruct (get i) as [old|]; try reflexivity;
+      destruct (matches old); try reflexivity.
+    destruct n; apply IH.
+  Qed.
+
+  Lemma probe_exact answer i fuel :
+    build tt = answer ->
+    (forall x, matches x = true -> x = answer) ->
+    (forall j x, insert j x = x) -> probe i fuel = answer.
+  Proof.
+    intros fresh exact_hit put. rewrite probe_spec_eq. revert i. induction fuel; intro i;
+      cbn [probe_spec]; destruct (get i) as [x|]; try now rewrite put.
+    all: destruct (matches x) eqn:H; auto.
+  Qed.
+End Search.
+
+(** A hit must account for the entire argument list, including its end. *)
+Fixpoint matches_from {A : Type} (eq : A -> A -> bool)
+    (read : nat -> A) (limit i : nat) (xs : list A) : bool :=
+  match xs with
+  | [] => i =? limit
+  | x :: rest => (i <? limit) && eq x (read i) &&
+                  matches_from eq read limit (S i) rest
+  end.
+
+Lemma matches_exact {A : Type} (eq : A -> A -> bool)
+    (read : nat -> A) (limit i : nat) (xs ys : list A) :
+  (forall x y, eq x y = true -> x = y) ->
+  i + length ys = limit ->
+  (forall j, j < length ys -> nth_error ys j = Some (read (i+j))) ->
+  matches_from eq read limit i xs = true -> xs = ys.
+Proof.
+  intros sound. revert i ys. induction xs as [|x xs ih]; intros i [|y ys] len contents ok;
+    cbn [length] in len; cbn [matches_from] in ok; try reflexivity.
+  - apply Nat.eqb_eq in ok. lia.
+  - repeat rewrite andb_true_iff in ok. destruct ok as [[lt _] _].
+    apply Nat.ltb_lt in lt. lia.
+  - repeat rewrite andb_true_iff in ok. destruct ok as [[lt same] tail].
+    specialize (sound _ _ same). pose proof (contents 0 (Nat.lt_0_succ _)) as first.
+    rewrite Nat.add_0_r in first. cbn in first. f_equal; [congruence|].
+    apply (ih (S i)); [lia| |exact tail].
+    intros j bound. replace (S i + j) with (i + S j) by lia.
+    exact (contents (S j) (proj1 (Nat.succ_lt_mono _ _) bound)).
+Qed.
+End AppSpine.
+
+(** Each completed recursive substitution records which argument positions
+    its source inspected. A set bit names an index in the substitution list,
+    independently of the binder depth. Negative one conservatively selects
+    every position. Length matters even for variables beyond the vector. *)
+Module SubstReads.
+Definition agrees {A : Type} (m : Z) (xs ys : list A) :=
+  length xs = length ys /\
+  forall i, Z.testbit m (Z.of_nat i) = true -> nth_error xs i = nth_error ys i.
+
+Definition advance (m : Z) := (m / 2)%Z.
+Fixpoint compatible {A : Type} (same : A -> A -> bool)
+    (tail : list A -> list A -> bool) (m : Z) (xs ys : list A) : bool :=
+  if tail xs ys then true else
+  match xs, ys with
+  | [], [] => true
+  | x :: l, y :: r =>
+     (negb (Z.odd m) || same x y) && compatible same tail (advance m) l r
+  | _, _ => false
+  end.
+
+Lemma compatible_exact {A : Type} same tail m (xs ys : list A) :
+  (forall x y, same x y = true -> x = y) ->
+  (forall x y, tail x y = true -> x = y) ->
+  compatible same tail m xs ys = true -> agrees m xs ys.
+Proof.
+  intros eq elt. induction xs as [|x xs IH] in m, ys |- *;
+    cbn [compatible]; destruct (tail _ _) eqn:T.
+  all: try solve [apply elt in T; subst ys; intros; split; auto].
+  - destruct ys; [intros; split; auto | discriminate].
+  - destruct ys as [|y ys]; [discriminate|].
+    rewrite andb_true_iff. intros [first rest].
+    destruct (IH _ _ rest) as [len same_tail].
+    split; [cbn; congruence |]. intros [|i] bit.
+    + change (Z.testbit m 0 = true) in bit. rewrite Z.bit0_odd in bit.
+      rewrite bit in first. cbn in first. now rewrite (eq _ _ first).
+    + cbn [nth_error]. apply same_tail. unfold advance.
+      rewrite Z.div2_bits by lia. now rewrite Nat2Z.inj_succ in bit.
+Qed.
+
+Lemma join {A : Type} m n (xs ys : list A) :
+  agrees (Z.lor m n) xs ys -> agrees m xs ys /\ agrees n xs ys.
+Proof.
+  intros [L H]. split; split; try assumption; intros i bit;
+    apply H; rewrite Z.lor_spec, bit; now destruct (Z.testbit m (Z.of_nat i)).
+Qed.
+
+Lemma full {A : Type} (xs ys : list A) : agrees (-1) xs ys -> xs = ys.
+Proof.
+  intros [_ H]. assert (E : forall i, nth_error xs i = nth_error ys i)
+    by (intro i; apply H, Z.bits_m1; lia).
+  clear H. induction xs in ys, E |- *; destruct ys; try reflexivity;
+    specialize (E 0) as F; cbn in F; try discriminate.
+  injection F as ->. f_equal. apply IHxs. intro i. exact (E (S i)).
+Qed.
+End SubstReads.

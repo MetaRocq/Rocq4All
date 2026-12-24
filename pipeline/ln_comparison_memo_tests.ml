@@ -28,6 +28,9 @@ let () =
     check (record [a] two one no = no); check (not (recall [a] two one));
     check (record [a] two one None = None); check (not (recall [a] two one));
     check (record [a] two one yes = yes); check (recall [a] two one);
+    let copy (x : Ast.term) : Ast.term = Marshal.from_string (Marshal.to_string x []) 0 in
+    check (recall [a] (copy two) (copy one) = (Syntax_sharing.canonical_ids || Local_intern.numbered));
+    check (not (recall [b] (copy two) (copy one)));
     (* The order of the terms, the fuel and the environment are part of the key. *)
     check (not (recall [a] one two));
     check (not (recall ~fuel:(ref 0) [a] two one));

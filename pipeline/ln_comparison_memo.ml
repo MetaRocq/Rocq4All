@@ -59,7 +59,7 @@
    - the covered declarations of the local context, field by field
      ([Whnf_memo.context]: binder name and relevance by value, type and
      body by physical identity);
-   - the two terms: by physical identity, in order.
+   - the two terms: physical identity or matching canonical IDs, in order.
    Trusted, as for argument_memo.ml: a key match implies Rocq equality of
    these inputs. The term hashes only select a bucket.
 
@@ -103,7 +103,8 @@ module Key = struct
      left, right *)
   type t = int * Obj.t * Obj.t * Obj.t * Obj.t * Obj.t * int * Ast.term * Ast.term
   let equal (e, g, f, u, s, i, c, l, r) (e', g', f', u', s', i', c', l', r') =
-    l == l' && r == r' && c = c' && e = e' && g == g' && f == f' && u == u' && s == s' && i == i'
+    c = c' && e = e' && g == g' && f == f' && u == u' && s == s' && i == i' &&
+    Syntax_sharing.same_node l l' && Syntax_sharing.same_node r r'
   let hash (e, _, _, _, _, _, c, l, r) =
     Syntax_sharing.hash l lxor (Syntax_sharing.hash r * 31) lxor (c * 7919) lxor (e * 104729)
 end
