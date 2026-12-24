@@ -51,7 +51,7 @@ let mode = Sys.getenv_opt "ROCQ4ALL_LEAN_NAMES"
 let active : Kernames.kername Names.t option ref = ref None
 
 let with_scope run =
-  if mode <> Some "1" && mode <> Some "check" then run () else
+  if mode = Some "0" then run () else
   let saved = !active in
   active := Some (Names.create 4096);
   Fun.protect ~finally:(fun () -> active := saved) run

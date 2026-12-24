@@ -257,7 +257,7 @@ let fast_expressions expressions pending bytes first stop =
     | None -> start in
   read first
 
-(* The route of ROCQ4ALL_COMPACT_MATCHER=1: the extracted
+(* The default route uses the extracted
    LeanCompactParse.compact_parse, proved equal to
    LeanCompactReference.compact_reference on every input. It reads the meta
    record and every later record itself (LeanCompactMatcher.match_expr_line
@@ -274,7 +274,7 @@ let prepare_proved source =
   | None -> None
 
 let prepare source =
-  if Sys.getenv_opt "ROCQ4ALL_COMPACT_MATCHER" = Some "1" then prepare_proved source else
+  if Sys.getenv_opt "ROCQ4ALL_COMPACT_MATCHER" <> Some "0" then prepare_proved source else
   try
     let rest = match ExportJson.parse_line source with
       | Some (json, rest) ->

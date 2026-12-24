@@ -197,6 +197,14 @@ expect lean_def_at_end sprop "PARSE ERROR" tests/out/lean_def_at_end.ndjson
 expect lean_PropRec32 "sprop lean" ACCEPT fixtures/lean/PropRec32.ndjson
 expect lean_MutualProp32 "sprop lean" ACCEPT fixtures/lean/MutualProp32.ndjson
 expect lean_QuotProp32 "sprop lean" ACCEPT fixtures/lean/QuotProp32.ndjson
+# The default template-first parser must include the lean4export 3.2 quotient
+# support declarations before the translator resolves proof dependencies.
+if ! (unset ROCQ4ALL_COMPACT_MATCHER
+      timeout "$LIMIT" ./checker.exe --lean --template-first fixtures/lean/QuotProp32.ndjson \
+        >tests/out/QuotProp32.verdict 2>tests/out/QuotProp32.stderr &&
+      grep -qx ACCEPT tests/out/QuotProp32.verdict); then
+  fail "template-first QuotProp32 with the default parser"
+fi
 expect lean_DirectImport sprop ACCEPT fixtures/lean/DirectImport.ndjson
 expect lean_QuotNoSound sprop ACCEPT fixtures/lean/QuotNoSound.ndjson
 expect lean_QuotNoSound_forced "sprop lean" ACCEPT fixtures/lean/QuotNoSound.ndjson
