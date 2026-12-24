@@ -836,6 +836,14 @@ let () =
 
 (* Test the conversion loop independently of the fallback, so an
    inconclusive shortcut cannot make positive test cases pass. *)
+(* Boolean view of Fast.remember: a positive result is certified with its
+   own key, and a stored entry counts as positive. *)
+let remember_bool scope c fuel ctx t u run =
+  match Ln_argument_memo.Fast.remember () () c fuel ctx t u
+          (fun b -> if b then Some (scope, ((ctx,t),u)) else None) run with
+  | Datatypes.Rocq_inl b -> b
+  | Datatypes.Rocq_inr e -> Stdlib.Option.is_some e
+
 let () =
   let module F = TemplateLNFastConversion.FastConversion in
   let us = {TemplateConversion.template_instance_compare=(fun x y -> Some (x=y));
@@ -859,7 +867,7 @@ let () =
   let prefer _ _ = false in
   let run fuel ctx a b =
     let module M = Ln_argument_memo.Fast in
-    F.deq ds us prefer (M.start (M.create ()) 4096) (nat fuel) ctx a b in
+    F.Memo.deq F.native ds us prefer (M.start (M.create ()) 4096) (nat fuel) ctx a b in
   let yes label a b = require label (run 96 [] a b && run 96 [] b a) in
   let x = const 1 and alias = const 4 in
   let pr i = F.priority ds (const i) in
@@ -874,7 +882,7 @@ let () =
     let seen = ref None in
     let record _ a b = seen := Some (a,b); true in
     require "shared abbreviation comparison"
-      (F.lazy_delta abbrev us (fun _ _ -> unfold_first) record []
+      (F.Memo.lazy_delta F.native abbrev us (fun _ _ -> unfold_first) record []
         (app (const 9) alias) (app (const 9) x));
     match !seen with Some pair -> pair | None -> failwith "missing comparison"
   in
@@ -882,16 +890,16 @@ let () =
   require "same abbreviation compares arguments first" (same a alias && same b x);
   let a,b = first_pair true in
   require "projection preference can unfold first" (same a (const 0) && same b (const 0));
-  require "core retains delta" (same (F.whnf_core ds us [] (app (lam (rel 0)) alias)) alias);
+  require "core retains delta" (same (F.Memo.whnf_core F.native ds us [] (app (lam (rel 0)) alias)) alias);
   let box field = app (Rocq_tConstruct(ind,nat 0,[])) field in
   let boxes = def 8 sort (Some (box (lam (rel 0)))) 1 false ::
               def 7 sort (Some (box alias)) 2 false :: ds in
   let project k = Rocq_tProj(proj,const k) in
   require "projection unfolds receiver and retains folded field"
-    (same (F.whnf_core boxes us [] (project 7)) alias);
+    (same (F.Memo.whnf_core F.native boxes us [] (project 7)) alias);
   require "projection as application head"
-    (same (F.whnf_core boxes us [] (app (project 8) alias)) alias);
-  require "one head at a time" (same (F.delta ds us [] (const 6)) alias);
+    (same (F.Memo.whnf_core F.native boxes us [] (app (project 8) alias)) alias);
+  require "one head at a time" (same (F.Memo.delta F.native ds us [] (const 6)) alias);
   require "bounded failure" (not (run 1 [] (const 6) x));
   require "different opaque constants" (not (run 96 [] (const 0) x));
   require "different arguments" (not (run 96 [] (app (const 2) (const 0)) (app (const 2) x)));
@@ -986,11 +994,11 @@ let () =
       require "cumulativity reduces beta" (cum (app (lam low) x) high);
       require "cumulativity retains non-arity conversion" (cum alias x);
       require "bounded cumulative descent declines"
-        (not (C.leq hidden ordered (M.start (M.create ()) 128) (nat 1) true []
+        (not (C.CumulMemo.leq TemplateLNFastConversion.FastConversion.native hidden ordered (M.start (M.create ()) 128) (nat 1) true []
                  (prod x low) (prod x high))));
     let fresh () = M.start (M.create ()) M.direct_capacity in
     let compare c depth t u =
-      F.deq ds us (F.ordering ds) c (nat depth) [] t u in
+      F.Memo.deq F.native ds us (F.ordering ds) c (nat depth) [] t u in
     let c = fresh () in
     require "alias converts" (compare c 8 alias x);
     let used = c.M.remaining in
@@ -1001,8 +1009,8 @@ let () =
     let c = fresh () in
     let parent depth =
       let fuel = nat (depth - 1) in
-      M.remember c (Datatypes.S fuel) [] f x (fun () ->
-        ignore (M.remember c fuel [] (const 0) x (fun () -> false));
+      remember_bool (ds, us) c (Datatypes.S fuel) [] f x (fun () ->
+        ignore (remember_bool (ds, us) c fuel [] (const 0) x (fun () -> false));
         true)
     in
     require "completed after failed sibling" (parent 2);
@@ -1011,19 +1019,19 @@ let () =
     let c = fresh () in
     let zero = Datatypes.O in
     let rec run fuel =
-      M.remember c fuel [] f x (fun () ->
+      remember_bool (ds, us) c fuel [] f x (fun () ->
         match fuel with Datatypes.O -> true | Datatypes.S n -> run n) in
     require "zero reached" (run (Datatypes.S zero));
     let left = c.M.remaining in
     require "fuel-dependent comparison stays exact"
       (run (nat 4) && c.M.remaining < left);
     let c = fresh () in
-    let cut = try ignore (M.remember c (nat 4) [] x alias
+    let cut = try ignore (remember_bool (ds, us) c (nat 4) [] x alias
       (fun () -> raise Ln_argument_memo.Folded_limit)); false
       with Ln_argument_memo.Folded_limit -> true in
     require "exception restores parent without publishing a result"
       (cut && c.M.caller = None && c.M.required = 0 &&
-       not (M.remember c (nat 8) [] x alias (fun () -> false)));
+       not (remember_bool (ds, us) c (nat 8) [] x alias (fun () -> false)));
     (* A projection wrapper can discard the receiver. Compare the
        operands before unfolding it, including under another binder. *)
     let wrapper = def 10 fn (Some (lam (Rocq_tProj(proj,rel 0)))) 1 false :: boxes in
@@ -1031,7 +1039,7 @@ let () =
     let seen = ref None in
     let visit _ a b = seen := Some (a,b); true in
     require "projection is eligible for unfolding" (F.prefer_projection wrapper lhs rhs);
-    require "direct congruence" (F.lazy_delta wrapper us (F.ordering wrapper) visit [] lhs rhs);
+    require "direct congruence" (F.Memo.lazy_delta F.native wrapper us (F.ordering wrapper) visit [] lhs rhs);
     require "direct mode compares projection arguments first"
       (match !seen with Some (a,b) -> same a alias && same b x | _ -> false);
     require "congruence under a binder" (F.try_conversion wrapper us [] (lam lhs) (lam rhs));
@@ -1049,10 +1057,10 @@ let () =
     require "an unchanged retry does not recurse"
       (not (F.retry boxes us (fun _ _ _ -> true) [] x alias));
     Whnf_memo.with_scope (fun () ->
-      require "cutoff declines" (not (M.attempt ds us (fun _ -> raise Ln_argument_memo.Folded_limit)));
+      require "cutoff declines" (not (M.attempt ds us false (fun _ -> raise Ln_argument_memo.Folded_limit)));
       require "success cannot accumulate unbounded failure credit"
-        (M.attempt ds us (fun c ->
-           ignore (M.remember c (nat 4) [] x x (fun () -> true));
+        (M.attempt ds us false (fun c ->
+           ignore (remember_bool (ds, us) c (nat 4) [] x x (fun () -> true));
            c.M.failures_left = M.failure_limit));
       require "next root still compares" (F.try_conversion ds us [] alias x);
       require "different environment cannot replay"
@@ -1066,10 +1074,10 @@ let () =
       require "direct comparison charged" (left < Ln_argument_memo.fast_capacity);
       Whnf_memo.with_scope (fun () ->
         require "nested direct attempt shares the allowance"
-          (M.attempt ds us (fun c -> c.M.remaining = left)));
+          (M.attempt ds us false (fun c -> c.M.remaining = left)));
       remaining := 0;
       require "exhaustion declines without running a new root"
-        (not (M.attempt ds us (fun _ -> failwith "ran an exhausted root"))));
+        (not (M.attempt ds us false (fun _ -> failwith "ran an exhausted root"))));
     Whnf_memo.with_scope (fun () ->
       require "next declaration restores the direct allowance"
         (!remaining = Ln_argument_memo.fast_capacity && F.try_conversion ds us [] alias x))
@@ -1090,11 +1098,11 @@ let () =
       require "reverse pair is a different request"
         (not (F.try_conversion ds us [] x wrong) && work () < left);
       require "core is separate from delta"
-        (same (F.whnf_core ds us [] alias) alias && same (F.delta ds us [] alias) x);
+        (same (F.Memo.whnf_core F.native ds us [] alias) alias && same (F.Memo.delta F.native ds us [] alias) x);
       let changed = def 4 sort None 0 false :: ds in
       require "different declarations cannot replay a positive comparison"
         (not (F.try_conversion changed us [] alias x));
-      require "different declarations cannot replay delta" (same (F.delta changed us [] alias) alias);
+      require "different declarations cannot replay delta" (same (F.Memo.delta F.native changed us [] alias) alias);
       require "restore original environment" (probe ());
       let left = work () in
       Whnf_memo.with_graph (ref 0) (fun () ->
@@ -1107,7 +1115,7 @@ let () =
         (F.try_conversion ds other [] alias x && work () < left);
       let c = M.start (M.create ()) 128 in
       let chain = const 6 in
-      let check n = F.deq ds us prefer c (nat n) [] chain x in
+      let check n = F.Memo.deq F.native ds us prefer c (nat n) [] chain x in
       require "decline at low fuel cannot poison later success" (not (check 1) && check 96);
       let lhs = rel 0 and rhs = rel 1 in
       let relevant = {local with TemplateBasicAst.decl_name=binder} in
