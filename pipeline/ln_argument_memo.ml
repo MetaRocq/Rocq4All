@@ -424,11 +424,24 @@ module Fast = struct
     let hash (_,t) = Syntax_sharing.hash t
   end)
 
+  (* FastConversion.entry/head_entry: a key [((ds,us),(Γ,t,u))] or
+     [((ds,us),(Γ,t,w))] with its (erased) proof. Entries are produced only
+     by the Rocq [certify] callbacks and are returned unchanged. The Rocq
+     caller compares the whole key, scope included, with the request before
+     using an entry, so these tables decide nothing: an entry is only a
+     candidate, and a table or scope bug can only cost a recomputation.
+     The polymorphic types below (no Obj on results) make every non-entry
+     result a result of [run]. The scope check of [tables] (physical
+     identity, through Obj.repr) only selects which candidates to keep. *)
+  type entry =
+    (Ast.Env.global_declarations * TemplateConversion.template_universe_comparison)
+    * ((Ast.Env.context * Ast.term) * Ast.term)
+
   type tables = {
-    comparisons : bool Table.t;
-    proved : int Pairs.t;
-    core : Ast.term Heads.t;
-    delta : Ast.term Heads.t;
+    comparisons : entry option Table.t;
+    proved : (int * entry) Pairs.t;
+    core : entry Heads.t;
+    delta : entry Heads.t;
   }
   let create () =
     { comparisons = Table.create 32; proved = Pairs.create 32; core = Heads.create 16; delta = Heads.create 16 }
@@ -447,30 +460,34 @@ module Fast = struct
         current := Some (d,v,s,t);
         t
 
-  (* These are the two fixed, total reduction functions in FastConversion.
+  (* FastConversion.native_head: the two fixed, total reduction functions.
      The output can be unchanged. Never reuse core for a delta step. *)
-  let head ds us unfold ctx t run =
+  let head : 'a 'ds 'us. 'ds -> 'us -> bool -> Ast.Env.context -> Ast.term ->
+      ('a -> entry) -> (unit -> 'a) -> ('a, entry) Datatypes.sum =
+    fun ds us unfold ctx t certify run ->
     match !Whnf_memo.active with
-    | None -> run ()
-    | Some _ when not fast_conversion -> run ()
+    | None -> Datatypes.Rocq_inl (run ())
+    | Some _ when not fast_conversion -> Datatypes.Rocq_inl (run ())
     | Some _ ->
         let tables = tables ds us in
         let tab = if unfold then tables.delta else tables.core in
         let key = ctx,t in
-        let store answer () =
-          if Heads.length tab >= 2 * fast_capacity then Heads.clear tab;
-          Heads.replace tab key answer
-        in
-        let check old fresh () =
-          if not (Context_evidence.Context.same_term old fresh) then
-            failwith "LN conversion head replay mismatch"
-        in
-        Ln_replay_policy.replay (Heads.find_opt tab key) !Whnf_memo.check
-          run store (fun () -> ()) check (fun answer () -> answer) ()
+        match Heads.find_opt tab key with
+        | None ->
+            let fresh = run () in
+            if Heads.length tab >= 2 * fast_capacity then Heads.clear tab;
+            Heads.replace tab key (certify fresh);
+            Datatypes.Rocq_inl fresh
+        | Some old when !Whnf_memo.check ->
+            let fresh = run () in
+            if not (Context_evidence.Context.same_term (snd (snd old)) (snd (snd (certify fresh)))) then
+              failwith "LN conversion head replay mismatch";
+            Datatypes.Rocq_inl fresh
+        | Some old -> Datatypes.Rocq_inr old
 
   type cache = {
-    answers : bool Table.t;
-    positive : int Pairs.t;
+    answers : entry option Table.t;
+    positive : (int * entry) Pairs.t;
     mutable caller : (Datatypes.nat * int) option;
     mutable required : int;
     mutable remaining : int;
@@ -484,31 +501,41 @@ module Fast = struct
 
   (* Exact fuel, ordered pair and context. A completed false only
      replays a declined probe. Exceptions and cutoffs publish no answer. *)
-  let exact c fuel ctx t u run =
+  let exact c fuel ctx t u certify run =
     let key = fuel,ctx,t,u in
     let compute () =
       if c.remaining <= 0 then raise Folded_limit;
       c.remaining <- c.remaining - 1;
-      let answer = run () in
-      c.failures_left <- c.failures_left + (if answer then 1 else -1);
+      let fresh = run () in
+      let e = certify fresh in
+      c.failures_left <- c.failures_left + (if Stdlib.Option.is_some e then 1 else -1);
       if c.failures_left <= 0 then raise Folded_limit;
-      answer
+      fresh, e
     in
-    let store answer () = Table.replace c.answers key answer in
-    let check old fresh () =
-      if old <> fresh then failwith "LN conversion replay mismatch"
-    in
-    Ln_replay_policy.replay (Table.find_opt c.answers key) !Whnf_memo.check
-      compute store (fun () -> ()) check (fun answer () -> answer) ()
+    match Table.find_opt c.answers key with
+    | None ->
+        let fresh, e = compute () in
+        Table.replace c.answers key e;
+        Datatypes.Rocq_inl fresh
+    | Some old when !Whnf_memo.check ->
+        let fresh, e = compute () in
+        if Stdlib.Option.is_some old <> Stdlib.Option.is_some e then
+          failwith "LN conversion replay mismatch";
+        Datatypes.Rocq_inl fresh
+    | Some old -> Datatypes.Rocq_inr old
 
-  (* Direct comparisons only observe whether fuel is zero. Every recursive
-     request gets the predecessor. Record one plus the largest child
-     requirement, including failed alternatives. A zero-fuel visit or an
-     exact hit without a known requirement makes all its ancestors exact.
-     Only successful comparisons with enough depth enter the second table.
-     See FastReplay.completed_exact. *)
-  let remember c fuel ctx t u run =
-    if not direct_conversion then exact c fuel ctx t u run else
+  (* FastConversion.native_memo. Direct comparisons only observe whether
+     fuel is zero. Every recursive request gets the predecessor. Record one
+     plus the largest child requirement, including failed alternatives.
+     A zero-fuel visit or an exact hit without a known requirement makes
+     all its ancestors exact. Only successful comparisons with enough depth
+     enter the second table. Depth bookkeeping only affects which answers
+     are replayed, never soundness. *)
+  let remember : 'a 'ds 'us. 'ds -> 'us -> cache -> Datatypes.nat ->
+      Ast.Env.context -> Ast.term -> Ast.term ->
+      ('a -> entry option) -> (unit -> 'a) -> ('a, entry option) Datatypes.sum =
+    fun _ _ c fuel ctx t u certify run ->
+    if not direct_conversion then exact c fuel ctx t u certify run else
     let parent = c.caller and previous = c.required in
     let depth = match parent with
       | None -> depth_of 0 fuel
@@ -528,42 +555,52 @@ module Fast = struct
       c.caller <- Some (fuel,depth);
       c.required <- 1;
       match run () with
-      | answer ->
+      | fresh ->
+          let e = certify fresh in
           let need = c.required in
           observe need;
-          c.failures_left <- if answer then min failure_limit (c.failures_left + 1)
+          c.failures_left <- if Stdlib.Option.is_some e then min failure_limit (c.failures_left + 1)
                              else c.failures_left - 1;
           if c.failures_left <= 0 then raise Folded_limit;
-          if answer && need <= depth then Pairs.replace c.positive key need
-          else Table.replace c.answers (fuel,ctx,t,u) answer;
-          answer
+          (match e with
+           | Some proved when need <= depth -> Pairs.replace c.positive key (need, proved)
+           | _ -> Table.replace c.answers (fuel,ctx,t,u) e);
+          fresh, e
       | exception e ->
           c.caller <- parent;
           c.required <- previous;
           raise e
     in
-    let hit need answer =
-      if !Whnf_memo.check && compute () <> answer then
-        failwith "direct comparison replay mismatch";
-      observe need;
-      answer
+    let hit need stored =
+      if !Whnf_memo.check then begin
+        let fresh, e = compute () in
+        if Stdlib.Option.is_some e <> Stdlib.Option.is_some stored then
+          failwith "direct comparison replay mismatch";
+        observe need;
+        Datatypes.Rocq_inl fresh
+      end else begin
+        observe need;
+        Datatypes.Rocq_inr stored
+      end
     in
     match Pairs.find_opt c.positive key with
-    | Some need when need <= depth -> hit need true
+    | Some (need, proved) when need <= depth -> hit need (Some proved)
     | _ ->
         match Table.find_opt c.answers (fuel,ctx,t,u) with
-        | Some answer -> hit (depth + 1) answer
-        | None -> compute ()
+        | Some stored -> hit (depth + 1) stored
+        | None -> Datatypes.Rocq_inl (fst (compute ()))
 
-  let attempt ds us run =
-    fast_conversion &&
+  (* FastConversion.native_attempt: returns [default] or a result of [run]. *)
+  let attempt : 'a 'ds 'us. 'ds -> 'us -> 'a -> (cache -> 'a) -> 'a =
+    fun ds us default run ->
+    if not fast_conversion then default else
     let scoped = Stdlib.Option.is_some !Whnf_memo.active in
     (* Charge all speculative conversion roots to the same declaration.
        Exhaustion only declines the shortcut. Outside a declaration the
        standalone entry point still has its own bounded allowance. *)
     let left = if scoped then !fast_remaining
                else if direct_conversion then direct_capacity else fast_capacity in
-    left > 0 &&
+    if left <= 0 then default else
     let tab = if scoped then tables ds us else create () in
     if direct_conversion &&
        Table.length tab.comparisons + Pairs.length tab.proved >= direct_capacity then begin
@@ -571,7 +608,7 @@ module Fast = struct
       Pairs.clear tab.proved
     end;
     let c = start tab left in
-    let result = try run c with Folded_limit -> false in
+    let result = try run c with Folded_limit -> default in
     if scoped then fast_remaining := c.remaining;
     result
 end
