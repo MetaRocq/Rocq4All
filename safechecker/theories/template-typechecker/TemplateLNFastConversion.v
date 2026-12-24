@@ -67,12 +67,17 @@ Definition proved_whnf (ds : Ast.Env.global_declarations)
     whnf_sound (Σ := Σ) Γ t (Some w).
 
 Definition key := (Ast.Env.context * Ast.term * Ast.term)%type.
-(** A positive comparison [(Γ,t,u)] and its proof. *)
-Definition entry ds us :=
-  { k : key | proved_conversion ds us (fst (fst k)) (snd (fst k)) (snd k) }.
-(** A head reduct [(Γ,t,w)] and its proof. *)
-Definition head_entry ds us :=
-  { k : key | proved_whnf ds us (fst (fst k)) (snd (fst k)) (snd k) }.
+Definition scope := (Ast.Env.global_declarations * template_universe_comparison)%type.
+(** A positive comparison [(Γ,t,u)] in scope [(ds,us)] and its proof.
+    Entries do not depend on the scope of the request: the scope is part
+    of the key and is compared like the rest of it. *)
+Definition entry :=
+  { k : scope * key | proved_conversion (fst (fst k)) (snd (fst k))
+      (fst (fst (snd k))) (snd (fst (snd k))) (snd (snd k)) }.
+(** A head reduct [(Γ,t,w)] in scope [(ds,us)] and its proof. *)
+Definition head_entry :=
+  { k : scope * key | proved_whnf (fst (fst k)) (snd (fst k))
+      (fst (fst (snd k))) (snd (fst (snd k))) (snd (snd k)) }.
 Definition answer ds us Γ t u := { b : bool | b = true -> proved_conversion ds us Γ t u }.
 Definition reduct ds us Γ t := { w : Ast.term | proved_whnf ds us Γ t w }.
 
@@ -85,27 +90,36 @@ Definition cache : Type := unit.
     the result of [run]; it is polymorphic in the predicate. *)
 Record primitives := {
   memo : forall ds us, cache -> nat -> forall Γ t u,
-    (answer ds us Γ t u -> option (entry ds us)) ->
-    (unit -> answer ds us Γ t u) -> answer ds us Γ t u + option (entry ds us);
+    (answer ds us Γ t u -> option entry) ->
+    (unit -> answer ds us Γ t u) -> answer ds us Γ t u + option entry;
   head : forall ds us, bool -> forall Γ t,
-    (reduct ds us Γ t -> head_entry ds us) ->
-    (unit -> reduct ds us Γ t) -> reduct ds us Γ t + head_entry ds us;
+    (reduct ds us Γ t -> head_entry) ->
+    (unit -> reduct ds us Γ t) -> reduct ds us Γ t + head_entry;
+  (** Scope comparisons: [Some] carries a proof, [None] declines. *)
+  same_declarations : forall ds ds' : Ast.Env.global_declarations, option (ds = ds');
+  same_universes : forall us us' : template_universe_comparison, option (us = us');
   attempt : forall (ds : Ast.Env.global_declarations) (us : template_universe_comparison)
     (P : bool -> Prop), { b | P b } -> (cache -> { b | P b }) -> { b | P b } }.
 
 (** Reference instance. Extraction replaces these three functions. *)
 Definition native_memo ds us (_ : cache) (_ : nat) Γ t u
-    (_ : answer ds us Γ t u -> option (entry ds us))
-    (run : unit -> answer ds us Γ t u) : answer ds us Γ t u + option (entry ds us) :=
+    (_ : answer ds us Γ t u -> option entry)
+    (run : unit -> answer ds us Γ t u) : answer ds us Γ t u + option entry :=
   inl (run tt).
-Definition native_head ds us (_ : bool) Γ t (_ : reduct ds us Γ t -> head_entry ds us)
-    (run : unit -> reduct ds us Γ t) : reduct ds us Γ t + head_entry ds us :=
+Definition native_head ds us (_ : bool) Γ t (_ : reduct ds us Γ t -> head_entry)
+    (run : unit -> reduct ds us Γ t) : reduct ds us Γ t + head_entry :=
   inl (run tt).
 Definition native_attempt (ds : Ast.Env.global_declarations) (us : template_universe_comparison)
     (P : bool -> Prop) (_ : { b | P b }) (run : cache -> { b | P b }) : { b | P b } :=
   run tt.
+Definition native_same_declarations (ds ds' : Ast.Env.global_declarations) : option (ds = ds') :=
+  None.
+Definition native_same_universes (us us' : template_universe_comparison) : option (us = us') :=
+  None.
 Definition native : primitives :=
-  {| memo := native_memo; head := native_head; attempt := native_attempt |}.
+  {| memo := native_memo; head := native_head;
+     same_declarations := native_same_declarations; same_universes := native_same_universes;
+     attempt := native_attempt |}.
 
 (** Key comparison. [context_physical_shortcut] is extracted to physical
     equality, like [template_physical_shortcut]. *)
@@ -523,16 +537,34 @@ Module Memo.
 Section Heads.
 Context (p : primitives) (ds : Ast.Env.global_declarations) (us : template_universe_comparison).
 
-Definition certify_head Γ t (w : reduct ds us Γ t) : head_entry ds us :=
-  exist (Γ, t, proj1_sig w) (proj2_sig w).
+Definition certify_head Γ t (w : reduct ds us Γ t) : head_entry :=
+  exist ((ds, us), (Γ, t, proj1_sig w)) (proj2_sig w).
 
-Definition head_hit Γ t (e : head_entry ds us) :=
-  same_context (fst (fst (proj1_sig e))) Γ && eqb_template_term (snd (fst (proj1_sig e))) t.
+Definition in_scope (k : scope) :=
+  match same_declarations p (fst k) ds, same_universes p (snd k) us with
+  | Some _, Some _ => true
+  | _, _ => false
+  end.
 
-Lemma head_hit_sound Γ t e : head_hit Γ t e = true -> proved_whnf ds us Γ t (snd (proj1_sig e)).
+Lemma in_scope_eq k : in_scope k = true -> k = (ds, us).
 Proof.
-  destruct e as [[[Δ x] w] ok]. unfold head_hit; cbn in *. rewrite andb_true_iff.
-  intros [same eq]. apply same_context_eq in same. apply eqb_template_term_eq in eq.
+  destruct k as [d v]. unfold in_scope; cbn.
+  destruct (same_declarations p d ds) as [ed|]; [|discriminate].
+  destruct (same_universes p v us) as [ev|]; [|discriminate].
+  subst. reflexivity.
+Qed.
+
+Definition head_hit Γ t (e : head_entry) :=
+  in_scope (fst (proj1_sig e)) &&
+  same_context (fst (fst (snd (proj1_sig e)))) Γ &&
+  eqb_template_term (snd (fst (snd (proj1_sig e)))) t.
+
+Lemma head_hit_sound Γ t e :
+  head_hit Γ t e = true -> proved_whnf ds us Γ t (snd (snd (proj1_sig e))).
+Proof.
+  destruct e as [[sc [[Δ x] w]] ok]. unfold head_hit; cbn in *. rewrite !andb_true_iff.
+  intros [[scoped same] eq]. apply in_scope_eq in scoped.
+  apply same_context_eq in same. apply eqb_template_term_eq in eq.
   subst. exact ok.
 Qed.
 
@@ -542,7 +574,7 @@ Definition remember_head unfold_first Γ t (run : unit -> reduct ds us Γ t) : r
   | inl w => w
   | inr e =>
       match head_hit Γ t e as b return head_hit Γ t e = b -> reduct ds us Γ t with
-      | true => fun hit => exist (snd (proj1_sig e)) (head_hit_sound Γ t e hit)
+      | true => fun hit => exist (snd (snd (proj1_sig e))) (head_hit_sound Γ t e hit)
       | false => fun _ => run tt
       end eq_refl
   end.
@@ -686,23 +718,26 @@ Section Comparison.
 Context (p : primitives) (ds : Ast.Env.global_declarations) (us : template_universe_comparison).
 Variable projection_first : Ast.term -> Ast.term -> bool.
 
-Definition certify Γ t u (a : answer ds us Γ t u) : option (entry ds us) :=
+Definition certify Γ t u (a : answer ds us Γ t u) : option entry :=
   match a with
   | exist b ok =>
-      (if b as b' return (b' = true -> proved_conversion ds us Γ t u) -> option (entry ds us)
-       then fun ok => Some (exist (Γ, t, u) (ok eq_refl)) else fun _ => None) ok
+      (if b as b' return (b' = true -> proved_conversion ds us Γ t u) -> option entry
+       then fun ok => Some (exist ((ds, us), (Γ, t, u)) (ok eq_refl)) else fun _ => None) ok
   end.
 
 Definition declined Γ t u : answer ds us Γ t u := exist false declined_proof.
 
-Definition hit Γ t u (e : entry ds us) :=
-  same_context (fst (fst (proj1_sig e))) Γ &&
-  eqb_template_term (snd (fst (proj1_sig e))) t && eqb_template_term (snd (proj1_sig e)) u.
+Definition hit Γ t u (e : entry) :=
+  in_scope p ds us (fst (proj1_sig e)) &&
+  same_context (fst (fst (snd (proj1_sig e)))) Γ &&
+  eqb_template_term (snd (fst (snd (proj1_sig e)))) t &&
+  eqb_template_term (snd (snd (proj1_sig e))) u.
 
 Lemma hit_sound Γ t u e : hit Γ t u e = true -> proved_conversion ds us Γ t u.
 Proof.
-  destruct e as [[[Δ x] y] ok]. unfold hit; cbn in *. rewrite !andb_true_iff.
-  intros [[same ex] ey]. apply same_context_eq in same.
+  destruct e as [[sc [[Δ x] y]] ok]. unfold hit; cbn in *. rewrite !andb_true_iff.
+  intros [[[scoped same] ex] ey]. apply in_scope_eq in scoped.
+  apply same_context_eq in same.
   apply eqb_template_term_eq in ex. apply eqb_template_term_eq in ey. subst. exact ok.
 Qed.
 
