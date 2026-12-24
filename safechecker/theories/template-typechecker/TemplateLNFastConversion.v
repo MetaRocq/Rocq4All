@@ -32,20 +32,114 @@ Module FastConversion.
 Definition direct : bool := false.
 Global Opaque direct.
 
-Definition cache : Type := unit.
-Definition remember (_ : cache) (_ : nat) (_ : Ast.Env.context)
-    (_ _ : Ast.term) (run : unit -> bool) := run tt.
-(** A declaration fixes both the unfolding policy and the universe
-    comparison. The extraction keeps separate tables for the folded
-    core and one-head delta, including unchanged results. *)
-Definition remember_head (_ : Ast.Env.global_declarations)
-    (_ : template_universe_comparison) (_ : bool) (_ : Ast.Env.context)
-    (_ : Ast.term) (run : unit -> Ast.term) := run tt.
+(** * Memo-parametric soundness
 
-Definition attempt (_ : Ast.Env.global_declarations)
-    (_ : template_universe_comparison) (run : cache -> bool) :
-    { answer : bool | answer = true -> run tt = true } :=
-  @exist bool (fun answer => answer = true -> run tt = true) (run tt) (fun done => done).
+    The comparison below is defined for an arbitrary record of memo
+    primitives [primitives]. A primitive never returns a bare positive
+    answer: it either returns the result of the computation it was given,
+    or a stored entry, and every entry carries a proof of conversion (or of
+    head reduction) valid in every environment translated to [ds] with
+    universe comparison [us]. A stored entry is used only after a proved
+    Rocq comparison of its key with the request. The soundness theorems
+    in [Memo] hold for every value of [primitives]; [native] is the Rocq
+    reference instance whose three functions extraction replaces by the
+    native tables of [Ln_argument_memo.Fast]. *)
+Definition proved_conversion (ds : Ast.Env.global_declarations)
+    (us : template_universe_comparison) Γ t u : Prop :=
+  forall (cf : checker_flags) (gc : GuardChecker) (pc : PositivityCriterion)
+    (pst : PositivityStable) (gcc : PCUICGuardSpecification.GuardCheckerCorrect)
+    (Σ : global_env_ext), wf Σ ->
+    DeepTypeCtorInjStatement Σ -> DeclarativeNeutralInjectivity Σ ->
+    TypingCertificates.DeepNormalizationIn Σ -> DeclarativeComparisonInjectivity Σ ->
+    trans_global_decls (PCUICEnvironment.declarations (fst Σ)) = Some ds ->
+    us = template_universes Σ ->
+    comparison_sound (Σ := Σ) Γ t u (Some true).
+
+Definition proved_whnf (ds : Ast.Env.global_declarations)
+    (us : template_universe_comparison) Γ t w : Prop :=
+  forall (cf : checker_flags) (gc : GuardChecker) (pc : PositivityCriterion)
+    (pst : PositivityStable) (gcc : PCUICGuardSpecification.GuardCheckerCorrect)
+    (Σ : global_env_ext), wf Σ ->
+    DeepTypeCtorInjStatement Σ -> DeclarativeNeutralInjectivity Σ ->
+    TypingCertificates.DeepNormalizationIn Σ -> DeclarativeComparisonInjectivity Σ ->
+    trans_global_decls (PCUICEnvironment.declarations (fst Σ)) = Some ds ->
+    us = template_universes Σ ->
+    whnf_sound (Σ := Σ) Γ t (Some w).
+
+Definition key := (Ast.Env.context * Ast.term * Ast.term)%type.
+(** A positive comparison [(Γ,t,u)] and its proof. *)
+Definition entry ds us :=
+  { k : key | proved_conversion ds us (fst (fst k)) (snd (fst k)) (snd k) }.
+(** A head reduct [(Γ,t,w)] and its proof. *)
+Definition head_entry ds us :=
+  { k : key | proved_whnf ds us (fst (fst k)) (snd (fst k)) (snd k) }.
+Definition answer ds us Γ t u := { b : bool | b = true -> proved_conversion ds us Γ t u }.
+Definition reduct ds us Γ t := { w : Ast.term | proved_whnf ds us Γ t w }.
+
+Definition cache : Type := unit.
+
+(** [memo] returns [inl] of the result of [run] or a stored outcome:
+    [inr None] declines and [inr (Some e)] proposes [e], which is checked
+    against the request. [certify] turns a result into its entry.
+    [head] is the same for head reducts. [attempt] returns its default or
+    the result of [run]; it is polymorphic in the predicate. *)
+Record primitives := {
+  memo : forall ds us, cache -> nat -> forall Γ t u,
+    (answer ds us Γ t u -> option (entry ds us)) ->
+    (unit -> answer ds us Γ t u) -> answer ds us Γ t u + option (entry ds us);
+  head : forall ds us, bool -> forall Γ t,
+    (reduct ds us Γ t -> head_entry ds us) ->
+    (unit -> reduct ds us Γ t) -> reduct ds us Γ t + head_entry ds us;
+  attempt : forall (ds : Ast.Env.global_declarations) (us : template_universe_comparison)
+    (P : bool -> Prop), { b | P b } -> (cache -> { b | P b }) -> { b | P b } }.
+
+(** Reference instance. Extraction replaces these three functions. *)
+Definition native_memo ds us (_ : cache) (_ : nat) Γ t u
+    (_ : answer ds us Γ t u -> option (entry ds us))
+    (run : unit -> answer ds us Γ t u) : answer ds us Γ t u + option (entry ds us) :=
+  inl (run tt).
+Definition native_head ds us (_ : bool) Γ t (_ : reduct ds us Γ t -> head_entry ds us)
+    (run : unit -> reduct ds us Γ t) : reduct ds us Γ t + head_entry ds us :=
+  inl (run tt).
+Definition native_attempt (ds : Ast.Env.global_declarations) (us : template_universe_comparison)
+    (P : bool -> Prop) (_ : { b | P b }) (run : cache -> { b | P b }) : { b | P b } :=
+  run tt.
+Definition native : primitives :=
+  {| memo := native_memo; head := native_head; attempt := native_attempt |}.
+
+(** Key comparison. [context_physical_shortcut] is extracted to physical
+    equality, like [template_physical_shortcut]. *)
+Definition context_physical_shortcut (Γ Δ : Ast.Env.context) (reference : unit -> bool) :=
+  reference tt.
+
+Definition same_decl (d e : Ast.Env.context_decl) :=
+  ReflectEq.eqb (TemplateBasicAst.decl_name d) (TemplateBasicAst.decl_name e) &&
+  match TemplateBasicAst.decl_body d, TemplateBasicAst.decl_body e with
+  | Some b, Some b' => eqb_template_term b b'
+  | None, None => true
+  | _, _ => false
+  end && eqb_template_term (TemplateBasicAst.decl_type d) (TemplateBasicAst.decl_type e).
+
+Fixpoint same_context (Γ Δ : Ast.Env.context) : bool :=
+  context_physical_shortcut Γ Δ (fun _ =>
+  match Γ, Δ with
+  | [], [] => true
+  | d :: Γ', e :: Δ' => same_decl d e && same_context Γ' Δ'
+  | _, _ => false
+  end).
+
+Lemma eqb_template_term_eq x y : eqb_template_term x y = true -> x = y.
+Proof. destruct (eqb_template_term_spec x y); [auto|discriminate]. Qed.
+
+Lemma same_context_eq Γ Δ : same_context Γ Δ = true -> Γ = Δ.
+Proof.
+  induction Γ as [|[na b A] Γ IH] in Δ |- *; destruct Δ as [|[na' b' A'] Δ];
+    cbn; try discriminate; auto.
+  unfold same_decl; cbn. rewrite !andb_true_iff. intros [[[n bs] ty] rest].
+  apply ReflectEq.eqb_eq in n. apply eqb_template_term_eq in ty.
+  rewrite (IH _ rest). destruct b, b'; try discriminate;
+    try apply eqb_template_term_eq in bs; subst; reflexivity.
+Qed.
 
 Inductive move := finish | left_only | right_only | both.
 Definition plan (x y : option (bool * nat)) :=
@@ -227,22 +321,21 @@ Definition core Γ t :=
   | _ => head_core Γ t
   end.
 
-Definition whnf_core Γ t :=
-  remember_head ds us false Γ t (fun _ =>
+Definition whnf_step Γ t :=
   match t with
   | Ast.tRel _ | Ast.tLetIn _ _ _ _ | Ast.tCast _ _ _
   | Ast.tCase _ _ _ _ | Ast.tProj _ _ | Ast.tApp _ _ =>
       match core Γ t with Some w => w | None => t end
   | _ => t
-  end).
+  end.
 
-Definition delta Γ t :=
-  remember_head ds us true Γ t (fun _ =>
+Definition delta_step Γ t :=
   match name t with
   | Some k =>
       match unfold_head ds us k 80 Γ t with Some w => w | None => t end
   | None => t
-  end).
+  end.
+
 
 (** A function eta step opens the body in its typed binder context.
     For records the head rule infers the carrier and checks eta eligibility.
@@ -265,51 +358,14 @@ Definition quick cmp Γ t u :=
 Definition ordered (unfold_first : bool) (same reduce : unit -> bool) :=
   if unfold_first then reduce tt || same tt else same tt || reduce tt.
 
-Variable projection_first : Ast.term -> Ast.term -> bool.
-
-Definition lazy_delta (cmp : Ast.Env.context -> Ast.term -> Ast.term -> bool) Γ t u :=
-  let advance x y :=
-    negb (eqb_template_term x t && eqb_template_term y u) && cmp Γ x y in
-  let l := priority t in
-  match plan l (priority u) with
-  | finish => neutral_with ds us cmp Γ t u || eta cmp Γ t u
-  | left_only => advance (delta Γ t) u
-  | right_only => advance t (delta Γ u)
-  | both =>
-      let reduce _ := advance (delta Γ t) (delta Γ u) in
-      if same_spine_head t u then
-        (* On a tie use the projection policy. An abbreviation has
-           priority over a different ordinary definition, but two
-           occurrences of the same abbreviation may agree by congruence. *)
-        ordered (projection_first t u)
-          (fun _ => neutral_with ds us cmp Γ t u) reduce
-      else reduce tt
-  end.
-
-Fixpoint deq (c : cache) (fuel : nat) Γ t u :=
-  remember c fuel Γ t u (fun _ =>
-    (if direct then template_partial_shortcut t u else eqb_template_term t u) ||
-    proof_argument ds Γ t ||
-    match fuel with
-    | 0 => false
-    | S n =>
-        let cmp := deq c n in
-        let x := whnf_core Γ t in let y := whnf_core Γ u in
-        quick cmp Γ x y || (direct && compare_sorts cmp Γ x y) ||
-        lazy_delta cmp Γ x y || (direct && retry cmp Γ x y)
-    end).
-
 End Algorithm.
+
 
 (** Reducing a projection before testing congruence can force reduction
     of a large record even when all of its arguments agree. *)
 Definition ordering ds :=
   if direct then fun _ _ : Ast.term => false else prefer_projection ds.
 
-(** All clients use the same projection ordering. A cached comparison
-    is specific to the ordered pair, context and remaining depth. *)
-Definition try_conversion ds us Γ t u :=
-  proj1_sig (attempt ds us (fun c => deq ds us (ordering ds) c 96 Γ t u)).
 Section Soundness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
   {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
@@ -417,8 +473,8 @@ Proof.
     wfΣ hInj hHeads hNorm hComparison translated _ (application_head_sound _) Γ _).
 Qed.
 
-Lemma core_sound Γ t :
-  whnf_sound (Σ := Σ) Γ t (Some (whnf_core declarations universes Γ t)).
+Lemma whnf_step_sound Γ t :
+  whnf_sound (Σ := Σ) Γ t (Some (whnf_step declarations universes Γ t)).
 Proof.
   assert (safe : whnf_sound (Σ := Σ) Γ t
     (Some (match core declarations universes Γ t with Some w => w | None => t end))).
@@ -428,10 +484,10 @@ Proof.
   destruct t; first [exact safe | apply unchanged_sound].
 Qed.
 
-Lemma delta_sound Γ t :
-  whnf_sound (Σ := Σ) Γ t (Some (delta declarations universes Γ t)).
+Lemma delta_step_sound Γ t :
+  whnf_sound (Σ := Σ) Γ t (Some (delta_step declarations universes Γ t)).
 Proof.
-  unfold delta, remember_head. destruct (name t) as [k|]; [|apply unchanged_sound].
+  unfold delta_step. destruct (name t) as [k|]; [|apply unchanged_sound].
   destruct (unfold_head declarations universes k 80 Γ t) as [w|] eqn:run.
   - rewrite <- run. exact (proj1 (unfold_head_sound wfΣ hInj hHeads hNorm translated k 80 Γ t)).
   - apply unchanged_sound.
@@ -444,18 +500,134 @@ Proof.
   destruct t; cbn [template_partial_shortcut]; now rewrite same.
 Qed.
 
+End Soundness.
+
+(** Each step result is proved in every admissible environment. *)
+Lemma whnf_step_proved ds us Γ t : proved_whnf ds us Γ t (whnf_step ds us Γ t).
+Proof.
+  intros cf gc pc pst gcc Σ wfΣ hInj hHeads hNorm hComparison translated ->.
+  exact (whnf_step_sound wfΣ hInj hHeads hNorm hComparison translated Γ t).
+Qed.
+
+Lemma delta_step_proved ds us Γ t : proved_whnf ds us Γ t (delta_step ds us Γ t).
+Proof.
+  intros cf gc pc pst gcc Σ wfΣ hInj hHeads hNorm hComparison translated ->.
+  exact (delta_step_sound wfΣ hInj hHeads hNorm translated Γ t).
+Qed.
+
+Lemma declined_proof {P : Prop} : false = true -> P.
+Proof. discriminate. Qed.
+
+(** The algorithm for any memo primitives. *)
+Module Memo.
+Section Heads.
+Context (p : primitives) (ds : Ast.Env.global_declarations) (us : template_universe_comparison).
+
+Definition certify_head Γ t (w : reduct ds us Γ t) : head_entry ds us :=
+  exist (Γ, t, proj1_sig w) (proj2_sig w).
+
+Definition head_hit Γ t (e : head_entry ds us) :=
+  same_context (fst (fst (proj1_sig e))) Γ && eqb_template_term (snd (fst (proj1_sig e))) t.
+
+Lemma head_hit_sound Γ t e : head_hit Γ t e = true -> proved_whnf ds us Γ t (snd (proj1_sig e)).
+Proof.
+  destruct e as [[[Δ x] w] ok]. unfold head_hit; cbn in *. rewrite andb_true_iff.
+  intros [same eq]. apply same_context_eq in same. apply eqb_template_term_eq in eq.
+  subst. exact ok.
+Qed.
+
+(** A proposed entry is used only if its key is the request. *)
+Definition remember_head unfold_first Γ t (run : unit -> reduct ds us Γ t) : reduct ds us Γ t :=
+  match head p ds us unfold_first Γ t (certify_head Γ t) run with
+  | inl w => w
+  | inr e =>
+      match head_hit Γ t e as b return head_hit Γ t e = b -> reduct ds us Γ t with
+      | true => fun hit => exist (snd (proj1_sig e)) (head_hit_sound Γ t e hit)
+      | false => fun _ => run tt
+      end eq_refl
+  end.
+
+Definition whnf_core Γ t :=
+  proj1_sig (remember_head false Γ t (fun _ =>
+    exist (whnf_step ds us Γ t) (whnf_step_proved ds us Γ t))).
+
+Definition delta Γ t :=
+  proj1_sig (remember_head true Γ t (fun _ =>
+    exist (delta_step ds us Γ t) (delta_step_proved ds us Γ t))).
+
+Variable projection_first : Ast.term -> Ast.term -> bool.
+
+Definition lazy_delta (cmp : Ast.Env.context -> Ast.term -> Ast.term -> bool) Γ t u :=
+  let advance x y :=
+    negb (eqb_template_term x t && eqb_template_term y u) && cmp Γ x y in
+  let l := priority ds t in
+  match plan l (priority ds u) with
+  | finish => neutral_with ds us cmp Γ t u || eta ds us cmp Γ t u
+  | left_only => advance (delta Γ t) u
+  | right_only => advance t (delta Γ u)
+  | both =>
+      let reduce _ := advance (delta Γ t) (delta Γ u) in
+      if same_spine_head t u then
+        (* On a tie use the projection policy. An abbreviation has
+           priority over a different ordinary definition, but two
+           occurrences of the same abbreviation may agree by congruence. *)
+        ordered (projection_first t u)
+          (fun _ => neutral_with ds us cmp Γ t u) reduce
+      else reduce tt
+  end.
+
+(** One comparison layer. [cmp] compares at the remaining depth. *)
+Definition layer (fuel : nat) (cmp : Ast.Env.context -> Ast.term -> Ast.term -> bool) Γ t u :=
+  (if direct then template_partial_shortcut t u else eqb_template_term t u) ||
+  proof_argument ds Γ t ||
+  match fuel with
+  | 0 => false
+  | S _ =>
+      let x := whnf_core Γ t in let y := whnf_core Γ u in
+      quick ds us cmp Γ x y || (direct && compare_sorts ds us cmp Γ x y) ||
+      lazy_delta cmp Γ x y || (direct && retry ds us cmp Γ x y)
+  end.
+End Heads.
+
+Section Soundness.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  {Σ : global_env_ext} (wfΣ : wf Σ)
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+  (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ)
+  {declarations : Ast.Env.global_declarations}
+  (translated : trans_global_decls (PCUICEnvironment.declarations (fst Σ)) = Some declarations).
+Local Abbreviation universes := (template_universes Σ).
+Context (p : primitives).
+
+Lemma whnf_core_sound Γ t :
+  whnf_sound (Σ := Σ) Γ t (Some (whnf_core p declarations universes Γ t)).
+Proof.
+  unfold whnf_core. destruct (remember_head _ _ _ _ _ _) as [w ok].
+  exact (ok _ _ _ _ _ Σ wfΣ hInj hHeads hNorm hComparison translated eq_refl).
+Qed.
+
+Lemma delta_sound Γ t :
+  whnf_sound (Σ := Σ) Γ t (Some (delta p declarations universes Γ t)).
+Proof.
+  unfold delta. destruct (remember_head _ _ _ _ _ _) as [w ok].
+  exact (ok _ _ _ _ _ Σ wfΣ hInj hHeads hNorm hComparison translated eq_refl).
+Qed.
+
 Section Ordering.
 Variable prefer : Ast.term -> Ast.term -> bool.
 
 Lemma lazy_delta_sound cmp
     (ok : forall Γ t u, cmp Γ t u = true -> comparison_sound (Σ := Σ) Γ t u (Some true))
     Γ t u :
-    lazy_delta declarations universes prefer cmp Γ t u = true ->
+    lazy_delta p declarations universes prefer cmp Γ t u = true ->
     comparison_sound (Σ := Σ) Γ t u (Some true).
 Proof.
   pose proof (neutral_with_sound wfΣ hInj hHeads hNorm hComparison translated cmp ok Γ t u) as neutral.
   unfold lazy_delta. destruct (plan _ _).
-  - rewrite orb_true_iff. intros [h|h]; [exact (neutral h)|exact (eta_sound cmp ok Γ t u h)].
+  - rewrite orb_true_iff. intros [h|h];
+      [exact (neutral h)|exact (eta_sound wfΣ hInj hHeads hNorm hComparison translated cmp ok Γ t u h)].
   - rewrite andb_true_iff. intros [_ h].
     exact (reducts_sound wfΣ hInj hNorm hComparison _ _ _ _ _
       (delta_sound Γ t) (unchanged_sound _ _) (ok _ _ _ h)).
@@ -473,38 +645,181 @@ Proof.
         (delta_sound Γ t) (delta_sound Γ u) (ok _ _ _ h)).
 Qed.
 
+Lemma layer_sound fuel cmp
+    (ok : forall Γ t u, cmp Γ t u = true -> comparison_sound (Σ := Σ) Γ t u (Some true))
+    Γ t u :
+    layer p declarations universes prefer fuel cmp Γ t u = true ->
+    comparison_sound (Σ := Σ) Γ t u (Some true).
+Proof.
+  unfold layer. rewrite !orb_true_iff; intros [[same|irr]|rest].
+  - destruct direct in same.
+    + exact (shortcut_sound wfΣ hInj hHeads hNorm hComparison _ _ _ same).
+    + exact (same_sound wfΣ hInj hHeads hNorm hComparison Γ t u same).
+  - exact (proof_argument_sound wfΣ hInj hNorm hComparison translated _ _ _ irr).
+  - destruct fuel as [|n]; [discriminate|].
+    apply (reducts_sound wfΣ hInj hNorm hComparison _ _ _ _ _ (whnf_core_sound Γ t) (whnf_core_sound Γ u)).
+    rewrite !orb_true_iff in rest. destruct rest as [[[fast|sorts]|slow]|again].
+    + unfold quick in fast. rewrite !orb_true_iff in fast.
+      destruct fast as [[same|lam]|prod].
+      * exact (same_sound wfΣ hInj hHeads hNorm hComparison _ _ _ same).
+      * exact (lambda_with_sound wfΣ hInj hHeads hNorm hComparison _ ok _ _ _ lam).
+      * exact (product_with_sound wfΣ hInj hNorm hComparison _ ok _ _ _ prod).
+    + apply andb_true_iff in sorts as [_ sorts].
+      exact (compare_sorts_sound wfΣ hInj hHeads hNorm hComparison translated _ ok _ _ _ sorts).
+    + exact (lazy_delta_sound _ ok _ _ _ slow).
+    + apply andb_true_iff in again as [_ again].
+      exact (retry_sound wfΣ hInj hHeads hNorm hComparison translated _ ok _ _ _ again).
+Qed.
+End Ordering.
+End Soundness.
+
+Lemma layer_proved p ds us prefer fuel cmp
+    (ok : forall Γ t u, cmp Γ t u = true -> proved_conversion ds us Γ t u) Γ t u :
+    layer p ds us prefer fuel cmp Γ t u = true -> proved_conversion ds us Γ t u.
+Proof.
+  intros h cf gc pc pst gcc Σ wfΣ hInj hHeads hNorm hComparison translated ->.
+  refine (layer_sound wfΣ hInj hHeads hNorm hComparison translated p prefer fuel cmp _ Γ t u h).
+  intros Δ x y hit. exact (ok Δ x y hit _ _ _ _ _ Σ wfΣ hInj hHeads hNorm hComparison translated eq_refl).
+Qed.
+
+Section Comparison.
+Context (p : primitives) (ds : Ast.Env.global_declarations) (us : template_universe_comparison).
+Variable projection_first : Ast.term -> Ast.term -> bool.
+
+Definition certify Γ t u (a : answer ds us Γ t u) : option (entry ds us) :=
+  match a with
+  | exist b ok =>
+      (if b as b' return (b' = true -> proved_conversion ds us Γ t u) -> option (entry ds us)
+       then fun ok => Some (exist (Γ, t, u) (ok eq_refl)) else fun _ => None) ok
+  end.
+
+Definition declined Γ t u : answer ds us Γ t u := exist false declined_proof.
+
+Definition hit Γ t u (e : entry ds us) :=
+  same_context (fst (fst (proj1_sig e))) Γ &&
+  eqb_template_term (snd (fst (proj1_sig e))) t && eqb_template_term (snd (proj1_sig e)) u.
+
+Lemma hit_sound Γ t u e : hit Γ t u e = true -> proved_conversion ds us Γ t u.
+Proof.
+  destruct e as [[[Δ x] y] ok]. unfold hit; cbn in *. rewrite !andb_true_iff.
+  intros [[same ex] ey]. apply same_context_eq in same.
+  apply eqb_template_term_eq in ex. apply eqb_template_term_eq in ey. subst. exact ok.
+Qed.
+
+(** A proposed entry is used only if its key is the request. *)
+Definition remember c fuel Γ t u (run : unit -> answer ds us Γ t u) : answer ds us Γ t u :=
+  match memo p ds us c fuel Γ t u (certify Γ t u) run with
+  | inl a => a
+  | inr None => declined Γ t u
+  | inr (Some e) =>
+      match hit Γ t u e as b return hit Γ t u e = b -> answer ds us Γ t u with
+      | true => fun h => exist true (fun _ => hit_sound Γ t u e h)
+      | false => fun _ => run tt
+      end eq_refl
+  end.
+
+Fixpoint deq_checked (c : cache) (fuel : nat) Γ t u {struct fuel} : answer ds us Γ t u :=
+  remember c fuel Γ t u (fun _ =>
+    let next := match fuel return
+        { cmp | forall Δ x y, cmp Δ x y = true -> proved_conversion ds us Δ x y } with
+      | 0 => exist (P := fun cmp => forall Δ x y, cmp Δ x y = true -> proved_conversion ds us Δ x y)
+                 (fun _ _ _ => false) (fun _ _ _ => declined_proof)
+      | S n => exist (P := fun cmp => forall Δ x y, cmp Δ x y = true -> proved_conversion ds us Δ x y)
+                 (fun Δ x y => proj1_sig (deq_checked c n Δ x y))
+                 (fun Δ x y => proj2_sig (deq_checked c n Δ x y))
+      end in
+    exist (layer p ds us projection_first fuel (proj1_sig next) Γ t u)
+      (layer_proved p ds us projection_first fuel _ (proj2_sig next) Γ t u)).
+
+Definition deq c fuel Γ t u := proj1_sig (deq_checked c fuel Γ t u).
+End Comparison.
+
+(** All clients use the same projection ordering. *)
+Definition try_conversion p ds us Γ t u :=
+  let P := fun b : bool => b = true -> exists c, deq p ds us (ordering ds) c 96 Γ t u = true in
+  proj1_sig (attempt p ds us P
+    (exist (P := P) false declined_proof)
+    (fun c => exist (P := P) (deq p ds us (ordering ds) c 96 Γ t u) (fun h => ex_intro _ c h))).
+
+Section Correct.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  {Σ : global_env_ext} (wfΣ : wf Σ)
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+  (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ)
+  {declarations : Ast.Env.global_declarations}
+  (translated : trans_global_decls (PCUICEnvironment.declarations (fst Σ)) = Some declarations).
+Local Abbreviation universes := (template_universes Σ).
+Context (p : primitives).
+
+Lemma deq_sound prefer c n Γ t u :
+    deq p declarations universes prefer c n Γ t u = true ->
+    comparison_sound (Σ := Σ) Γ t u (Some true).
+Proof.
+  unfold deq. destruct (deq_checked _ _ _ _ _ _ _ _ _) as [b ok]; cbn. intro h.
+  exact (ok h _ _ _ _ _ Σ wfΣ hInj hHeads hNorm hComparison translated eq_refl).
+Qed.
+
+Theorem try_conversion_sound Γ t u :
+    try_conversion p declarations universes Γ t u = true ->
+    comparison_sound (Σ := Σ) Γ t u (Some true).
+Proof.
+  unfold try_conversion; cbv zeta. destruct (attempt _ _ _ _ _ _) as [b ok]; cbn [proj1_sig].
+  intros h. destruct (ok h) as [c run]. exact (deq_sound _ c 96 Γ t u run).
+Qed.
+End Correct.
+End Memo.
+
+(** The reference instance. Extraction replaces only [native_memo],
+    [native_head] and [native_attempt]; the theorems of [Memo] cover any
+    replacement which is a value of type [primitives]. *)
+Definition whnf_core ds us := Memo.whnf_core native ds us.
+Definition delta ds us := Memo.delta native ds us.
+Definition lazy_delta ds us := Memo.lazy_delta native ds us.
+Definition deq ds us := Memo.deq native ds us.
+Definition try_conversion ds us := Memo.try_conversion native ds us.
+
+Section Soundness.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  {Σ : global_env_ext} (wfΣ : wf Σ)
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+  (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ)
+  {declarations : Ast.Env.global_declarations}
+  (translated : trans_global_decls (PCUICEnvironment.declarations (fst Σ)) = Some declarations).
+Local Abbreviation universes := (template_universes Σ).
+
+Lemma core_sound Γ t :
+  whnf_sound (Σ := Σ) Γ t (Some (whnf_core declarations universes Γ t)).
+Proof. exact (Memo.whnf_core_sound wfΣ hInj hHeads hNorm hComparison translated native Γ t). Qed.
+
+Lemma delta_sound Γ t :
+  whnf_sound (Σ := Σ) Γ t (Some (delta declarations universes Γ t)).
+Proof. exact (Memo.delta_sound wfΣ hInj hHeads hNorm hComparison translated native Γ t). Qed.
+
+Section Ordering.
+Variable prefer : Ast.term -> Ast.term -> bool.
+
+Lemma lazy_delta_sound cmp
+    (ok : forall Γ t u, cmp Γ t u = true -> comparison_sound (Σ := Σ) Γ t u (Some true))
+    Γ t u :
+    lazy_delta declarations universes prefer cmp Γ t u = true ->
+    comparison_sound (Σ := Σ) Γ t u (Some true).
+Proof. exact (Memo.lazy_delta_sound wfΣ hInj hHeads hNorm hComparison translated native prefer cmp ok Γ t u). Qed.
+
 Lemma deq_sound c n Γ t u :
     deq declarations universes prefer c n Γ t u = true ->
     comparison_sound (Σ := Σ) Γ t u (Some true).
-Proof.
-  induction n as [|n IH] in Γ, t, u |- *; cbn [deq]; unfold remember;
-    rewrite !orb_true_iff; intros [[same|irr]|rest];
-    try (destruct direct in same;
-      [exact (shortcut_sound wfΣ hInj hHeads hNorm hComparison _ _ _ same)
-      |exact (same_sound Γ t u same)]);
-    try exact (proof_argument_sound wfΣ hInj hNorm hComparison translated _ _ _ irr);
-    try discriminate.
-  apply (reducts_sound wfΣ hInj hNorm hComparison _ _ _ _ _ (core_sound Γ t) (core_sound Γ u)).
-  destruct rest as [[[fast|sorts]|slow]|again].
-  - unfold quick in fast. rewrite !orb_true_iff in fast.
-    destruct fast as [[same|lam]|prod].
-    + exact (same_sound _ _ _ same).
-    + exact (lambda_with_sound wfΣ hInj hHeads hNorm hComparison _ IH _ _ _ lam).
-    + exact (product_with_sound wfΣ hInj hNorm hComparison _ IH _ _ _ prod).
-  - apply andb_true_iff in sorts as [_ sorts]. exact (compare_sorts_sound _ IH _ _ _ sorts).
-  - exact (lazy_delta_sound _ IH _ _ _ slow).
-  - apply andb_true_iff in again as [_ again]. exact (retry_sound _ IH _ _ _ again).
-Qed.
+Proof. exact (Memo.deq_sound wfΣ hInj hHeads hNorm hComparison translated native prefer c n Γ t u). Qed.
 
 End Ordering.
 
 Lemma try_conversion_sound Γ t u :
     try_conversion declarations universes Γ t u = true ->
     comparison_sound (Σ := Σ) Γ t u (Some true).
-Proof.
-  unfold try_conversion. destruct (attempt _ _ _) as [answer completed].
-  intro ok. exact (deq_sound (ordering declarations) tt 96 Γ t u (completed ok)).
-Qed.
+Proof. exact (Memo.try_conversion_sound wfΣ hInj hHeads hNorm hComparison translated native Γ t u). Qed.
 End Soundness.
 End FastConversion.
 
@@ -521,15 +836,17 @@ From MetaRocq.Utils Require Import MRSquash MRProd.
 Module FastCumul.
 Import TemplateConversionTranslation.
 Import FastConversion.
+(** Cumulativity for any memo primitives. *)
+Module CumulMemo.
 Section Algorithm.
-Context (ds : Ast.Env.global_declarations) (us : template_universe_comparison).
+Context (p : primitives) (ds : Ast.Env.global_declarations) (us : template_universe_comparison).
 
 Definition advance Γ t u :=
   match plan (priority ds t) (priority ds u) with
   | finish => (t,u)
-  | left_only => (delta ds us Γ t,u)
-  | right_only => (t,delta ds us Γ u)
-  | both => (delta ds us Γ t,delta ds us Γ u)
+  | left_only => (Memo.delta p ds us Γ t,u)
+  | right_only => (t,Memo.delta p ds us Γ u)
+  | both => (Memo.delta p ds us Γ t,Memo.delta p ds us Γ u)
   end.
 
 Fixpoint leq (c : cache) (fuel : nat) (probe : bool) Γ t u :=
@@ -537,8 +854,8 @@ Fixpoint leq (c : cache) (fuel : nat) (probe : bool) Γ t u :=
   match fuel with
   | 0 => false
   | S n =>
-    let x := whnf_core ds us Γ t in let y := whnf_core ds us Γ u in
-    let equal := deq ds us (ordering ds) c 96 Γ in
+    let x := Memo.whnf_core p ds us Γ t in let y := Memo.whnf_core p ds us Γ u in
+    let equal := Memo.deq p ds us (ordering ds) c 96 Γ in
     match template_cumul_heads x y with
     | cumul_heads_sorts b a =>
         match template_sort_leq us b a with Some true => true | _ => false end
@@ -556,7 +873,10 @@ Fixpoint leq (c : cache) (fuel : nat) (probe : bool) Γ t u :=
   end.
 
 Definition try_cumul Γ t u :=
-  proj1_sig (attempt ds us (fun c => leq c 96 true Γ t u)).
+  let P := fun b : bool => b = true -> exists c, leq c 96 true Γ t u = true in
+  proj1_sig (attempt p ds us P
+    (exist (P := P) false declined_proof)
+    (fun c => exist (P := P) (leq c 96 true Γ t u) (fun h => ex_intro _ c h))).
 End Algorithm.
 
 Section Soundness.
@@ -569,6 +889,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
   {declarations : Ast.Env.global_declarations}
   (translated : trans_global_decls (PCUICEnvironment.declarations (fst Σ)) = Some declarations).
 Local Abbreviation universes := (template_universes Σ).
+Context (p : primitives).
 
 Local Lemma view Γ B sB w :
   Σ ⨾ Γ ⊢ B : tSort sB ->
@@ -605,16 +926,16 @@ Proof.
 Qed.
 
 Local Lemma advance_sound Γ t u :
-  let '(l,r) := advance declarations universes Γ t u in
+  let '(l,r) := advance p declarations universes Γ t u in
   whnf_sound (Σ := Σ) Γ t (Some l) /\ whnf_sound (Σ := Σ) Γ u (Some r).
 Proof.
   unfold advance. destruct (plan _ _); split;
-    first [exact (unchanged_sound _ _) | exact (delta_sound wfΣ hInj hHeads hNorm translated _ _)].
+    first [exact (unchanged_sound _ _) | exact (Memo.delta_sound wfΣ hInj hHeads hNorm hComparison translated p _ _)].
 Qed.
 
 Lemma leq_sound c n probe Γ B A sB sA :
   Σ ⨾ Γ ⊢ B : tSort sB -> Σ ⨾ Γ ⊢ A : tSort sA ->
-  leq declarations universes c n probe (trans_local Γ) (trans B) (trans A) = true ->
+  leq p declarations universes c n probe (trans_local Γ) (trans B) (trans A) = true ->
   ∥ Raise Σ Γ B A ∥.
 Proof.
   induction n as [|n IH] in probe, Γ, B, A, sB, sA |- *; intros hB hA ok;
@@ -622,10 +943,10 @@ Proof.
     try (destruct (equality _ _ _ _ _ hB hA
       (same_sound wfΣ hInj hHeads hNorm hComparison _ _ _ same)) as [chain];
       exact (sq (raise_chain _ _ _ _ chain))); [discriminate|].
-  pose proof (core_sound wfΣ hInj hHeads hNorm hComparison translated (trans_local Γ) (trans B)) as lb.
-  pose proof (core_sound wfΣ hInj hHeads hNorm hComparison translated (trans_local Γ) (trans A)) as ra.
-  remember (whnf_core _ _ _ (trans B)) as x in *.
-  remember (whnf_core _ _ _ (trans A)) as y in *.
+  pose proof (Memo.whnf_core_sound wfΣ hInj hHeads hNorm hComparison translated p (trans_local Γ) (trans B)) as lb.
+  pose proof (Memo.whnf_core_sound wfΣ hInj hHeads hNorm hComparison translated p (trans_local Γ) (trans A)) as ra.
+  remember (Memo.whnf_core _ _ _ _ (trans B)) as x in *.
+  remember (Memo.whnf_core _ _ _ _ (trans A)) as y in *.
   destruct (view _ _ _ _ hB lb) as [(HB & s & tB & hHB & chB & sHB & pB)].
   destruct (view _ _ _ _ hA ra) as [(HA & r & tA & hHA & chA & sHA & pA)].
   destruct (cumul_heads_cases x y)
@@ -645,7 +966,7 @@ Proof.
     destruct (inversion_tProd hHB) as [hD0 hX0].
     destruct (inversion_tProd hHA) as [hD0' hY0].
     destruct (equality _ _ _ _ _ (conv_boundary_vass_typ hD0) (conv_boundary_vass_typ hD0')
-      (deq_sound wfΣ hInj hHeads hNorm hComparison translated _ _ _ _ _ _ dom)) as [cd].
+      (Memo.deq_sound wfΣ hInj hHeads hNorm hComparison translated p _ _ _ _ _ _ dom)) as [cd].
     pose proof (normal_ctx_transport_vass_chain (na := na') (na' := na) (s' := sD) wfΣ
       (typing_wf_local hY0) (chain_sym cd)) as tr.
     pose proof (tr.2.1 [] _ _ hX0) as hX0'. cbn in hX0'.
@@ -655,10 +976,10 @@ Proof.
   - rewrite other in ok. apply orb_true_iff in ok as [equal|next].
     + apply andb_true_iff in equal as [_ equal].
       destruct (equality _ _ _ _ _ hB hA
-        (deq_sound wfΣ hInj hHeads hNorm hComparison translated _ _ _ _ _ _ equal)) as [chain].
+        (Memo.deq_sound wfΣ hInj hHeads hNorm hComparison translated p _ _ _ _ _ _ equal)) as [chain].
       exact (sq (raise_chain _ _ _ _ chain)).
     + pose proof (advance_sound (trans_local Γ) x y) as moved.
-      destruct (advance _ _ _ x y) as [l r'] eqn:step in next, moved.
+      destruct (advance _ _ _ _ x y) as [l r'] eqn:step in next, moved.
       destruct moved as [ml mr]. apply andb_true_iff in next as [_ next].
       rewrite <- tB in ml. rewrite <- tA in mr.
       destruct (view _ _ _ _ hHB ml) as [(L & sL & eL & hL & cL & _)].
@@ -671,11 +992,35 @@ Qed.
 
 Theorem try_cumul_sound Γ B A sB sA :
   Σ ⨾ Γ ⊢ B : tSort sB -> Σ ⨾ Γ ⊢ A : tSort sA ->
-  try_cumul declarations universes (trans_local Γ) (trans B) (trans A) = true ->
+  try_cumul p declarations universes (trans_local Γ) (trans B) (trans A) = true ->
   ∥ Raise Σ Γ B A ∥.
 Proof.
-  unfold try_cumul. destruct (attempt _ _ _) as [answer completed].
-  intros hB hA ok. exact (leq_sound tt 96 true _ _ _ _ _ hB hA (completed ok)).
+  unfold try_cumul; cbv zeta. destruct (attempt _ _ _ _ _ _) as [b ok]; cbn [proj1_sig].
+  intros hB hA h. destruct (ok h) as [c run].
+  exact (leq_sound c 96 true _ _ _ _ _ hB hA run).
 Qed.
+End Soundness.
+End CumulMemo.
+
+(** The reference instance; see [FastConversion.native]. *)
+Definition leq ds us := CumulMemo.leq native ds us.
+Definition try_cumul ds us := CumulMemo.try_cumul native ds us.
+
+Section Soundness.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  {Σ : global_env_ext} (wfΣ : wf Σ)
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+  (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ)
+  {declarations : Ast.Env.global_declarations}
+  (translated : trans_global_decls (PCUICEnvironment.declarations (fst Σ)) = Some declarations).
+Local Abbreviation universes := (template_universes Σ).
+
+Theorem try_cumul_sound Γ B A sB sA :
+  Σ ⨾ Γ ⊢ B : tSort sB -> Σ ⨾ Γ ⊢ A : tSort sA ->
+  try_cumul declarations universes (trans_local Γ) (trans B) (trans A) = true ->
+  ∥ Raise Σ Γ B A ∥.
+Proof. exact (CumulMemo.try_cumul_sound wfΣ hInj hHeads hNorm hComparison translated native Γ B A sB sA). Qed.
 End Soundness.
 End FastCumul.
