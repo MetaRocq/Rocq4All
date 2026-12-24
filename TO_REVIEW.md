@@ -19364,3 +19364,36 @@ rebase". Attempt saved as
   correctness file (l.430, `conv_beta` has eight premises since
   f151cdc11). NOT REPAIRED.
 - Still NOT VERIFIED: setmodel hosted guard files behind these two.
+
+#### Elimination guard, least kind ruling: counterexample, still stopped (second session of 2026-12-24)
+
+Ruling received: prove that the sort cached by inference is the least kind
+and use it in place of `chain_prop_flag`. NOT DONE: the premise fails.
+Details in `pcuic/PROP_LE_TYPE_EXPLORATION.md`, section "Elimination guard,
+least kind ruling: counterexample (STOPPED)".
+
+- Inference does not look through a type that reduces to a lift. With
+  `F : Prop`, `C : Type0 := tUp sProp Type0 F` and `q : C`, the Template
+  term `fun y : C => q` is reannotated with codomain `C` at `Type0`, and
+  the term with codomain `F` at `sProp` (typed through `conv_delta` and
+  `type_Lower`) has the same skeleton. The inferred flag is the higher one.
+- Executable side machine checked in
+  `/home/rocq4lean/metalean-handoff-20261204/r188/prople/LeastKindCx.v`:
+  an environment whose inductive stores the low annotation in a constructor
+  index, and the eliminator with the high annotation; same skeleton, same
+  Template erasure, Template guard `true`, PCUIC guard `true` on the
+  reference and `false` on the candidate. Typing of the environment and of
+  the candidate, and existence of its annotation trace, are hand arguments.
+- So the root statement of `wip-elim1.patch` (with the
+  `annotation_derivation` hypothesis) appears FALSE for arbitrary `wf Σ`.
+  The patch is NOT applied. `TemplateFixElimGuardCorrect.v` is unchanged
+  and red. NEEDS A RULING: a premise making the generated reference
+  principal (on the environment or on the block), or a change of the
+  reannotator, or (a) / (c) of the previous note.
+- Changed statements: NONE. Executable definitions changed: NONE. No new
+  Axiom, Admitted, Parameter or Extract Constant.
+- One proof step changed in `guard/Elimination/Template/TemplateFixElimGuardTests.v`
+  (l.433, lemma `candidate_case_typed`, statement unchanged): `conv_beta`
+  now receives its four redex premises twice. Verified on a scratch copy of
+  lines 1 to 527; the file stays red from l.528 (it requires the
+  correctness file).

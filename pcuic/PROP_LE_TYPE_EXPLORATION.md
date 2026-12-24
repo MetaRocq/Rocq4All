@@ -5045,3 +5045,156 @@ Usable under either route: `DomObligations.v` (definition in closed form,
   depth invariances per guard; the propositional gap and its repair; the
   behaviour of `ReplayObligations.check` on the new obligations; `dom_sem`
   and the restated `uncn_lambdas`.
+
+## Elimination guard, least kind ruling: counterexample (STOPPED)
+
+Tip before this session fceec29a4. Ruling received: "inferred types are
+principal, which means the sort is the least kind, you should be able to
+prove it", that is option (b) of "Elimination guard after rebase": prove a
+principal flag theorem and use it in place of `chain_prop_flag`. Verdict:
+STOPPED at the paper check, before any long proof. The premise of the
+ruling fails in this development, and the root statement of
+`wip-elim1.patch` appears false for an arbitrary well formed environment.
+`TemplateFixElimGuardCorrect.v` is unchanged (the patch was applied, read,
+and reverted; it still applies to this tip). Tags: MACHINE, READ, HAND.
+
+### 1. Where the flags come from
+
+READ (`safechecker/theories/template-cumulativity-checker/TemplateBidirectional.v`
+l.163, `annotation_derivation`).
+
+- No rule outputs `tUp` or `tUpA`. `annotate_check` is inference followed
+  by ONE conversion test at a common sort `s` (both `inferred` and
+  `expected` sorted at the same `s`); it never inserts a lift.
+- `annotate_Rel` infers `lift0 (S n) decl_type`, `annotate_Const` the
+  declared type: the inferred type of a variable or constant is its
+  declared type, as written.
+- `annotate_Lambda` caches `B`, the type inferred for the body, and `sB`
+  from `ej_sort (Γ ,, vass na sA A) (trans B) B sB`. So `B` must itself be
+  an output (hence without lift node outside application caches), and `sB`
+  is the sort of `B` as written (`annotate_sort`: `whred` of the inferred
+  type of `B` to a sort). `B` is NOT normalised.
+- `annotate_App` caches the `A`, `B`, `sA`, `sB` of the `whred` product of
+  the head's inferred type; `annotate_Prod` caches the inferred sorts.
+- The reference block is `gen_elim_block mib kn u s`
+  (`PCUICSyntacticPositivityEliminators.v` l.383): not an output of the
+  annotation relation. Constructor argument types and indices are COPIED
+  from `mib`, caches included, so its flags at those positions are whatever
+  the environment stores.
+
+READ (`pcuic/theories/PCUICTyping.v`). `type_Lambda` asks `B : tSort s2`
+and `t : B` for ANY type `B` of the body; `type_Lower` gives `t : A` from
+`t : tUp s s' A`; `type_Conv` is conversion at a common sort.
+
+### 2. The premise is false: the inferred kind is not least
+
+Inference does not look through a type that REDUCES to a lift. Let the
+environment have `F : Prop` and the defined constant
+`C : Type0 := tUp sProp Type0 F`, and let `q : C`. Then `q : F` as well
+(`conv_delta`, `type_Conv`, `type_Lower`), and for the Template term
+`fun y : C => q`:
+
+    inferred (annotate_Rel, annotate_Lambda):  tLambda _ Type0 Type0 C C q   flag Type
+    also typed (type_Lambda at body type F):   tLambda _ Type0 sProp C F q   flag Prop
+
+Same annotation skeleton, same context, both typed, and the INFERRED cache
+is the higher one. So "the sort cached by inference is the least kind" is
+false, and so is every statement of the form "the flag of a principal
+cache is determined by skeleton and context among typed terms". A local
+definition `Z := tUp sProp Type0 P` in the context does the same without a
+constant. The adversarial shapes named in the plan do not by themselves
+give this: with `x : tUp sProp Type0 P` in context, `fun y => x` is not
+reannotable at all (the codomain `tUp ..` is not an output), and an
+application whose head type is a stuck lift of a product is not either
+(`annotate_product` needs `whred` to a product, no `tUpA` is inserted).
+The failure needs a lift that is hidden behind a redex.
+
+The true statement in that direction is determinism: two OUTPUTS of the
+annotation relation for the same Template source in the same context
+agree. It does not apply to the reference block, which is generated.
+
+### 3. Consequence for the root statement (MACHINE on the executable side)
+
+Scratch file
+`/home/rocq4lean/metalean-handoff-20261204/r188/prople/LeastKindCx.v`
+(compiled with `rc.sh`, `rc=0`; every example by `vm_compute`).
+Environment `Σ`: axiom `F : Prop`, constant `C : Type0 := tUp sProp Type0 F`,
+and
+
+    Inductive I : C -> Type0 := c : forall q : C, I ((fun y : C => q) q)
+
+where the redex in the index is stored with the LOW annotation
+(`B := F`, `sB := sProp` on the lambda and on the application node).
+`reference := gen_elim_block (block F sProp) I [] Type0` and
+`candidate := gen_elim_block (block C Type0) I [] Type0`, the same
+eliminator with the HIGH annotation (`B := C`, `sB := Type0`) on the copies
+of the redex. Checked:
+
+- `same_skeleton`: `nl (annotation_skeleton (tFix candidate 0)) = nl (annotation_skeleton (tFix reference 0))`;
+- `same_erasure`: `map template_erased_definition candidate = map template_erased_definition reference`;
+- `views_differ`: `forallb2 check_component_model_view candidate reference = false`;
+- `verdicts`: `TemplateFixElimGuard.check_fix staged [] (map template_erased_definition candidate) = true`,
+  `PCUICFixElimGuard.check_fix Σ [] reference = true`,
+  `PCUICFixElimGuard.check_fix Σ [] candidate = false`;
+- `staged_ok`: `staged_declarations_translation Σ.1.(declarations) staged`.
+
+HAND (not machine checked):
+
+- `Σ` is well formed: the low redex is typed (`q : C`, delta, `type_Lower`,
+  `type_Lambda` at `F : Prop`, `type_App`), and is an index of type `C` by
+  `type_Raise` and conversion; `leq_sort sProp Type0` holds on this branch.
+- The Template erasure of `candidate` (which is also that of `reference`)
+  is reannotable, and ANY output `d` of the annotation relation on it has
+  the high flag at the redex in the minor premise: `annotate_Rel` gives `C`
+  for `q`, `annotate_Lambda` copies it, and the sort of `C` is unique
+  (`sort_of_type_compare`), not propositional. So
+  `model_sort_view d.(dtype)` differs from the reference's and
+  `PG.check_fix Σ [] d = false`, whatever its other caches are, while the
+  Template verdict only reads the erasure and is `true`.
+- Reannotation succeeds: the two places where the stored low redex meets
+  the user's high one (`c q : I low` against the motive's domain `I high`,
+  and the branch type) are `annotate_check` conversions between typed terms
+  with EQUAL erasure, convertible by
+  `PCUICCertifiedNormalComputation.erasure_coherence`. That the executable
+  `isconv_term_view` answers `true` on them was not run.
+
+If the three hand points hold, `template_elim_guard_sound` with the
+`annotation_derivation` hypothesis (the statement of `wip-elim1.patch`) is
+FALSE for this `Σ`: the trace, typing and Template acceptance hold and
+`PG.check_fix` is `false`. The counterexample needs an environment whose
+stored annotation is not the one inference would produce; `wf Σ` allows it.
+
+### 4. What would make option (b) true (for a ruling)
+
+(b1) Add a premise that makes the reference principal too. Either on the
+     environment ("every declaration of `Σ` is an output of the annotation
+     relation", no such predicate exists today; then the reference, being
+     copies of declaration data plus generated nodes, would need a proof
+     that the generator's own caches are the inferred ones), or directly on
+     the block: the reference `gen_elim_block ..` is itself reannotation
+     stable. Then the comparison is determinism of inference on equal
+     skeletons, and the section l.2985 to 4780 has to be redone on that
+     basis (it currently compares two ARBITRARY typed terms, which is the
+     false part).
+(b2) Make inference produce the least kind: lower through `whred` to a
+     lift in `annotate_Lambda` / `annotate_App`. Executable change of the
+     reannotator; not least for the reference either without (b1).
+(a) and (c) of "Elimination guard after rebase", section 4, are unchanged.
+
+### 5. Tests file
+
+MACHINE on the prefix. `TemplateFixElimGuardTests.v` l.430 to 433: the
+`conv_beta` step is repaired by passing the four redex premises twice
+(`judgeY codsort preturn argX judgeY codsort preturn argX lambdatyped`):
+here the lambda's own annotations are those of the application node. Lines
+1 to 527 with this change compile as a scratch copy (`rc=0`). The earlier
+note saying that this does not typecheck was wrong. The file as a whole
+stays red: from l.528 it requires `TemplateFixElimGuardCorrect`.
+
+### Compiled, read, hand
+
+- Compiled: `LeastKindCx.v` (scratch), the 527 line prefix of the tests
+  file with the repaired step (scratch). No project build was run: no
+  compiled source of a green file changed.
+- Read: the annotation relation, the typing rules cited, the PCUIC guard.
+- Hand: section 2 typings, the three points of section 3.

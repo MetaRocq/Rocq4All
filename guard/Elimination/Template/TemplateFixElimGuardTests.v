@@ -430,7 +430,7 @@ Proof.
     exact (conv_beta typing Σ cx candidate_name candidate_empty
       (apply_lifted_motive 2 0) (tRel 0) (tSort candidate_low)
       candidate_low candidate_target candidate_name candidate_empty (tSort candidate_low)
-      candidate_low candidate_target judgeY codsort preturn argX lambdatyped).
+      candidate_low candidate_target judgeY codsort preturn argX judgeY codsort preturn argX lambdatyped).
 Qed.
 
 Lemma candidate_fix_body_typed Γ : wf_local Σ Γ ->
