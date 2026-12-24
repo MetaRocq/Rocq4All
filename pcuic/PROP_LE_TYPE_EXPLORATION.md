@@ -4660,3 +4660,388 @@ existing `guard_obligations` field probably removes the need for
 `guard_depth`. The open risk is point 2 and the producers of typing
 derivations (every place that builds `type_Fix` must now supply the larger
 list, which is what the class laws are for). Not implemented, not compiled.
+
+## Option A, fixpoints: domain obligations through guard_obligations (check)
+
+Read only design check on tip 59b0147bf, no tracked source changed, no
+package built. Idea checked: leave `type_Fix`, `conv_Fix` and the
+`GuardChecker` class alone, and let each guard append the four judgments
+per lambda level to its own `guard_obligations Σ mfix`. Scratch file,
+compiled against the current pcuic objects (rc=0, no `Admitted`, only the
+primitive type axioms under `Print Assumptions`):
+`/home/rocq4lean/metalean-handoff-20261204/r188/prople/DomObligations.v`.
+
+Short verdict: the form fits and the laws are satisfiable (the feared
+obstruction on reannotation does not exist, and the real one, the raise
+law, has a compiled way around it). The route is nevertheless MORE invasive
+than `guard_depth` for the guard package, because the list is read by an
+executable obligation checker, pinned by regressions and by three "the list
+is `[]`" facts, and because the only producers on the Template side exist
+only for guards whose list is empty.
+
+### 1. Shape of obligations, and the candidate definition
+
+READ. `pcuic/theories/PCUICFixObligation.v`: `fix_obligation` is
+`{ ob_ctx ; ob_term ; ob_type ; ob_sort }`, meaning
+`Γ ,,, ob_ctx ⊢ ob_term : ob_type` with `ob_type` of sort `ob_sort`, and
+`on_obligation P Γ ob := P Γ (ob_lambda ob) (ob_pi ob) × P Γ (ob_pi ob)
+(tSort (ob_pi_sort ob))`, the closed lambda at the closed product. The
+context is `Γ` ALONE: the premise of `type_Fix` (`PCUICTyping.v` l.521) is
+`All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix)` and
+`guard_obligations` takes `Σ` and `mfix` only, no `Γ`, no `fix_context`.
+`conv_Fix` (`PCUICCumulativitySpec.v` l.1430) asks the lists of both blocks
+as two separate premises.
+
+READ. The structural obligations (`branch_obligation`,
+`guard/Structural/Checker/PCUICFixShape.v` l.380 to 500) never mention the
+fix variables: `ob_ctx := ih_context brctx ihs ++ brctx ++ fs_rest ++
+fs_tele` is built from the TYPE's telescope, and the term comes out of
+`abstract`, which replaces each recursive call by an induction hypothesis
+variable and fails if a fix variable remains. That abstraction is not
+available here: `AL`, `BL` and `b'` are arbitrary terms under
+`fix_context` (a body lambda below the recursive argument contains the
+whole match). So the four judgments can only be put in closed form by
+abstracting over the fix variables themselves, `ob_ctx := F ,,, Δ'` with
+`F` a copy of the fix context.
+
+Candidate (COMPILED definition):
+
+```
+Definition base_def d := {| dname := d.(dname); dtype := strip_up d.(dtype);
+  dsort := strip_up_sort d.(dsort) d.(dtype); dbody := d.(dbody); rarg := d.(rarg) |}.
+Definition base_fix_context m := fix_context (map base_def m).
+Fixpoint dom_obs F n Δ b T := match n with 0 => [] | S n =>
+  match b, strip_up T with
+  | tLambda naL s1L s2L AL BL b', tProd na s1 s2 A B =>
+    let Δ' := Δ ,, vass na s1 A in
+       mk (F ,,, Δ)  A        (tSort s1)   (Sort.super s1)
+    :: mk (F ,,, Δ') (tRel 0) (lift0 1 AL) s1L
+    :: mk (F ,,, Δ') BL       (tSort s2L)  (Sort.super s2L)
+    :: mk (F ,,, Δ') b'       BL           s2L
+    :: dom_obs F n Δ' b' B
+  | _, _ => [annotation_mismatch] end end.
+Definition dom_obligations_as_fix_obligations depth mfix :=
+  flat_map (fun d => dom_obs (base_fix_context mfix) (depth d) []
+                       d.(dbody) (lift0 #|mfix| d.(dtype))) mfix.
+```
+
+Three choices in it, each forced:
+
+- `F` is the fix context at `strip_up` of each signature (innermost sort),
+  not `fix_context mfix`. Reason: the raise law (section 2).
+- a failed shape test emits `annotation_mismatch` (the untypable obligation
+  the structural guard already uses, `PCUICFixShape.v`), so that "the
+  obligations are typed", which is a hypothesis of the transport laws,
+  implies `depth_ok`.
+- `depth : def sort term -> nat` is the guard's own number (`S rarg +
+  #|fs_rest|`, `S rarg`, ..).
+
+COMPILED. `close_ob` (an open judgment plus the sorting of its type gives
+`on_obligation`, by `type_annotated_lambda_prod` and `type_annotated_prod`
+of `PCUICAnnotatedSpine.v`), `dom_obs_typed` and
+
+```
+Lemma dom_obligations_typed depth Γ mfix :
+  All (fun d => no_root_up d.(dtype)) mfix ->
+  All (fun d => agree (depth d) d.(dbody) (lift0 #|mfix| d.(dtype)) ×
+       ∑ U, Σ ;;; Γ ,,, fix_context mfix |- d.(dbody) : U) mfix ->
+  All (on_obligation (typing Σ) Γ) (dom_obligations_as_fix_obligations depth mfix).
+```
+
+where `agree n b T` says that the first `n` lambdas of `b` carry the name,
+domain sort and domain of the products of `T` syntactically. So with
+syntactic agreement the obligations follow from the ordinary body premise
+alone (inversion of the lambda, `type_Rel`, one weakening), with no
+injectivity. `b' : BL` is faithful in this form: the recursive calls are
+the variables of `F`.
+
+HAND, not compiled. (a) Signatures with a `tUp` at the root: the body is
+typed in `Γ ,,, fix_context mfix` and must be moved to
+`Γ ,,, base_fix_context mfix`; this is the identity substitution, with the
+fix variables retyped by `type_Raise` (`PCUICTyping.v` l.563, term
+unchanged). (b) Without syntactic agreement (the normal case, see the
+previous section: `annotate_Lambda` keeps the user's domain), judgment 2
+`Δ' ⊢ tRel 0 : lift0 1 AL` needs `A <= AL`, obtained from
+`Π AL BL <= Π A B`, that is product injectivity. Nothing weaker gives it.
+
+Gap found (HAND). The closed form loses information exactly where the
+model needs it. Opening `Γ ⊢ λ ctx. t : Π ctx. T` in the Aczel model is
+fine when `ob_sort` is not propositional (lambda and product have the same
+`ob_ctx`, so the domains agree syntactically). When `ob_sort` is
+propositional the closed lambda is the empty set and one gets only
+`∅ ∈ ⟦T⟧` at each tuple. For judgment 4 that is what `fix_read_sem` asks.
+For judgment 2 with `s1L` propositional it gives `∅ ∈ ⟦AL⟧`, and the model
+needs `a ∈ ⟦AL⟧` for `a ∈ ⟦A⟧`: it must know that `s1` is propositional
+too. Repair: `dom_obs` also tests `Sort.is_propositional s1 ==
+Sort.is_propositional s1L` and emits `annotation_mismatch` otherwise (the
+structural list already contains such sort kind tests, `PCUICFixShape.v`
+l.190, 338, 426, 450); then judgment 1 gives `⟦A⟧ ⊆ 1`. The compiled file
+does NOT contain this test.
+
+### 2. The laws
+
+READ. `GuardObligationsCorrect` (`pcuic/theories/PCUICGuardObligations.v`
+l.112) has seven laws, ALL equalities of lists:
+
+1. `guard_obligations_lookups`: same list in `Σ'` when the lookups agree;
+2. `guard_obligations_complete`: same list in `arities_env Σ kn md`;
+3. `guard_obligations_arities_swap`;
+4. `guard_obligations_subst_instance`: `= map (si_ob u) ..`;
+5. `guard_obligations_inst`: `= map (inst_ob σ) ..`, under `fix_guard`,
+   `wf Σ` and typed obligations;
+6. `guard_obligations_rename`: `= map (inst_ob (ren f)) ..`;
+7. `guard_obligations_raise`: `fix_guard Σ Γ mfix -> raised_mfix mfix mfix'
+   -> guard_obligations Σ mfix' = guard_obligations Σ mfix`, where
+   `raised_mfix` wraps some signatures as `tUp d.(dsort) s d.(dtype)`.
+
+No law compares the lists of two blocks related by `eq_term`, `upto_names`
+or reannotation: `guard_eq_term_condition` and `guard_raise_condition`
+(`PCUICGuardSpecification.v`) are about the guard PREDICATE, and `conv_Fix`
+carries both lists. So the obstruction expected on reannotation is absent.
+
+The one law that compares two different blocks is 7, and it is the real
+constraint: `fix_context mfix'` has the raised types, so an obligation over
+`fix_context` is NOT invariant, while every existing obligation is (none
+mentions the fix variables). It is used in exactly one place,
+`Conversion/PCUICNormalSound.v` l.6645 (`fix_guard_raise`, both sides of
+`fix_up_assembly`). Taking `F` at `strip_up` repairs it.
+
+COMPILED (generic, for any `depth`):
+
+- `dom_obligations_raise : (forall s d, depth (up_def s d) = depth d) ->
+  raised_mfix mfix mfix' -> dom_obligations_as_fix_obligations depth mfix'
+  = dom_obligations_as_fix_obligations depth mfix` (law 7);
+- `dom_obs_inst`, and `dom_obligations_inst : (forall k d, depth (map_def
+  (inst σ) (inst (up k σ)) d) = depth d) -> forallb (fun d => prod_headed
+  d.(dtype) && depth_ok (depth d) d.(dbody) d.(dtype)) mfix ->
+  dom_obligations_as_fix_obligations depth (inst_mfix mfix σ) = map
+  (inst_ob σ) (..)` (law 5, hence 6 with `σ := ren f`); it reuses
+  `depth_ok_inst` of `DepthCheck.v`. `prod_headed` (the signature is a
+  product under its lifts) is needed because `strip_up` does not commute
+  with `inst` on a variable head.
+
+HAND for the rest. The side condition of law 5 follows from the typed
+obligations when every `depth d >= 1` (a failed test emits the untypable
+obligation); laws 1 to 3 hold because the list depends on `Σ` only through
+`depth`, like the existing list; law 4 is the same induction as law 5,
+easier (`strip_up` commutes with `subst_instance` unconditionally), plus,
+if the sort kind test of section 1 is added, invariance of
+`Sort.is_propositional` under instantiation, which the structural law proof
+already needs for its own tests.
+
+Per guard:
+
+- structural: `depth d := S d.(rarg) + #|fs_rest|` from `def_shape`;
+  invariant under `inst` by `def_shape_inst`
+  (`PCUICFixShapeInst.v` l.260, READ), under `up_def` because `relprods`
+  and `strip_prods` read through `strip_up` (READ, not compiled). When
+  `def_shape` fails the list is already `[annotation_mismatch]`. Satisfied.
+- replay and nested list: `depth d := S d.(rarg)`, a function of `rarg`
+  only, so all invariances are trivial. Satisfied as far as the LAWS go;
+  see section 3 for why these guards are the expensive ones.
+- elimination guard: today its list is `[]`. Its model proof reads the body
+  lambdas against the WHOLE spine of the type
+  (`guard/Elimination/Instance/PCUICFixElimGuardSemanticsCorrect.v` l.429,
+  `lam_dom` inside the recursion of `elim_body_at`), so under Aczel
+  functions it needs domain obligations too, with depth the length of its
+  spine. I did not check that this depth is stable under substitution.
+
+### 3. Who proves the obligations
+
+READ. In pcuic nobody produces them, they are carried (inversion lemmas,
+`PCUICNormalSound.v` 6210/6632/7730, `PCUICNormalCertificate.v` 755,
+`PCUICErasureNormalDeterminism.v` 5648) or transported by the laws.
+
+READ. On the Template side the only producer is the class
+`TemplateGuardObligations`
+(`safechecker/theories/template-typechecker/TemplateGuardSpecification.v`
+l.184): from `wf_local`, typed signatures, typed bodies and a successful
+`template_guard` it must give `∥ All (on_obligation (typing Σ) Γ)
+(guard_obligations Σ mfix) ∥`. Three facts:
+
+- its field has NO `DeepTypeCtorInjStatement` or `DeepNormalizationIn`
+  hypothesis; those appear only in `template_guard_sound` (l.217 to 236),
+  which calls the field. By section 1 (b) the domain obligations of a block
+  with convertible, not equal, annotations need product injectivity. So the
+  field's STATEMENT would have to gain the injectivity hypothesis, in an
+  interface file of safechecker consumed by `TemplateDirectKernelCompleteness`,
+  `TemplateNestedKernel`, `TemplateSealedKernel`,
+  `TemplateDirectInductiveCorrectness`;
+- it has exactly two instances, both by `template_guard_obligations_none`
+  (the list is `[]`): `guard/Unchecked/Checker/TemplateDirectUnguardedGuard.v`
+  l.123 and `guard/Elimination/Template/TemplateFixElimGuardCorrect.v`
+  l.5017. With a non empty elimination list the second one becomes a real
+  proof (inversion of each body lambda, injectivity, the retyping of the
+  fix variables), new work in a file of the guard package;
+- for the guards whose list is not empty the class is REFUTED today:
+  `guard/Replay/Regressions/LeanGuardBoundary.v` l.275 to 283
+  (`obligation_law_fails`) and
+  `guard/Nested/Checker/TemplateNestedStructuralGuardBoundary.v` l.341
+  (`nested_guard_obligations_impossible`). Those guards produce their
+  obligations by other means, next point.
+
+READ. A second fact pins the empty list in pcuic:
+`GuardAcceptsEliminators.eliminator_guard_no_obligations : forall Σ defs,
+guard_obligations Σ defs = []`
+(`SyntacticPositivity/PCUICEliminatorsSpecification.v` l.30, used at
+`PCUICSyntacticPositivityEliminatorsCorrect.v` l.10667, instance at
+`guard/Elimination/PCUIC/PCUICFixElimGuardCorrect.v` l.2442). It would have
+to become "the obligations of a generated eliminator block are typed";
+`dom_obligations_typed` is the lemma for it if the generator copies the
+domains (not checked).
+
+READ. An EXECUTABLE obligation checker exists and is run by guards:
+`guard/Replay/Model/ReplayObligations.v` (built by setmodel only):
+`check fuel Γ t T` (l.68) is a syntax directed sufficient test, types
+compared with `==`, no case for `tFix` or `tCase`; `obligations fuel Γ obs`
+(l.143) runs it on `ob_lambda`/`ob_pi` of every element of the list;
+`pending` (l.424) returns the unresolved ones. It is called on the guard's
+whole list by the replay guard (`Replay/Semantics/ModelReplayGuard.v`
+l.1159 to 1162, `supplemental`, a conjunct of the guard decision; also
+l.1168, 1259, 1412) and by the nested certificates
+(`NestedCertificate.check`, `AutomaticNested.check` l.164,
+`AmbientMethods.check` l.1095, `MultipleBlocks.check` l.809,
+`CandidateTyping.certificate`; guard/README.md l.209 "The obligation
+checker resolves both bodies", l.606). HAND consequence: appended domain
+obligations go through this test. Judgment 2 passes only when `AL` equals
+`A` syntactically, and judgment 4 `b' : BL` is the typing of the whole
+remaining body, typically a match, for which `check` has no case. So
+either these guards start REJECTING blocks they accept today, or
+`check` is extended to matches and fixpoints (a type checker), or the
+domain part is kept out of the executable test and discharged elsewhere,
+which is a second list, that is `guard_depth` under another name. The
+regressions pin the present behaviour by `vm_compute`:
+`Replay/Regressions/ModelLeanGuardTests.v` l.93, 162, 169, 174 to 180,
+783, 804, 952 (`#|pending ..| = 1`), `LeanGuardBoundary.v` l.299.
+
+The LN kernel and the direct checker do not run an obligation checker
+themselves; they take `TemplateGuardObligations` as a class parameter.
+
+### 4. Model side
+
+READ. `fix_prems` (`setmodel/theories/Core/ModelSound.v` l.2219 to 2226)
+gives, for each element of `guard_obligations Σ mfix`, `TPX Γ (ob_lambda
+ob) (ob_pi ob)` and `TPX Γ (ob_pi ob) (tSort (ob_pi_sort ob))`, typing plus
+the semantic property (l.788). The only caller of `uncn_lambdas`
+(`setmodel/theories/Inductive/ModelFix.v` l.413 to 437) is `finner_body`
+(l.539), with `E := ctx_env #|mfix| (List.rev l) γ` for ANY list `l` of
+values in the interpretations of the signatures (hypothesis `hbody` of
+section `FixRec`, l.452). An obligation over `F ,,, Δ'` opens at exactly
+those tuples, and `interp (tUp _ _ A) = interp A`
+(`Core/ModelInterp.v` l.173), so taking `F` at `strip_up` costs nothing.
+The information is available in the needed form.
+
+Restated hypothesis (HAND, setmodel objects are stale, nothing compiled):
+
+```
+Fixpoint dom_sem m t γ E body : Prop := match m with 0 => True | S m =>
+  match body, strip_up t with
+  | tLambda _ s1L s2L AL BL b', tProd _ s1 s2 A B =>
+      forall a, a ∈ interp g v γ A ->
+        a ∈ interp g v E AL
+        /\ (Sort.is_propositional s2L ->
+              interp g v (scons a E) b' ∈ interp g v (scons a E) BL)
+        /\ dom_sem m B (scons a γ) (scons a E) b'
+  | _, _ => False end end.
+Lemma uncn_lambdas m t γ body inner E e :
+  FixShape.strip_lambdas m body = Some inner -> relprods m t ->
+  dom_sem m t γ E body -> e ∈ dsetn g v m t γ ->
+  uncn m t (interp g v E body) e ≡ interp g v (tenvn m E e) inner.
+```
+
+`dom_sem` replaces `interp g v E body ∈ interp g v γ t`, and the two
+places where the present proof uses `lam_dom` and `empty_not_in_pi` use its
+first and second conjunct. `finner_body` obtains `dom_sem` from the
+obligations of the definition, opened at `l` and the prefix of `e`; the
+first conjunct at a propositional `s1L` needs the sort kind test of
+section 1. `GuardShape.gsh_obligations`
+(`setmodel/theories/Inductive/GuardShape.v` l.10 to 13) is an EQUALITY of
+the guard's list with `FixShape.fix_obligation_list` and must be restated
+(the list ends with the structural one, or contains both parts).
+
+### 5. Counts
+
+READ. 29 record sites define `guard_obligations` under guard/. 6 are `[]`
+(elimination, unchecked, always reject, `Tests/Irrelevant`, `Tests/Rose`,
+`Nested/Model/ScopedDescent`); 23 are not: structural 1, replay 8
+(`ModelReplayGuard.v` 1060, 1070, 1858, 1861, `RepresentativeReplay`,
+`LookupReplay`, `ClosedReplay`, `ReplayFallback`), nested 11
+(`Nested/Checker` 5, `Nested/Model` 6), tests 3 (`Tree`, `Walk`,
+`Global`). Lists that would change: those 23, plus the elimination guard
+(section 2), so 24; `Tests/Rose` and `ScopedDescent` not checked.
+
+Seven law proofs: about 12 to 14 distinct `GuardObligationsCorrect` or
+`GuardCheckerCorrect` proofs, about 10 with a non empty list
+(`structural_guard_obligations_correct`, `nested_structural_correct`,
+`open_structural_correct`, `method_structural_correct`,
+`CertifiedCallbacks.correct`, `AutomaticNested.correct`,
+`MethodInstances.correct`, `MultipleBlocks.correct`, replay
+`closed_correct` and `fallback_correct`), plus the elimination one, which
+stops being trivial. With the generic lemmas of `DomObligations.v` each
+law for `old ++ dom` is the old proof plus one rewrite, provided the
+guard's depth is shown invariant.
+
+Compiled by setmodel only (objects stale in this tree): every replay guard
+and its laws, all of `Nested/Model`, `Nested/Instance`, the
+`Elimination/Instance` model proof, `ReplayObligations.v`, and the
+regressions (about 68 of the 123 files of guard/). Compiled by safechecker:
+`Structural/Checker` and `Nested/Checker` (5 instances, 4 law proofs),
+`Elimination/Template`. Compiled by pcuic: `Elimination/PCUIC`,
+`AlwaysReject/PCUIC`.
+
+### 6. Verdict
+
+Viable in principle, not recommended.
+
+What holds: the closed form can express the four judgments faithfully
+(over the fix variables), the list satisfies all seven laws for the
+structural, replay and nested guards with a generic library (raise and
+inst laws compiled, the others by the same pattern), no law compares
+blocks along `eq_term` or reannotation, and `fix_prems` hands the model
+exactly what `uncn_lambdas` needs.
+
+Obstructions, in order of weight:
+
+1. Producers. The obligations are provable only with product injectivity,
+   and the one Template side producer, `TemplateGuardObligations`, neither
+   has that hypothesis nor any instance for a guard with a non empty list
+   (two instances by `[]`, two refutations). The elimination guard, which
+   is one of the two, needs domain obligations. So the route changes a
+   safechecker interface statement and the pcuic class
+   `GuardAcceptsEliminators`, which is what it was meant to avoid.
+2. The executable obligation checker of the replay and nested guards would
+   be run on judgments it cannot decide (`b' : BL`), changing guard
+   decisions and pinned regressions, all in setmodel only files.
+3. The propositional gap of section 1, repairable by a sort kind test.
+
+Comparison with `guard_depth`. In both routes the per guard datum is the
+same number and its invariance under substitution and raising. With the
+class field, guards add one definition and its invariance facts; their
+obligation lists, the executable checker, the regressions, the three `[]`
+facts and `TemplateGuardObligations` are untouched; the judgments are a
+premise of `type_Fix`/`conv_Fix`, generated once in pcuic by the function
+of `DomObligations.v`, and produced by the carriers and by producers that
+already hold `DeepTypeCtorInjStatement`. The cost is the visible change of
+two rules and one class. With the obligation route the rules and the class
+keep their text, and the cost lands on 24 lists, about 11 law proofs, an
+executable checker, two interface statements and the regressions, most of
+it in files of the other contributors that only setmodel compiles.
+`guard_depth` is the less invasive route for the guard package.
+
+Usable under either route: `DomObligations.v` (definition in closed form,
+`close_ob`, `dom_obs_typed`, raise and inst laws). If the premise goes into
+`type_Fix`, the same list can be stated there with `on_obligation`, and the
+`strip_up` fix context is still what makes it invariant under `up_def`
+(needed by `fix_up_assembly`).
+
+### Read, compiled, hand
+
+- Compiled: `DomObligations.v` only (definitions, `dom_obligations_raise`,
+  `dom_obs_inst`, `dom_obligations_inst`, `close_ob`, `dom_obs_typed`,
+  `dom_obligations_typed`).
+- Read: every file and line cited above.
+- Hand: retyping the fix variables at `strip_up`; the need for injectivity
+  without syntactic agreement; laws 1 to 4 and 6 for the appended list; the
+  depth invariances per guard; the propositional gap and its repair; the
+  behaviour of `ReplayObligations.check` on the new obligations; `dom_sem`
+  and the restated `uncn_lambdas`.
