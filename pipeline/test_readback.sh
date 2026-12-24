@@ -55,6 +55,46 @@ expect 1 REJECT --lean fixtures/lean/Features.ndjson
 expect 0 ACCEPT --prop "$work/le_trans.ndjson"
 roundtrip --prop "$work/natural_induction.ndjson"
 roundtrip --prop "$work/positive_induction.ndjson"
+roundtrip --sprop --rocq "$work/cofix.ndjson"
+roundtrip --prop --rocq "$work/recursive_aliases.ndjson"
+expect 1 REJECT --sprop "$work/cofix_finite.ndjson"
+
+# Remove the enclosing constructor from zeros and from repeat n.
+# Both variants still type-check with the ordinary Rocq checker.
+python3 - "$work" <<'PY'
+import json, pathlib, sys
+work = pathlib.Path(sys.argv[1])
+for name, cofix, body, bare in [
+    ("cofix", 22, 21, 20),
+    ("recursive_aliases", 467, 466, 464),
+]:
+    with (work / (name + ".ndjson")).open() as source:
+        rows = [json.loads(line) for line in source]
+    expr = {row["ie"]: row for row in rows if "ie" in row}
+    member = expr[cofix]["cofix"]["defs"][0]
+    assert member["body"] == body
+    if "lam" in expr[body]:
+        lam = expr[body]["lam"]
+        assert expr[lam["body"]]["app"]["arg"] == bare
+        lam["body"] = bare
+    else:
+        assert expr[body]["app"]["arg"] == bare
+        member["body"] = bare
+    with (work / (name + "-loop")).open("w") as target:
+        for row in rows:
+            print(json.dumps(row, separators=(",", ":")), file=target)
+            if row.get("rconst", {}).get("body") == cofix:
+                break
+        else:
+            raise AssertionError("cofixpoint declaration missing")
+PY
+for name in cofix recursive_aliases; do
+  mode=--sprop
+  if [[ $name == recursive_aliases ]]; then mode=--prop; fi
+  test "$(timeout 20 ./checker.exe "$mode" --rocq "$work/$name-loop")" = ACCEPT
+  expect 1 REJECT "$mode" --rocq "$work/$name-loop" "$work/rejected"
+  test ! -e "$work/rejected"
+done
 
 # Give the alias the original predicate and methods. Every branch
 # returns P p by applying the alias to p itself, even under a field binder.

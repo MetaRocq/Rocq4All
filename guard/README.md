@@ -524,11 +524,26 @@ literals.
    `expose_sound` proves that the inspected body is convertible to the
    original at the same type.
 
-   Every block must pass the original fixpoint shape and scope checks.
-   The Lean guard and a separate `DirectList.guard` scan check the
-   inspected block at the actual local depth. The scan certifies strict
-   decrease and well-foundedness of its call relation. The policy
-   records the certified block and its transformations
+   Fixpoints must pass the original shape and scope checks. The
+   inspected block must pass the Lean guard or contain no recursive
+   references. In both cases the checker scans every body with
+   `DirectList.check_body` at the actual local depth. A curried function
+   can match its decreasing argument after introducing more arguments.
+   The scan tracks that argument through the extra binders and certifies
+   strict decrease and well-foundedness of the call relation.
+
+   For cofixpoints, [StreamGuard](Nested/Model/StreamGuard.v) checks
+   closed, single-definition streams such as `ones := cons 1 ones` and
+   `repeat n := cons n (repeat n)`. The result must be a parameterless,
+   index-free coinductive type with a single two-field constructor.
+   The head cannot use the recursive binder. The tail must repeat the
+   same call, with zero arguments or one unchanged argument.
+   `StreamGuard.productive` proves that unfolding the checked Template
+   definition exposes a constructor for every finite prefix length.
+   The kernel separately checks the annotated type, body and cofixpoint
+   shape. Other cofixpoint forms remain unsupported.
+
+   The policy records the certified source block and its transformations
    under substitution, renaming and environment changes. It does not
    assume that scanning a substituted block produces the same verdict.
 
@@ -548,8 +563,8 @@ pipeline/checker.exe --readback --rocq out.ndjson
 
 `--readback` requires `readback_checker.exe` beside `checker.exe` and
 supports `--prop`, `--sprop`, `--lean`, `--rocq` and optional output.
-Both passes reject cofixpoints. The Rocq fixtures `cofix` and
-`recursive_aliases` both contain cofixpoints and remain unsupported.
+The CLI tests round-trip the Rocq fixtures `cofix` and `recursive_aliases`
+and reject variants with the enclosing stream constructor removed.
 No rejection is retried with the unguarded checker.
 The ordinary checker remains the default.
 

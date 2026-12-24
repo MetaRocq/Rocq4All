@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From Stdlib Require Import Wellfounded.Inclusion Wellfounded.Transitive_Closure.
 From Partial Require Import Util Partial.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst.
@@ -13,7 +14,7 @@ From MetaRocq.SafeChecker Require Import TemplateStaged TemplateDirectCheckElimi
   TemplateGuardSpecification TemplateRecursiveWellformed TemplateExportPipeline
   TemplateConversionFoundations.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShapeInst
-  TemplateLeanGuard TemplateStructuralGuard TemplateDirectListGuard
+  TemplateLeanGuard TemplateStructuralGuard TemplateNestedStructuralGuard TemplateDirectListGuard
   TemplateDirectListGuardSoundness TemplateThunkSoundness.
 From MetaRocq.PCUIC Require Import PCUICAlphaAdmissible PCUICAnnotatedCumulTyping
   PCUICAnnotatedTypingUnique PCUICConversionBoundary PCUICWfUniverses.
@@ -21,6 +22,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalSound PCUICNormalCertif
   PCUICNormalValueInjectivity PCUICComputationalNormalCertification PCUICComputationalNormalSound.
 From MetaRocq.SafeChecker Require Import TemplateConversionDeltaHeights
   TemplateConversionDeltaHeightSoundness TemplateConversionSimulations.
+From MetaRocq.SetModel Require Import StreamGuard.
 Import TemplateConversionContexts.
 Set Default Goal Selector "!".
 
@@ -144,15 +146,63 @@ Proof.
 Qed.
 End Bodies.
 
+(** A curried function can match its major after introducing more
+    arguments. The de Bruijn index of the major increases at each
+    such binder. Bodies independent of the block need no match. In
+    both cases we still scan every body with the original major mark. *)
+Fixpoint later_case (before after : nat) (t : Ast.term) :=
+  match t with
+  | Ast.tLambda _ _ b =>
+    match before with
+    | S n => later_case n after b
+    | 0 => later_case 0 (S after) b
+    end
+  | Ast.tCase _ _ (Ast.tRel i) _ => Nat.eqb before 0 && Nat.eqb i after
+  | _ => false
+  end.
+
+Definition independent (raw : B.mfixpoint Ast.term) :=
+  forallb (fun d => Ast.noccur_between 0 #|raw| d.(B.dbody)) raw.
+
+Definition scan depth ds (raw : B.mfixpoint Ast.term) :=
+  let args := List.rev (map (@B.rarg Ast.term) raw) in
+  negb (Nat.eqb #|raw| 0) &&
+  forallb (fun d =>
+    guarded_definition ds d && Ast.closedn depth d.(B.dtype) &&
+    (DirectList.on_major ds d.(B.rarg) d.(B.dbody) ||
+     later_case (S d.(B.rarg)) 0 d.(B.dbody) ||
+     Ast.noccur_between 0 #|raw| d.(B.dbody)) &&
+    DirectList.check_body depth ds args true d) raw.
+
+Definition safe_paths result depth ds (raw : B.mfixpoint Ast.term) :=
+  forall d, In d raw -> forall fixed major, #|fixed| = d.(B.rarg) ->
+    S.safe result depth ds (List.rev (map (@B.rarg Ast.term) raw)) major []
+      (fixed ++ [major]) d.(B.dbody).
+
+Lemma scan_sound result depth ds raw :
+  scan depth ds raw = true -> safe_paths result depth ds raw.
+Proof.
+  unfold scan. intro ok. apply andb_prop in ok as [_ all].
+  intros d mem fixed major len.
+  apply forallb_forall with (x:=d) in all; [|exact mem].
+  apply andb_prop in all as [_ h]. unfold DirectList.check_body in h.
+  eapply S.scan_sound; [constructor| |exact h].
+  unfold major_arguments. rewrite <- len. apply Forall2_app.
+  - clear len. induction fixed; cbn; [constructor|constructor; [exact I|exact IHfixed]].
+  - constructor; [|constructor]. split.
+    + intros i _. now left.
+    + intros i I. contradiction.
+Qed.
+
 Definition test (depth : nat) ds raw :=
   Ast.closedn depth (Ast.tFix raw 0) && template_fix_relevance_uniform raw &&
-  DirectList.guard depth ds raw.
+  scan depth ds raw.
 
 Record certificate depth ds raw : Prop := {
   scoped : Ast.closedn depth (Ast.tFix raw 0) = true;
   uniform : template_fix_relevance_uniform raw = true;
-  scanned : DirectList.guard depth ds raw = true;
-  paths : forall result, S.certified result depth ds raw;
+  scanned : scan depth ds raw = true;
+  paths : forall result, safe_paths result depth ds raw;
   decreasing : forall result child major,
     S.block_call result raw child major -> S.smaller result child major;
   terminates : well_founded (S.block_call ThunkSoundness.force raw)
@@ -161,10 +211,16 @@ Record certificate depth ds raw : Prop := {
 Theorem certify depth ds raw : test depth ds raw = true -> certificate depth ds raw.
 Proof.
   unfold test. intro h. apply andb_prop in h as [u checked].
-  apply andb_prop in u as [scope rel]. constructor; try assumption.
-  - intro result. exact (S.guard_sound _ _ _ _ checked).
-  - intro result. exact (S.guard_decreases _ _ _ _ checked).
-  - exact (ThunkSoundness.guard_force_wf _ _ _ checked).
+  apply andb_prop in u as [scope rel].
+  assert (decrease : forall result child major,
+    S.block_call result raw child major -> S.smaller result child major).
+  { intros result child major (d & fixed & mem & len & call).
+    eapply S.invokes_smaller; [exact (scan_sound result _ _ _ checked d mem fixed major len)|exact call]. }
+  constructor; try assumption.
+  - intro result. now apply scan_sound.
+  - intro major. eapply (Acc_incl Ast.term _ (S.smaller ThunkSoundness.force)).
+    + exact (decrease _).
+    + apply Acc_clos_trans. apply ThunkSoundness.field_force_wf.
 Qed.
 
 Lemma test_spec depth ds raw : test depth ds raw = true <-> certificate depth ds raw.
@@ -177,12 +233,14 @@ Qed.
     method can change the outcome of a fresh syntactic scan. A transport
     records the operation on the certified block instead of assuming
     that the scan is invariant. *)
+Section Transport.
+Variable kind : FixCoFix.
 Inductive transport : global_env -> mfixpoint -> global_env -> mfixpoint -> Prop :=
 | extend Σ Σ' mf : lookup_agree Σ Σ' -> transport Σ mf Σ' mf
 | finish (Σ : global_env_ext) kn md mf : declared_minductive Σ kn md ->
     transport (arities_env Σ kn md).1 mf Σ.1 mf
 | raise_types Σ mf mf' : raised_mfix mf mf' -> transport Σ mf Σ mf'
-| names Σ mf mf' i : upto_names (tFix mf i) (tFix mf' i) -> transport Σ mf Σ mf'
+| names Σ mf mf' i : upto_names (tFixCoFix kind mf i) (tFixCoFix kind mf' i) -> transport Σ mf Σ mf'
 | instance_of Σ mf u : transport Σ mf Σ (subst_instance_mfix mf u)
 | substitute Σ mf σ : transport Σ mf Σ (inst_mfix mf σ).
 
@@ -191,53 +249,61 @@ Inductive family (Σ : global_env) (mf : mfixpoint) : global_env -> mfixpoint ->
 | derived Σ' mf' Σ'' mf'' : family Σ mf Σ' mf' -> transport Σ' mf' Σ'' mf'' ->
     family Σ mf Σ'' mf''.
 
+Definition evidence prefix ds original :=
+  let raw := map template_erased_definition original in
+  match kind with
+  | Fix => exists depth, Ast.closedn depth (Ast.tFix raw 0) = true /\
+           converted prefix depth original /\ certificate depth ds (view raw)
+  | CoFix => StreamGuard.certificate ds raw
+  end.
+
 Definition accepted Σ mf :=
-  exists prefix original ds depth,
+  exists prefix original ds,
     ∥ staged_declarations_translation prefix.(declarations) ds ∥ /\
-    Ast.closedn depth (Ast.tFix (map template_erased_definition original) 0) = true /\
-    converted prefix depth original /\
-    certificate depth ds (view (map template_erased_definition original)) /\
-    family prefix original Σ mf.
+    evidence prefix ds original /\ family prefix original Σ mf.
 
 Lemma keep Σ m Σ' m' : transport Σ m Σ' m' -> accepted Σ m -> accepted Σ' m'.
 Proof.
-  intros change (p & b & ds & n & tr & scope & conversion & cert & h).
-  exists p,b,ds,n. split; [exact tr|]. split; [exact scope|].
-  split; [exact conversion|]. split; [exact cert|].
+  intros change (p & b & ds & tr & cert & h).
+  exists p,b,ds. split; [exact tr|]. split; [exact cert|].
   exact (derived _ _ _ _ _ _ h change).
 Qed.
+End Transport.
 
-(** All descent premises are in the guard certificate itself. The
-    original signatures, bodies and fixpoint shape remain premises of
-    [type_Fix]. *)
+(** The guard carries the certificate for the corresponding kind.
+    Signatures, bodies and shape are checked separately by the kernel. *)
 Definition policy : GuardChecker :=
-  {| PCUICGuard.guard := fun b Σ _ mf =>
-       match b with Fix => accepted Σ.1 mf | CoFix => False end;
+  {| PCUICGuard.guard := fun b Σ _ mf => accepted b Σ.1 mf;
      guard_obligations := fun _ _ => [] |}.
+
+Lemma correct_kind cf kind :
+    @GuardFixCofixCorrect cf policy kind (@PCUICGuard.guard policy kind).
+Proof.
+  constructor.
+  - intros Σ Γ mf mf' h. exact (keep kind _ _ _ _ (raise_types kind _ _ _ h)).
+  - intros Σ Γ mf mf' i same. exact (keep kind _ _ _ _ (names kind _ _ _ _ same)).
+  - intros Σ Σ' Γ mf agree. exact (keep kind _ _ _ _ (extend kind _ _ _ agree)).
+  - intros Σ kn md Γ mf d. exact (keep kind _ _ _ _ (finish kind Σ kn md mf d)).
+  - intros flags Σ Γ Γ' mf _ ok. exact ok.
+  - intros flags Σ Γ mf u decl _. exact (keep kind _ _ _ _ (instance_of kind _ _ u)).
+  - intros flags pc Σ well Γ Δ mf σ _. exact (keep kind _ _ _ _ (substitute kind _ _ σ)).
+  - intros flags pc P Σ well Γ Δ mf f _. rewrite rename_mfix_inst.
+      exact (keep kind _ _ _ _ (substitute kind _ _ (ren f))).
+Qed.
 
 Theorem correct cf : @GuardCheckerCorrect cf policy.
 Proof.
-  constructor.
-  - constructor.
-    + intros Σ Γ mf mf' h. exact (keep _ _ _ _ (raise_types _ _ _ h)).
-    + intros Σ Γ mf mf' i same. exact (keep _ _ _ _ (names _ _ _ _ same)).
-    + intros Σ Σ' Γ mf agree. exact (keep _ _ _ _ (extend _ _ _ agree)).
-    + intros Σ kn md Γ mf d. exact (keep _ _ _ _ (finish Σ kn md mf d)).
-    + intros flags Σ Γ Γ' mf _ ok. exact ok.
-    + intros flags Σ Γ mf u decl _. exact (keep _ _ _ _ (instance_of _ _ u)).
-    + intros flags pc Σ well Γ Δ mf σ _. exact (keep _ _ _ _ (substitute _ _ σ)).
-    + intros flags pc P Σ well Γ Δ mf f _. rewrite rename_mfix_inst.
-      exact (keep _ _ _ _ (substitute _ _ (ren f))).
-  - constructor; intros; contradiction.
-  - constructor; try unfold GuardObligationsLookup; intros; reflexivity.
+  constructor; [apply correct_kind|apply correct_kind|].
+  constructor; try unfold GuardObligationsLookup; intros; reflexivity.
 Qed.
 
 Definition template : TemplateGuardChecker :=
   {| template_guard := fun u decl r ds co ctx raw =>
-       if co then false else
+       if co then StreamGuard.check ds raw else
          let inspected := view raw in
          Ast.closedn #|ctx| (Ast.tFix raw 0) &&
-         @template_guard lean_template_guard u decl r ds false ctx inspected &&
+         (@template_guard lean_template_guard u decl r ds false ctx inspected ||
+          independent inspected) &&
          test #|ctx| ds inspected |}.
 
 Local Existing Instance policy.
@@ -256,15 +322,20 @@ Proof.
   intros Σ ds well tr. destruct (injection Σ well) as [inj].
   destruct (normalization Σ well) as [norm].
   apply direct_recursive_keep_annotations.
-  intros co Γ mf local types bodies checked. destruct co; [discriminate|].
+  intros co Γ mf local types bodies checked. destruct co.
+  { apply andb_prop in checked as [guarded shape]. split.
+    - exists Σ.1,mf,ds. split; [now constructor|]. split; [|constructor].
+      apply StreamGuard.certify. exact guarded.
+    - exact (direct_wf_cofixpoint_sound well inj norm tr types shape). }
   apply andb_prop in checked as [guarded shape].
   apply andb_prop in guarded as [both scan].
   apply andb_prop in both as [scope _]. split.
-  - exists Σ.1,mf,ds,#|trans_local Γ|. split; [now constructor|].
+  - exists Σ.1,mf,ds. split; [now constructor|]. split; [|constructor].
+    exists #|trans_local Γ|.
     split; [exact scope|]. split.
     + destruct (comparison Σ well) as [cmp].
       exact (view_sound well norm inj (comparison_neutral_injectivity cmp) Γ mf bodies).
-    + split; [exact (certify _ _ _ scan)|constructor].
+    + exact (certify _ _ _ scan).
   - split; [exact (direct_wf_fixpoint_sound well inj norm tr types bodies shape)|].
     constructor. constructor.
 Qed.

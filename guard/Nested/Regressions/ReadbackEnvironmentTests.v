@@ -8,7 +8,7 @@ From MetaRocq.SafeChecker Require Import TemplateStaged TemplateDirectEnvCheck
   TemplateConversionFoundations.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SetModel Require Import ReadbackEnvironment NestedCertificate StagedReadback
-  RecursorView CandidateTyping ScopedDescent.
+  RecursorView CandidateTyping ScopedDescent StreamGuard.
 Import TemplateConversionContexts.
 
 Module EnvironmentTests.
@@ -44,6 +44,45 @@ Definition arm := case_nat_at
 Definition chain i := fix1 0 (tLambda g_name g_sort g_sort natT natT
   (arm (arm (tApp g_name g_sort g_sort natT natT (tRel 3) (tRel i))))).
 Definition inputs := match raw with Some d => [(nat_kn,d)] | None => [] end.
+(** The constructor context is newest first.  The tail therefore
+    refers past the head to the coinductive declaration. *)
+Definition stream_kn : kername := (MPfile ["StructuralGuard"], "Stream").
+Definition stream_ind := mkInd stream_kn 0.
+Definition stream_type := tInd stream_ind [] [].
+Definition streams : mutual_inductive_body :=
+  let args := [vass g_name g_sort stream_type; field] in
+  let c := {| cstr_name := "Cons"; cstr_args := args; cstr_indices := [];
+    cstr_type := it_mkProd_or_LetIn args g_sort stream_type; cstr_arity := 2 |} in
+  let b := {| ind_name := "Stream"; ind_indices := []; ind_sort := g_sort;
+    ind_type := tSort g_sort; ind_type_sort := Sort.super g_sort;
+    ind_kelim := Some IntoAny; ind_ctors := [c]; ind_projs := [];
+    ind_relevance := Relevant |} in
+  {| ind_finite := CoFinite; ind_npars := 0; ind_npars_rec := 0;
+     ind_params := []; ind_bodies := [b]; ind_universes := Monomorphic_ctx;
+     ind_variance := None |}.
+Definition stream_stage := stage_completed
+  (match trans_global_decl stream_kn (InductiveDecl streams) with
+   | Some d => (stream_kn,d) :: inputs | None => [] end).
+Definition stream_cons h t := Ast.tApp (Ast.tConstruct stream_ind 0 []) [h;t].
+Definition raw_stream := Ast.tInd stream_ind [].
+Definition raw_nat := Ast.tInd (mkInd nat_kn 0) [].
+Definition repeat_member h tail :=
+  TemplateBasicAst.mkdef Ast.term g_name (Ast.tProd g_name raw_nat raw_stream)
+    (Ast.tLambda g_name raw_nat (stream_cons h tail)) 1.
+Definition repeat_tail := Ast.tApp (Ast.tRel 1) [Ast.tRel 0].
+Definition repeated := repeat_member (Ast.tRel 0) repeat_tail.
+Example repeat_prefix x n :
+  StreamGuard.prefix stream_stage n (Ast.mkApps (Ast.tCoFix [repeated] 0) [x]).
+Proof.
+  apply StreamGuard.productive; [vm_compute; reflexivity|now exists x].
+Qed.
+
+Example reject_bad_streams :
+  StreamGuard.check stream_stage [repeat_member repeat_tail repeat_tail] = false /\
+  StreamGuard.check stream_stage [repeat_member (Ast.tRel 0) (Ast.tRel 1)] = false /\
+  StreamGuard.check (stage_completed inputs) [repeated] = false.
+Proof. vm_compute. repeat split. Qed.
+
 Definition accepts ds i := R.guard StagedReadback.decision ds u Monomorphic_ctx r
   (stage_completed inputs) false [] (map template_erased_definition (chain i)).
 
@@ -76,6 +115,23 @@ Definition direct_scan i :=
     (map template_erased_definition (capture zero i)).
 Example checked_descent : direct_scan 0 = true /\ direct_scan 1 = false.
 Proof. vm_compute. split; reflexivity. Qed.
+
+(** A curried function recurses on its first argument. The extra
+    lambda shifts that argument to index 1 in the scrutinee and index
+    2 under the successor branch. Only the predecessor is smaller. *)
+Definition curried_scan scrutinee actual :=
+  let step := apply_nat
+    (tApp g_name g_sort g_sort natT arrow (tRel 3) (tRel actual)) (tRel 1) in
+  let d := {| dname := g_name; rarg := 0; dsort := g_sort;
+              dtype := tProd g_name g_sort g_sort natT arrow;
+              dbody := tLambda g_name g_sort g_sort natT arrow
+                (tLambda g_name g_sort g_sort natT natT
+                  (case_nat_at (pred_of nat_kn) (tRel scrutinee) step)) |} in
+  ScopedDescent.test 0 (stage_completed inputs) [template_erased_definition d].
+
+Example curried_descent :
+  curried_scan 1 0 = true /\ curried_scan 1 2 = false /\ curried_scan 0 0 = false.
+Proof. vm_compute. repeat split. Qed.
 
 (** The fixed parameter is captured by the alias. Under the successor
     binder, 0 denotes the predecessor, 1 the alias and 2 the major. *)

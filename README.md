@@ -726,7 +726,8 @@ For the [annotated Nested guard](guard/README.md#checking-a-file), build
 `pipeline/checker.exe --readback INPUT.ndjson [OUTPUT.ndjson]`.
 This optional mode checks both dialects, including indexed and nested Lean
 recursors and Rocq induction on binary naturals and positive numbers.
-It rejects cofixpoints.
+It also checks closed constant streams such as `ones` and `repeat n`.
+Other cofixpoint forms remain unsupported.
 Run `make -C pipeline readback-test` for CLI regressions.
 
 To build the experimental native checker for large Lean exports, run
