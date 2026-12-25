@@ -4,7 +4,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICInduction PCUICAst PCUICTyping PCUICClosed PCUICLiftSubst PCUICSigmaCalculus.
 From MetaRocq.PCUIC Require Import PCUICGuardSpecification PCUICPositivityDefault.
-From MetaRocq.SafeChecker.GuardChecker Require Import PCUICNestedListGuard.
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICNestedListGuard PCUICFixShape.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ConsistencySpec.
 From MetaRocq.SetModel Require Import NestedDirectConsistency NestedGuardDirect NestedProduction.
 From MetaRocq.SetModel Require Import ScopedFold ModelSpine ModelCaseAcc NestedFixedPoint ModelNestedFix.
@@ -2019,7 +2019,41 @@ Proof.
   exact (Hout_agree_all_leaves Σ m Tt Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q pre rest kn mdecl idecl lst pu' hd hty hbd hcod hobs hv hΓ (leaf_univs_of Σ brs hlu) hdecl hnotin hlk hmind hidecl hnp hlets hbrs hL1 hlen hfld hnode).
 Qed.
 
-Theorem nested_fix_sol_leaves {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ) (Tt : context -> term -> term -> Type) (Γ : context)
+(** The list obligations already determine a typed partial computation.
+    Keep it separate from body typing so that a guard may inspect a
+    contracted branch while the kernel types the original application. *)
+Definition list_steps g v γ (d : def sort term) : SProp :=
+  let D := fnodes g v γ [d] (fun _ => 1) in
+  let B := fconcl g v γ [d] (fun _ => 1) in
+  forall K : SProp, (forall n s r A C ci p brs H,
+    d.(BasicAst.dbody) = tLambda n s r A C (tCase ci p (tRel 0) brs) ->
+    FixShape.relprods 1 d.(dtype) -> pred_noccur 1 p ->
+    (forall t, D t -> forall Q : SProp,
+      (forall k, k < #|brs| -> ctor_guard k (pfst t.2) -> Q) -> Q) ->
+    nested_le D (nested_lfp (NF.determined D B H)) ->
+    (forall f, (forall t, D t -> f t ∈ B t) -> forall t, D t ->
+      H t f ≡ fstep g v γ [d] (fun _ => 1) (fun _ => tCase ci p (tRel 0) brs) t f) ->
+    K) -> K.
+
+Lemma list_steps_solution g v γ (d : def sort term) :
+  list_steps g v γ d -> headok g v γ d.(dtype) ->
+  (forall l, #|l| = #|[d]| ->
+    (forall k, k < #|[d]| -> nth k l ∅ ∈ interp g v γ (fdty [d] k)) ->
+    forall k, k < #|[d]| ->
+    interp g v (ctx_env #|[d]| (List.rev l) γ) (fdbody [d] k)
+      ∈ interp g v γ (fdty [d] k)) ->
+  exS (list ZFSet) (uniqueS (fix_sol 1 (fix_tys g v γ [d]) (fix_bods g v γ [d]))).
+Proof.
+  intros steps hok hbody. apply steps.
+  intros n s r A C ci p brs H hbd rel _ _ cover agree.
+  refine (Fold.F.fix_sol_nested g v γ [d] (fun _ => 1) hbody
+    (fun _ => tCase ci p (tRel 0) brs) H _ _ _ cover agree).
+  - intros [|k] hk; [exact rel|cbn in hk; lia].
+  - intros [|k] hk; [|cbn in hk; lia]. cbn [fdbody nth_error]. now rw hbd.
+  - intros [|k] hk; [exact hok|cbn in hk; lia].
+Qed.
+
+Theorem nested_steps_leaves {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ) (Tt : context -> term -> term -> Type) (Γ : context)
   (v : valuation) (γ : nat -> ZFSet) (d : def sort term) na sT sP T P na' s1 s2 A B ci p brs sQ Q
   pre rest kn mdecl idecl lst pu'
   (hg0 : genv_ok (block_base (genv_of rest) kn mdecl))
@@ -2056,18 +2090,11 @@ Theorem nested_fix_sol_leaves {cf : checker_flags} (Σ : global_env_ext) (m : en
   (hlsh : list_shapedb Σ lst = true)
   (hpu : forall ml, lookup_env Σ lst.(inductive_mind) = Some (InductiveDecl ml) ->
      #|pu'| = #|abstract_instance ml.(ind_universes)|)
-  (hok : headok (genv_of Σ.(declarations)) v γ d.(dtype))
-  (hbody : forall l, #|l| = #|[d]| ->
-     (forall k, k < #|[d]| -> nth k l ∅ ∈ interp (genv_of Σ.(declarations)) v γ (fdty [d] k)) ->
-     forall k, k < #|[d]| ->
-     interp (genv_of Σ.(declarations)) v (ctx_env #|[d]| (List.rev l) γ) (fdbody [d] k)
-       ∈ interp (genv_of Σ.(declarations)) v γ (fdty [d] k))
   (hfld : forall k cdecl bs j dcl, nth_error idecl.(ind_ctors) k = Some cdecl ->
      ctor_val idecl k bs ∈ interp (genv_of Σ.(declarations)) v γ T ->
      nth_error cdecl.(cstr_args) j = Some dcl -> dcl.(decl_type) = tInd lst pu' [T] ->
      nth (#|cdecl.(cstr_args)| - S j) bs ∅ ∈ interp (genv_of Σ.(declarations)) v γ (tInd lst pu' [T])) :
-  exS (list ZFSet) (uniqueS (fix_sol #|[d]| (fix_tys (genv_of Σ.(declarations)) v γ [d])
-                                        (fix_bods (genv_of Σ.(declarations)) v γ [d]))).
+  list_steps (genv_of Σ.(declarations)) v γ d.
 Proof.
   destruct (outer_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd)
     as (_ & hcT & hcP & _ & hsP & _ & hp & hT & hbr & _).
@@ -2105,16 +2132,14 @@ Proof.
       hdecl hnotin hmind hnoocc hidecl hG hvag hpars hclo hlsh hpu hlets hD1 hD0
       (Hout_step_leaves Σ m Tt Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q pre rest kn mdecl idecl lst pu'
          hd hty hbd hcod hobs hv hΓ hlu hdecl hnotin hlk hmind hidecl hnp hlets hbrs hL1 hlen hfld)).
-  pose (V := NF.solution D Bs H).
-  have typed : forall t, D t -> V t ∈ Bs t := fun t ht => fstS (NF.solution_step D Bs H t (cover t ht)).
-  refine (fix_sol_of_nodes g v γ [d] (fun _ => 1) (fun _ => tCase ci p (tRel 0) brs) _ _ _ hbody V _ typed _).
-  - intros [|k] hk; [|cbn in hk; lia]. unfold fdty. cbn [nth_error]. rw hty. cbn. rw hsP. reflexivity.
-  - intros [|k] hk; [|cbn in hk; lia]. unfold fdbody. cbn [nth_error]. rw hbd. reflexivity.
-  - intros [|k] hk; [|cbn in hk; lia]. exact hok.
-  - intros t ht. exact (trans (sndS (NF.solution_step D Bs H t (cover t ht))) (agree V typed t ht)).
-  - intros F typedF eq t ht.
-    refine (NF.solution_unique D Bs H F _ t (cover t ht)).
-    intros c hc. exact (trans (eq c hc) (sym (agree F typedF c hc))).
+  intros K finish. refine (finish na' s1 s2 A B ci p brs H hbd _ hp _ cover agree).
+  - rw hty. cbn. now rw hsP.
+  - intros [ [|n] e] ht goal next; [|destruct (hD1 n e ht)].
+    destruct (hnode _ (hxT e ht)) as [k [bs [hx hvk]]].
+    destruct (nth_error (ind_ctors idecl) k) as [cd|] eqn:hk; [|destruct hvk].
+    destruct (hbrs _ _ hk) as [br hb].
+    apply nth_error_Some_length in hb.
+    exact (next k hb (ctor_val_guard _ _ _ _ hnp hx)).
 Qed.
 
 Theorem nested_fix_sol {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ) (Tt : context -> term -> term -> Type) (Γ : context)
@@ -2170,7 +2195,8 @@ Theorem nested_fix_sol {cf : checker_flags} (Σ : global_env_ext) (m : env_model
   exS (list ZFSet) (uniqueS (fix_sol #|[d]| (fix_tys (genv_of Σ.(declarations)) v γ [d])
                                         (fix_bods (genv_of Σ.(declarations)) v γ [d]))).
 Proof.
-  exact (nested_fix_sol_leaves Σ m Tt Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q pre rest kn mdecl idecl lst pu' hg0 hnpars hpar G hGc hmG hd hty hbd hcod hobs hv hΓ (leaf_univs_of Σ brs hlu) hdecl hnotin hlk hmind hidecl hnp hlets hbrs hL1 hnoocc hG hvag hpars hclo hlsh hpu hok hbody hfld).
+  refine (list_steps_solution _ _ _ _ _ hok hbody).
+  exact (nested_steps_leaves Σ m Tt Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q pre rest kn mdecl idecl lst pu' hg0 hnpars hpar G hGc hmG hd hty hbd hcod hobs hv hΓ (leaf_univs_of Σ brs hlu) hdecl hnotin hlk hmind hidecl hnp hlets hbrs hL1 hnoocc hG hvag hpars hclo hlsh hpu hfld).
 Qed.
 
 

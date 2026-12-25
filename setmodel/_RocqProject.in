@@ -435,6 +435,7 @@ theories/Legacy/NestedEnvConsistency.v
 ../guard/Nested/Instance/ScopedIndependence.v
 ../guard/Nested/Instance/RecursorStructural.v
 ../guard/Nested/Instance/ReadbackSolves.v
+../guard/Nested/Instance/RecursorDirect.v
 ../guard/Nested/Model/AmbientMethods.v
 ../guard/Nested/Model/CandidateTyping.v
 ../guard/Nested/Model/NestedReadback.v

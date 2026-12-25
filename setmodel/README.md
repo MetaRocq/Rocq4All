@@ -440,8 +440,16 @@ assignments. The lemma `fix_ok_original` uses membership excluded
 middle to extend a partial table while keeping every typed answer.
 For independent blocks and inspected structural or unary match cases,
 `original_recursor_fix` needs no assumption on unrelated constructor fields.
-The full `spines = false` case and the general `ScopedDescent.policy`
-fixpoint proof remain open.
+
+[RecursorDirect](../guard/Nested/Instance/RecursorDirect.v) proves
+`guard_solutions_at RecursorView.checker` for the direct model, including
+genuinely nested fields. It uses `em_hyp` and the direct model's
+`params_below` and `nested_blocks_mono` facts. Its model, consistency and
+empty-inductive theorems use the direct split between the inductive
+environment and the definitions checked above it. The general
+`GuardSolves` interface at `spines = false` does not supply these model
+facts. That case and the general `ScopedDescent.policy` fixpoint proof
+remain open.
 
 `Instances.replay` also requires `GuardCheckerCorrect` for the chosen
 hint policy. The tests `erased_replay_not_correct`,
