@@ -171,14 +171,13 @@ Local Abbreviation derives := (R.annotation_derivation (Σ := Σ) (declarations 
   valid_sort valid_instance guard).
 Local Ltac sort_bit w := apply sort_U; [exact valid|exact w].
 
-Lemma trace_var Γ n (w : wf_local Σ Γ)
-    (ty : Σ ⨾ Γ ⊢ tRel n : U)
-    (run : template_direct_infer_terms decls (template_universes Σ) valid_sort valid_instance
-      guard (Ast.tRel n) (trans_local Γ) ↦ Some (trans U)) :
+Lemma trace_var Γ n d
+    (found : nth_error Γ n = Some d)
+    (ty : Σ ⨾ Γ ⊢ tRel n : U) :
   derives (ej_check Γ (Ast.tRel n) (tRel n) U).
 Proof.
-  eapply (R.checking _ _ _ _ _ _ U); [|left; reflexivity|exact ty].
-  apply R.atom; try reflexivity; assumption.
+  eapply R.checking; [|left; reflexivity|exact ty].
+  now apply R.relative.
 Qed.
 
 Lemma trace_result Γ (w : wf_local Σ Γ) :
@@ -188,8 +187,9 @@ Proof.
   eapply R.sorting; [|checked v].
   eapply (R.application _ _ _ _ (Ast.tLambda g_name (trans U) (trans U)) (Ast.tRel 0)).
   - apply R.abstraction; [sort_bit v|]. apply infer_U; [exact valid|exact (extend _ v)].
-  - apply trace_var; [exact v|checked v|apply hasdef_ret].
+  - eapply trace_var; [reflexivity|checked v].
   - apply hasdef_ret.
+  - apply R.product_exposure_refl.
 Qed.
 
 Lemma trace_arrow Γ (w : wf_local Σ Γ) :
@@ -232,6 +232,7 @@ Proof.
           by (apply eqb_eq; vm_compute; reflexivity) end.
       rw ty. eapply R.checking; [apply infer_u; [exact valid|exact w]|left; reflexivity|].
       apply ReplayObligations.beta_target_sound; [exact w|vm_compute; reflexivity].
+  - constructor.
 Qed.
 
 Lemma trace_leaf : derives (ej_check two (trans leaf) leaf (result u)).
@@ -239,7 +240,7 @@ Proof.
   have w := extend _ (extend _ base_wf).
   eapply R.checking; [|left; reflexivity|].
   - apply trace_case; [exact w| |exact (trace_u _ w)].
-    apply trace_var; [exact w|checked w|apply hasdef_ret].
+    eapply trace_var; [reflexivity|checked w].
   - apply (type_Conv _ _ _ U _ g_sort); [exact leaf_U|checked w|].
     apply conv_Sym. refine (ReplayObligations.beta_result_sound Σ _ (result u) U g_sort w _).2.
     vm_compute. reflexivity.
@@ -254,14 +255,14 @@ Proof.
   - eapply R.checking; [|left; reflexivity|exact typed_short].
     apply R.abstraction; [sort_bit base_wf|].
     apply trace_case; [exact w| |exact (trace_u _ w)].
-    apply trace_var; [exact w|checked w|apply hasdef_ret].
+    eapply trace_var; [reflexivity|checked w].
   - apply R.block_cons; [reflexivity|reflexivity| | |apply R.block_nil].
     + eapply R.sorting; [apply R.product; [sort_bit empty|exact (trace_arrow _ (extend _ empty))]|checked empty].
     + eapply R.checking; [|left; reflexivity|exact typed_long].
       apply R.abstraction; [sort_bit base_wf|].
       apply R.abstraction; [sort_bit w|].
       apply trace_case; [exact v| |exact trace_leaf].
-      apply trace_var; [exact v|checked v|apply hasdef_ret].
+      eapply trace_var; [reflexivity|checked v].
 Qed.
 End Trace.
 End Typed.

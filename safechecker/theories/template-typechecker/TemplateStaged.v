@@ -2750,6 +2750,11 @@ Proof.
    apply agrees. specialize (result terminates). specialize (accepts terminates). congruence.
  - intro converted. pose proof (proj2 agrees converted) as same. now rw same in computed.
 Qed.
+Theorem staged_type_head_total_with_reduction Γ A s (sorted : Σ ⨾ Γ ⊢ A : tSort s) :
+ {H : term & (Σ ⨾ Γ ⊢ A ≡ H : tSort s) * C.whnf Σ Γ H * C.whred Σ Γ A H *
+   graph body (split_local (request_whnf (trans_local Γ) (trans A))) (Some (trans H))}.
+Proof. exact (template_backend_type_head_total_with_reduction wfΣ hInj hHeads hNorm hComparison environment head_rule Γ A s sorted). Qed.
+
 Theorem staged_type_head_total Γ A s (sorted : Σ ⨾ Γ ⊢ A : tSort s) :
  {H : term & (Σ ⨾ Γ ⊢ A ≡ H : tSort s) * C.whnf Σ Γ H *
    graph body (split_local (request_whnf (trans_local Γ) (trans A))) (Some (trans H))}.

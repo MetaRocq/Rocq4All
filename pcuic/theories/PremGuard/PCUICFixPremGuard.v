@@ -341,10 +341,7 @@ Definition check_fix_shape (Σ : global_env) (mfix : mfixpoint) : bool :=
   | None => false
   end.
 
-(** Working restriction for compilation to eliminators: the leading
-    lambdas and the match on the structural variable must be exposed in
-    the annotated body. The encoder reads this shape directly to extract
-    its methods. The skeleton check separately verifies structural descent. *)
+(** Read the exposed entry match for the legacy encoding checks. *)
 Definition initial_match_sort (n : nat) (body : term) : option sort :=
   match strip_lambdas n body with
   | Some (tCase _ p (tRel 0) _) => Some p.(psort)
@@ -545,8 +542,8 @@ Definition check_sort_classes (_ : global_env) (defs : mfixpoint) : bool :=
     check_recursive_app_sorts defs is_prop d.(dbody) &&
     check_initial_match_sort is_prop d) defs.
 
-(** Working hypothesis for the eliminator encoding. Test recursive
-    references only inside annotations the encoding copies. Within a copied
+(** Inspect recursive references in annotations for the encoding proofs
+    and check scope in the initial telescope and uniform arguments. Within a copied
     annotation, inspect all ambient occurrences. Case contexts are
     declaration-local schemas. *)
 Fixpoint annotation_free_vars (inside_annotation : bool) (p : nat -> bool) (t : term) : bool :=
@@ -617,13 +614,125 @@ Definition check_fix_annotations (Σ : global_env) (defs : mfixpoint) : bool :=
   ((check_sort_classes Σ defs && check_common_result_sort defs) &&
     fixpoint_annotations_free defs) && check_uniform_scopes Σ defs.
 
-Definition check_fix (Σ : global_env_ext) (_ : context) (defs : mfixpoint) : bool :=
-  check_fix_shape Σ.1 defs && check_fix_annotations Σ.1 defs.
+(** A spine entry records the original argument and the sort of the
+    application codomain. Both are inspected at the recursive head. *)
+Definition check_recursive_call (Δ : subterm_context) (nfixed rarg : nat)
+    (propositional : bool) (spine : list (term * sort)) : bool :=
+  match nth_error spine rarg with
+  | Some (argument, _) =>
+      check_fixed_prefix #|Δ| nfixed (map fst spine) &&
+      is_spec_strictly_smaller (direct_subterm_spec Δ argument) &&
+      forallb (fun entry => Bool.eqb propositional (Sort.is_propositional entry.2))
+        (firstn (S rarg) spine)
+  | None => false
+  end.
 
-Lemma check_fix_specification Σ Γ defs :
-  check_fix Σ Γ defs =
-    (check_fix_shape Σ.1 defs && check_fix_annotations Σ.1 defs).
-Proof. reflexivity. Qed.
+Section AnnotatedBody.
+Context (nfix : nat) (defs : mfixpoint) (nfixed : nat) (propositional : bool).
+
+Fixpoint check_annotated_body (Δ : subterm_context) (t : term)
+    (spine : list (term * sort)) {struct t} : bool :=
+  let check t := check_annotated_body Δ t [] in
+  match t with
+  | tRel index =>
+      match is_fix_struct nfix defs Δ index with
+      | Some rarg => check_recursive_call Δ nfixed rarg propositional spine
+      | None => true
+      end
+  | tApp na sA sB A B f arg =>
+      check A &&
+      check_annotated_body (Δ ,, (vass na sA A, NotSubterm)) B [] &&
+      check arg && check_annotated_body Δ f ((arg, sB) :: spine)
+  | tLambda na sA _ A B body =>
+      let extended := Δ ,, (vass na sA A, NotSubterm) in
+      check A && check_annotated_body extended B [] && check_annotated_body extended body []
+  | tLetIn na sA value A body B =>
+      let extended := Δ ,, (vdef na sA value A, NotSubterm) in
+      check value && check A && check_annotated_body extended B [] &&
+      check_annotated_body extended body []
+  | tProd na sA _ A B =>
+      check A && check_annotated_body (Δ ,, (vass na sA A, NotSubterm)) B []
+  | tUp _ _ t | tStr _ _ t => check t
+  | tUpA A _ t => check A && check t
+  | tProj _ _ pars _ c => forallb check pars && check c
+  | tCase _ p c brs =>
+      forallb check p.(pparams) && forallb check p.(pindices) && check c &&
+      check_annotated_body (tag_context NotSubterm p.(pcontext) ++ Δ) p.(preturn) [] &&
+      forallb (fun br =>
+        check_annotated_body (tag_context NotSubterm br.(bcontext) ++ Δ) br.(bbody) []) brs
+  | tFix nested _ | tCoFix nested _ =>
+      let extended := tag_context NotSubterm (fix_context nested) ++ Δ in
+      forallb (fun d => check d.(dtype) && check_annotated_body extended d.(dbody) []) nested
+  | tInd _ _ args | tConstruct _ _ _ args => forallb check args
+  | tPrim p => test_prim check p
+  | tVar _ | tEvar _ _ | tSort _ | tConst _ _ | tNat _ _ => true
+  end.
+
+Definition check_entry_case (Σ : global_env) (expected : inductive)
+    (Δ : subterm_context) (body : term) : bool :=
+  let check t := check_annotated_body Δ t [] in
+  match body with
+  | tCase ci p (tRel 0) brs =>
+      (ci.(ci_ind) == expected) &&
+      Bool.eqb propositional (Sort.is_propositional p.(psort)) &&
+      forallb check p.(pparams) && forallb check p.(pindices) &&
+      check_annotated_body (tag_context NotSubterm p.(pcontext) ++ Δ) p.(preturn) [] &&
+      forallb id (mapi (check_branch (fun tags body => check_annotated_body tags body [])
+        Σ Δ ci StrictSubterm) brs)
+  | _ => false
+  end.
+
+(** Body checking can introduce an arity lift around an initial lambda.
+    Casts can also introduce lifts between lambdas or around the entry match.
+    These wrappers do not introduce binders. The stored arity of [tUpA]
+    is checked in the current context, like other body annotations. *)
+Fixpoint check_annotated_definition (Σ : global_env) (expected : inductive)
+    (Δ : subterm_context) (remaining : nat) (body : term) {struct body} : bool :=
+  match body with
+  | tUp _ _ body => check_annotated_definition Σ expected Δ remaining body
+  | tUpA A _ body =>
+      check_annotated_body Δ A [] &&
+      check_annotated_definition Σ expected Δ remaining body
+  | tLambda na sA _ A B body =>
+      match remaining with
+      | 0 => false
+      | S preceding =>
+          let extended := Δ ,, (vass na sA A, NotSubterm) in
+          let tags := match preceding with 0 => LargeSubterm | S _ => NotSubterm end in
+          annotation_free_vars true (fun i => (i <? #|Δ|) || (#|Δ| + nfix <=? i)) A &&
+          check_annotated_body extended B [] &&
+          check_annotated_definition Σ expected (Δ ,, (vass na sA A, tags)) preceding body
+      end
+  | tCase _ _ _ _ =>
+      match remaining with
+      | 0 => check_entry_case Σ expected Δ body
+      | S _ => false
+      end
+  | _ => false
+  end.
+
+End AnnotatedBody.
+
+Definition check_annotated_block (Σ : global_env) (defs : mfixpoint) : bool :=
+  let signatures := map (map_def annotation_skeleton id) defs in
+  match recover_fixpoint_block Σ signatures with
+  | Some (kn, mib, u, prefix) =>
+      check_common_result_sort defs &&
+      forallb2 (fun '(i, d) component =>
+        check_fixpoint_prefix mib component kn u prefix i (map_def annotation_skeleton id d) &&
+        check_uniform_arguments #|prefix.(prefix_uniform)| prefix.(prefix_nfixed) d &&
+        match fix_telescope_propositional (S d.(rarg)) d.(dtype) with
+        | Some propositional =>
+            check_annotated_definition #|defs| defs prefix.(prefix_nfixed)
+              propositional Σ (mkInd kn i) [] (S d.(rarg)) d.(dbody)
+        | None => false
+        end)
+      (mapi (fun i d => (i,d)) defs) mib.(ind_bodies)
+  | None => false
+  end.
+
+Definition check_fix (Σ : global_env_ext) (_ : context) (defs : mfixpoint) : bool :=
+  check_annotated_block Σ.1 defs.
 
 (** PremGuard rejects cofixpoints and creates no typing obligations. *)
 Definition prem_guard_checker : GuardChecker :=

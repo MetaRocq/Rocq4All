@@ -851,10 +851,13 @@ Proof.
   now rw direct_projection_type_trans.
 Qed.
 
-Lemma direct_projection_result_sound Γ p c H s A
+Lemma direct_projection_result_with_trace_sound Γ p c H s A
     (typed : Σ ⨾ Γ ⊢ c : H) (sorted : Σ ⨾ Γ ⊢ H : tSort s)
     (computed : direct_projection_result declarations p (trans c) (trans H) = Some A) :
-  direct_inference_spec (Σ := Σ) Γ (Ast.tProj p (trans c)) (Some A).
+  ∥ ∑ u pars sP T,
+    ((source_surface_core H = tInd p.(proj_ind) u pars) *
+      (Σ ⨾ Γ ⊢ tProj p u pars sP c : T)) *
+    (trans T = A) ∥.
 Proof.
   unfold direct_projection_result in computed.
   destruct (AstUtils.decompose_app (trans H)) as [head args] eqn:decomposed.
@@ -866,16 +869,30 @@ Proof.
   destruct (direct_projection_decl declarations p) as [rawpd|] eqn:lookup; [|discriminate].
   cbn [option_map] in computed. injection computed as <-.
   destruct (direct_projection_lookup translated _ _ lookup) as [md [id [cd [pd [declared <-]]]]].
-  destruct (template_trans_inductive_typed wfΣ hInj hNorm typed sorted decomposed)
-    as [pars [s' [[<- typedI] sortedI]]].
-  rw length_map -(proj2 (proj2 declared)) in count.
+  destruct (template_trans_inductive_inv wfΣ hInj hNorm sorted decomposed)
+    as [pars [shape erased]].
+  pose proof (typedI := typing_source_surface_core wfΣ hInj hNorm typed sorted).
+  pose proof (sortedI := source_surface_core_typing_sort wfΣ hInj hNorm sorted).
+  rw shape in typedI. destruct sortedI as [s' sortedI]. rw shape in sortedI.
+  rw -erased length_map -(proj2 (proj2 declared)) in count.
   pose proof (parameters := typed_inductive_arguments wfΣ (proj1 (proj1 declared)) sortedI).
   rw (projection_parameter_telescope wfΣ declared u) in parameters.
-  apply sq. exists (tProj p u pars pd.(proj_sort)@[u] c),
-    (subst0 (c :: List.rev pars) pd.(proj_type)@[u]).
-  split; [split; [|reflexivity]|].
+  apply sq. exists u, pars, pd.(proj_sort)@[u], (subst0 (c :: List.rev pars) pd.(proj_type)@[u]).
+  split; [split; [exact shape|]|].
   - exact (declared_projection_typing (wfΣ := wfΣ) declared typedI count parameters).
-  - symmetry. apply direct_projection_type_trans.
+  - symmetry. rw -erased. apply direct_projection_type_trans.
+Qed.
+
+
+Lemma direct_projection_result_sound Γ p c H s A
+    (typed : Σ ⨾ Γ ⊢ c : H) (sorted : Σ ⨾ Γ ⊢ H : tSort s)
+    (computed : direct_projection_result declarations p (trans c) (trans H) = Some A) :
+  direct_inference_spec (Σ := Σ) Γ (Ast.tProj p (trans c)) (Some A).
+Proof.
+  destruct (direct_projection_result_with_trace_sound Γ p c H s A typed sorted computed)
+    as [[u [pars [sP [T [[_ typed_projection] returned]]]]]].
+  apply sq. exists (tProj p u pars sP c), T.
+  exact ((typed_projection, eq_refl), returned).
 Qed.
 
 Lemma direct_projection_correct Γ p rawc inferred

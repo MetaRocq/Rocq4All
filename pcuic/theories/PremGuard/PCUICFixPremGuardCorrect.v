@@ -319,26 +319,47 @@ Proof.
   - eapply IH. eassumption.
 Qed.
 
+Local Lemma checked_definition_entry Σ nfix defs fixed class ind remaining :
+  forall Δ body,
+    check_annotated_definition nfix defs fixed class Σ ind Δ remaining body ->
+    exists ci p branches,
+      strip_lambdas remaining (annotation_skeleton body) =
+        Some (tCase ci p (tRel 0) branches).
+Proof.
+  intros Δ body. induction body in remaining, Δ |- *;
+    cbn [check_annotated_definition annotation_skeleton]; try discriminate.
+  - apply IHbody.
+  - destruct remaining; [discriminate|].
+    move/andP=> [_ accepted]. now apply IHbody3 in accepted.
+  - destruct remaining; [|discriminate].
+    destruct body; cbn [check_entry_case]; try discriminate.
+    destruct n; try discriminate. intros _. do 3 eexists. reflexivity.
+  - move/andP=> [_ accepted]. now apply IHbody2 in accepted.
+Qed.
+
 Lemma guarded_entry_match Σ Γ defs d :
   check_fix Σ Γ defs ->
   In d defs ->
   exists ci p branches,
-    strip_lambdas (S d.(rarg)) d.(dbody) = Some (tCase ci p (tRel 0) branches).
+    strip_lambdas (S d.(rarg)) (annotation_skeleton d.(dbody)) =
+      Some (tCase ci p (tRel 0) branches).
 Proof.
-  unfold check_fix, check_fix_annotations.
-  move/andP => [_ /andP [/andP [/andP [sorts _] _] _]] member.
-  unfold check_sort_classes, check_block_sorts in sorts.
-  destruct defs as [|first rest]; [contradiction|].
-  destruct (fix_telescope_propositional (S first.(rarg)) first.(dtype)); [|discriminate].
-  apply forallb_forall with (x := d) in sorts; [|exact member].
-  destruct (fix_telescope_propositional (S d.(rarg)) d.(dtype)); [|discriminate].
-  move/andP: sorts => [_ /andP [_ entry]].
-  unfold check_initial_match_sort, initial_match_sort in entry.
-  destruct (strip_lambdas _ _) as [core|] eqn:stripped; [|discriminate].
-  destruct core; try discriminate.
-  destruct core; try discriminate.
-  destruct n; try discriminate.
-  eauto.
+  unfold check_fix, check_annotated_block.
+  destruct (recover_fixpoint_block _ _) as [[[[kn mib] u] prefix]|]; [|discriminate].
+  move/andP=> [_ checked].
+  set (size := #|defs|) in checked. clearbody size.
+  set (block := defs) in checked at 1. clearbody block.
+  unfold mapi in checked.
+  move: checked. generalize 0 at 1.
+  generalize mib.(ind_bodies) as components. intros components.
+  induction defs as [|head rest ih] in components |- *;
+    intros offset; destruct components; cbn [mapi_rec forallb2]; try discriminate.
+  - contradiction.
+  - move/andP=> [head_ok tail_ok] [<-|member].
+    + move/andP: head_ok=> [_ body].
+      destruct (fix_telescope_propositional _ _) as [class|]; [|discriminate].
+      now eapply checked_definition_entry.
+    + now eapply ih.
 Qed.
 
 Lemma fix_result_sort_inst n ty σ s :
@@ -718,85 +739,423 @@ Proof.
   rw same. exact (check_uniform_scopes_inst _ _ _).
 Qed.
 
+Lemma check_entry_case_inst Σ nfix ds nfixed propositional expected Δ Δ' σ t :
+  0 < #|Δ| + nfix -> map snd Δ = map snd Δ' ->
+  check_entry_case nfix ds nfixed propositional Σ expected Δ t ->
+  check_entry_case nfix ds nfixed propositional Σ expected Δ' (inst (up (#|Δ| + nfix) σ) t).
+Proof.
+  intros bound tags. destruct t; cbn; try discriminate. destruct t; cbn; try discriminate.
+  destruct n; [|discriminate].
+  move/andP=> [/andP [/andP [/andP [/andP [ind sort] pars] indices] ret] branches].
+  assert (frozen : up (#|Δ| + nfix) σ 0 = tRel 0).
+  { unfold up. destruct (Nat.leb_spec (#|Δ| + nfix) 0); [lia|reflexivity]. }
+  rw frozen. cbn.
+  apply/andP; split; [apply/andP; split; [apply/andP; split; [apply/andP; split; [apply/andP; split|]|]|]|].
+  - exact ind.
+  - exact sort.
+  - rw forallb_map. apply forallb_forall. intros x member.
+    have hx := proj1 (forallb_forall _ _) pars x member.
+    rw -(PremBody.check_annotated_body_inst nfix ds nfixed propositional x σ Δ Δ' [] tags). exact hx.
+  - rw forallb_map. apply forallb_forall. intros x member.
+    have hx := proj1 (forallb_forall _ _) indices x member.
+    rw -(PremBody.check_annotated_body_inst nfix ds nfixed propositional x σ Δ Δ' [] tags). exact hx.
+  - rw Descent.guard_inst_up_add.
+    have h := PremBody.check_annotated_body_inst nfix ds nfixed propositional (preturn p) σ
+      (tag_context NotSubterm (pcontext p) ++ Δ)
+      (tag_context NotSubterm (pcontext p) ++ Δ') [] ltac:(now rw !map_app tags).
+    rw length_app Descent.tag_context_length -Nat.add_assoc in h. now rw -h.
+  - rw mapi_map. revert branches. eapply Descent.forallb_mapi_preserves.
+    + apply In_All. intros. exact I.
+    + intros br _ k. unfold check_branch. cbn. rw Descent.guard_inst_up_add.
+      have h := PremBody.check_annotated_body_inst nfix ds nfixed propositional (bbody br) σ
+        (tag_branch_context Σ indn k StrictSubterm (bcontext br) ++ Δ)
+        (tag_branch_context Σ indn k StrictSubterm (bcontext br) ++ Δ') []
+        ltac:(now rw !map_app tags).
+      rw length_app Descent.tag_branch_context_length -Nat.add_assoc in h. now rw -h.
+Qed.
+
+
+Import PCUICFixPremGuardLemmas.AnnotationScopes.
+
+Lemma entry_domain_inst depth nfix σ A :
+  annotation_free_vars true (fun i => (i <? depth) || (depth + nfix <=? i)) A ->
+  annotation_free_vars true (fun i => (i <? depth) || (depth + nfix <=? i))
+    (inst (up (depth + nfix) σ) A).
+Proof.
+  eapply annotation_vars_inst.
+  intros mode i accepted. unfold up.
+  destruct (Nat.leb_spec (depth + nfix) i).
+  - rw annotation_vars_rename.
+    erewrite annotation_vars_ext; [apply annotation_vars_all|].
+    intros j. unfold Basics.compose.
+    have above : (depth + nfix <=? depth + nfix + j) = true by (apply Nat.leb_le; lia).
+    now rw above orb_true_r.
+  - destruct mode; cbn in *; [now rw (proj2 (Nat.leb_gt _ _) H)|exact accepted].
+Qed.
+
+Lemma check_annotated_definition_inst Σ nfix ds nfixed propositional expected remaining :
+  forall t σ Δ Δ',
+    map snd Δ = map snd Δ' ->
+    (remaining = 0 -> 0 < #|Δ| + nfix) ->
+    check_annotated_definition nfix ds nfixed propositional Σ expected Δ remaining t ->
+    check_annotated_definition nfix ds nfixed propositional Σ expected Δ' remaining
+      (inst (up (#|Δ| + nfix) σ) t).
+Proof.
+  intro t. induction t in remaining |- *; intros σ Δ Δ' tags positive;
+    cbn [check_annotated_definition inst]; try discriminate.
+  - now apply IHt.
+  - destruct remaining; [discriminate|].
+    move/andP=> [/andP [domain codomain] rest].
+    have len := Descent.context_tags_length _ _ tags.
+    apply/andP; split; [apply/andP; split|].
+    + rewrite -len. now apply entry_domain_inst.
+    + rw Descent.guard_inst_up_add.
+      have same := PremBody.check_annotated_body_inst nfix ds nfixed propositional
+        t2 σ (Δ ,, (vass na sA t1, NotSubterm))
+        (Δ' ,, (vass na sA (inst (up (#|Δ| + nfix) σ) t1), NotSubterm))
+        [] ltac:(cbn; now rw tags).
+      exact (eq_ind _ is_true codomain _ same).
+    + rewrite Descent.guard_inst_up_add.
+      set (structural_tag := match remaining with 0 => LargeSubterm | S _ => NotSubterm end) in *.
+      exact (IHt3 remaining σ (Δ ,, (vass na sA t1, structural_tag))
+        (Δ' ,, (vass na sA (inst (up (#|Δ| + nfix) σ) t1), structural_tag))
+        ltac:(cbn; now rw tags) ltac:(cbn; lia) rest).
+  - destruct remaining; [|discriminate].
+    exact (check_entry_case_inst Σ nfix ds nfixed propositional expected Δ Δ' σ _
+      (positive eq_refl) tags).
+  - move/andP=> [arity rest]. apply/andP; split.
+    + now rw -(PremBody.check_annotated_body_inst nfix ds nfixed propositional t1 σ Δ Δ' [] tags).
+    + now apply IHt2.
+Qed.
+
+Lemma check_entry_case_signature Σ nfix defs defs' nfixed propositional expected Δ body :
+  map rarg defs = map rarg defs' ->
+  check_entry_case nfix defs nfixed propositional Σ expected Δ body =
+  check_entry_case nfix defs' nfixed propositional Σ expected Δ body.
+Proof.
+  intros signature. destruct body; try reflexivity.
+  match goal with scrutinee : term |- _ => destruct scrutinee end;
+    cbn [check_entry_case]; try reflexivity.
+  destruct n; cbn [check_entry_case]; try reflexivity.
+  assert (pars : forallb (fun t => check_annotated_body nfix defs nfixed propositional Δ t [])
+      p.(pparams) =
+    forallb (fun t => check_annotated_body nfix defs' nfixed propositional Δ t [])
+      p.(pparams)).
+  { apply forallb_ext. intros argument. now apply PremBody.check_annotated_body_signature. }
+  assert (indices : forallb (fun t => check_annotated_body nfix defs nfixed propositional Δ t [])
+      p.(pindices) =
+    forallb (fun t => check_annotated_body nfix defs' nfixed propositional Δ t [])
+      p.(pindices)).
+  { apply forallb_ext. intros argument. now apply PremBody.check_annotated_body_signature. }
+  rw pars indices (PremBody.check_annotated_body_signature _ _ _ _ _ p.(preturn) signature _ _).
+  f_equal. unfold mapi. generalize 0 at 1 2.
+  induction brs as [|br branches ih]; intros position; cbn; [reflexivity|].
+  unfold check_branch at 1 2. now rw (PremBody.check_annotated_body_signature _ _ _ _ _ br.(bbody) signature _ _) ih.
+Qed.
+
+Lemma check_annotated_definition_signature Σ nfix defs defs' nfixed propositional expected Δ recarg body :
+  map rarg defs = map rarg defs' ->
+  check_annotated_definition nfix defs nfixed propositional Σ expected Δ recarg body =
+  check_annotated_definition nfix defs' nfixed propositional Σ expected Δ recarg body.
+Proof.
+  intros signature. induction body in recarg, Δ |- *; cbn [check_annotated_definition]; try reflexivity.
+  - apply IHbody.
+  - destruct recarg; [reflexivity|].
+    now rw (PremBody.check_annotated_body_signature _ _ _ _ _ body2 signature _ _) IHbody3.
+  - destruct recarg; [now apply check_entry_case_signature|reflexivity].
+  - now rw (PremBody.check_annotated_body_signature _ _ _ _ _ body1 signature _ _) IHbody2.
+Qed.
+
+Lemma check_annotated_block_inst Σ defs σ :
+  check_annotated_block Σ defs -> check_annotated_block Σ (inst_mfix defs σ).
+Proof.
+  unfold check_annotated_block.
+  destruct defs as [|d defs]; [discriminate|].
+  set (block := d :: defs).
+  set (signature := map_def annotation_skeleton id : def sort term -> def sort term).
+  set (transform := map_def (inst σ) (inst (up #|block| σ)) : def sort term -> def sort term).
+  change (inst_mfix block σ) with (map transform block).
+  fold signature. fold block.
+  destruct (recover_fixpoint_block Σ (map signature block))
+     as [[[[kn mib] u] prefix]|] eqn:recovered; [|discriminate].
+  have signature_inst x : signature (transform x) =
+    map_def (inst (fun i => annotation_skeleton (σ i))) (inst (up #|block| σ)) (signature x).
+  { destruct x; unfold signature, transform, map_def, map_def_su; cbn.
+    now rw annotation_skeleton_inst. }
+  have target : recover_fixpoint_block Σ (map signature (map transform block)) =
+     Some (kn, mib, u, inst_prefix (fun i => nl (annotation_skeleton (σ i))) prefix).
+  { change (map signature (map transform block)) with
+       (signature (transform d) :: map signature (map transform defs)).
+    rw signature_inst. eapply recover_fixpoint_block_inst. exact recovered. }
+  rw target length_map. cbn [inst_prefix prefix_nfixed prefix_uniform]. rw length_map.
+  move/andP=> [sorts bodies]. apply/andP; split.
+  - apply (check_common_result_sort_map id); [|exact sorts].
+    intros x sort read. unfold transform. cbn. now apply fix_result_sort_inst.
+  - move: bodies. unfold mapi. apply mapi_forallb2_transport.
+    intros i x component. move/andP=> [/andP [prefix_ok uniform] body].
+    apply/andP; split; [apply/andP; split|].
+    + rw signature_inst. now apply check_fixpoint_prefix_inst.
+    + now apply check_uniform_arguments_inst.
+    + destruct (fix_telescope_propositional (S x.(rarg)) x.(dtype)) as [result|] eqn:read;
+        [|discriminate].
+      unfold transform at 1 2. cbn [map_def map_def_su rarg dtype dbody].
+      rw (T.fix_telescope_propositional_inst _ _ _ _ read).
+      have same : map rarg block = map rarg (map transform block) by now rw map_map.
+      (* The recursive binder positions are preserved by substitution. *)
+      rw -(check_annotated_definition_signature _ _ _ _ _ _ _ _ _ _ same).
+      exact (check_annotated_definition_inst Σ #|block| block prefix.(prefix_nfixed)
+        result (mkInd kn i) (S x.(rarg)) x.(dbody) σ [] [] eq_refl ltac:(discriminate) body).
+Qed.
+
+Lemma check_entry_case_environment Σ Σ' nfix defs nfixed propositional expected Δ t :
+  (forall ci k, recursive_branch_selection Σ ci k = [] \/
+    recursive_branch_selection Σ ci k = recursive_branch_selection Σ' ci k) ->
+  check_entry_case nfix defs nfixed propositional Σ expected Δ t ->
+  check_entry_case nfix defs nfixed propositional Σ' expected Δ t.
+Proof.
+  intros branches. destruct t; try solve [auto].
+  match goal with scrutinee : term |- _ => destruct scrutinee end;
+    cbn [check_entry_case]; try solve [auto].
+  destruct n; cbn [check_entry_case]; try solve [auto].
+  apply Descent.andb_preserves; [tauto|].
+  apply Descent.forallb_mapi_preserves with (P := fun _ => True).
+  - apply In_All. intros. exact I.
+  - intros br _ k. unfold check_branch.
+    apply PremBody.check_annotated_body_mono.
+    apply Descent.context_le_app; [|apply Descent.context_le_refl].
+    apply Descent.tag_branch_context_mono; [exact branches|reflexivity].
+Qed.
+
+Lemma check_annotated_definition_environment Σ Σ' nfix defs nfixed propositional expected Δ rarg body :
+  (forall ci k, recursive_branch_selection Σ ci k = [] \/
+    recursive_branch_selection Σ ci k = recursive_branch_selection Σ' ci k) ->
+  check_annotated_definition nfix defs nfixed propositional Σ expected Δ rarg body ->
+  check_annotated_definition nfix defs nfixed propositional Σ' expected Δ rarg body.
+Proof.
+  intros branches. induction body in rarg, Δ |- *; cbn [check_annotated_definition];
+    try solve [intro accepted; exact accepted].
+  - apply IHbody.
+  - destruct rarg; [tauto|].
+    apply Descent.andb_preserves; [tauto|apply IHbody3].
+  - destruct rarg; [now apply check_entry_case_environment|tauto].
+  - apply Descent.andb_preserves; [tauto|apply IHbody2].
+Qed.
+
+Lemma check_annotated_block_environment_mono Σ Σ' defs :
+  (forall ci k, recursive_branch_selection Σ ci k = [] \/
+    recursive_branch_selection Σ ci k = recursive_branch_selection Σ' ci k) ->
+  (forall kn mib u prefix,
+    recover_fixpoint_block Σ (map (map_def annotation_skeleton id) defs) = Some (kn, mib, u, prefix) ->
+    exists mib', recover_fixpoint_block Σ' (map (map_def annotation_skeleton id) defs) = Some (kn, mib', u, prefix) /\
+      guard_block_skeleton mib = guard_block_skeleton mib') ->
+  check_annotated_block Σ defs -> check_annotated_block Σ' defs.
+Proof.
+  intros branches recovery. unfold check_annotated_block.
+  destruct (recover_fixpoint_block Σ (map (map_def annotation_skeleton id) defs))
+    as [[[[kn mib] u] prefix]|]; [|discriminate].
+  destruct (recovery _ _ _ _ eq_refl) as [mib' [target blocks]].
+  rw target. apply Descent.andb_preserves; [tauto|].
+  have components := f_equal ind_bodies blocks.
+  cbn [guard_block_skeleton ind_bodies] in components.
+  generalize (mapi (fun i d => (i,d)) defs).
+  revert components. generalize mib.(ind_bodies), mib'.(ind_bodies).
+  intros cs cs' annotations ds.
+  induction ds as [|[i d] ds ih] in cs, cs', annotations |- *;
+    destruct cs as [|c cs], cs' as [|c' cs']; cbn [forallb2 map] in *;
+    try discriminate; try reflexivity.
+  have head := f_equal (hd (guard_inductive_skeleton c)) annotations.
+  have tail := f_equal (@tl one_inductive_body) annotations.
+  cbn [hd tl] in head,tail.
+  apply Descent.andb_preserves; [|now apply ih].
+  unfold check_fixpoint_prefix at 1 2.
+  rw (read_prefix_environment _ _ _ _ _ _ blocks head).
+  apply Descent.andb_preserves; [tauto|].
+  destruct (fix_telescope_propositional _ _) as [propositional|]; [|auto].
+  now apply check_annotated_definition_environment.
+Qed.
+
+Theorem check_annotated_block_reannotation Σ Σ' defs :
+  guard_annotation_lookup_agreement Σ Σ' ->
+  check_annotated_block Σ defs -> check_annotated_block Σ' defs.
+Proof.
+  intros same. apply check_annotated_block_environment_mono.
+  - now apply Descent.recursive_branch_selection_reannotation.
+  - intros. now eapply recover_fixpoint_block_environment.
+Qed.
+
+Theorem check_annotated_block_extends Σ Σ' defs :
+  lookup_agree Σ Σ' -> check_annotated_block Σ defs -> check_annotated_block Σ' defs.
+Proof.
+  intros [_ lookup _ _]. apply check_annotated_block_reannotation.
+  intros kn decl found. exists decl. split; [now apply lookup|reflexivity].
+Qed.
+
+Theorem check_annotated_block_complete (Σ : global_env_ext) kn md defs :
+  check_annotated_block (arities_env Σ kn md).1 defs -> check_annotated_block Σ.1 defs.
+Proof.
+  apply check_annotated_block_environment_mono.
+  - intros ci k. unfold recursive_branch_selection, arities_env, lookup_env, add_global_decl; cbn.
+    destruct (ci.(ci_ind).(inductive_mind) == kn).
+    + left. apply Descent.recursive_branch_selection_arities.
+    + right. reflexivity.
+  - intros block mib u prefix recovery. exists mib. split; [|reflexivity].
+    now apply (recover_fixpoint_block_complete _ _ _ _ _ _ _ _ recovery).
+Qed.
+
+Lemma mapi_forallb2_paired {A B C : Type} (P : A -> B -> Type)
+    (p : nat -> A -> C -> bool) (q : nat -> B -> C -> bool) xs ys
+    (paired : All2 P xs ys) :
+  (forall i x y c, P x y -> p i x c -> q i y c) ->
+  forall cs start,
+    forallb2 (fun '(i,x) c => p i x c) (mapi_rec (fun i x => (i,x)) xs start) cs ->
+    forallb2 (fun '(i,y) c => q i y c) (mapi_rec (fun i y => (i,y)) ys start) cs.
+Proof.
+  intros preserves. induction paired as [|x y xs ys same paired ih];
+    intros cs start; destruct cs as [|c cs]; cbn; try solve [auto].
+  apply Descent.andb_preserves; [now apply preserves|apply ih].
+Qed.
+
+Lemma check_annotated_block_raise Σ defs defs' :
+  raised_mfix defs defs' ->
+  check_annotated_block Σ defs -> check_annotated_block Σ defs'.
+Proof.
+  intros raised. unfold check_annotated_block.
+  assert (recovery : recover_fixpoint_block Σ (map (map_def annotation_skeleton id) defs) =
+      recover_fixpoint_block Σ (map (map_def annotation_skeleton id) defs')).
+  { destruct raised as [|d d' ds ds' [->|[upper ->]] rel]; reflexivity. }
+  rw -recovery. clear recovery.
+  destruct (recover_fixpoint_block Σ (map (map_def annotation_skeleton id) defs))
+    as [[[[kn mib] u] prefix]|]; [|discriminate].
+  apply Descent.andb_preserves.
+  - intros sorts. eapply check_common_result_sort_preserved with (f := id); [|exact sorts].
+    clear sorts.
+    induction raised as [|d d' ds ds' [->|[upper ->]] rel ih];
+      constructor; auto.
+  - have count : #|defs| = #|defs'| by now apply Forall2_length in raised.
+    have signature : map rarg defs = map rarg defs'.
+    { clear count. induction raised as [|d d' ds ds' [->|[upper ->]] rel ih];
+        cbn; now rw ?ih. }
+    rw -count. set (nfix := #|defs|). unfold mapi.
+    have check_signature := check_annotated_definition_signature Σ nfix defs defs'
+      prefix.(prefix_nfixed).
+    eapply mapi_forallb2_paired with
+      (P := fun (d d' : def sort term) => d' = d \/ exists upper, d' = up_def upper d).
+    { eapply Forall2_All2; [exact raised|tauto]. }
+    intros position d d' component [->|[upper ->]].
+    + apply Descent.andb_preserves; [tauto|].
+      destruct (fix_telescope_propositional _ _) as [propositional|]; [|auto].
+      now rw -(check_signature _ _ _ _ _ signature).
+    + cbn [map_def map_def_su up_def annotation_skeleton rarg dtype dbody fix_telescope_propositional].
+      rw check_uniform_arguments_raise.
+      apply Descent.andb_preserves; [tauto|].
+      destruct (fix_telescope_propositional _ _) as [propositional|]; [|auto].
+      now rw -(check_signature _ _ _ _ _ signature).
+Qed.
+
+Import AnnotatedBody UniformScopes.
+
+Lemma annotated_signature_instance v (d : def sort term) :
+  map_def annotation_skeleton id (map_def_su (subst_instance_sort v) (subst_instance v) (subst_instance v) d) =
+  map_def_su (subst_instance_sort v) (subst_instance v) (subst_instance v) (map_def annotation_skeleton id d).
+Proof.
+  destruct d; unfold map_def, map_def_su; simpl.
+  now rw annotation_skeleton_subst_instance.
+Qed.
+
+Lemma check_annotated_block_instance
+    Σ defs v :
+  check_annotated_block Σ defs -> check_annotated_block Σ (subst_instance_mfix defs v).
+Proof.
+  unfold check_annotated_block.
+  pose (transform := map_def_su (subst_instance_sort v) (subst_instance v) (subst_instance v) : def sort term -> def sort term).
+  change (subst_instance_mfix defs v) with (map transform defs).
+  have signatures :
+    map (map_def annotation_skeleton id) (map transform defs) =
+    map transform (map (map_def annotation_skeleton id) defs).
+  { rw !map_map. apply map_ext. intro d. apply annotated_signature_instance. }
+  rw signatures.
+  destruct (map (map_def annotation_skeleton id) defs) as [|d rest] eqn:nonempty; [discriminate|].
+  destruct (recover_fixpoint_block Σ (d :: rest)) as [[[[kn mib] u] prefix]|] eqn:found;
+    [|discriminate].
+  rw (recover_fixpoint_block_instance _ _ _ _ _ _ _ v _ found) length_map.
+  apply Descent.andb_preserves.
+  - eapply check_common_result_sort_map with (f := subst_instance_sort v).
+    intros entry s read. cbn [transform map_def_su rarg dtype]. now rw fix_result_sort_instance read.
+  - unfold mapi. apply mapi_forallb2_transport. intros i entry component.
+    move/andP => [/andP [prefix_check uniform] body].
+    apply/andP; split; [apply/andP; split|].
+    + unfold transform. rw annotated_signature_instance.
+      now apply check_fixpoint_prefix_instance.
+    + cbn [transform subst_instance_prefix prefix_uniform prefix_nfixed]. rw length_map.
+      now rw (check_uniform_arguments_instance _ _ _ v).
+    + cbn [transform map_def_su rarg dtype dbody subst_instance_prefix prefix_nfixed].
+      rw TelescopeSorts.fix_telescope_propositional_instance.
+      destruct (fix_telescope_propositional (S entry.(rarg)) entry.(dtype)) as [propositional|]; [|discriminate].
+      have args : map rarg defs = map rarg (map transform defs)
+        by now rw map_map.
+      rw -(check_annotated_definition_signature _ _ _ _ _ _ _ _ _ _ args).
+      now rw -(annotated_definition_instance _ _ _ _ _ _ _ _ _ _ _ eq_refl).
+Qed.
+
+Lemma check_annotated_block_names Σ defs defs' focus :
+  upto_names (tFix defs focus) (tFix defs' focus) ->
+  check_annotated_block Σ defs -> check_annotated_block Σ defs'.
+Proof.
+  intros names. inversion names; subst.
+  match goal with hm : eq_mfixpoint _ _ _ _ |- _ => rename hm into paired end.
+  unfold check_annotated_block.
+  have recovery : recover_fixpoint_block Σ (map (map_def annotation_skeleton id) defs) =
+      recover_fixpoint_block Σ (map (map_def annotation_skeleton id) defs').
+  { destruct paired as [|d d' ds ds' [ty [_ [[recarg] _]]] tail]; [reflexivity|].
+    cbn [map]. apply recover_fixpoint_block_names;
+      cbn [map_def map_def_su dtype rarg]; [now apply E.nl_skeleton_upto_names|exact recarg]. }
+  rw -recovery.
+  destruct (recover_fixpoint_block Σ (map (map_def annotation_skeleton id) defs))
+    as [[[[kn mib] u] prefix]|]; [|discriminate].
+  apply Descent.andb_preserves.
+  - intros sorts. eapply check_common_result_sort_preserved with (f := id); [|exact sorts].
+    eapply All2_Forall2; [exact paired|].
+    intros d d' [ty [_ [[recarg] _]]] s read.
+    now rw -recarg -(fix_result_sort_names _ _ _ _ ty).
+  - rw -(All2_length paired).
+    have signature : map rarg defs = map rarg defs'.
+    { apply All2_eq, All2_map.
+      eapply All2_impl; [exact paired|]. intros d d' [_ [_ [[recarg] _]]]. exact (box recarg). }
+    unfold mapi. eapply mapi_forallb2_paired; [exact paired|].
+    intros i d d' component [ty [body [[recarg] _]]].
+    have skty : nl (annotation_skeleton d.(dtype)) = nl (annotation_skeleton d'.(dtype))
+      by now apply E.nl_skeleton_upto_names.
+    rw (up_names_prefix mib component kn u prefix i (map_def annotation_skeleton id d)
+      (map_def annotation_skeleton id d') skty recarg).
+    move/andP => [/andP [shape uniform] checked]. apply/andP; split.
+    { apply/andP; split; [exact shape|]. now apply (PCUICFixPremGuardLemmas.UniformScopes.check_uniform_arguments_names _ _ _ _ ty recarg). }
+    rw -recarg -(T.fix_telescope_propositional_names _ _ _ _ ty).
+    destruct (fix_telescope_propositional _ _) as [propositional|]; [|discriminate].
+    rw -(check_annotated_definition_signature Σ _ _ _ prefix.(prefix_nfixed) propositional _ _ _ _ signature).
+    now rw -(annotated_definition_names Σ _ defs prefix.(prefix_nfixed) propositional _ _ _ _ [] [] eq_refl body).
+Qed.
+
+Local Lemma rename_mfix_inst mfix f : rename_mfix mfix f = inst_mfix mfix (ren f).
+Proof.
+  unfold rename_mfix, inst_mfix. apply map_ext. intro d. apply map_def_eq_spec.
+  - apply rename_inst.
+  - rw rename_inst. apply inst_ext. intros j. now rw ren_shiftn.
+Qed.
+
 Theorem prem_guard_checker_correct {cf : checker_flags} :
   @GuardCheckerCorrect cf prem_guard_checker.
 Proof.
   constructor.
   - constructor.
-    + intros Σ Γ defs defs' raised. unfold check_fix.
-      move/andP=> [shape annotations]. apply/andP; split.
-      * now apply (check_fix_shape_raise _ _ _ raised).
-      * move/andP: annotations => [/andP [/andP [classes sorts] free] uniform].
-        apply/andP; split; [|now eapply check_uniform_scopes_raise].
-        apply/andP; split; [apply/andP; split|now rw -(fixpoint_annotations_free_raise _ _ raised)].
-        -- now apply (check_sort_classes_raise _ _ _ raised).
-        -- eapply check_common_result_sort_preserved with (f := id); [|exact sorts].
-           clear shape classes sorts free uniform.
-           induction raised as [|d d' ds ds' [->|[upper ->]] rel ih];
-             constructor; auto.
-    + intros Σ Γ defs defs' focus names. unfold check_fix.
-      move/andP=> [shape annotations]. apply/andP; split.
-      * now rw -(check_fix_shape_upto_names _ _ _ _ names).
-      * move/andP: annotations => [/andP [/andP [classes sorts] free] uniform].
-        apply/andP; split; [|exact (check_uniform_scopes_names _ _ _ _ names uniform)].
-        apply/andP; split; [apply/andP; split|now rw -(fixpoint_annotations_free_names _ _ _ names)].
-        -- now apply (check_sort_classes_names _ _ _ _ names).
-        -- eapply check_common_result_sort_preserved with (f := id); [|exact sorts].
-           clear shape classes sorts free uniform.
-           depelim names.
-           match goal with H : eq_mfixpoint _ _ _ _ |- _ =>
-             unfold eq_mfixpoint in H;
-             induction H as [|d d' ds ds' agreement rest ih]
-           end; constructor; auto.
-           destruct agreement as [types [_ [[rargs] _]]].
-           intros s read. now rw -rargs -(fix_result_sort_names _ _ _ _ types).
-    + intros Σ Σ' Γ defs extends. unfold check_fix.
-      move/andP=> [shape annotations]. apply/andP; split.
-      * eapply check_fix_shape_extends; eassumption.
-      * move/andP: annotations => [existing uniform]. apply/andP; split; [exact existing|].
-        eapply check_uniform_scopes_environment; [|exact uniform].
-        intros kn mib u prefix recovered.
-        destruct extends as [_ lookup _ _].
-        destruct (recover_fixpoint_block_environment _ _ _ _ _ _ _
-          (fun k decl found => ex_intro _ decl (conj (lookup _ _ found) eq_refl)) recovered)
-          as [mib' [target _]]. now exists mib'.
-    + intros Σ kn md Γ defs declared. unfold check_fix.
-      move/andP=> [shape annotations]. apply/andP; split.
-      * eapply check_fix_shape_complete; eassumption.
-      * move/andP: annotations => [existing uniform]. apply/andP; split; [exact existing|].
-        eapply check_uniform_scopes_environment; [|exact uniform].
-        intros block mib u prefix recovered. exists mib.
-        now eapply recover_fixpoint_block_complete.
-    + intros _ Σ Γ Γ' defs _. unfold check_fix. exact (fun h => h).
-    + intros _ Σ Γ defs v univs _. unfold check_fix.
-      move/andP=> [shape annotations]. apply/andP; split.
-      * now apply check_fix_shape_instance.
-      * move/andP: annotations => [/andP [/andP [classes sorts] free] uniform].
-        apply/andP; split; [|now eapply check_uniform_scopes_instance].
-        apply/andP; split; [apply/andP; split|now rw fixpoint_annotations_free_instance].
-        -- now apply check_sort_classes_instance.
-        -- apply (check_common_result_sort_map (subst_instance_sort v)).
-           2: exact sorts.
-           intros d s read. cbn. now rewrite fix_result_sort_instance read.
-    + intros flags pc Σ wfΣ Γ Δ defs σ _. unfold check_fix.
-      move/andP=> [shape annotations]. apply/andP; split.
-      * now apply check_fix_shape_inst.
-      * move/andP: annotations => [/andP [/andP [classes sorts] free] uniform].
-        apply/andP; split; [|now eapply check_uniform_scopes_inst].
-        apply/andP; split; [apply/andP; split|now apply fixpoint_annotations_free_inst].
-        -- now apply check_sort_classes_inst.
-        -- apply (check_common_result_sort_map id); [|exact sorts].
-           intros d s read. now apply fix_result_sort_inst.
-    + intros flags pc P Σ wfΣ Γ Δ defs f _. unfold check_fix.
-      move/andP=> [shape annotations]. apply/andP; split.
-      * now apply check_fix_shape_rename.
-      * move/andP: annotations => [/andP [/andP [classes sorts] free] uniform].
-        apply/andP; split; [|now eapply check_uniform_scopes_rename].
-        apply/andP; split; [apply/andP; split|now apply fixpoint_annotations_free_rename].
-        -- now apply check_sort_classes_rename.
-        -- unfold rename_mfix.
-           apply (check_common_result_sort_map id); [|exact sorts].
-           intros d s read. cbn. rw rename_inst. now apply fix_result_sort_inst.
+    + intros Σ Γ defs defs' raised. now apply check_annotated_block_raise.
+    + intros Σ Γ defs defs' focus names. now apply (check_annotated_block_names _ _ _ focus).
+    + intros Σ Σ' Γ defs extends. now apply check_annotated_block_extends.
+    + intros Σ kn md Γ defs declared. now apply check_annotated_block_complete.
+    + intros _ Σ Γ Γ' defs _. exact id.
+    + intros _ Σ Γ defs v univs _. apply check_annotated_block_instance.
+    + intros flags pc Σ wfΣ Γ Δ defs σ _. apply check_annotated_block_inst.
+    + intros flags pc P Σ wfΣ Γ Δ defs f _. rw rename_mfix_inst.
+      apply check_annotated_block_inst.
   - constructor; intros; contradiction.
   - constructor; try unfold GuardObligationsLookup; intros; reflexivity.
 Qed.

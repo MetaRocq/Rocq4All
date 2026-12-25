@@ -1386,8 +1386,8 @@ Proof.
  eapply (template_backend_import_action_bind declarations universes); [apply (template_backend_import_head declarations universes); exact exposed|constructor].
 Qed.
 
-Theorem template_backend_type_head_total Γ A s (sorted : Σ ⨾ Γ ⊢ A : tSort s) :
- {H : term & (Σ ⨾ Γ ⊢ A ≡ H : tSort s) * C.whnf Σ Γ H *
+Theorem template_backend_type_head_total_with_reduction Γ A s (sorted : Σ ⨾ Γ ⊢ A : tSort s) :
+ {H : term & (Σ ⨾ Γ ⊢ A ≡ H : tSort s) * C.whnf Σ Γ H * C.whred Σ Γ A H *
    graph body (split_local (request_whnf (trans_local Γ) (trans A))) (Some (trans H))}.
 Proof.
  pose (query := template_query_of_typing wfΣ hNorm Γ A s sorted).
@@ -1398,10 +1398,20 @@ Proof.
  { apply sq. exists (template_task_forest (task_head Γ A task), template_task_syntax (task_head Γ A task)). reflexivity. }
  pose proof (template_split_joint_induction wfΣ hInj hHeads hNorm hComparison environment head_rule
    (principal_core (partial_evaluation (task_head Γ A task))) supported) as progress.
- exists query.(query_head). split; [split|].
+ exists query.(query_head). split; [split; [split|]|].
  - exact (template_query_conversion query).
  - exact (template_query_head_normal query).
+ - exact (template_query_steps query).
  - exact (progress _ sorted ltac:(sort_relevant sorted)).
+Qed.
+
+Theorem template_backend_type_head_total Γ A s (sorted : Σ ⨾ Γ ⊢ A : tSort s) :
+ {H : term & (Σ ⨾ Γ ⊢ A ≡ H : tSort s) * C.whnf Σ Γ H *
+   graph body (split_local (request_whnf (trans_local Γ) (trans A))) (Some (trans H))}.
+Proof.
+ destruct (template_backend_type_head_total_with_reduction Γ A s sorted)
+   as [H [[[converted normal] _] computed]].
+ exists H. exact ((converted, normal), computed).
 Qed.
 
 (** Any head task of a term of relevant type: the whnf request reaches its endpoint. *)
@@ -2031,6 +2041,11 @@ Definition template_split_sort_complete Γ A s : Type :=
  template_backend_sort_complete (Σ := Σ) (declarations := declarations) (backend := completed_backend) Γ A s.
 Definition template_split_reader_full Γ t T : Type :=
  template_backend_reader_full (Σ := Σ) (declarations := declarations) (backend := completed_backend) Γ t T.
+
+Theorem template_split_type_head_total_with_reduction Γ A s (sorted : Σ ⨾ Γ ⊢ A : tSort s) :
+ {H : term & (Σ ⨾ Γ ⊢ A ≡ H : tSort s) * C.whnf Σ Γ H * C.whred Σ Γ A H *
+   graph body (split_local (request_whnf (trans_local Γ) (trans A))) (Some (trans H))}.
+Proof. exact (template_backend_type_head_total_with_reduction wfΣ hInj hHeads hNorm hComparison completed_view completed_head_rule Γ A s sorted). Qed.
 
 Theorem template_split_type_head_total Γ A s (sorted : Σ ⨾ Γ ⊢ A : tSort s) :
  {H : term & (Σ ⨾ Γ ⊢ A ≡ H : tSort s) * C.whnf Σ Γ H *

@@ -117,15 +117,15 @@ Qed.
 
 (** A term reaches every type raised from its type under at most one lift
     node, which the translation to Template erases. *)
-Theorem raise_lift {Γ t X A sA} :
+Theorem raise_lift_with_factor {Γ t X A sA} :
   Σ ⨾ Γ ⊢ t : X -> Σ ⨾ Γ ⊢ A : tSort sA -> Raise Σ Γ X A ->
-  ∑ t', Σ ⨾ Γ ⊢ t' : A × ((t' = t) + (∑ P b, t' = up_at P b t)).
+  ∑ t', Σ ⨾ Γ ⊢ t' : A × ((t' = t) + (∑ factor : raise_factor Γ X A, t' = up_at factor.π1 factor.π2.π2.π1 t)).
 Proof.
   intros ht hA r.
   destruct (annotated_typing_boundary (wfΣ := wfΣ) ht) as [sX hX].
   destruct (raise_lift_form r _ _ hX hA) as [c|(P & a & b & sP & cumulative & hc & wb & l & hP & hU & c1 & c2)].
   - exists t. split; [exact (chain_retype wfΣ c ht)|left; reflexivity].
-  - exists (up_at P b t). split; [|right; exists P, b; reflexivity].
+  - exists (up_at P b t). split; [|right; unshelve eexists; [exists P, a, b, sP; repeat split; eassumption|reflexivity]].
     exact (chain_retype wfΣ c2 (ComputationalSoundness.type_up_at cumulative (chain_retype wfΣ c1 ht) hP hc
       (typed_arity_relevant _ _ _ _ hc hP) wb l hU)).
 Qed.
@@ -154,37 +154,11 @@ Proof.
     (chain_trans (chain_sym source) (raise_noncumulative_chain disabled hX target raised))).
 Qed.
 
-(** Raises are closed under the lift of their target. *)
-Lemma raise_arity_up P : forall Γ X s s' sX sP,
-  Σ ⨾ Γ ⊢ X : tSort sX -> Σ ⨾ Γ ⊢ P : tSort sP -> arity_concl P = Some s ->
-  wf_sort Σ s' -> use_cumulativity = true -> leq_sort (global_ext_constraints Σ) s s' ->
-  Raise Σ Γ X P -> Raise Σ Γ X (arity_up P s').
+Theorem raise_lift {Γ t X A sA} :
+  Σ ⨾ Γ ⊢ t : X -> Σ ⨾ Γ ⊢ A : tSort sA -> Raise Σ Γ X A ->
+  ∑ t', Σ ⨾ Γ ⊢ t' : A × ((t' = t) + (∑ P b, t' = up_at P b t)).
 Proof.
-  induction P; intros Γ X cS tS sX0 sP0 hX hP hc wtS enabled lss r; cbn [arity_concl] in hc;
-    try discriminate.
-  - injection hc as ->. cbn [arity_up].
-    exact (raise_up wfΣ hNorm hInj (typing_wf_local hX) (conv_boundary_Sort_wf hP) wtS enabled lss
-      (chain_nil Σ Γ _) r).
-  - cbn [arity_up].
-    destruct (inversion_tProd hP) as [ltA hB].
-    pose proof (typing_wf_local hB) as wA.
-    remember (tProd na sA sB P1 P2) as Q eqn:eQ.
-    destruct r as [X Q c|X Q a b cumulative c c' w l'|X Q nb sE sY E Y nb' sE' sB0 E' B0 c cd c' r]; subst Q.
-    + refine (raise_prod _ _ _ _ na sA sB P1 P2 na sA (arity_up_sort P2 tS) P1 (arity_up P2 tS)
-        c (chain_nil Σ Γ _) (chain_nil Σ Γ _) _).
-      exact (IHP2 _ P2 _ tS _ _ hB hB hc wtS enabled lss (raise_refl Σ _ P2)).
-    + exfalso. exact (chain_prod_sort_absurd wfΣ hNorm hInj (typing_wf_local hX) w (chain_sym c')).
-    + destruct (chain_target_sorted_any wfΣ c _ hX) as [s1 h1].
-      destruct (inversion_tProd h1) as [ltE hY].
-      pose proof (raise_prod _ _ _ _ nb sE sY E Y nb' sE' sB0 E' B0
-        (chain_nil Σ Γ _) cd c' r) as r0.
-      destruct (raise_prod_codomain wfΣ hNorm hInj h1 hP (typing_wf_local hY) r0) as [cAE rYB].
-      pose proof (raise_move_vass wfΣ wA cAE rYB) as rYB'.
-      pose proof (normal_ctx_transport_vass_chain (na' := nb) (s' := sE) wfΣ wA cAE) as tr.
-      pose proof (fst (snd tr) [] _ _ hY) as hY'.
-      refine (raise_prod _ _ _ _ nb sE sY E Y na sA (arity_up_sort P2 tS) P1 (arity_up P2 tS)
-        c cAE (chain_nil Σ Γ _) _).
-      exact (IHP2 _ Y _ tS _ _ hY' hB hc wtS enabled lss rYB').
-Qed.
-
-End RaiseLift.
+  intros ht hA raised.
+  destruct (raise_lift_with_factor ht hA raised) as [t' [typed [same|[factor same]]]].
+  - exists t'. split; [exact typed|now left].
+  - exists t'. split; [exact typed|right; eexists _, _; exact same].

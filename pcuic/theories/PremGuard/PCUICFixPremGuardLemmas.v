@@ -649,6 +649,32 @@ Proof.
   - now rw IHt2.
 Qed.
 
+Lemma check_annotated_body_signature nfix ds ds' nfixed propositional t :
+  map rarg ds = map rarg ds' ->
+  forall Δ spine, check_annotated_body nfix ds nfixed propositional Δ t spine = check_annotated_body nfix ds' nfixed propositional Δ t spine.
+Proof.
+  intros sigs. induction t using term_forall_list_ind; intros Δ spine; cbn;
+    try solve [reflexivity | now rw IHt | now rw ?IHt1 ?IHt2 ?IHt3 ?IHt4].
+  all: try solve [eapply All_forallb_eq_forallb; [eassumption|]; intros x ih; apply ih].
+  - now rw (MC.is_fix_struct_signature _ _ _ _ _ sigs).
+  - destruct X as [hpars [hindices [_ hreturn]]].
+    assert (pars : forallb (fun t => check_annotated_body nfix ds nfixed propositional Δ t []) (pparams p) =
+      forallb (fun t => check_annotated_body nfix ds' nfixed propositional Δ t []) (pparams p)).
+    { eapply All_forallb_eq_forallb; [exact hpars|]. intros x ih. apply ih. }
+    assert (indices : forallb (fun t => check_annotated_body nfix ds nfixed propositional Δ t []) (pindices p) =
+      forallb (fun t => check_annotated_body nfix ds' nfixed propositional Δ t []) (pindices p)).
+    { eapply All_forallb_eq_forallb; [exact hindices|]. intros x ih. apply ih. }
+    rw pars indices IHt hreturn. f_equal.
+    eapply All_forallb_eq_forallb; [exact X0|]. intros br [_ ih]. apply ih.
+  - rw IHt. f_equal.
+    eapply All_forallb_eq_forallb; [exact X|]. intros x ih. apply ih.
+  - eapply All_forallb_eq_forallb; [exact X|]. intros d [ht hb]. cbn. now rw ht hb.
+  - eapply All_forallb_eq_forallb; [exact X|]. intros d [ht hb]. cbn. now rw ht hb.
+  - destruct p as [tag []]; cbn in *; try reflexivity.
+    destruct X as [ht [hd hv]]. rw hd ht. f_equal. f_equal.
+    eapply All_forallb_eq_forallb; [exact hv|]. intros x ih. apply ih.
+Qed.
+
 Lemma check_one_fix_with_prefix_signature Σ nfix ds ds' nfixed ind rarg body :
   map BasicAst.rarg ds = map BasicAst.rarg ds' ->
   check_one_fix_with_prefix Σ nfix ds nfixed ind rarg body = check_one_fix_with_prefix Σ nfix ds' nfixed ind rarg body.
@@ -952,6 +978,58 @@ Proof.
   - apply IHt. exact hΔ.
 Qed.
 
+Lemma check_annotated_body_mono nfix ds nfixed propositional t :
+  forall Δ Δ' spine, MC.context_le Δ Δ' ->
+  EG.check_annotated_body nfix ds nfixed propositional Δ t spine -> EG.check_annotated_body nfix ds nfixed propositional Δ' t spine.
+Proof.
+  induction t using term_forall_list_ind; intros Δ Δ' spine hΔ; cbn; try solve [auto].
+  - have lookup : is_fix_struct nfix ds Δ n = is_fix_struct nfix ds Δ' n.
+    { unfold is_fix_struct. now rw (MC.context_le_length _ _ hΔ). }
+    rw lookup.
+    destruct (is_fix_struct nfix ds Δ' n) as [rarg|]; [|auto].
+    unfold check_recursive_call. rw (MC.context_le_length _ _ hΔ). destruct (nth_error spine rarg) as [[a s]|]; [|auto].
+    apply MC.andb_preserves; [|auto].
+    apply MC.andb_preserves; [auto|].
+    apply MC.strictly_smaller_mono. now apply direct_subterm_spec_mono.
+  - apply MC.andb_preserves; [apply IHt1; exact hΔ|].
+    apply IHt2. constructor; [reflexivity|exact hΔ].
+  - repeat apply MC.andb_preserves;
+      first [apply IHt1; exact hΔ|apply IHt2; constructor; [reflexivity|exact hΔ]|
+        apply IHt3; constructor; [reflexivity|exact hΔ]].
+  - repeat apply MC.andb_preserves;
+      first [apply IHt1; exact hΔ|apply IHt2; exact hΔ|
+        apply IHt3; constructor; [reflexivity|exact hΔ]|
+        apply IHt4; constructor; [reflexivity|exact hΔ]].
+  - repeat apply MC.andb_preserves;
+      first [apply IHt1; exact hΔ|apply IHt2; constructor; [reflexivity|exact hΔ]|
+        apply IHt3; exact hΔ|apply IHt4; exact hΔ].
+  - eapply MC.forallb_preserves; [exact X|]. intros x ih. apply ih. exact hΔ.
+  - eapply MC.forallb_preserves; [exact X|]. intros x ih. apply ih. exact hΔ.
+  - destruct X as [hpars [hindices [_ hreturn]]]. repeat apply MC.andb_preserves.
+    + eapply MC.forallb_preserves; [exact hpars|]. intros x ih. apply ih. exact hΔ.
+    + eapply MC.forallb_preserves; [exact hindices|]. intros x ih. apply ih. exact hΔ.
+    + apply IHt. exact hΔ.
+    + apply hreturn. apply MC.context_le_app; [apply MC.context_le_refl|exact hΔ].
+    + eapply MC.forallb_preserves; [exact X0|]. intros br [_ ih]. apply ih.
+      apply MC.context_le_app; [apply MC.context_le_refl|exact hΔ].
+  - apply MC.andb_preserves; [|apply IHt; exact hΔ].
+    eapply MC.forallb_preserves; [eassumption|]. intros x ih. apply ih. exact hΔ.
+  - eapply MC.forallb_preserves; [exact X|]. intros d [ht hb]. cbn.
+    apply MC.andb_preserves; [apply ht; exact hΔ|].
+    apply hb. apply MC.context_le_app; [apply MC.context_le_refl|exact hΔ].
+  - eapply MC.forallb_preserves; [exact X|]. intros d [ht hb]. cbn.
+    apply MC.andb_preserves; [apply ht; exact hΔ|].
+    apply hb. apply MC.context_le_app; [apply MC.context_le_refl|exact hΔ].
+  - destruct p as [tag []]; cbn in *; try solve [auto].
+    destruct X as [ht [hd hv]]. repeat apply MC.andb_preserves.
+    + eapply MC.forallb_preserves; [exact hv|]. intros x ih. apply ih. exact hΔ.
+    + apply hd. exact hΔ.
+    + apply ht. exact hΔ.
+  - apply IHt. exact hΔ.
+  - apply MC.andb_preserves; [apply IHt1|apply IHt2]; exact hΔ.
+  - apply IHt. exact hΔ.
+Qed.
+
 Lemma rel_index_rename k f n m :
   m < k -> MC.guard_window_renaming k f -> (n == m) = (f n == m).
 Proof.
@@ -1207,6 +1285,52 @@ Proof.
   - apply IHt. exact H.
 Qed.
 
+Lemma check_annotated_body_outside nfix ds nfixed propositional t :
+  forall f Δ spine, MC.guard_outside_window #|Δ| nfix f ->
+  EG.check_annotated_body nfix ds nfixed propositional Δ (rename f t) spine = true.
+Proof.
+  induction t using term_forall_list_ind; intros f Δ spine H; cbn; try reflexivity.
+  - now rw (MC.is_fix_struct_outside nfix ds Δ (f n) (H n)).
+  - rw (IHt1 _ _ [] H). cbn. apply IHt2. apply (MC.guard_outside_shift _ _ _ 1 H).
+  - have shifted := MC.guard_outside_shift _ _ _ 1 H.
+    rw (IHt1 _ _ [] H). erewrite IHt2 by (cbn; exact shifted). cbn. apply IHt3. exact shifted.
+  - have shifted := MC.guard_outside_shift _ _ _ 1 H.
+    rw (IHt1 _ _ [] H) (IHt2 _ _ [] H). erewrite IHt4 by (cbn; exact shifted). cbn.
+    apply IHt3. exact shifted.
+  - have shifted := MC.guard_outside_shift _ _ _ 1 H.
+    rw (IHt1 _ _ [] H) (IHt4 _ _ [] H). erewrite IHt2 by (cbn; exact shifted).
+    cbn. apply IHt3. exact H.
+  - rw forallb_map. apply All_forallb. eapply All_impl; [exact X|]. intros x ih. apply ih. exact H.
+  - rw forallb_map. apply All_forallb. eapply All_impl; [exact X|]. intros x ih. apply ih. exact H.
+  - destruct X as [hpars [hindices [_ hreturn]]].
+    apply/andP; split; [apply/andP; split; [apply/andP; split; [apply/andP; split|]|]|].
+    + rw forallb_map. apply All_forallb. eapply All_impl; [exact hpars|]. intros x ih. apply ih. exact H.
+    + rw forallb_map. apply All_forallb. eapply All_impl; [exact hindices|]. intros x ih. apply ih. exact H.
+    + apply IHt. exact H.
+    + apply hreturn. rw length_app MC.tag_context_length. apply MC.guard_outside_shift. exact H.
+    + rw forallb_map. apply All_forallb. eapply All_impl; [exact X0|].
+      intros br [_ ih]. apply ih. rw length_app MC.tag_context_length.
+      apply MC.guard_outside_shift. exact H.
+  - rw (IHt _ _ [] H) andb_true_r forallb_map.
+    apply All_forallb. eapply All_impl; [eassumption|].
+    intros x ih. apply ih. exact H.
+  - rw forallb_map. apply All_forallb. eapply All_impl; [exact X|]. intros d [ht hb]. cbn.
+    apply/andP; split; [apply ht; exact H|]. apply hb.
+    rw length_app MC.tag_context_length PCUICCases.fix_context_length length_map.
+    apply MC.guard_outside_shift. exact H.
+  - rw forallb_map. apply All_forallb. eapply All_impl; [exact X|]. intros d [ht hb]. cbn.
+    apply/andP; split; [apply ht; exact H|]. apply hb.
+    rw length_app MC.tag_context_length PCUICCases.fix_context_length length_map.
+    apply MC.guard_outside_shift. exact H.
+  - destruct p as [tag []]; cbn in *; try reflexivity.
+    destruct X as [ht [hd hv]]. rw (hd _ _ [] H) (ht _ _ [] H). cbn.
+    rw !andb_true_r forallb_map. apply All_forallb.
+    eapply All_impl; [exact hv|]. intros x ih. apply ih. exact H.
+  - apply IHt. exact H.
+  - now rw (IHt1 _ _ [] H) (IHt2 _ _ [] H).
+  - apply IHt. exact H.
+Qed.
+
 Lemma direct_subterm_spec_shift Δ k t :
   #|Δ| <= k -> EG.direct_subterm_spec Δ (rename (Nat.add k) t) = NotSubterm.
 Proof.
@@ -1296,6 +1420,96 @@ Proof.
     + exact (ht _ _ _ [] tags).
   - apply IHt. exact tags.
   - apply IHt2. exact tags.
+  - apply IHt. exact tags.
+Qed.
+
+Lemma check_annotated_body_inst nfix ds nfixed propositional t :
+  forall σ Δ Δ' spine, map snd Δ = map snd Δ' ->
+  EG.check_annotated_body nfix ds nfixed propositional Δ t spine =
+  EG.check_annotated_body nfix ds nfixed propositional Δ' (inst (up (#|Δ| + nfix) σ) t)
+    (map (fun entry => (inst (up (#|Δ| + nfix) σ) entry.1, entry.2)) spine).
+Proof.
+  induction t using term_forall_list_ind; intros σ Δ Δ' spine tags; cbn; try reflexivity.
+  - unfold up. destruct (Nat.leb_spec (#|Δ| + nfix) n).
+    + rw (MC.is_fix_struct_outside nfix ds Δ n ltac:(right; lia)).
+      symmetry. apply check_annotated_body_outside. intros i. right.
+      have := MC.context_tags_length _ _ tags. lia.
+    + change (EG.check_annotated_body nfix ds nfixed propositional Δ (tRel n) spine =
+        EG.check_annotated_body nfix ds nfixed propositional Δ' (tRel n)
+          (map (fun entry => (inst (up (#|Δ| + nfix) σ) entry.1, entry.2)) spine)).
+      cbn. rw (MC.is_fix_struct_context _ _ _ _ _ tags).
+      destruct (is_fix_struct nfix ds Δ' n) as [rarg|] eqn:recursive; [|reflexivity].
+      have positive := is_fix_struct_positive _ _ _ _ _ recursive.
+      unfold check_recursive_call.
+      rw nth_error_map. destruct (nth_error spine rarg) as [[argument sort]|]; cbn; [|reflexivity].
+      rw -(MC.context_tags_length _ _ tags).
+      rw map_map -(map_map fst (inst (up (#|Δ| + nfix) σ)) spine).
+      rw (check_fixed_prefix_inst _ _ _ _ _ positive).
+      rw -(direct_subterm_spec_inst nfix Δ Δ' σ _ tags).
+      f_equal.
+      rewrite firstn_map. induction (firstn (S rarg) spine) as [|[a s] rest ih]; cbn;
+        now rewrite ?ih.
+  - f_equal; [apply IHt1; exact tags|]. rw MC.guard_inst_up_add.
+    apply IHt2. cbn. now rw tags.
+  - f_equal.
+    + f_equal; [apply IHt1; exact tags|]. rw MC.guard_inst_up_add.
+      apply IHt2. cbn. now rw tags.
+    + rw MC.guard_inst_up_add. apply IHt3. cbn. now rw tags.
+  - f_equal.
+    + f_equal.
+      * f_equal; [apply IHt1|apply IHt2]; exact tags.
+      * rw MC.guard_inst_up_add. apply IHt4. cbn. now rw tags.
+    + rw MC.guard_inst_up_add. apply IHt3. cbn. now rw tags.
+  - f_equal.
+    + f_equal.
+      * f_equal; [apply IHt1; exact tags|]. rw MC.guard_inst_up_add.
+        apply IHt2. cbn. now rw tags.
+      * apply IHt4. exact tags.
+    + exact (IHt3 _ _ _ ((t4, sB) :: spine) tags).
+  - rw forallb_map. eapply All_forallb_eq_forallb; [exact X|]. intros x ih. exact (ih _ _ _ [] tags).
+  - rw forallb_map. eapply All_forallb_eq_forallb; [exact X|]. intros x ih. exact (ih _ _ _ [] tags).
+  - destruct X as [hpars [hindices [_ hreturn]]].
+    f_equal.
+    + f_equal.
+      * f_equal.
+        -- f_equal.
+           ++ rw forallb_map. eapply All_forallb_eq_forallb; [exact hpars|]. intros x ih. exact (ih _ _ _ [] tags).
+           ++ rw forallb_map. eapply All_forallb_eq_forallb; [exact hindices|]. intros x ih. exact (ih _ _ _ [] tags).
+        -- exact (IHt _ _ _ [] tags).
+      * rw MC.guard_inst_up_add.
+        have ih := hreturn σ (tag_context NotSubterm (pcontext p) ++ Δ)
+          (tag_context NotSubterm (pcontext p) ++ Δ') [] ltac:(now rw !map_app tags).
+        rw length_app MC.tag_context_length -Nat.add_assoc in ih. exact ih.
+    + rw forallb_map. eapply All_forallb_eq_forallb; [exact X0|]. intros br [_ ih]. cbn.
+      rw MC.guard_inst_up_add.
+      specialize (ih σ (tag_context NotSubterm (bcontext br) ++ Δ)
+        (tag_context NotSubterm (bcontext br) ++ Δ') []
+        ltac:(now rw !map_app tags)).
+      rw length_app MC.tag_context_length -Nat.add_assoc in ih. exact ih.
+  - f_equal; [|exact (IHt _ _ _ [] tags)].
+    rw forallb_map. eapply All_forallb_eq_forallb; [eassumption|].
+    intros x ih. exact (ih _ _ _ [] tags).
+  - rw forallb_map. eapply All_forallb_eq_forallb; [exact X|]. intros d [ht hb]. cbn.
+    f_equal; [exact (ht _ _ _ [] tags)|]. rw MC.guard_inst_up_add.
+    specialize (hb σ (tag_context NotSubterm (fix_context m) ++ Δ)
+      (tag_context NotSubterm (fix_context (map (map_def (inst (up (#|Δ| + nfix) σ))
+        (inst (up #|m| (up (#|Δ| + nfix) σ)))) m)) ++ Δ') []
+      ltac:(rw !map_app !MC.tag_context_tags !PCUICCases.fix_context_length !length_map tags; reflexivity)).
+    rw length_app MC.tag_context_length PCUICCases.fix_context_length -Nat.add_assoc in hb. exact hb.
+  - rw forallb_map. eapply All_forallb_eq_forallb; [exact X|]. intros d [ht hb]. cbn.
+    f_equal; [exact (ht _ _ _ [] tags)|]. rw MC.guard_inst_up_add.
+    specialize (hb σ (tag_context NotSubterm (fix_context m) ++ Δ)
+      (tag_context NotSubterm (fix_context (map (map_def (inst (up (#|Δ| + nfix) σ))
+        (inst (up #|m| (up (#|Δ| + nfix) σ)))) m)) ++ Δ') []
+      ltac:(rw !map_app !MC.tag_context_tags !PCUICCases.fix_context_length !length_map tags; reflexivity)).
+    rw length_app MC.tag_context_length PCUICCases.fix_context_length -Nat.add_assoc in hb. exact hb.
+  - destruct p as [tag []]; cbn in *; try reflexivity.
+    destruct X as [ht [hd hv]]. f_equal; [f_equal|].
+    + rw forallb_map. eapply All_forallb_eq_forallb; [exact hv|]. intros x ih. exact (ih _ _ _ [] tags).
+    + exact (hd _ _ _ [] tags).
+    + exact (ht _ _ _ [] tags).
+  - apply IHt. exact tags.
+  - f_equal; [apply IHt1|apply IHt2]; exact tags.
   - apply IHt. exact tags.
 Qed.
 
@@ -2927,3 +3141,263 @@ Proof.
 Qed.
 
 End RecursiveApplicationSyntax.
+
+Module AnnotatedBody.
+Module MC := Descent.
+Import Body PCUICEnvironment.
+
+Definition annotated_argument_agreement Δ Δ' (a b : term * sort) :=
+  call_argument_agreement Δ Δ' a.1 b.1 /\
+  Sort.is_propositional a.2 = Sort.is_propositional b.2.
+
+Lemma recursive_call_agreement Δ Δ' nfixed rarg propositional spine spine' :
+  map snd Δ = map snd Δ' ->
+  All2 (annotated_argument_agreement Δ Δ') spine spine' ->
+  check_recursive_call Δ nfixed rarg propositional spine =
+  check_recursive_call Δ' nfixed rarg propositional spine'.
+Proof.
+  intros tags same. unfold check_recursive_call.
+  destruct (nth_error spine rarg) as [[a s]|] eqn:found;
+    [|now rw (All2_nth_error_None _ same found)].
+  destruct (All2_nth_error_Some _ _ same found) as [[b s'] [-> [[ab _] _]]].
+  cbn in ab. rw ab. clear found ab.
+  have fixed_eq : All2 (call_argument_agreement Δ Δ') (map fst spine) (map fst spine').
+  { induction same as [|x y xs ys [xy _] _ ih]; cbn; [apply All2_nil|now apply All2_cons]. }
+  rw (check_fixed_prefix_agreement _ _ _ _ _ tags fixed_eq).
+  clear fixed_eq.
+  suffices sort_checks : forall count,
+      forallb (fun entry => Bool.eqb propositional (Sort.is_propositional entry.2))
+        (firstn count spine) =
+      forallb (fun entry => Bool.eqb propositional (Sort.is_propositional entry.2))
+        (firstn count spine') by rw sort_checks.
+  induction same as [|x y xs ys [_ xy] _ ih]; intros [|k]; cbn; try reflexivity. now rw xy ih.
+Qed.
+
+Lemma annotated_argument_instance Δ Δ' u (arg : term * sort) :
+  map snd Δ = map snd Δ' ->
+  annotated_argument_agreement Δ Δ' arg
+    (subst_instance u arg.1, subst_instance_sort u arg.2).
+Proof.
+  intros tags. destruct arg as [arg s]. split; cbn.
+  - split.
+    + now apply direct_subterm_spec_instance.
+    + intros k. destruct arg; reflexivity.
+  - destruct s; reflexivity.
+Qed.
+
+Lemma annotated_body_instance nfix ds nfixed propositional u t :
+  forall Δ Δ' spine, map snd Δ = map snd Δ' ->
+  check_annotated_body nfix ds nfixed propositional Δ t spine =
+  check_annotated_body nfix ds nfixed propositional Δ' (subst_instance u t)
+    (map (fun arg => (subst_instance u arg.1, subst_instance_sort u arg.2)) spine).
+Proof.
+  induction t using term_forall_list_ind; intros Δ Δ' spine tags; cbn; try reflexivity.
+  - rw (MC.is_fix_struct_context _ _ _ _ _ tags).
+    destruct (is_fix_struct nfix ds Δ' n) as [rarg|]; [|reflexivity].
+    apply recursive_call_agreement; [exact tags|].
+    induction spine; cbn; constructor; auto using annotated_argument_instance.
+  - f_equal; [apply IHt1|apply IHt2]; cbn; now rw ?tags.
+  - f_equal; [f_equal; [apply IHt1|apply IHt2]|apply IHt3]; cbn; now rw ?tags.
+  - f_equal; [f_equal; [f_equal; [apply IHt1|apply IHt2]|apply IHt4]|apply IHt3];
+      cbn; now rw ?tags.
+  - f_equal; [f_equal; [f_equal; [apply IHt1|apply IHt2]|apply IHt4]|apply IHt3];
+      cbn; now rw ?tags.
+  - rw forallb_map. eapply All_forallb_eq_forallb; [exact X|]. intros x ih. apply ih. exact tags.
+  - rw forallb_map. eapply All_forallb_eq_forallb; [exact X|]. intros x ih. apply ih. exact tags.
+  - destruct X as [hpars [hindices [_ hreturn]]].
+    f_equal.
+    + f_equal.
+      * f_equal.
+        -- f_equal.
+           ++ rw forallb_map. eapply All_forallb_eq_forallb; [exact hpars|]. intros x ih. apply ih. exact tags.
+           ++ rw forallb_map. eapply All_forallb_eq_forallb; [exact hindices|]. intros x ih. apply ih. exact tags.
+        -- apply IHt. exact tags.
+      * apply hreturn. now rw !map_app tags.
+    + rw forallb_map. eapply All_forallb_eq_forallb.
+      * eapply All_impl; [exact X0|]. intros br [_ ih]. exact ih.
+      * intros br ih. apply ih. now rw !map_app tags.
+  - f_equal; [|exact (IHt _ _ [] tags)].
+    rw forallb_map. eapply All_forallb_eq_forallb; [exact X|]. intros x ih. apply ih. exact tags.
+  - rw forallb_map. eapply All_forallb_eq_forallb; [exact X|]. intros d [ht hb]. cbn.
+    f_equal; [apply ht; exact tags|]. apply hb.
+    rw !map_app !MC.tag_context_tags !PCUICCases.fix_context_length !length_map tags. reflexivity.
+  - rw forallb_map. eapply All_forallb_eq_forallb; [exact X|]. intros d [ht hb]. cbn.
+    f_equal; [apply ht; exact tags|]. apply hb.
+    rw !map_app !MC.tag_context_tags !PCUICCases.fix_context_length !length_map tags. reflexivity.
+  - destruct p as [tag []]; cbn in *; try reflexivity.
+    destruct X as [ht [hd hv]]. f_equal; [f_equal|].
+    + rw forallb_map. eapply All_forallb_eq_forallb; [exact hv|]. intros x ih. apply ih. exact tags.
+    + apply hd. exact tags.
+    + apply ht. exact tags.
+  - apply IHt. exact tags.
+  - f_equal; [apply IHt1|apply IHt2]; exact tags.
+  - apply IHt. exact tags.
+Qed.
+
+Lemma annotated_body_upto nfix ds nfixed propositional t :
+  forall napp t' Δ Δ' spine spine', map snd Δ = map snd Δ' ->
+  All2 (annotated_argument_agreement Δ Δ') spine spine' ->
+  eq_term_upto_univ_napp empty_global_env eq eq napp t t' ->
+  check_annotated_body nfix ds nfixed propositional Δ t spine = check_annotated_body nfix ds nfixed propositional Δ' t' spine'.
+Proof.
+  induction t using term_forall_list_ind; intros napp t' Δ Δ' spine spine' tags hspine eqt;
+    inversion eqt; subst; cbn; try reflexivity.
+  - rw (MC.is_fix_struct_context _ _ _ _ _ tags).
+    destruct (is_fix_struct nfix ds Δ' n) as [rarg|]; [|reflexivity].
+    now apply recursive_call_agreement.
+  - f_equal; [eapply IHt1|eapply IHt2]; eauto; cbn; now rw ?tags.
+  - f_equal; [f_equal; [eapply IHt1|eapply IHt2]|eapply IHt3]; eauto; cbn; now rw ?tags.
+  - f_equal; [f_equal; [f_equal; [eapply IHt1|eapply IHt2]|eapply IHt4]|eapply IHt3];
+      eauto; cbn; now rw ?tags.
+  - f_equal.
+    + f_equal; [f_equal; [eapply IHt1|eapply IHt2]|eapply IHt4]; eauto; cbn; now rw ?tags.
+    + eapply IHt3; eauto. constructor; [|exact hspine].
+      split; [eapply call_argument_agreement_upto; eauto|reflexivity].
+  - apply All2_forallb_eq.
+    match goal with h : All2 _ args _ |- _ =>
+      eapply All2_All_mix_left in h; [|exact X]; eapply All2_impl; [exact h|] end.
+    intros a b [ih hab]. eapply ih; eauto.
+  - apply All2_forallb_eq.
+    match goal with h : All2 _ args _ |- _ =>
+      eapply All2_All_mix_left in h; [|exact X]; eapply All2_impl; [exact h|] end.
+    intros a b [ih hab]. eapply ih; eauto.
+  - destruct X as [hpars [hindices [_ hreturn]]].
+    destruct X1 as [epars [eindices [_ [_ [ectx ereturn]]]]].
+    f_equal.
+    + f_equal.
+      * f_equal.
+        -- f_equal.
+           ++ apply All2_forallb_eq.
+              eapply All2_All_mix_left in epars; [|exact hpars].
+              eapply All2_impl; [exact epars|]. intros a b [ih hab]. eapply ih; eauto.
+           ++ apply All2_forallb_eq.
+              eapply All2_All_mix_left in eindices; [|exact hindices].
+              eapply All2_impl; [exact eindices|]. intros a b [ih hab]. eapply ih; eauto.
+        -- eapply IHt; eauto.
+      * eapply hreturn; eauto.
+        rw !map_app !MC.tag_context_tags tags (All2_length ectx). reflexivity.
+    + apply All2_forallb_eq.
+      eapply All2_All_mix_left in X3; [|exact X0].
+      eapply All2_impl; [exact X3|]. intros a b [[_ ih] [bctx ebody]].
+      eapply ih; eauto.
+      rw !map_app !MC.tag_context_tags tags (All2_length bctx). reflexivity.
+  - f_equal; [|eapply IHt; eauto].
+    apply All2_forallb_eq.
+    match goal with h : All2 _ ?args _, ih : All _ ?args |- _ =>
+      eapply All2_All_mix_left in h; [|exact ih]; eapply All2_impl; [exact h|] end.
+    intros a b [ih hab]. eapply ih; eauto.
+  - match goal with h : eq_mfixpoint _ _ _ _ |- _ => rename h into em end.
+    have len := All2_length em. apply All2_forallb_eq.
+    eapply All2_All_mix_left in em; [|exact X].
+    eapply All2_impl; [exact em|]. intros a b [[ht hb] [et [eb _]]].
+    f_equal; [eapply ht; eauto|]. eapply hb; eauto.
+    rw !map_app !MC.tag_context_tags !PCUICCases.fix_context_length tags len. reflexivity.
+  - match goal with h : eq_mfixpoint _ _ _ _ |- _ => rename h into em end.
+    have len := All2_length em. apply All2_forallb_eq.
+    eapply All2_All_mix_left in em; [|exact X].
+    eapply All2_impl; [exact em|]. intros a b [[ht hb] [et [eb _]]].
+    f_equal; [eapply ht; eauto|]. eapply hb; eauto.
+    rw !map_app !MC.tag_context_tags !PCUICCases.fix_context_length tags len. reflexivity.
+  - match goal with h : onPrims _ _ _ _ |- _ => inversion h; subst end.
+    all: cbn in X |- *; try reflexivity.
+    destruct X as [ht [hd hv]]. f_equal; [f_equal|].
+    + apply All2_forallb_eq. eapply All2_All_mix_left in X3; [|exact hv].
+      eapply All2_impl; [exact X3|]. intros x y [ih hxy]. eapply ih; eauto.
+    + eapply hd; eauto.
+    + eapply ht; eauto.
+  - eapply IHt; eauto.
+  - f_equal; [eapply IHt1|eapply IHt2]; eauto.
+  - eapply IHt; eauto.
+Qed.
+
+Lemma entry_case_instance Σ nfix ds nfixed propositional ind u t Δ Δ' :
+  map snd Δ = map snd Δ' ->
+  check_entry_case nfix ds nfixed propositional Σ ind Δ t =
+  check_entry_case nfix ds nfixed propositional Σ ind Δ' (subst_instance u t).
+Proof.
+  intros tags. destruct t; try reflexivity. destruct t; try reflexivity.
+  destruct n; [|reflexivity]. cbn.
+  have prop_eq : Sort.is_propositional (subst_instance_sort u p.(psort)) =
+      Sort.is_propositional p.(psort) by destruct p.(psort).
+  rw prop_eq.
+  f_equal.
+  - f_equal.
+    + f_equal.
+      * f_equal. rw forallb_map. apply forallb_ext. intros param.
+        now apply (annotated_body_instance nfix ds nfixed propositional u param Δ Δ' []).
+      * rw forallb_map. apply forallb_ext. intros index.
+        now apply (annotated_body_instance nfix ds nfixed propositional u index Δ Δ' []).
+    + eapply (annotated_body_instance nfix ds nfixed propositional u _ _ _ []).
+      now rw !map_app tags.
+  - rw mapi_map. apply MC.forallb_mapi_ext.
+    induction brs as [|br brs ih]; constructor; [|exact ih]. intros k.
+    unfold check_branch. cbn. eapply (annotated_body_instance nfix ds nfixed propositional u _ _ _ []).
+    now rw !map_app tags.
+Qed.
+
+Lemma annotated_definition_instance Σ nfix ds nfixed propositional ind u rarg t Δ Δ' :
+  map snd Δ = map snd Δ' ->
+  check_annotated_definition nfix ds nfixed propositional Σ ind Δ rarg t =
+  check_annotated_definition nfix ds nfixed propositional Σ ind Δ' rarg (subst_instance u t).
+Proof.
+  induction t in rarg, Δ, Δ' |- *; intros tags;
+    cbn [check_annotated_definition subst_instance subst_instance_constr]; try reflexivity.
+  - now apply IHt.
+  - destruct rarg; [reflexivity|].
+    rw (MC.context_tags_length _ _ tags) AnnotationScopes.annotation_vars_instance.
+    f_equal; [f_equal|].
+    + eapply (annotated_body_instance _ _ _ _ u _ _ _ []); cbn; now rw tags.
+    + apply IHt3. cbn. now rw tags.
+  - destruct rarg; [|reflexivity].
+    exact (entry_case_instance Σ nfix ds nfixed propositional ind u (tCase indn p t brs) Δ Δ' tags).
+  - f_equal.
+    + now apply (annotated_body_instance _ _ _ _ u _ _ _ []).
+    + now apply IHt2.
+Qed.
+
+Lemma entry_case_names Σ nfix ds nfixed propositional ind t t' Δ Δ' :
+  map snd Δ = map snd Δ' -> upto_names t t' ->
+  check_entry_case nfix ds nfixed propositional Σ ind Δ t =
+  check_entry_case nfix ds nfixed propositional Σ ind Δ' t'.
+Proof.
+  intros tags eqt. destruct t; inversion eqt; subst; try reflexivity.
+  destruct t; inversion X0; subst; try reflexivity.
+  destruct n; [|reflexivity]. cbn.
+  destruct X as [epars [eindices [[sort_eq] [_ [ectx ereturn]]]]]. rw -sort_eq.
+  f_equal.
+  - f_equal.
+    + f_equal.
+      * f_equal. apply All2_forallb_eq.
+        eapply All2_impl; [exact epars|]. intros a b hab.
+        eapply annotated_body_upto; eauto.
+      * apply All2_forallb_eq.
+        eapply All2_impl; [exact eindices|]. intros a b hab.
+        eapply annotated_body_upto; eauto.
+    + eapply annotated_body_upto; eauto.
+      rw !map_app !MC.tag_context_tags tags (All2_length ectx). reflexivity.
+  - apply MC.forallb_mapi_All2. eapply All2_impl; [exact X1|].
+    intros a b [bctx ebody] k. unfold check_branch.
+    eapply annotated_body_upto; eauto.
+    rw !map_app tags. f_equal. apply MC.tag_branch_context_tags. exact (All2_length bctx).
+Qed.
+
+Lemma annotated_definition_names Σ nfix ds nfixed propositional ind rarg t t' Δ Δ' :
+  map snd Δ = map snd Δ' -> upto_names t t' ->
+  check_annotated_definition nfix ds nfixed propositional Σ ind Δ rarg t =
+  check_annotated_definition nfix ds nfixed propositional Σ ind Δ' rarg t'.
+Proof.
+  induction t in rarg, t', Δ, Δ' |- *; intros tags eqt;
+    inversion eqt; subst; cbn [check_annotated_definition]; try reflexivity.
+  - eapply IHt; eauto.
+  - destruct rarg; [reflexivity|].
+    rw (MC.context_tags_length _ _ tags).
+    f_equal; [f_equal|].
+    + eapply AnnotationScopes.annotation_vars_names; eauto.
+    + eapply annotated_body_upto; eauto; cbn; now rw tags.
+    + eapply IHt3; eauto; cbn; now rw tags.
+  - destruct rarg; [now apply entry_case_names|reflexivity].
+  - f_equal.
+    + eapply annotated_body_upto; eauto.
+    + eapply IHt2; eauto.
+Qed.
+End AnnotatedBody.

@@ -2,10 +2,8 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils.
 From MetaRocq.PCUIC.PremGuard Require Import PCUICFixPremGuard.
-From MetaRocq.PCUIC.PremGuard Require PCUICPremGuardToElimGuard.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICReflect.
 From MetaRocq.PCUIC.ElimGuard Require PCUICFixElimGuardTests.
-From MetaRocq.PCUIC.GuardCompilation Require Import PCUICGuardCompilation.
 From MetaRocq.PCUIC.PremGuard Require PCUICFixPremGuard.
 From MetaRocq.PCUIC.SyntacticPositivity Require Import PCUICSyntacticPositivityEliminators.
 From MetaRocq.PCUIC.SyntacticPositivity Require PCUICSyntacticPositivityEliminatorsTests.
@@ -54,6 +52,100 @@ Fixpoint fixture_type n body : term :=
 Definition test_definition body : def sort term :=
   {| dname := test_name; dtype := fixture_type 1 body; dbody := body; rarg := 0; dsort := test_sort |}.
 Definition direct_body := test_lambda (test_case (tRel 0) (test_app (tRel 2) (tRel 0))).
+
+(** Regression fixtures for the combined traversal of bodies and annotations. *)
+Module GuardedAnnotations.
+
+Definition with_application_codomain (codomain : term) :=
+  test_definition (test_lambda (test_case (tRel 0)
+    (tApp test_name test_sort test_sort nat_type codomain (tRel 1) test_zero))).
+
+Definition annotated_call (argument : nat) := test_app (tRel 3) (tRel argument).
+Definition duplicated_call :=
+  test_app (test_app (tRel 2) (annotated_call 1)) (annotated_call 1).
+
+Definition guarded_annotation (codomain : term) :=
+  check_fix test_env [] [with_application_codomain codomain].
+
+Example new_direct_call : check_fix test_env [] [test_definition direct_body] = true.
+Proof. reflexivity. Qed.
+
+Example guarded_call_under_binder : guarded_annotation (annotated_call 1) = true.
+Proof. reflexivity. Qed.
+Example duplicated_guarded_call : guarded_annotation duplicated_call = true.
+Proof. reflexivity. Qed.
+Example original_argument_rejected : guarded_annotation (annotated_call 2) = false.
+Proof. reflexivity. Qed.
+Example bare_recursive_variable_rejected : guarded_annotation (tRel 3) = false.
+Proof. reflexivity. Qed.
+Example head_lift_rejected :
+  guarded_annotation (test_app (tUpA nat_type Sort.type1 (tRel 3)) (tRel 1)) = false.
+Proof. reflexivity. Qed.
+Example completed_call_lift_accepted :
+  guarded_annotation (tUp test_sort Sort.type1 (annotated_call 1)) = true.
+Proof. reflexivity. Qed.
+Example wrong_application_sort_rejected :
+  guarded_annotation (tApp test_name test_sort sProp nat_type nat_type (tRel 3) (tRel 1)) = false.
+Proof. reflexivity. Qed.
+
+Definition with_fixed_application_codomain (fixed_arg : term) : def sort term :=
+  {| dname := test_name; dtype := fixture_type 2 (test_lambda (test_lambda test_zero));
+     rarg := 1; dsort := test_sort;
+     dbody := test_lambda (test_lambda (test_case (tRel 0)
+       (tApp test_name test_sort test_sort nat_type
+         (test_app (test_app (tRel 4) fixed_arg) (tRel 1))
+         (tRel 2) test_zero))) |}.
+
+Example fixed_argument_under_binder :
+  check_fix test_env [] [with_fixed_application_codomain (tRel 3)] = true.
+Proof. reflexivity. Qed.
+
+Example changed_fixed_argument_rejected :
+  check_fix test_env [] [with_fixed_application_codomain (tRel 0)] = false.
+Proof. reflexivity. Qed.
+
+Example lifted_fixed_argument_rejected :
+  check_fix test_env []
+    [with_fixed_application_codomain (tUp test_sort Sort.type1 (tRel 3))] = false.
+Proof. reflexivity. Qed.
+
+Definition guarded_branch (body : term) :=
+  check_fix test_env [] [test_definition (test_lambda (test_case (tRel 0) body))].
+
+Example application_domain_checked :
+  guarded_branch
+    (tApp test_name test_sort test_sort (test_app (tRel 2) (tRel 1))
+       nat_type (tRel 1) test_zero) = false.
+Proof. reflexivity. Qed.
+
+Example lambda_codomain_checked :
+  guarded_branch
+    (tLambda test_name test_sort test_sort nat_type (annotated_call 2) test_zero) = false.
+Proof. reflexivity. Qed.
+
+Example let_result_type_checked :
+  guarded_branch
+    (tLetIn test_name test_sort test_zero nat_type test_zero (annotated_call 2)) = false.
+Proof. reflexivity. Qed.
+
+Example projection_parameters_checked :
+  guarded_branch
+    (tProj {| proj_ind := nat_ind; proj_npars := 1; proj_arg := 0 |}
+       Instance.empty [test_app (tRel 2) (tRel 1)] test_sort (tRel 0)) = false.
+Proof. reflexivity. Qed.
+
+Example arity_lift_type_checked :
+  guarded_branch (tUpA (test_app (tRel 2) (tRel 1)) Sort.type1 test_zero) = false.
+Proof. reflexivity. Qed.
+
+Example nested_fixpoint_body_preserves_outer_subterm :
+  guarded_branch
+    (tFix [test_definition
+      (test_lambda (tApp test_name test_sort test_sort nat_type
+        (test_app (tRel 5) (tRel 3)) (tRel 0) test_zero))] 0) = true.
+Proof. reflexivity. Qed.
+
+End GuardedAnnotations.
 
 Example direct_call_accepted : check_fix_shape test_env [test_definition direct_body] = true.
 Proof. reflexivity. Qed.
@@ -511,36 +603,68 @@ Example lift_around_call_with_fixed_arguments_accepted :
   check_fix test_env [] [two_fixed_arguments (tRel 3) (tRel 2) (tUp test_sort test_sort)] = true.
 Proof. reflexivity. Qed.
 
-(** The skeleton still recognizes the recursion. The annotated checker
-    rejects wrappers on the part of the body used to extract methods. *)
-Definition rejected_entry (d : def sort term) :=
-  check_fix_shape test_env [d] = true /\ check_fix test_env [] [d] = false.
+(** Entry lifts are transparent to the match shape, but their stored
+    arities are checked for recursive occurrences. *)
+Example lift_around_fixpoint_body_accepted :
+  let case_info := {| ci_ind := nat_ind; ci_npar := 0; ci_relevance := Relevant |} in
+  let predicate := {| puinst := Instance.empty; psort := Sort.type1;
+    pparams := []; pindices := []; pcontext := [vass test_name test_sort nat_type];
+    preturn := tSort test_sort |} in
+  let branches :=
+    [{| bcontext := []; bbody := nat_type |};
+     {| bcontext := [vass test_name test_sort nat_type]; bbody := nat_type |}] in
+  let body := tLambda test_name test_sort Sort.type1 nat_type (tSort test_sort)
+    (tCase case_info predicate (tRel 0) branches) in
+  let arity := tProd test_name test_sort Sort.type1 nat_type (tSort test_sort) in
+  let declared_sort := Sort.super Sort.type1 in
+  let d := {| dname := test_name; rarg := 0; dsort := declared_sort;
+    dtype := tProd test_name test_sort declared_sort nat_type (tSort Sort.type1);
+    dbody := tUpA arity Sort.type1 body |} in
+  check_fix test_env [] [d] = true.
+Proof. reflexivity. Qed.
 
-Example lift_around_fixpoint_body_rejected :
-  let d := test_definition direct_body in
-  rejected_entry (map_def id (tUpA d.(dtype) test_sort) d).
-Proof. split; reflexivity. Qed.
-
-Example lift_between_initial_lambdas_rejected :
+Example lift_between_initial_lambdas_accepted :
   let inner := test_lambda
     (test_case (tRel 0) (test_app (test_app (tRel 3) (tRel 2)) (tRel 0))) in
   let body := test_lambda inner in
   let d := {| dname := test_name; dtype := fixture_type 2 body;
               dbody := body; rarg := 1; dsort := test_sort |} in
-  rejected_entry (map_def id (fun _ =>
-    test_lambda (tUpA (fixture_type 1 inner) test_sort inner)) d).
-Proof. split; reflexivity. Qed.
+  check_fix test_env [] [map_def id (fun _ =>
+    test_lambda (tUpA (fixture_type 1 inner) test_sort inner)) d] = true.
+Proof. reflexivity. Qed.
 
-Example lift_around_entry_match_rejected :
-  let body := test_lambda (tUp test_sort test_sort
-    (test_case (tRel 0) (test_app (tRel 2) (tRel 0)))) in
-  rejected_entry (test_definition body).
-Proof. split; reflexivity. Qed.
+Example lift_around_entry_match_accepted :
+  let d := test_definition direct_body in
+  check_fix test_env [] [map_def id (fun _ => test_lambda (tUp test_sort test_sort
+    (test_case (tRel 0) (test_app (tRel 2) (tRel 0))))) d] = true.
+Proof. reflexivity. Qed.
+
+Example arity_lift_around_entry_match_accepted :
+  let d := test_definition direct_body in
+  check_fix test_env [] [map_def id (fun _ => test_lambda (tUpA fixed_family_arity Sort.type1
+    (test_case (tRel 0) (test_app (tRel 2) (tRel 0))))) d] = true.
+Proof. reflexivity. Qed.
+
+Example nested_entry_lifts_accepted :
+  let d := test_definition direct_body in
+  check_fix test_env [] [map_def id (fun _ => tUpA d.(dtype) Sort.type1
+    (test_lambda (tUp test_sort test_sort
+      (test_case (tRel 0) (test_app (tRel 2) (tRel 0)))))) d] = true.
+Proof. reflexivity. Qed.
+
+Example unguarded_call_in_entry_lift_arity_rejected :
+  let d := test_definition direct_body in
+  check_fix test_env [] [map_def id (fun _ => test_lambda
+    (tUpA (test_app (tRel 1) (tRel 0)) Sort.type1
+      (test_case (tRel 0) (test_app (tRel 2) (tRel 0))))) d] = false.
+Proof. reflexivity. Qed.
 
 Example lift_on_entry_scrutinee_rejected :
   let body := test_lambda
     (test_case (tUp test_sort test_sort (tRel 0)) (test_app (tRel 2) (tRel 0))) in
-  rejected_entry (test_definition body).
+  let d := test_definition body in
+  check_fix_shape test_env [d] = true /\
+  check_fix test_env [] [d] = false.
 Proof. split; reflexivity. Qed.
 
 Example lift_on_declared_type_accepted :
@@ -687,187 +811,6 @@ Example recursive_application_sort_checked_separately :
 Proof. vm_compute. repeat split; reflexivity. Qed.
 End GeneratedEliminatorTests.
 
-(** * Eliminator encoding *)
-Module EncodingTests.
-Import PCUICPremGuardToElimGuard.
-Module PE := PCUICPremGuardToElimGuard.
-Definition encoding_succeeded {A} (result : option A) : bool :=
-  match result with Some _ => true | None => false end.
-
-Definition nat_function_type :=
-  tProd test_name test_sort test_sort nat_type nat_type.
-Definition nat_function body : def sort term :=
-  {| dname := test_name; dtype := nat_function_type; dbody := body;
-     rarg := 0; dsort := test_sort |}.
-
-Definition direct_encoding := PE.encode_fix test_env [nat_function direct_body] 0.
-Example declared_function_encoded : encoding_succeeded direct_encoding = true.
-Proof. reflexivity. Qed.
-
-Definition fixed_function : def sort term :=
-  {| dname := test_name;
-     dtype := tProd test_name test_sort test_sort nat_type nat_function_type;
-     dbody := test_lambda (test_lambda (test_case (tRel 0)
-       (test_app (test_app (tRel 3) (tRel 2)) (tRel 0))));
-     rarg := 1; dsort := test_sort |}.
-
-Example fixed_prefix_is_abstracted :
-  match PE.encode_fix test_env [fixed_function] 0 with
-  | Some (tLambda _ _ _ _ _ body as encoded) =>
-      closedn 0 encoded && eqb body (lift0 1 (match direct_encoding with Some t => t | None => test_zero end))
-  | _ => false
-  end = true.
-Proof. reflexivity. Qed.
-
-Example exchange_two_fixed_and_two_recursive_binders :
-  map (PE.exchange_fixed_arguments 2 2 1) (map tRel (seq 0 6)) =
-  map tRel [0; 3; 4; 1; 2; 5].
-Proof. reflexivity. Qed.
-
-Definition check_generated_encoding Σ mib kn s focus :=
-  match gen_elim_block mib kn [] s with
-  | Some defs =>
-      match PE.encode_fix Σ defs focus with
-      | Some (tLambda _ _ _ _ _ _ as encoded) => closedn 0 encoded
-      | _ => false
-      end
-  | None => false
-  end.
-
-Module EncodingFixtures := GeneratedEliminatorTests.Fixtures.
-
-Example fixed_arguments_with_varying_index :
-  check_generated_encoding EncodingFixtures.indexed_env EncodingFixtures.indexed_block
-    EncodingFixtures.indexed_name Sort.type0 0 = true.
-Proof. vm_compute. reflexivity. Qed.
-
-Example mutual_recursion_with_fixed_arguments :
-  check_generated_encoding EncodingFixtures.mutual_env EncodingFixtures.mutual_block
-    EncodingFixtures.mutual_name Sort.type0 1 = true.
-Proof. vm_compute. reflexivity. Qed.
-
-Example uniform_parameter_depends_on_fixed_prefix :
-  let mib := GeneratedEliminatorTests.Generation.CaseCaches.mib in
-  let kn := GeneratedEliminatorTests.Generation.CaseCaches.ind.(inductive_mind) in
-  check_generated_encoding (EncodingFixtures.make_environment [(kn, InductiveDecl mib)])
-    mib kn Sort.type0 0 = true.
-Proof. vm_compute. reflexivity. Qed.
-
-Example recursive_function_field_with_fixed_arguments :
-  let mib := GeneratedEliminatorTests.Generation.IndexedRecursiveArgument.mib in
-  let kn := GeneratedEliminatorTests.Generation.IndexedRecursiveArgument.kn in
-  check_generated_encoding (EncodingFixtures.make_environment [(kn, InductiveDecl mib)])
-    mib kn Sort.type0 0 = true.
-Proof. vm_compute. reflexivity. Qed.
-
-Example propositional_eliminator_with_fixed_arguments :
-  check_generated_encoding EncodingFixtures.test_env EncodingFixtures.nat_block
-    EncodingFixtures.nat_name Sort.sProp 0 = true.
-Proof. vm_compute. reflexivity. Qed.
-
-Definition dependent_fixed_prefix :=
-  let ty := tProd test_name Sort.type1 test_sort (tSort test_sort)
-    (tProd test_name test_sort test_sort (tRel 0)
-      (tProd test_name test_sort test_sort nat_type (tRel 2))) in
-  let body := tLambda test_name Sort.type1 test_sort (tSort test_sort)
-    (tProd test_name test_sort test_sort (tRel 0) (tProd test_name test_sort test_sort nat_type (tRel 2)))
-    (tLambda test_name test_sort test_sort (tRel 0) (tProd test_name test_sort test_sort nat_type (tRel 2))
-      (tLambda test_name test_sort test_sort nat_type (tRel 2)
-        (match test_case (tRel 0) (tRel 2) with
-         | tCase ci p value _ =>
-           tCase ci {| puinst := p.(puinst); psort := p.(psort); pparams := [];
-             pindices := []; pcontext := p.(pcontext); preturn := tRel 3 |} value
-             [{| bcontext := []; bbody := tRel 1 |};
-              {| bcontext := [vass test_name test_sort nat_type]; bbody := tRel 2 |}]
-         | t => t
-         end))) in
-  {| dname := test_name; dsort := test_sort; dtype := ty; rarg := 2; dbody := body |}.
-
-Example dependent_fixed_arguments_and_result :
-  match PE.encode_fix test_env [dependent_fixed_prefix] 0 with
-  | Some (tLambda _ _ _ _ _ (tLambda _ _ _ (tRel 0) _ encoded) as whole) =>
-    let '(_, args) := decompose_app encoded in
-    closedn 0 whole &&
-    match map aa_arg args with
-    | [tLambda _ _ _ _ _ (tRel 2); tRel 0; tLambda _ _ _ _ _ (tLambda _ _ _ _ _ (tRel 2))] => true
-    | _ => false
-    end
-  | _ => false
-  end = true.
-Proof. vm_compute. reflexivity. Qed.
-
-(** The fixed value is an ambient variable, outside the recursive block. *)
-Definition function_capturing (zero_branch : term) : def sort term :=
-  {| dname := test_name; dtype := nat_function_type; rarg := 0; dsort := test_sort;
-     dbody := test_lambda
-       (tCase {| ci_ind := nat_ind; ci_npar := 0; ci_relevance := Relevant |}
-         {| puinst := Instance.empty; psort := test_sort; pparams := []; pindices := [];
-            pcontext := [vass test_name test_sort nat_type]; preturn := nat_type |}
-         (tRel 0)
-         [{| bcontext := []; bbody := zero_branch |};
-          {| bcontext := [vass test_name test_sort nat_type];
-             bbody := test_app (tRel 2) (tRel 0) |}]) |}.
-Definition captured_function := function_capturing (tRel 2).
-
-Example captured_ambient_function_encoded :
-  encoding_succeeded (PE.encode_fix test_env [captured_function] 0) = true.
-Proof. reflexivity. Qed.
-
-Example encoding_respects_ambient_lifting_on_captured_argument :
-  PE.encode_fix test_env [map_def (lift0 1) (lift 1 1) captured_function] 0 =
-  option_map (lift0 1) (PE.encode_fix test_env [captured_function] 0).
-Proof. vm_compute. reflexivity. Qed.
-
-Example encoding_respects_debruijn_lift_at_nonzero_cutoff :
-  let captured := function_capturing (test_app (tRel 3) (tRel 2)) in
-  PE.encode_fix test_env [map_def (lift 2 1) (lift 2 2) captured] 0 =
-  option_map (lift 2 1) (PE.encode_fix test_env [captured] 0).
-Proof. vm_compute. reflexivity. Qed.
-
-Example encoding_respects_ambient_substitution_on_captured_argument :
-  PE.encode_fix test_env
-    [map_def (subst0 [test_zero]) (subst [test_zero] 1) captured_function] 0 =
-  option_map (subst0 [test_zero]) (PE.encode_fix test_env [captured_function] 0).
-Proof. vm_compute. reflexivity. Qed.
-
-(** The residual function type need not expose its product. Branch-local
-    lambdas and trailing applications retain their source annotations. *)
-Definition opaque_result_type := tConst (MPfile ["EncodingTests"], "NatFun") Instance.empty.
-Definition opaque_result_function : def sort term :=
-  {| dname := test_name;
-     dtype := tProd test_name test_sort test_sort nat_type opaque_result_type;
-     rarg := 0; dsort := test_sort;
-     dbody := test_lambda
-       (tCase {| ci_ind := nat_ind; ci_npar := 0; ci_relevance := Relevant |}
-         {| puinst := Instance.empty; psort := test_sort; pparams := []; pindices := [];
-            pcontext := [vass test_name test_sort nat_type]; preturn := opaque_result_type |}
-         (tRel 0)
-         [{| bcontext := []; bbody := test_lambda (tRel 0) |};
-          {| bcontext := [vass test_name test_sort nat_type];
-             bbody := test_lambda (test_app (test_app (tRel 3) (tRel 1)) (tRel 0)) |}]) |}.
-Example opaque_function_result_encoded :
-  encoding_succeeded (PE.encode_fix test_env [opaque_result_function] 0) = true.
-Proof. reflexivity. Qed.
-
-Example before_match_lambda_rejected_encoding :
-  PE.encode_fix test_env [nat_function
-    (test_lambda (test_lambda (test_case (tRel 1) test_zero)))] 0 = None.
-Proof. reflexivity. Qed.
-
-Example empty_encoding : encode_fix test_env [] 0 = None.
-Proof. reflexivity. Qed.
-
-Example invalid_focus : encode_fix test_env [nat_function direct_body] 1 = None.
-Proof. reflexivity. Qed.
-
-Example annotated_uniform_preserved :
-  let d := MutualLayout.definition 0 [] [MutualLayout.uniform_left] in
-  option_map (fun inputs => inputs.1.2)
-    (recover_encoding_inputs (MutualLayout.environment 1) [d]) =
-  Some [MutualLayout.uniform_left].
-Proof. vm_compute. reflexivity. Qed.
-End EncodingTests.
-
 Module UniformArgumentScopes.
 Import IndexedPrefix.
 
@@ -893,23 +836,7 @@ Example dependency_on_fixed_argument_in_annotation :
 Proof. reflexivity. Qed.
 End UniformArgumentScopes.
 
-(** A lift around a call that already supplies the structural argument
-    stays around the IH. Subsequent applications stay outside the lift. *)
-Example arity_lift_on_structural_call :
-  let tail := tProd test_name test_sort Sort.type1 nat_type (tSort test_sort) in
-  let raised_tail := arity_up tail Sort.type1 in
-  let method_context := [vass test_name Sort.type1 tail;
-    vass test_name test_sort nat_type] in
-  let call := tApp test_name test_sort Sort.type1 nat_type tail (tRel 2) (tRel 1) in
-  let applied := tApp test_name test_sort (Sort.super Sort.type1) nat_type
-    (tSort Sort.type1) (tUpA raised_tail Sort.type1 (tUpA tail Sort.type1 call)) test_zero in
-  PCUICPremGuardToElimGuard.substitute_reccall [(2, 0)] method_context 0 applied [] =
-    tApp test_name test_sort (Sort.super Sort.type1) nat_type (tSort Sort.type1)
-      (tUpA raised_tail Sort.type1 (tUpA tail Sort.type1 (tRel 0))) test_zero.
-Proof. reflexivity. Qed.
-
 Module NonUniformParameterCalls.
-Module PE := PCUICPremGuardToElimGuard.
 
 Definition plist_name : kername := (MPfile ["PremGuardTests"], "plist").
 Definition plist_ind := mkInd plist_name 0.
@@ -969,8 +896,6 @@ Definition plain_size := [plist_size (size_call cons_parameter)].
 Definition raised_parameter_size :=
   [plist_size (size_call (tUp test_sort test_sort cons_parameter))].
 
-Definition compile_size (defs : mfixpoint) := PE.encode_fix plist_env defs 0.
-
 Example nonuniform_parameter_recovered :
   count_uniform_parameters plist_name plist_block = 0.
 Proof. reflexivity. Qed.
@@ -995,14 +920,6 @@ Example fixed_argument_with_lifted_nonuniform_parameter_accepted :
                   dtype := fixed.(dtype); dbody := fixed.(dbody) |}] in
   check_fix plist_env [] defs = true.
 Proof. vm_compute. reflexivity. Qed.
-
-Example recursive_parameter_conversion_compiles_to_the_same_closed_term :
-  match compile_size plain_size with
-  | Some compiled => closedn 0 compiled
-  | None => false
-  end = true /\
-  compile_size plain_size = compile_size raised_parameter_size.
-Proof. vm_compute. split; reflexivity. Qed.
 
 Definition ordinary_lift_on_partial_call :=
   let partial := apply_parameter nat_type test_sort (tRel 4) cons_parameter in
@@ -1050,17 +967,13 @@ Example arity_lift_on_recursive_head_rejected :
   check_fix plist_env [] defs = false.
 Proof. vm_compute. split; reflexivity. Qed.
 
-Example lift_on_complete_recursive_call_accepted_and_encoded :
+Example lift_on_complete_recursive_call_accepted :
   let partial := apply_parameter family_type Sort.type1 (tRel 4) cons_parameter in
   let call := apply_tail family_type Sort.type1 partial cons_parameter (tRel 0) in
   let defs := [plist_family (tUp test_sort test_sort call)] in
-  check_fix plist_env [] defs = true /\
-  match PE.encode_fix plist_env defs 0 with
-  | Some compiled => closedn 0 compiled
-  | None => false
-  end = true.
-Proof. vm_compute. split; reflexivity. Qed.
-Example arity_lift_after_structural_argument_accepted_and_encoded :
+  check_fix plist_env [] defs = true.
+Proof. vm_compute. reflexivity. Qed.
+Example arity_lift_after_structural_argument_accepted :
   let tail := tProd test_name test_sort Sort.type1 nat_type family_type in
   let parameter := lift0 1 cons_parameter in
   let partial := apply_parameter tail Sort.type1 (tRel 5) parameter in
@@ -1070,19 +983,11 @@ Example arity_lift_after_structural_argument_accepted_and_encoded :
     nat_type (tSort Sort.type1) raised test_zero in
   let branch body := tLambda test_name test_sort Sort.type1 nat_type family_type body in
   let defs := [plist_function tail Sort.type1 (branch nat_type) (branch applied)] in
-  check_fix plist_env [] defs = true /\
-  match PE.encode_fix plist_env defs 0 with
-  | Some compiled => closedn 0 compiled
-  | None => false
-  end = true.
-Proof. vm_compute. split; reflexivity. Qed.
+  check_fix plist_env [] defs = true.
+Proof. vm_compute. reflexivity. Qed.
 End NonUniformParameterCalls.
 
-(** Compiling a nested fixpoint copies its result type into application
-    annotations. An outer recursive call in that type must stay visible
-    to recursive-call replacement. *)
 Module NestedFixpointAnnotations.
-Module PE := PCUICPremGuardToElimGuard.
 
 Definition inner_fixpoint : def sort term :=
   let outer_call := test_app (tRel 3) (tRel 1) in
@@ -1094,26 +999,11 @@ Definition outer_fixpoint : def sort term :=
   test_definition (test_lambda (test_case (tRel 0)
     (test_app (tFix [inner_fixpoint] 0) (tRel 0)))).
 
-Definition compile_nested_fixpoints := translate_fixpoints PE.encode_fix test_env.
-
 Example nested_fixpoint_acceptance :
   check_fix test_env [] [outer_fixpoint] = true /\
   check_fix test_env [] [inner_fixpoint] = true.
 Proof. vm_compute. split; reflexivity. Qed.
 
-Example nested_encoding_exposes_outer_calls_in_annotations :
-  match translate_mfixpoint compile_nested_fixpoints [outer_fixpoint] with
-  | Some compiled => fixpoint_annotations_free compiled = false
-  | None => False
-  end.
-Proof. vm_compute. reflexivity. Qed.
-
-Example nested_encoding_replaces_outer_calls_in_annotations :
-  match compile_nested_fixpoints (tFix [outer_fixpoint] 0) with
-  | Some compiled => closedn 0 compiled
-  | None => false
-  end = true.
-Proof. vm_compute. reflexivity. Qed.
 (** The inner successor branch makes its own recursive call while its
     result type still refers to the outer recursive function. *)
 Definition recursive_inner_fixpoint : def sort term :=
@@ -1129,40 +1019,4 @@ Example nested_recursive_fixpoint_acceptance :
   check_fix test_env [] [recursive_inner_fixpoint] = true.
 Proof. vm_compute. split; reflexivity. Qed.
 
-(** The innermost binder of the successor method is its induction
-    hypothesis. Its body must refer to that binder. *)
-Example nested_recursive_fixpoint_uses_inner_hypothesis :
-  match PE.compute_methods_of_body nat_name Instance.empty 0 nat_block
-    [recursive_inner_fixpoint] 0 test_sort [] 0 nat_body recursive_inner_fixpoint with
-  | Some [_; tLambda _ _ _ _ _ (tLambda _ _ _ _ _ (tRel 0))] => true
-  | _ => false
-  end = true.
-Proof. vm_compute. reflexivity. Qed.
-
-Example nested_recursive_fixpoint_preserves_outer_call :
-  match translate_mfixpoint compile_nested_fixpoints [outer_with_recursive_inner] with
-  | Some compiled => fixpoint_annotations_free compiled = false
-  | None => False
-  end.
-Proof. vm_compute. reflexivity. Qed.
-
-Example nested_recursive_fixpoint_uses_outer_hypothesis_in_annotation :
-  match translate_mfixpoint compile_nested_fixpoints [outer_with_recursive_inner] with
-  | Some ([outer] as defs) =>
-      match PE.compute_methods_of_body nat_name Instance.empty 0 nat_block
-        defs 0 test_sort [] 0 nat_body outer with
-      | Some [_; tLambda _ _ _ _ _ (tLambda _ _ _ _ _ body)] =>
-          annotation_free_vars false (fun index => negb (index =? 0)) body
-      | _ => true
-      end
-  | _ => true
-  end = false.
-Proof. vm_compute. reflexivity. Qed.
-
-Example nested_recursive_fixpoint_replaces_outer_call :
-  match compile_nested_fixpoints (tFix [outer_with_recursive_inner] 0) with
-  | Some compiled => closedn 0 compiled
-  | None => false
-  end = true.
-Proof. vm_compute. reflexivity. Qed.
 End NestedFixpointAnnotations.

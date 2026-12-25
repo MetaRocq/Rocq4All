@@ -4,6 +4,7 @@ From MetaRocq.Utils Require utils.
 From MetaRocq.Common Require config BasicAst Universes Reflect.
 From MetaRocq.Template Require Ast TemplateBasicAst AstUtils.
 From MetaRocq.PCUIC Require PCUICAst PCUICTyping PCUICEquality PCUICCases PCUICInstDef PCUICCtxInst PCUICContextSubst PCUICSubstitution PCUICCaseInstantiation PCUICConversionBoundary PCUICLiftSubst PCUICAnnotatedSpine PCUICWfUniverses PCUICCumulativitySpec PCUICAnnotatedTypingBoundary PCUICAnnotatedProjection PCUICPrimitiveFree.
+From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
 From MetaRocq.PCUIC.Conversion Require PCUICConstructorObserver PCUICContextSelfInstantiation PCUICUnivSubstitutionConv PCUICAlphaCase PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComparisonInduction.
 From MetaRocq.TemplatePCUIC Require PCUICToTemplate.
 From MetaRocq.SafeChecker Require TemplateConversion TemplateConversionFoundations TemplateConversionAgreements TemplateBidirectional TemplateCaseTyping TemplateCheckCompleteness PCUICCaseParameters TemplateDirectCheck TemplateDirectCheckApplication TemplateDirectConversionModel TemplateConversionEnvironmentModel TemplateConversionTwoContexts TemplateAnnotationSearch TemplateConversionSimulations TemplateRecursiveTyping.
@@ -46,22 +47,51 @@ Local Abbreviation run := (template_direct_infer_terms declarations (template_un
   valid_sort valid_instance guard).
 Local Abbreviation view := (direct_cast_view declarations valid_instance).
 
-(** The portions checked by existing atomic, global, primitive and projection
-    lemmas retain their actual inferred Template type. *)
-Definition atomic (raw : Ast.term) : bool :=
-  match raw with
-  | Ast.tLambda _ _ _ | Ast.tLetIn _ _ _ _ | Ast.tApp _ _ | Ast.tCase _ _ _ _
-  | Ast.tFix _ _ | Ast.tCoFix _ _ | Ast.tCast _ _ _ | Ast.tProd _ _ _ => false
-  | _ => true
-  end.
+(** The cached product or inductive application comes from the inferred
+    type, either directly or after head reduction. Erasure also strips
+    any universe lifts around the exposed head. *)
+Definition head_exposure Γ F P :=
+  ∑ H, TypingCertificates.whred Σ Γ F H *
+       (TemplateConversionSimulations.TemplateConversionReduction.source_surface_core H = P).
+
+Lemma product_exposure_refl Γ na sa sb A B :
+  head_exposure Γ (tProd na sa sb A B) (tProd na sa sb A B).
+Proof. exists (tProd na sa sb A B). split; [constructor|reflexivity]. Qed.
 
 Inductive annotation_derivation : elaboration_judgment -> Type :=
-| atom Γ src t T :
-    atomic src = true ->
+| global Γ src t T :
     run src (trans_local Γ) ↦ Some (trans T) ->
     trans t = view src ->
     Σ ⨾ Γ ⊢ t : T ->
+    (direct_global_eta_trace (Σ := Σ) src t T +
+      direct_global_application_trace (Σ := Σ) (fun _ _ _ => unit) src [] t T) ->
     annotation_derivation (ej_infer Γ src t T)
+| leaf Γ src t T :
+    direct_leaf_origin (Σ := Σ) src t T ->
+    annotation_derivation (ej_infer Γ src t T)
+| relative Γ n d :
+    nth_error Γ n = Some d ->
+    annotation_derivation (ej_infer Γ (Ast.tRel n) (tRel n) (lift0 (S n) d.(decl_type)))
+| universe Γ s :
+    annotation_derivation (ej_infer Γ (Ast.tSort s) (tSort s) (tSort (Sort.super s)))
+| projection Γ p raw c F u pars s T :
+    annotation_derivation (ej_infer Γ raw c F) ->
+    head_exposure Γ F (tInd p.(proj_ind) u pars) ->
+    Σ ⨾ Γ ⊢ tProj p u pars s c : T ->
+    annotation_derivation (ej_infer Γ (Ast.tProj p raw) (tProj p u pars s c) T)
+| array Γ u raw_values raw_default raw_type xs d A T :
+    annotation_derivation (ej_check Γ raw_type A (tSort (sType u))) ->
+    annotation_derivation (ej_check Γ raw_default d A) ->
+    All2 (fun r x => annotation_derivation (ej_check Γ r x A)) raw_values xs ->
+    Σ ⨾ Γ ⊢ array_node u A d xs : T ->
+    annotation_derivation (ej_infer Γ (Ast.tArray u raw_values raw_default raw_type)
+      (array_node u A d xs) T)
+| string Γ n p raw x T :
+    annotation_derivation (ej_infer Γ
+      (Ast.tCast raw Cast (Ast.tInd n.(sn_string) [])) x T) ->
+    Σ ⨾ Γ ⊢ tStr n p x : PCUICEraseAnnotations.string_type n ->
+    annotation_derivation (ej_infer Γ (Ast.tStr n p raw)
+      (tStr n p x) (PCUICEraseAnnotations.string_type n))
 | product Γ na X Y A B sa sb :
     annotation_derivation (ej_sort Γ X A sa) ->
     annotation_derivation (ej_sort (Γ ,, vass na sa A) Y B sb) ->
@@ -87,13 +117,31 @@ Inductive annotation_derivation : elaboration_judgment -> Type :=
     annotation_derivation (ej_check Γ y a A) ->
     direct_product_view declarations (template_universes Σ) (trans_local Γ)
       (trans F) ↦ Some (trans (tProd na sa sb A B)) ->
+    head_exposure Γ F (tProd na sa sb A B) ->
     annotation_derivation (ej_infer Γ (Ast.mkApps x [y])
       (tApp na sa sb A B f a) (subst0 [a] B))
+(* These two cases expose the outer lift to inversion. The lemma
+   [application_lift_after] combines them into one rule for [up_at]. *)
+| application_lift_sort Γ src na sa sb A B na' sa' sb' A' s s' f a T :
+    annotation_derivation (ej_infer Γ src
+      (tApp na sa sb A B (tUpA (tProd na' sa' sb' A' (tSort s)) s' f) a) T) ->
+    Σ ⨾ Γ ⊢ tApp na sa sb A B (tUpA (tProd na' sa' sb' A' (tSort s)) s' f) a ≡
+      tUp s s' (tApp na' sa' sb' A' (tSort s) f a) : T ->
+    annotation_derivation (ej_infer Γ src
+      (tUp s s' (tApp na' sa' sb' A' (tSort s) f a)) T)
+| application_lift_arity Γ src na sa sb A B na' sa' sb' A' na'' sa'' sb'' A'' B'' s s' f a T :
+    arity_concl B'' = Some s ->
+    let C := tProd na'' sa'' sb'' A'' B'' in
+    annotation_derivation (ej_infer Γ src
+      (tApp na sa sb A B (tUpA (tProd na' sa' sb' A' C) s' f) a) T) ->
+    Σ ⨾ Γ ⊢ tApp na sa sb A B (tUpA (tProd na' sa' sb' A' C) s' f) a ≡
+      tUpA (subst0 [a] C) s' (tApp na' sa' sb' A' C f a) : T ->
+    annotation_derivation (ej_infer Γ src
+      (tUpA (subst0 [a] C) s' (tApp na' sa' sb' A' C f a)) T)
 | saturated Γ x ys t T :
     direct_saturated declarations x #|ys| = true ->
-    run (Ast.tApp x ys) (trans_local Γ) ↦ Some (trans T) ->
-    trans t = view (Ast.tApp x ys) ->
-    Σ ⨾ Γ ⊢ t : T ->
+    direct_global_application_trace (Σ := Σ)
+      (fun r a A => annotation_derivation (ej_check Γ r a A)) x ys t T ->
     annotation_derivation (ej_infer Γ (Ast.tApp x ys) t T)
 | branches_nil Γ ci p ps md id ptm n :
     annotation_derivation (ej_branches Γ ci p ps md id ptm n [] [] [])
@@ -110,6 +158,9 @@ Inductive annotation_derivation : elaboration_judgment -> Type :=
     annotation_derivation (ej_check Γ rawc c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))) ->
     annotation_derivation (ej_branches Γ ci p p.(psort) md id (case_motive Δ p)
       0 id.(ind_ctors) rawbrs brs) ->
+    direct_argument_trace (fun r a A => annotation_derivation (ej_check Γ r a A))
+      (rawp.(Ast.pparams) ++ option_default (fun xs => xs) rawp.(Ast.pinvert) [])
+      (p.(pparams) ++ p.(pindices)) (List.rev (ind_telescope md id p.(puinst))) ->
     annotation_derivation (ej_infer Γ (Ast.tCase ci rawp rawc rawbrs) (tCase ci p c brs)
       (case_type Δ p p.(pindices) c))
 | sorting Γ x t T s :
@@ -118,7 +169,8 @@ Inductive annotation_derivation : elaboration_judgment -> Type :=
     annotation_derivation (ej_sort Γ x t s)
 | checking Γ x t T t' A :
     annotation_derivation (ej_infer Γ x t T) ->
-    ((t' = t) + (∑ P b, t' = up_at P b t)) ->
+    ((t' = t) + (∑ factor : PCUICRaiseLift.raise_factor (Σ := Σ) Γ T A,
+      t' = up_at factor.π1 factor.π2.π2.π1 t)) ->
     Σ ⨾ Γ ⊢ t' : A ->
     annotation_derivation (ej_check Γ x t' A)
 | block_nil Γ Ξ : annotation_derivation (ej_mfix Γ Ξ [] [])
@@ -186,6 +238,32 @@ Local Abbreviation check := (direct_check declarations universes).
 Import PCUICConversionBoundary TemplateConversionAgreements TemplateAnnotationSearch TemplateConversionSimulations.
 Set Default Goal Selector "1".
 
+(** Move the lift by one application step. The source and inferred type
+    stay fixed, including when a remaining product needs another [tUpA]. *)
+Lemma application_lift_after Γ src na sa sb A B na' sa' sb' A' B' s s' f a T
+    (concl : arity_concl B' = Some s)
+    (trace : annotation_derivation (ej_infer Γ src
+      (tApp na sa sb A B (tUpA (tProd na' sa' sb' A' B') s' f) a) T))
+    (typed : Σ ⨾ Γ ⊢ tApp na sa sb A B (tUpA (tProd na' sa' sb' A' B') s' f) a : T) :
+  let moved := up_at (subst0 [a] B') s' (tApp na' sa' sb' A' B' f a) in
+  annotation_derivation (ej_infer Γ src moved T) *
+  (Σ ⨾ Γ ⊢ moved : T) *
+  (trans moved = trans (tApp na sa sb A B (tUpA (tProd na' sa' sb' A' B') s' f) a)).
+Proof.
+  cbv zeta.
+  pose proof (conversion_step :=
+    PCUICComputationalNormalSound.ComputationalSoundness.upA_beta_step_comparison_sound
+      wfΣ hNorm hInj concl typed).
+  pose proof (typed_moved := (conv_typing wfΣ _ _ _ _ conversion_step).2).
+  split; [split|].
+  - destruct B'; cbn [arity_concl] in concl; try discriminate.
+    + eapply application_lift_sort; eassumption.
+    + eapply application_lift_arity; eassumption.
+  - exact typed_moved.
+  - rw TemplateConversionSimulations.TemplateConversionReduction.trans_up_at.
+    reflexivity.
+Qed.
+
 Lemma sort_correct Γ raw p
     (correct : inferred Γ raw p) :
   exists result, sort_of (trans_local Γ) p ↦ result /\
@@ -227,10 +305,10 @@ Proof.
         eapply direct_bind_some; [exact compared|apply hasdef_ret].
       * destruct (@direct_model_conv_sound cf gc pc pst Σ declarations backend conversion _ _ _ _ _ _
           sortedX sorted compared) as [_ [raised]].
-        destruct (PCUICRaiseLift.raise_lift wfΣ hNorm hInj hComparison typed sorted raised)
+        destruct (PCUICRaiseLift.raise_lift_with_factor wfΣ hNorm hInj hComparison typed sorted raised)
           as [t' [typed' shape]].
         apply sq. exists t'. split; [split; [exact typed'|]|eapply checking; [exact trace|exact shape|exact typed']].
-        destruct shape as [->|[P [b ->]]]; [exact erased|now rw TemplateConversionSimulations.TemplateConversionReduction.trans_up_at].
+        destruct shape as [->|[factor ->]]; [exact erased|now rw TemplateConversionSimulations.TemplateConversionReduction.trans_up_at].
     + exists None. split; [|exact I].
       eapply direct_bind_some; [exact computed|].
       eapply direct_bind_some; [exact compared|apply hasdef_ret].
@@ -554,7 +632,8 @@ Proof.
   destruct function_correct as [[F|] [computed sound]].
   - destruct sound as [[f [X [[[typed erased] type_erased] trace]]]]. subst F rawf.
     destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [sx sortedX].
-    destruct (direct_product_view_total wfΣ hInj hNorm hComparison translated conversion _ _ _ sortedX) as [H [exposed [[typedH converted]]]].
+    destruct (direct_product_view_total_with_reduction wfΣ hInj hNorm hComparison translated conversion _ _ _ sortedX)
+      as [H [exposed [[[typedH converted] reduced]]]].
     destruct (trans H) eqn:shape;
       try solve [exists None; split; [unfold direct_apply; apply direct_bind_none;
         unfold direct_application; eapply direct_bind_some; [exact computed|];
@@ -578,8 +657,9 @@ Proof.
       * apply sq.
         eexists (tApp _ sa sb A B f a), (subst0 [a] B).
         split.
-        2: { eapply application; [exact trace|exact tracea|].
-             cbn [trans]. now rw erasedA erasedB. }
+        2: { eapply application; [exact trace|exact tracea| |].
+             - cbn [trans]. now rw erasedA erasedB.
+             - exists H. now split. }
         split; [split|].
         -- eapply type_App; [exact domain|exact sortedB|exact typedf|exact typeda].
         -- cbn [trans]. now rw eraseda.
@@ -701,8 +781,9 @@ Theorem case_correct Γ ci srcp srcc rawp rawc params indices motive scrutinee b
     (samec : rawc = view srcc)
     (params_erased : map fst params = rawp.(Ast.pparams))
     (indices_erased : forall inversion, rawp.(Ast.pinvert) = Some inversion -> map fst indices = inversion)
-    (arguments_correct : All (fun i : direct_argument =>
-      direct_check_contract (Σ := Σ) Γ i.1 i.2) (params ++ indices))
+    (arguments_correct : All2 (fun r (i : direct_argument) => direct_check_with_trace_contract (Σ := Σ) Γ
+      (fun a A => annotation_derivation (ej_check Γ r a A)) i.1 i.2)
+      (srcp.(Ast.pparams) ++ option_default (fun xs => xs) srcp.(Ast.pinvert) []) (params ++ indices))
     (motive_correct : forall Δ, wf_local Σ (Γ ,,, Δ) ->
       inferred (Γ ,,, Δ) srcp.(Ast.preturn) (motive (trans_local (Γ ,,, Δ))))
     (scrutinee_correct : inferred Γ srcc scrutinee)
@@ -724,11 +805,12 @@ Proof.
   pose proof (boundary := (conv_boundary_ind_telescope (wfΣ := wfΣ) wfΓ declared valid).1).
   assert (wfΔ : wf_local Σ (Γ ,,, List.rev (subst_telescope [] 0 (List.rev (ind_telescope md id rawp.(Ast.puinst)))))).
   { now rw subst_telescope_empty List.rev_involutive. }
-  destruct (direct_arguments_correct wfΣ _ _ [] _ wfΔ arguments_correct)
+  destruct (direct_arguments_with_trace_correct wfΣ _ _ [] _ _ _ wfΔ arguments_correct)
     as [[[]|] [checked_arguments arguments_sound]].
   2: { exists None. split; [|exact I]. apply direct_bind_none.
        rw (template_inductive_telescope_trans _ _ _ _ _ _ block body). exact checked_arguments. }
-  destruct arguments_sound as [[args [typed_args erased_args]]]. rw subst_telescope_empty in typed_args.
+  destruct arguments_sound as [[args [[typed_args erased_args] args_trace]]].
+  rw subst_telescope_empty in typed_args args_trace.
   rw map_app params_erased (indices_erased _ eq_refl) in erased_args.
   destruct (direct_case_arguments wfΣ declared typed_args erased_args count)
     as [pars [inds [[[args_split erased_pars] erased_inds] typed_pars]]].
@@ -817,7 +899,9 @@ Proof.
     exists (Some (trans (case_type (case_predicate_context ci.(ci_ind) md id p) p inds c))). split.
     + apply run. eapply direct_bind_some; [exact checked_branches|]. rw result_type. apply hasdef_ret.
     + apply sq. exists (tCase ci p c brs), (case_type (case_predicate_context ci.(ci_ind) md id p) p inds c).
-      split; [|exact (elimination Γ ci srcp srcc _ p c brs md id declared motive_trace scrutinee_trace branch_trace)].
+      split.
+      2: { eapply elimination; [eassumption|eassumption|eassumption|eassumption|].
+           cbn [p p0 pparams pindices puinst]. now rw -args_split. }
       split; [split|reflexivity].
       * eapply type_Case; try first [eassumption|apply case_side_conditions_c_of; eassumption].
         -- apply case_branch_typing_c_of. constructor; [|exact typed_branches].
@@ -834,13 +918,67 @@ Import PCUICPrimitiveFree.
 Context {retro : RetroknowledgeWellformed Σ}
   (valid_sort_spec : forall s, valid_sort s = true <-> wf_sort Σ s).
 
-Lemma atomic_correct Γ src (kind : atomic src = true)
-    (correct : direct_inference_correct (Σ := Σ) Γ (view src) (run src (trans_local Γ))) :
-    inferred Γ src (run src (trans_local Γ)).
+Local Lemma global_correct Γ src (wfΓ : wf_local Σ Γ)
+    (same_view : view src = direct_global_checked_view declarations valid_instance src)
+    (same_run : run src (trans_local Γ) =
+      direct_global_infer declarations universes valid_instance (trans_local Γ) src) :
+  inferred Γ src (run src (trans_local Γ)).
+Proof.
+  destruct (direct_global_infer_with_trace_correct wfΣ translated valid_instance valid_instance_spec Γ src wfΓ)
+    as [[A|] [exec spec]]; eexists; split; try now rw same_run.
+  2: exact I.
+  destruct spec as [[t [T [[[typed erased] returned] origin]]]]. subst A.
+  have view_t : trans t = view src by now rw same_view.
+  have computed : run src (trans_local Γ) ↦ Some (trans T) by now rw same_run.
+  apply sq. exists t, T.
+  exact (((typed, view_t), eq_refl), global _ _ _ _ computed view_t typed origin).
+Qed.
+
+Local Lemma leaf_correct Γ src
+    (same : view src = src)
+    (correct : direct_inference_with_trace_correct (Σ := Σ) Γ src (direct_leaf_origin (Σ := Σ) src)
+      (run src (trans_local Γ))) :
+  inferred Γ src (run src (trans_local Γ)).
 Proof.
   destruct correct as [[A|] [exec spec]]; eexists; split; [exact exec| |exact exec|exact I].
-  destruct spec as [[t [T [[typed erased] returned]]]]. subst A.
-  apply sq. exists t, T. split; [repeat split; assumption|now apply atom].
+  destruct spec as [[t [T [[[typed erased] returned] origin]]]].
+  apply sq. exists t, T. rewrite /inference_spec /result_spec same.
+  exact (((typed, erased), returned), leaf _ _ _ _ origin).
+Qed.
+
+Local Abbreviation argument_trace Γ :=
+  (fun r a A => annotation_derivation (ej_check Γ r a A)).
+
+Local Lemma checked_arguments_with_trace Γ raw (check : Ast.term -> Ast.term -> partial (option unit)) :
+  All (fun r => checked Γ r (check r)) raw ->
+  All2 (fun r (i : direct_argument) => direct_check_with_trace_contract (Σ := Σ) Γ
+    (argument_trace Γ r) i.1 i.2) raw (map (fun r => (view r, check r)) raw).
+Proof.
+  induction 1; cbn; constructor; assumption.
+Qed.
+
+Lemma projection_correct Γ p raw inferred_c (correct : inferred Γ raw inferred_c) :
+  inferred Γ (Ast.tProj p raw)
+    (direct_projection declarations universes (trans_local Γ) p (view raw) inferred_c).
+Proof.
+  destruct correct as [[A|] [computed sound]].
+  - destruct sound as [[c [F [[[typed erased] returned] trace]]]]. subst A.
+    destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [s sorted].
+    destruct (direct_head_total_with_reduction wfΣ hInj hNorm hComparison translated conversion _ _ _ sorted)
+      as [H [exposed [[[typedH converted] reduced]]]].
+    exists (direct_projection_result declarations p (trans c) (trans H)). split.
+    + unfold direct_projection. rw -erased. eapply direct_bind_some; [exact computed|].
+      eapply direct_bind_some; [exact exposed|apply hasdef_ret].
+    + destruct (direct_projection_result declarations p (trans c) (trans H)) eqn:result;
+        [|exact I].
+      assert (typed_c : Σ ⨾ Γ ⊢ c : H) by (eapply type_Conv; eassumption).
+      destruct (direct_projection_result_with_trace_sound wfΣ hInj hNorm translated Γ p c H s _
+        typed_c typedH result) as [[u [pars [sP [T [[shape projection_typed] returned]]]]]].
+      apply sq. exists (tProj p u pars sP c), T.
+      split; [split; [split|]|]; try assumption.
+      * cbn [trans direct_cast_view]. now rw erased.
+      * eapply projection; [exact trace| |exact projection_typed]. exists H. now split.
+  - exists None. split; [now apply direct_bind_none|exact I].
 Qed.
 
 Local Abbreviation test := (direct_check_with declarations universes valid_instance run).
@@ -853,19 +991,15 @@ Lemma apps_correct Γ x a args (wfΓ : wf_local Σ Γ)
 Proof.
   pose (inputs := map (fun y => (y, test y (trans_local Γ))) (a :: args)).
   destruct (direct_saturated declarations x #|a :: args|) eqn:sat.
-  - assert (arguments : All (fun i : direct_argument =>
-      direct_check_contract (Σ := Σ) Γ i.1 i.2) (map argument_view inputs)).
-    { unfold inputs. rw map_map. apply All_map.
-      clear inputs sat. induction args_correct; [constructor|]. constructor; [now apply forget_check|assumption]. }
-    assert (normal : direct_inference_correct (Σ := Σ) Γ (view (Ast.tApp x (a :: args)))
-      (run (Ast.tApp x (a :: args)) (trans_local Γ))).
-    { pose proof (ok := direct_global_application_correct wfΣ translated valid_instance
-        valid_instance_spec Γ x _ wfΓ arguments).
-      cbn [direct_cast_view template_direct_infer_terms]. rw canonical sat.
-      unfold inputs in ok. rw !map_map in ok. exact ok. }
-    destruct normal as [[A|] [exec spec]]; eexists; split; [exact exec| |exact exec|exact I].
-    destruct spec as [[t [T [[typed erased] returned]]]]. subst A.
-    apply sq. exists t, T. split; [repeat split; assumption|now apply saturated].
+  - pose proof (arguments := checked_arguments_with_trace Γ _ _ args_correct).
+    pose proof (ok := direct_global_application_with_trace_correct wfΣ translated valid_instance
+      valid_instance_spec Γ x _ _ _ wfΓ arguments).
+    destruct ok as [[A|] [exec spec]]; eexists; split;
+      try (cbn [template_direct_infer_terms]; now rw canonical sat).
+    2: exact I.
+    destruct spec as [[t [T [[[typed erased] returned] trace]]]]. subst A.
+    apply sq. exists t, T. split; [repeat split; try assumption|now apply saturated].
+    cbn [direct_cast_view]. rw canonical sat. now rewrite map_map in erased.
   - assert (arguments : All (fun i : direct_argument => checked Γ i.1 i.2) inputs).
     { unfold inputs. apply All_map. exact args_correct. }
     pose proof (ok := spine_correct Γ x (view x) inputs _ head_correct arguments).
@@ -922,7 +1056,6 @@ Local Ltac decompose_free :=
   end.
 Local Ltac inf ih := eapply (fun p w => proj1 (ih _ _ p w)); [assumption|].
 Local Ltac chk ih := eapply (fun p w => proj2 (ih _ _ p w)); [assumption|].
-Local Ltac weak_check ih := cbn [fst snd]; apply forget_check; chk ih.
 Local Ltac free_list xs h :=
   let elt := fresh "elt" in revert h; induction xs as [|elt rest tail]; intro h; [constructor|];
   cbn [forallb] in h; decompose_free; constructor; [|now apply tail].
@@ -937,9 +1070,31 @@ Proof.
   assert (result : inferred Γ raw (run raw (trans_local Γ))).
   { unfold permitted, TemplateContract.cast_free in free. destruct raw;
       cbn [TemplateContract.term_forall andb] in free; decompose_free;
-      try solve [apply atomic_correct; [reflexivity|];
-        exact (template_direct_infer_correct wfΣ hInj hNorm hComparison translated conversion
-          valid_sort valid_instance valid_sort_spec valid_instance_spec _ Γ wfΓ)].
+      try solve [eexists; split; [apply hasdef_ret|exact I]];
+      try solve [apply leaf_correct; [reflexivity|];
+        cbn [template_direct_infer_terms template_direct_infer];
+        first [now apply (direct_constant_with_trace_correct translated valid_instance valid_instance_spec)
+              |now apply (direct_Int_literal_with_trace_correct translated)
+              |now apply (direct_Float_literal_with_trace_correct translated)
+              |now apply (direct_String_literal_with_trace_correct translated)
+              |now apply (direct_nat_literal_with_trace_correct wfΣ hInj hNorm translated)]].
+    - cbn [template_direct_infer_terms template_direct_infer].
+      rw /trans_local nth_error_map.
+      destruct (nth_error Γ n) as [d|] eqn:found.
+      + eexists. split; [apply hasdef_ret|]. apply sq.
+        exists (tRel n), (lift0 (S n) d.(decl_type)). split; [split; [split|]|].
+        * now eapply type_Rel.
+        * reflexivity.
+        * apply trans_lift.
+        * now eapply relative.
+      + exists None. now split; [apply hasdef_ret|].
+    - cbn [template_direct_infer_terms template_direct_infer].
+      destruct (valid_sort s) eqn:valid.
+      + eexists. split; [apply hasdef_ret|]. apply sq.
+        exists (tSort s), (tSort (Sort.super s)). split; [split; [split|]|]; try reflexivity.
+        * apply type_Sort; [exact wfΓ|now apply (proj1 (valid_sort_spec s))].
+        * apply universe.
+      + exists None. now split; [apply hasdef_ret|].
     - cbn [template_direct_infer_terms direct_cast_view].
       have impossible : restricted = true -> False by intro r; specialize (free r); discriminate.
       have any : forall t, permitted t by intros t r; destruct (impossible r).
@@ -974,8 +1129,8 @@ Proof.
       apply app; [|reflexivity]. clear app.
       lazymatch goal with h : permits (forallb _ (a :: args)) |- _ =>
         free_list (a :: args) h end. now chk ih.
-    - apply atomic_correct; [reflexivity|]. exact (direct_global_infer_correct wfΣ translated valid_instance valid_instance_spec Γ _ wfΓ).
-    - apply atomic_correct; [reflexivity|]. exact (direct_global_infer_correct wfΣ translated valid_instance valid_instance_spec Γ _ wfΓ).
+    - now apply global_correct.
+    - now apply global_correct.
     - pose (inputs := map (fun b : Ast.branch Ast.term => (b, test b.(Ast.bbody))) branches).
       assert (same : map fst inputs = branches).
       { unfold inputs. rw map_map. apply map_id. }
@@ -991,29 +1146,43 @@ Proof.
       + now rw map_map.
       + cbn [Ast.map_predicate Ast.pinvert]. destruct type_info.(Ast.pinvert) as [indices|];
           intros inversion same_indices; [inversion same_indices; now rw map_map|discriminate].
-      + apply All_app_inv.
-        * apply All_map. lazymatch goal with h : permits (forallb _ (Ast.pparams _)) |- _ =>
-            free_list (Ast.pparams type_info) h end. now weak_check ih.
+      + apply All2_app.
+        * apply checked_arguments_with_trace.
+          lazymatch goal with h : permits (forallb _ (Ast.pparams _)) |- _ =>
+            free_list (Ast.pparams type_info) h end. now chk ih.
         * destruct type_info.(Ast.pinvert) as [indices|]; [|constructor].
-          apply All_map. lazymatch goal with h : permits (forallb _ indices) |- _ =>
-            free_list indices h end. now weak_check ih.
+          apply checked_arguments_with_trace.
+          lazymatch goal with h : permits (forallb _ indices) |- _ =>
+            free_list indices h end. now chk ih.
       + intros Δ wfΔ. now inf ih.
       + now inf ih.
       + apply All_map. lazymatch goal with h : permits (forallb _ branches) |- _ =>
           free_list branches h end. intros Δ wfΔ. now chk ih.
-    - apply atomic_correct; [reflexivity|]. cbn [template_direct_infer_terms direct_cast_view].
-      apply (direct_projection_correct wfΣ hInj hNorm hComparison translated conversion).
-      apply forget_inference. now inf ih.
+    - cbn [template_direct_infer_terms]. apply projection_correct. now inf ih.
     - apply (recursive_correct guard_sound Γ false mfix idx free wfΓ).
       + free_list mfix free. now inf ih.
       + intros Ξ wfΞ. free_list mfix free. now chk ih.
     - apply (recursive_correct guard_sound Γ true mfix idx free wfΓ).
       + free_list mfix free. now inf ih.
       + intros Ξ wfΞ. free_list mfix free. now chk ih.
-    - apply atomic_correct; [reflexivity|]. cbn [template_direct_infer_terms direct_cast_view].
-      eapply (direct_array_literal_correct translated valid_sort valid_sort_spec Γ wfΓ); [now weak_check ih|now weak_check ih|].
-      lazymatch goal with h : permits (forallb _ ?xs) |- _ => free_list xs h end. now weak_check ih.
-    - apply atomic_correct; [reflexivity|]. cbn [template_direct_infer_terms direct_cast_view].
+    - cbn [template_direct_infer_terms].
+      rename arr into xs; rename raw1 into d; rename raw2 into A.
+      have typeC : checked Γ A (test A (trans_local Γ)) by now chk ih.
+      have defaultC : checked Γ d (test d (trans_local Γ)) by now chk ih.
+      have itemsC : All (fun x => checked Γ x (test x (trans_local Γ))) xs
+        by (lazymatch goal with h : permits (forallb _ xs) |- _ => free_list xs h end; now chk ih).
+      have valuesC : All2 (fun (item : Ast.term * Ast.term) run =>
+        direct_check_with_trace_contract (Σ := Σ) Γ (argument_trace Γ item.1) item.2 run)
+        (map (fun r => (r, view r)) xs) (map (fun r => test r (trans_local Γ)) xs)
+        by (clear -itemsC; induction itemsC; cbn; constructor; assumption).
+      pose proof (ok := direct_array_literal_with_trace_correct translated valid_sort valid_sort_spec
+        Γ wfΓ u (view A) (view d) _ _ _ _ _ _ (argument_trace Γ) typeC defaultC valuesC).
+      destruct ok as [[B|] [computed sound]]; eexists; split; [exact computed| |exact computed|exact I].
+      destruct sound as [[A' [d' [xs' [T [[[typed erased] returned] [[Atrace dtrace] xstrace]]]]]]].
+      apply sq. exists (array_node u A' d' xs'), T.
+      rw map_map map_id in xstrace. rw map_map in erased.
+      exact (((typed, erased), returned), array _ _ _ _ _ _ _ _ _ Atrace dtrace xstrace typed).
+    - cbn [template_direct_infer_terms].
       destruct (TemplateSyntaxEquality.eqb_template_term_spec (direct_cast_view declarations valid_instance raw) raw)
         as [viewx|]; [|exists None; split; [apply hasdef_ret|exact I]].
       set (S := Ast.tInd (sn_string names) []).
@@ -1027,11 +1196,20 @@ Proof.
         unshelve eapply declared_inductive_to_gen in declared; tea.
         destruct declared as [hl hn]. unfold declared_minductive_gen in hl.
         unfold registered_inductive. rw hl hn. reflexivity. }
-      eapply (direct_string_literal_correct (Σ := Σ)); try eassumption.
-      rw -[in X in direct_inference_correct _ X _]viewx.
-      apply (direct_cast_view_correct wfΣ hInj hNorm hComparison translated conversion); [|now weak_check ih].
-      rw -[in X in direct_inference_correct _ X _]viewS.
-      exact (direct_global_infer_correct wfΣ translated valid_instance valid_instance_spec Γ _ wfΓ).
+      have sort_source : inferred Γ S (direct_global_infer declarations universes valid_instance (trans_local Γ) S).
+      { now apply global_correct. }
+      have operand : checked Γ raw (test raw (trans_local Γ)) by now chk ih.
+      pose proof (casted := cast_view_correct Γ raw Cast S _ _ sort_source operand).
+      change (view S = S) in viewS. rewrite viewS in casted.
+      unfold inferred, inferred_at, inference_spec in casted.
+      change (view (Ast.tCast raw Cast S)) with (view raw) in casted.
+      rewrite viewx in casted.
+      pose proof (ok := direct_string_literal_with_trace_correct wfΣ hInj hNorm Γ names payload raw _ _ wfΓ known
+        (fun t T => annotation_derivation (ej_infer Γ (Ast.tCast raw Cast S) t T)) casted).
+      destruct ok as [[B|] [computed sound]]; eexists; split; [exact computed| |exact computed|exact I].
+      destruct sound as [[x [T [[[typed erased] returned] trace]]]].
+      apply sq. exists (tStr names payload x), (PCUICEraseAnnotations.string_type names).
+      exact (((typed, erased), returned), string _ _ _ _ _ _ trace typed).
   }
   split; [exact result|now apply check_correct].
 Qed.

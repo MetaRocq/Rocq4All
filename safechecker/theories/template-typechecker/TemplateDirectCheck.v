@@ -497,6 +497,45 @@ Definition direct_inference_spec Γ raw result : Prop :=
 Definition direct_inference_correct Γ raw (inferred : partial (option T.term)) : Prop :=
   exists result, inferred ↦ result /\ direct_inference_spec Γ raw result.
 
+Definition direct_inference_with_trace_correct Γ raw (trace : term -> term -> Type)
+    (inferred : partial (option T.term)) : Prop :=
+  exists result, inferred ↦ result /\
+    match result with
+    | None => True
+    | Some A => ∥ ∑ t T, ((Σ ⨾ Γ ⊢ t : T) * (trans t = raw) * (trans T = A)) * trace t T ∥
+    end.
+
+Lemma direct_inference_forget_trace Γ raw trace inferred :
+  direct_inference_with_trace_correct Γ raw trace inferred ->
+  direct_inference_correct Γ raw inferred.
+Proof.
+  intros [[A|] [computed sound]]; eexists; split; [exact computed| |exact computed|exact I].
+  destruct sound as [[t [T [evidence _]]]]. apply sq. now exists t, T.
+Qed.
+
+(** Exact output of the checker on leaves whose type comes from the
+    global environment. *)
+Inductive direct_leaf_origin : T.term -> term -> term -> Type :=
+| direct_leaf_constant kn inst cb :
+    declared_constant Σ kn cb ->
+    direct_leaf_origin (T.tConst kn inst) (tConst kn inst) (subst_instance inst cb.(cst_type))
+| direct_leaf_int x c : primitive_constant Σ primInt = Some c ->
+    direct_leaf_origin (T.tInt x) (tPrim (primInt; primIntModel x)) (prim_type (primInt; primIntModel x) c)
+| direct_leaf_float x c : primitive_constant Σ primFloat = Some c ->
+    direct_leaf_origin (T.tFloat x) (tPrim (primFloat; primFloatModel x)) (prim_type (primFloat; primFloatModel x) c)
+| direct_leaf_string x c : primitive_constant Σ primString = Some c ->
+    direct_leaf_origin (T.tString x) (tPrim (primString; primStringModel x)) (prim_type (primString; primStringModel x) c)
+| direct_leaf_nat ind value :
+    direct_leaf_origin (T.tNat ind value) (tNat ind value) (tInd ind [] []).
+
+Lemma direct_inference_trivial_trace Γ raw inferred :
+  direct_inference_correct Γ raw inferred ->
+  direct_inference_with_trace_correct Γ raw (fun _ _ => unit) inferred.
+Proof.
+  intros [[A|] [computed sound]]; eexists; split; [exact computed| |exact computed|exact I].
+  destruct sound as [[t [T evidence]]]. apply sq. exists t, T. exact (evidence, tt).
+Qed.
+
 (** The existing head totality theorem applies to every call made by the
     new checker once its preceding inference has succeeded. *)
 Lemma direct_head_total Γ A s (sorted : Σ ⨾ Γ ⊢ A : tSort s) :
@@ -506,15 +545,32 @@ Proof using wfΣ hInj hNorm hComparison translated signatures backend conversion
   exact (@direct_model_head_total cf gc pc pst Σ declarations backend conversion Γ A s sorted).
 Qed.
 
+Lemma direct_head_total_with_reduction Γ A s (sorted : Σ ⨾ Γ ⊢ A : tSort s) :
+  exists H, head (trans_local Γ) (trans A) ↦ Some (trans H) /\
+    ∥ (Σ ⨾ Γ ⊢ H : tSort s) * (Σ ⨾ Γ ⊢ A ≡ H : tSort s) * TypingCertificates.whred Σ Γ A H ∥.
+Proof using wfΣ hInj hNorm hComparison translated signatures backend conversion gc pc pst.
+  exact (@direct_model_head_total_with_reduction cf gc pc pst Σ declarations backend conversion Γ A s sorted).
+Qed.
+
+Lemma direct_product_view_total_with_reduction Γ A s (sorted : Σ ⨾ Γ ⊢ A : tSort s) :
+  exists H, direct_product_view declarations universes (trans_local Γ) (trans A) ↦ Some (trans H) /\
+    ∥ (Σ ⨾ Γ ⊢ H : tSort s) * (Σ ⨾ Γ ⊢ A ≡ H : tSort s) * TypingCertificates.whred Σ Γ A H ∥.
+Proof using wfΣ hInj hNorm hComparison translated signatures backend conversion gc pc pst.
+  destruct (direct_head_total_with_reduction _ _ _ sorted) as [H [run rest]].
+  unfold direct_product_view. revert run. destruct (trans A) eqn:shape; intros run;
+    try solve [exists H; split; [exact run|exact rest]].
+  exists A. rw shape. split; [apply hasdef_ret|].
+  apply sq. split; [split; [exact sorted|now apply conv_Refl]|].
+  apply TypingCertificates.dn_red_refl.
+Qed.
+
 Lemma direct_product_view_total Γ A s (sorted : Σ ⨾ Γ ⊢ A : tSort s) :
   exists H, direct_product_view declarations universes (trans_local Γ) (trans A) ↦ Some (trans H) /\
     ∥ (Σ ⨾ Γ ⊢ H : tSort s) * (Σ ⨾ Γ ⊢ A ≡ H : tSort s) ∥.
 Proof using wfΣ hInj hNorm hComparison translated signatures backend conversion gc pc pst.
-  destruct (direct_head_total _ _ _ sorted) as [H [run rest]].
-  unfold direct_product_view. revert run. destruct (trans A) eqn:shape; intros run;
-    try solve [exists H; split; [exact run|exact rest]].
-  exists A. rw shape. split; [apply hasdef_ret|].
-  apply sq. split; [exact sorted|]. now apply conv_Refl.
+  destruct (direct_product_view_total_with_reduction _ _ _ sorted)
+    as [H [run [certificate]]].
+  exists H. split; [exact run|]. apply sq. exact certificate.1.
 Qed.
 
 Lemma direct_sort_correct Γ raw inferred
@@ -590,6 +646,27 @@ Definition direct_check_contract Γ raw (checker : T.term -> partial (option uni
       | None => True
       | Some _ => ∥ ∑ t, (Σ ⨾ Γ ⊢ t : A) * (trans t = raw) ∥
       end.
+
+(** The checker computes the same result while the success witness retains
+    evidence indexed by the exact reconstructed term and expected type. *)
+Definition direct_check_with_trace_contract Γ
+    (trace : term -> term -> Type) raw (checker : T.term -> partial (option unit)) : Prop :=
+  forall A s, Σ ⨾ Γ ⊢ A : tSort s ->
+    exists result, checker (trans A) ↦ result /\
+      match result with
+      | None => True
+      | Some _ => ∥ ∑ t, ((Σ ⨾ Γ ⊢ t : A) * (trans t = raw)) * trace t A ∥
+      end.
+
+Lemma direct_check_trivial_trace Γ raw checker :
+  direct_check_contract Γ raw checker ->
+  direct_check_with_trace_contract Γ (fun _ _ => unit) raw checker.
+Proof.
+  intros correct A s sorted.
+  destruct (correct A s sorted) as [[checked|] [computed sound]];
+    eexists; split; [exact computed| |exact computed|exact I].
+  destruct sound as [[t evidence]]. apply sq. exists t. exact (evidence, tt).
+Qed.
 
 Lemma direct_check_contract_of Γ raw inferred
     (correct : direct_inference_correct Γ raw inferred) :
@@ -1072,8 +1149,9 @@ Context (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance
     (valid_instance_spec : forall univs u,
       valid_instance univs u = true <-> consistent_instance_ext Σ univs u).
 
-Lemma direct_Int_literal_correct Γ (wfΓ : wf_local Σ Γ) x :
-  direct_inference_correct Γ (T.tInt x) (direct_scalar_literal declarations (primitive_constant Σ primInt)).
+Lemma direct_Int_literal_with_trace_correct Γ (wfΓ : wf_local Σ Γ) x :
+  direct_inference_with_trace_correct Γ (T.tInt x) (direct_leaf_origin (T.tInt x))
+    (direct_scalar_literal declarations (primitive_constant Σ primInt)).
 Proof.
   unfold direct_scalar_literal.
   destruct (primitive_constant Σ primInt) as [c|] eqn:hc; [|exists None; split; [apply hasdef_ret|exact I]].
@@ -1085,13 +1163,18 @@ Proof.
   pose proof (inv := proj1 (retro _ _ _ hc declared)).
   eexists (Some _). split; [apply hasdef_ret|]. apply sq.
   exists (tPrim (primInt; primIntModel x)), (prim_type (primInt; primIntModel x) c).
-  split; [split; [|reflexivity]|].
+  split; [split; [split; [|reflexivity]|]|now constructor].
   - exact (type_Prim _ _ (primInt; primIntModel x) _ _ wfΓ hc declared inv ltac:(constructor)).
   - rw prim_type_equation_1. reflexivity.
 Qed.
 
-Lemma direct_Float_literal_correct Γ (wfΓ : wf_local Σ Γ) x :
-  direct_inference_correct Γ (T.tFloat x) (direct_scalar_literal declarations (primitive_constant Σ primFloat)).
+Lemma direct_Int_literal_correct Γ (wfΓ : wf_local Σ Γ) x :
+  direct_inference_correct Γ (T.tInt x) (direct_scalar_literal declarations (primitive_constant Σ primInt)).
+Proof. exact (direct_inference_forget_trace _ _ _ _ (direct_Int_literal_with_trace_correct Γ wfΓ x)). Qed.
+
+Lemma direct_Float_literal_with_trace_correct Γ (wfΓ : wf_local Σ Γ) x :
+  direct_inference_with_trace_correct Γ (T.tFloat x) (direct_leaf_origin (T.tFloat x))
+    (direct_scalar_literal declarations (primitive_constant Σ primFloat)).
 Proof.
   unfold direct_scalar_literal.
   destruct (primitive_constant Σ primFloat) as [c|] eqn:hc; [|exists None; split; [apply hasdef_ret|exact I]].
@@ -1103,13 +1186,18 @@ Proof.
   pose proof (inv := proj1 (retro _ _ _ hc declared)).
   eexists (Some _). split; [apply hasdef_ret|]. apply sq.
   exists (tPrim (primFloat; primFloatModel x)), (prim_type (primFloat; primFloatModel x) c).
-  split; [split; [|reflexivity]|].
+  split; [split; [split; [|reflexivity]|]|now constructor].
   - exact (type_Prim _ _ (primFloat; primFloatModel x) _ _ wfΓ hc declared inv ltac:(constructor)).
   - rw prim_type_equation_2. reflexivity.
 Qed.
 
-Lemma direct_String_literal_correct Γ (wfΓ : wf_local Σ Γ) x :
-  direct_inference_correct Γ (T.tString x) (direct_scalar_literal declarations (primitive_constant Σ primString)).
+Lemma direct_Float_literal_correct Γ (wfΓ : wf_local Σ Γ) x :
+  direct_inference_correct Γ (T.tFloat x) (direct_scalar_literal declarations (primitive_constant Σ primFloat)).
+Proof. exact (direct_inference_forget_trace _ _ _ _ (direct_Float_literal_with_trace_correct Γ wfΓ x)). Qed.
+
+Lemma direct_String_literal_with_trace_correct Γ (wfΓ : wf_local Σ Γ) x :
+  direct_inference_with_trace_correct Γ (T.tString x) (direct_leaf_origin (T.tString x))
+    (direct_scalar_literal declarations (primitive_constant Σ primString)).
 Proof.
   unfold direct_scalar_literal.
   destruct (primitive_constant Σ primString) as [c|] eqn:hc; [|exists None; split; [apply hasdef_ret|exact I]].
@@ -1121,35 +1209,63 @@ Proof.
   pose proof (inv := proj1 (retro _ _ _ hc declared)).
   eexists (Some _). split; [apply hasdef_ret|]. apply sq.
   exists (tPrim (primString; primStringModel x)), (prim_type (primString; primStringModel x) c).
-  split; [split; [|reflexivity]|].
+  split; [split; [split; [|reflexivity]|]|now constructor].
   - exact (type_Prim _ _ (primString; primStringModel x) _ _ wfΓ hc declared inv ltac:(constructor)).
   - rw prim_type_equation_3. reflexivity.
 Qed.
 
-Lemma direct_check_all_correct Γ A s (sorted : Σ ⨾ Γ ⊢ A : tSort s) :
-  forall xs values, All2 (fun x v => direct_check_contract Γ x v) xs values ->
+Lemma direct_String_literal_correct Γ (wfΓ : wf_local Σ Γ) x :
+  direct_inference_correct Γ (T.tString x) (direct_scalar_literal declarations (primitive_constant Σ primString)).
+Proof. exact (direct_inference_forget_trace _ _ _ _ (direct_String_literal_with_trace_correct Γ wfΓ x)). Qed.
+
+Lemma direct_check_all_with_trace_correct Γ A s (sorted : Σ ⨾ Γ ⊢ A : tSort s)
+    (trace : T.term -> term -> term -> Type) :
+  forall xs values,
+    All2 (fun (x : T.term * T.term) v => direct_check_with_trace_contract Γ (trace x.1) x.2 v)
+      xs values ->
   exists result, direct_check_all values (trans A) ↦ result /\
     match result with
     | None => True
-    | Some _ => ∥ ∑ xs', All (fun x => Σ ⨾ Γ ⊢ x : A) xs' * (map trans xs' = xs) ∥
+    | Some _ => ∥ ∑ xs', (All (fun x => Σ ⨾ Γ ⊢ x : A) xs' * (map trans xs' = map snd xs)) *
+        All2 (fun r x => trace r x A) (map fst xs) xs' ∥
     end.
 Proof.
   intros xs values walk. induction walk as [|x v xs values correct _ IH].
-  - exists (Some tt). split; [apply hasdef_ret|]. apply sq. exists []. split; constructor.
+  - exists (Some tt). split; [apply hasdef_ret|]. apply sq. exists []. split; [split|]; constructor.
   - destruct (correct A s sorted) as [[r|] [hv specv]].
     + destruct IH as [[rest|] [hrest specrest]].
       * eexists (Some _). split; [exact (direct_bind_some _ _ _ _ hv hrest)|].
-        destruct specv as [[x' [typedx erasedx]]]. destruct specrest as [[xs' [typedxs erasedxs]]].
-        apply sq. exists (x' :: xs'). split; [constructor; assumption|]. cbn [map]. congruence.
+        destruct specv as [[x' [[typedx erasedx] tracex]]].
+        destruct specrest as [[xs' [[typedxs erasedxs] tracexs]]].
+        apply sq. exists (x' :: xs'). split; [split|constructor; assumption].
+        -- constructor; assumption.
+        -- cbn [map]. congruence.
       * exists None. split; [exact (direct_bind_some _ _ _ _ hv hrest)|exact I].
     + exists None. split; [cbn [direct_check_all]; exact (direct_bind_none _ _ hv)|exact I].
 Qed.
 
-Lemma direct_array_literal_correct Γ (wfΓ : wf_local Σ Γ) u A d xs typeof default values
-    (typeC : direct_check_contract Γ A typeof)
-    (defaultC : direct_check_contract Γ d default)
-    (valuesC : All2 (fun x v => direct_check_contract Γ x v) xs values) :
-  direct_inference_correct Γ (T.tArray u xs d A) (direct_array_literal declarations universes valid_sort u A typeof default values).
+Definition array_node u A d xs :=
+  tPrim (primArray; primArrayModel
+    {| array_universe := u; array_type := A; array_default := d; array_value := xs |}).
+
+Lemma direct_array_literal_with_trace_correct Γ (wfΓ : wf_local Σ Γ) u A d xs typeof default values
+    (type_trace default_trace : term -> term -> Type)
+    (value_trace : T.term -> term -> term -> Type)
+    (typeC : direct_check_with_trace_contract Γ type_trace A typeof)
+    (defaultC : direct_check_with_trace_contract Γ default_trace d default)
+    (valuesC : All2
+      (fun (x : T.term * T.term) v => direct_check_with_trace_contract Γ (value_trace x.1) x.2 v)
+      xs values) :
+  exists result, direct_array_literal declarations universes valid_sort u A typeof default values ↦ result /\
+    match result with
+    | None => True
+    | Some R => ∥ ∑ A' d' xs' T',
+        ((Σ ⨾ Γ ⊢ array_node u A' d' xs' : T') *
+          (trans (array_node u A' d' xs') = T.tArray u (map snd xs) d A) *
+          (trans T' = R)) *
+        (type_trace A' (tSort (sType u)) * default_trace d' A' *
+          All2 (fun r x => value_trace r x A') (map fst xs) xs') ∥
+    end.
 Proof.
   unfold direct_array_literal.
   change (universes.(template_retroknowledge).(MetaRocq.Common.Environment.Retroknowledge.retro_array))
@@ -1166,30 +1282,50 @@ Proof.
   pose proof (sortedU := type_Sort _ _ _ wfΓ wfu).
   destruct (typeC (tSort (sType u)) _ sortedU) as [[r1|] [h1 spec1]];
     [|exists None; split; [exact (direct_bind_none _ _ h1)|exact I]].
-  destruct spec1 as [[A' [typedA erasedA]]].
+  destruct spec1 as [[A' [[typedA erasedA] traceA]]].
   pose proof (C2 := defaultC A' (sType u) typedA).
   destruct C2 as [[r2|] [h2 spec2]];
     [|exists None; split; [rewrite <- erasedA; eapply direct_bind_some; [exact h1|exact (direct_bind_none _ _ h2)]|exact I]].
-  destruct spec2 as [[d' [typedd erasedd]]].
-  pose proof (C3 := direct_check_all_correct Γ A' (sType u) typedA xs values valuesC).
+  destruct spec2 as [[d' [[typedd erasedd] traced]]].
+  pose proof (C3 := direct_check_all_with_trace_correct Γ A' (sType u) typedA value_trace xs values valuesC).
   destruct C3 as [[r3|] [h3 spec3]];
     [|exists None; split; [rewrite <- erasedA; eapply direct_bind_some; [exact h1|eapply direct_bind_some; [exact h2|exact (direct_bind_none _ _ h3)]]|exact I]].
-  destruct spec3 as [[xs' [typedxs erasedxs]]].
+  destruct spec3 as [[xs' [[typedxs erasedxs] tracexs]]].
   eexists (Some _). split.
   { rewrite <- erasedA. eapply direct_bind_some; [exact h1|eapply direct_bind_some; [exact h2|eapply direct_bind_some; [exact h3|apply hasdef_ret]]]. }
   apply sq.
   set (a := {| array_universe := u; array_type := A'; array_default := d'; array_value := xs' |}).
-  exists (tPrim (primArray; primArrayModel a)), (prim_type (primArray; primArrayModel a) c).
-  split; [split|].
+  exists A', d', xs', (prim_type (primArray; primArrayModel a) c).
+  split; [split; [split|]|exact ((traceA, traced), tracexs)].
   - exact (type_Prim _ _ (primArray; primArrayModel a) _ _ wfΓ hc declared inv (prim_array_hyps _ _ _ a wfu typedA typedd typedxs)).
-  - change (trans (tPrim (primArray; primArrayModel a))) with
-      (T.tArray a.(array_universe) (List.map trans a.(array_value)) (trans a.(array_default)) (trans a.(array_type))).
-    unfold a. cbn [array_universe array_type array_default array_value]. congruence.
+  - change (T.tArray u (map trans xs') (trans d') (trans A') = T.tArray u (map snd xs) d A).
+    now rw erasedxs erasedd erasedA.
   - rw prim_type_equation_4. cbn zeta. unfold a. cbn [trans array_type array_universe]. try rw erasedA. reflexivity.
 Qed.
 
-Lemma direct_constant_correct Γ kn inst (wfΓ : wf_local Σ Γ) :
-  direct_inference_correct Γ (T.tConst kn inst)
+
+Lemma direct_array_literal_correct Γ (wfΓ : wf_local Σ Γ) u A d xs typeof default values
+    (typeC : direct_check_contract Γ A typeof)
+    (defaultC : direct_check_contract Γ d default)
+    (valuesC : All2 (fun x v => direct_check_contract Γ x v) xs values) :
+  direct_inference_correct Γ (T.tArray u xs d A)
+    (direct_array_literal declarations universes valid_sort u A typeof default values).
+Proof.
+  assert (traces : All2
+      (fun (x : T.term * T.term) v => direct_check_with_trace_contract Γ (fun _ _ => unit) x.2 v)
+    (map (fun x => (x, x)) xs) values).
+  { induction valuesC; cbn; constructor; [now apply direct_check_trivial_trace|assumption]. }
+  destruct (direct_array_literal_with_trace_correct Γ wfΓ u A d _ typeof default values
+    _ _ (fun _ _ _ => unit) (direct_check_trivial_trace Γ A typeof typeC)
+    (direct_check_trivial_trace Γ d default defaultC) traces)
+    as [[R|] [computed sound]]; eexists; split; [exact computed| |exact computed|exact I].
+  destruct sound as [[A' [d' [xs' [T' [[[typed erased] returned] _]]]]]].
+  rw map_map map_id in erased. apply sq. exists (array_node u A' d' xs'), T'.
+  exact ((typed, erased), returned).
+Qed.
+
+Lemma direct_constant_with_trace_correct Γ kn inst (wfΓ : wf_local Σ Γ) :
+  direct_inference_with_trace_correct Γ (T.tConst kn inst) (direct_leaf_origin (T.tConst kn inst))
     (direct_constant declarations valid_instance kn inst).
 Proof.
   unfold direct_constant.
@@ -1202,15 +1338,21 @@ Proof.
       destruct (valid_instance cb.(cst_universes) inst) eqn:valid.
       * eexists (Some _). split; [apply hasdef_ret|]. apply sq.
         exists (tConst kn inst), (subst_instance inst cb.(cst_type)).
-        split; [split; [|reflexivity]|apply trans_subst_instance].
-        eapply type_Const; [exact wfΓ| |now apply (proj1 (valid_instance_spec _ _))].
-        apply declared_constant_from_gen. exact declared.
+        split; [split; [split; [|reflexivity]|apply trans_subst_instance]|].
+        -- eapply type_Const; [exact wfΓ| |now apply (proj1 (valid_instance_spec _ _))].
+           apply declared_constant_from_gen. exact declared.
+        -- constructor. now apply declared_constant_from_gen.
       * exists None. split; [apply hasdef_ret|exact I].
     + cbn [trans_global_decl] in erased.
       destruct (trans_minductive_body kn md); discriminate.
   - exists None. split; [apply hasdef_ret|exact I].
   - exists None. split; [apply hasdef_ret|exact I].
 Qed.
+
+Lemma direct_constant_correct Γ kn inst (wfΓ : wf_local Σ Γ) :
+  direct_inference_correct Γ (T.tConst kn inst)
+    (direct_constant declarations valid_instance kn inst).
+Proof. exact (direct_inference_forget_trace _ _ _ _ (direct_constant_with_trace_correct Γ kn inst wfΓ)). Qed.
 
 
 Lemma direct_constant_complete kn inst cb
@@ -1240,9 +1382,9 @@ Proof. destruct f; cbn; intros; congruence. Qed.
 
 (** One induction proves both definedness on arbitrary raw input and
     soundness of success. The context is certified, but the input term is not. *)
-Lemma direct_nat_literal_correct Γ ind value (wfΓ : wf_local Σ Γ) :
- direct_inference_correct Γ (T.tNat ind value)
-   (p_ret (template_nat_literal_type declarations ind)).
+Lemma direct_nat_literal_with_trace_correct Γ ind value (wfΓ : wf_local Σ Γ) :
+ direct_inference_with_trace_correct Γ (T.tNat ind value) (direct_leaf_origin (T.tNat ind value))
+    (p_ret (template_nat_literal_type declarations ind)).
 Proof.
  destruct ind as [key member]. unfold template_nat_literal_type;cbn [inductive_ind inductive_mind].
  destruct (Nat.eqb member 0) eqn:index;
@@ -1259,16 +1401,29 @@ Proof.
    now injection erased as <-. }
  exists (Some (T.tInd (mkInd key 0) [])). split;[apply hasdef_ret|].
  apply sq. exists (tNat (mkInd key 0) value),(tInd (mkInd key 0) [] []).
- split;[split;[|reflexivity]|reflexivity].
+ split; [split; [split; [|reflexivity]|reflexivity]|constructor].
  eapply type_Nat with (view := literal_rule_view_recover key md raw
    (PCUICNatLiteralViewBridge.literal_recovery_guard_typed wfΣ hNorm hInj key md declared) block valid);
    first [eassumption|now apply wf_local_c_of_wf_local].
 Qed.
 
-Lemma direct_string_literal_correct Γ n p x known inferred (wfΓ : wf_local Σ Γ)
+Lemma direct_nat_literal_correct Γ ind value (wfΓ : wf_local Σ Γ) :
+ direct_inference_correct Γ (T.tNat ind value)
+   (p_ret (template_nat_literal_type declarations ind)).
+Proof. exact (direct_inference_forget_trace _ _ _ _ (direct_nat_literal_with_trace_correct Γ ind value wfΓ)). Qed.
+
+Lemma direct_string_literal_with_trace_correct Γ n p x known inferred (wfΓ : wf_local Σ Γ)
     (known_sound : forall ind, known ind = true -> registered_inductive Σ.1 ind = true)
-    (correct : direct_inference_correct Γ x inferred) :
-  direct_inference_correct Γ (T.tStr n p x) (direct_string_literal n p x known inferred).
+    (trace : term -> term -> Type)
+    (correct : direct_inference_with_trace_correct Γ x trace inferred) :
+  exists result, direct_string_literal n p x known inferred ↦ result /\
+    match result with
+    | None => True
+    | Some R => ∥ ∑ t T0,
+        ((Σ ⨾ Γ ⊢ tStr n p t : PCUICEraseAnnotations.string_type n) *
+        (trans (tStr n p t) = T.tStr n p x) *
+        (trans (PCUICEraseAnnotations.string_type n) = R)) * trace t T0 ∥
+    end.
 Proof.
   unfold direct_string_literal.
   destruct (TemplateSyntaxEquality.eqb_template_term_spec x (T.string_expansion n p)) as [hx|];
@@ -1289,18 +1444,30 @@ Proof.
   { eapply direct_bind_some; [exact computed|]. cbv beta. rw hA0. apply hasdef_ret. }
   destruct (TemplateSyntaxEquality.eqb_template_term_spec A (T.tInd n.(sn_string) [])) as [hA|];
     [|discriminate hA0].
-  destruct sound as [[t [T0 [[typed erased] type_erased]]]]. rw hA in type_erased.
+  destruct sound as [[t [T0 [[[typed erased] type_erased] traced]]]]. rw hA in type_erased.
   destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [s sorted].
   assert (decomposed : AstUtils.decompose_app (trans T0) = (T.tInd n.(sn_string) [], [])).
   { rw type_erased. reflexivity. }
   destruct (TemplateConversionSimulation.template_trans_inductive_typed wfΣ hInj hNorm typed sorted decomposed)
     as [args [s' [[ea ty] _]]].
   destruct args; [|discriminate]. apply sq.
-  exists (tStr n p t), (PCUICEraseAnnotations.string_type n).
-  split; [split|reflexivity].
+  exists t, T0.
+  split; [split; [split|reflexivity]|exact traced].
   - eapply type_Str; [exact ty|exact registered|].
     apply trans_string_shape_inv. rw erased. exact hx.
   - cbn [trans]. rw erased. reflexivity.
+Qed.
+
+
+Lemma direct_string_literal_correct Γ n p x known inferred (wfΓ : wf_local Σ Γ)
+    (known_sound : forall ind, known ind = true -> registered_inductive Σ.1 ind = true)
+    (correct : direct_inference_correct Γ x inferred) :
+  direct_inference_correct Γ (T.tStr n p x) (direct_string_literal n p x known inferred).
+Proof.
+  destruct (direct_string_literal_with_trace_correct Γ n p x known inferred wfΓ known_sound _
+    (direct_inference_trivial_trace Γ x inferred correct))
+    as [[R|] [computed sound]]; eexists; split; [exact computed| |exact computed|exact I].
+  destruct sound as [[t [T0 [evidence _]]]]. apply sq. now exists (tStr n p t), (PCUICEraseAnnotations.string_type n).
 Qed.
 
 Theorem template_direct_infer_correct raw : forall Γ,
@@ -1782,6 +1949,28 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
     (valid_instance_spec : forall univs u,
       valid_instance univs u = true <-> consistent_instance_ext Σ univs u).
 
+(** An expanded global head uses the annotated telescope of the actual
+    declaration, including its local definitions. *)
+Inductive direct_global_eta_trace : Ast.term -> term -> term -> Type :=
+| direct_eta_ind ind inst md id :
+    declared_inductive Σ ind md id ->
+    consistent_instance_ext Σ md.(ind_universes) inst ->
+    let Δ := ind_telescope md id inst in
+    let A := tSort id.(ind_sort)@[inst] in
+    let s := Sort.super id.(ind_sort)@[inst] in
+    direct_global_eta_trace (Ast.tInd ind inst)
+      (it_mkLambda_or_LetIn Δ A s (tInd ind inst (to_extended_list Δ)))
+      (it_type_of_lambda_or_LetIn Δ (A, s)).1
+| direct_eta_cstr ind k inst md id cd :
+    declared_constructor Σ (ind, k) md id cd ->
+    consistent_instance_ext Σ md.(ind_universes) inst ->
+    let Δ := cstr_telescope ind md cd inst in
+    let A := cstr_node_type ind md cd inst (to_extended_list Δ) in
+    let s := id.(ind_sort)@[inst] in
+    direct_global_eta_trace (Ast.tConstruct ind k inst)
+      (it_mkLambda_or_LetIn Δ A s (tConstruct ind k inst (to_extended_list Δ)))
+      (it_type_of_lambda_or_LetIn Δ (A, s)).1.
+
 Lemma direct_inductive_head_sound Γ ind inst md id rmd rid
     (wfΓ : wf_local Σ Γ) (declared : declared_inductive Σ ind md id)
     (consistent : consistent_instance_ext Σ md.(ind_universes) inst)
@@ -1807,15 +1996,15 @@ Proof.
   - apply adapt_ind_eta. exact (declared_inductive_telescope_closed wfΣ ind md id inst declared).
 Qed.
 
-Lemma direct_constructor_head_sound Γ ind k inst md id cd rmd
+Lemma direct_constructor_head_with_trace_sound Γ ind k inst md id cd rmd
     (wfΓ : wf_local Σ Γ) (declared : declared_constructor Σ (ind, k) md id cd)
     (consistent : consistent_instance_ext Σ md.(ind_universes) inst)
     (block : trans_minductive_body ind.(inductive_mind) md = Some rmd) :
   let result := direct_constructor_head rmd
     (trans_constructor_body ind.(inductive_mind) #|md.(ind_bodies)| #|md.(ind_params)|
       (Instance.of_level_instance (abstract_instance md.(ind_universes))) cd) ind k inst in
-  ∥ ∑ t A, (Σ ⨾ Γ ⊢ t : A) * template_adaptation (Ast.tConstruct ind k inst) (trans t) *
-      (trans t = result.1) * (trans A = result.2) ∥.
+  ∥ ∑ t A, ((Σ ⨾ Γ ⊢ t : A) * template_adaptation (Ast.tConstruct ind k inst) (trans t) *
+      (trans t = result.1) * (trans A = result.2)) * direct_global_eta_trace (Ast.tConstruct ind k inst) t A ∥.
 Proof.
   pose proof (boundary := conv_boundary_cstr_telescope (wfΣ := wfΣ) wfΓ declared consistent).
   pose proof (closed := conv_boundary_cstr_telescope (wfΣ := wfΣ) (Γ := [])
@@ -1828,14 +2017,29 @@ Proof.
   - apply (type_annotated_lambda (wfΣ := wfΣ)); [|exact sorted].
     eapply type_Construct; [exact boundary|..]; eassumption.
   - apply adapt_construct_eta. exact (declared_constructor_telescope_closed wfΣ ind k md id cd inst declared).
+  - eapply direct_eta_cstr; eassumption.
 Qed.
 
-Lemma direct_signature_head_sound Γ ind inst md id
+Lemma direct_constructor_head_sound Γ ind k inst md id cd rmd
+    (wfΓ : wf_local Σ Γ) (declared : declared_constructor Σ (ind, k) md id cd)
+    (consistent : consistent_instance_ext Σ md.(ind_universes) inst)
+    (block : trans_minductive_body ind.(inductive_mind) md = Some rmd) :
+  let result := direct_constructor_head rmd
+    (trans_constructor_body ind.(inductive_mind) #|md.(ind_bodies)| #|md.(ind_params)|
+      (Instance.of_level_instance (abstract_instance md.(ind_universes))) cd) ind k inst in
+  ∥ ∑ t A, (Σ ⨾ Γ ⊢ t : A) * template_adaptation (Ast.tConstruct ind k inst) (trans t) *
+      (trans t = result.1) * (trans A = result.2) ∥.
+Proof.
+  destruct (direct_constructor_head_with_trace_sound Γ ind k inst md id cd rmd wfΓ declared consistent block) as [[t [A [evidence _]]]].
+  apply sq. now exists t, A.
+Qed.
+
+Lemma direct_signature_head_with_trace_sound Γ ind inst md id
     (wfΓ : wf_local Σ Γ) (declared : declared_inductive Σ ind md id)
     (consistent : consistent_instance_ext Σ md.(ind_universes) inst) :
   let result := direct_signature_head (trans_mutual_signature md) (trans_inductive_signature id) ind inst in
-  ∥ ∑ t A, (Σ ⨾ Γ ⊢ t : A) * template_adaptation (Ast.tInd ind inst) (trans t) *
-      (trans t = result.1) * (trans A = result.2) ∥.
+  ∥ ∑ t A, ((Σ ⨾ Γ ⊢ t : A) * template_adaptation (Ast.tInd ind inst) (trans t) *
+      (trans t = result.1) * (trans A = result.2)) * direct_global_eta_trace (Ast.tInd ind inst) t A ∥.
 Proof.
   pose (Δ := ind_telescope md id inst).
   pose proof (boundary := conv_boundary_ind_telescope (wfΣ := wfΣ) wfΓ declared consistent).
@@ -1849,13 +2053,25 @@ Proof.
     + eapply type_Ind; [exact boundary.1|exact declared|exact consistent|exact args].
     + apply type_Sort; exact boundary.1 || exact boundary.2.
   - apply adapt_ind_eta. exact (declared_inductive_telescope_closed wfΣ ind md id inst declared).
+  - eapply direct_eta_ind; eassumption.
+Qed.
+
+Lemma direct_signature_head_sound Γ ind inst md id
+    (wfΓ : wf_local Σ Γ) (declared : declared_inductive Σ ind md id)
+    (consistent : consistent_instance_ext Σ md.(ind_universes) inst) :
+  let result := direct_signature_head (trans_mutual_signature md) (trans_inductive_signature id) ind inst in
+  ∥ ∑ t A, (Σ ⨾ Γ ⊢ t : A) * template_adaptation (Ast.tInd ind inst) (trans t) *
+      (trans t = result.1) * (trans A = result.2) ∥.
+Proof.
+  destruct (direct_signature_head_with_trace_sound Γ ind inst md id wfΓ declared consistent) as [[t [A [evidence _]]]].
+  apply sq. now exists t, A.
 Qed.
 
 
-Theorem direct_global_head_sound Γ raw view A (wfΓ : wf_local Σ Γ) :
+Theorem direct_global_head_with_trace_sound Γ raw view A (wfΓ : wf_local Σ Γ) :
   direct_global_head declarations valid_instance raw = Some (view, A) ->
-  ∥ ∑ t T, (Σ ⨾ Γ ⊢ t : T) * template_adaptation raw (trans t) *
-      (trans t = view) * (trans T = A) ∥.
+  ∥ ∑ t T, ((Σ ⨾ Γ ⊢ t : T) * template_adaptation raw (trans t) *
+      (trans t = view) * (trans T = A)) * direct_global_eta_trace raw t T ∥.
 Proof.
   destruct raw; cbn [direct_global_head]; try discriminate.
   - destruct (@direct_signature_lookup declarations signatures ind) as [[sm sb]|] eqn:lookup;
@@ -1864,7 +2080,7 @@ Proof.
     intro accepted. inversion accepted; subst view A.
     destruct (@direct_signature_reflection cf Σ declarations signatures translated _ _ _ lookup)
       as [md [id [declared [-> ->]]]].
-    exact (direct_signature_head_sound _ _ _ _ _ wfΓ declared
+    exact (direct_signature_head_with_trace_sound _ _ _ _ _ wfΓ declared
       (proj1 (valid_instance_spec _ _) valid)).
   - destruct (template_constructor declarations ind idx) as [[md cd]|] eqn:lookup; [|discriminate].
     destruct (valid_instance md.(Ast.Env.ind_universes) u) eqn:valid; [|discriminate].
@@ -1872,8 +2088,17 @@ Proof.
     destruct (direct_constructor_lookup translated _ _ _ _ lookup)
       as [md' [id' [cd' [[declared block] body]]]].
     rw (direct_translated_universes _ _ _ block) in valid. rw -body.
-    exact (direct_constructor_head_sound _ _ _ _ _ _ _ _ wfΓ declared
+    exact (direct_constructor_head_with_trace_sound _ _ _ _ _ _ _ _ wfΓ declared
       (proj1 (valid_instance_spec _ _) valid) block).
+Qed.
+
+Theorem direct_global_head_sound Γ raw view A (wfΓ : wf_local Σ Γ) :
+  direct_global_head declarations valid_instance raw = Some (view, A) ->
+  ∥ ∑ t T, (Σ ⨾ Γ ⊢ t : T) * template_adaptation raw (trans t) *
+      (trans t = view) * (trans T = A) ∥.
+Proof.
+  intros accepted. destruct (direct_global_head_with_trace_sound Γ raw view A wfΓ accepted)
+    as [[t [T [evidence _]]]]. apply sq. now exists t, T.
 Qed.
 End Correctness.
 
@@ -1925,16 +2150,25 @@ Proof.
   exact (direct_global_head_adaptation raw (view, A) computed).
 Qed.
 
+Lemma direct_global_head_with_trace_correct Γ raw (wfΓ : wf_local Σ Γ) :
+  direct_inference_with_trace_correct (Σ := Σ) Γ (direct_global_view declarations valid_instance raw)
+    (direct_global_eta_trace (Σ := Σ) raw) (p_ret (option_map snd (direct_global_head declarations valid_instance raw))).
+Proof.
+  unfold direct_global_view. destruct (direct_global_head _ _ raw) as [[view A]|] eqn:computed.
+  - exists (Some A). split; [apply hasdef_ret|].
+    destruct (direct_global_head_with_trace_sound wfΣ translated valid_instance valid_instance_spec
+      Γ raw view A wfΓ computed) as [[t [T [[[[typed adapted] erased] erasedT] trace]]]].
+    apply sq. exists t, T. exact (((typed, erased), erasedT), trace).
+  - exists None. split; [apply hasdef_ret|exact I].
+Qed.
+
 Lemma direct_global_head_correct Γ raw (wfΓ : wf_local Σ Γ) :
   direct_inference_correct (Σ := Σ) Γ (direct_global_view declarations valid_instance raw)
     (p_ret (option_map snd (direct_global_head declarations valid_instance raw))).
 Proof.
-  unfold direct_global_view. destruct (direct_global_head _ _ raw) as [[view A]|] eqn:computed.
-  - exists (Some A). split; [apply hasdef_ret|].
-    destruct (direct_global_head_sound wfΣ translated valid_instance valid_instance_spec
-      Γ raw view A wfΓ computed) as [[t [T [[[typed adapted] erased] erasedT]]]].
-    apply sq. exists t, T. now split; [split|].
-  - exists None. split; [apply hasdef_ret|exact I].
+  destruct (direct_global_head_with_trace_correct Γ raw wfΓ) as [[A|] [computed sound]];
+    eexists; split; [exact computed| |exact computed|exact I].
+  destruct sound as [[t [T [evidence _]]]]. apply sq. now exists t, T.
 Qed.
 
 Lemma direct_global_inductive_complete ind inst md id
