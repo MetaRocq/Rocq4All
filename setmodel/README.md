@@ -392,6 +392,22 @@ exactly empty retroknowledge, `wf_ext` (`wf` for the environment model) at
 `s`; there is no positivity or guard-law hypothesis and no structural
 `bottom` part.
 
+The [semantic guard interface](theories/SetModelGuardSpecification.v)
+makes the same constant interpretation available to guard proofs and
+to typing and conversion. The field `guard_environment.ge_ind` identifies the
+interpretation of an informative inductive with its semantic definition
+for fitting parameters. This lets a guard proof construct an inhabitant
+using a constructor. The field `guard_environment.ge_constants`
+provides constant types, defining equations and quotient semantics.
+The field `ge_small` supplies constructor telescope smallness.
+Together with `ge_ind` and `ind_sem_sorted`, it gives the carrier's
+sort membership before any recursive assignment is available.
+[ModelGlobal](theories/Inductive/ModelGlobal.v) obtains this record
+from the completed model and also constructs it for the temporary
+arities used while checking inductive declarations. The
+[alias regression](../guard/Nested/Regressions/ScopedDescentBoundary.v)
+shows why the definition equation matters for fixpoint signatures.
+
 [NestedProduction](../guard/Nested/Instance/NestedProduction.v) applies the
 same production interface to `pcuic_lean_guard`. It provides
 `nested_env_model_production`, `nested_typing_model_production`,
@@ -412,6 +428,20 @@ the [existing model proof](../guard/Nested/Instance/NestedListGuardDirect.v)
 uses the completed inductive model to obtain induction on the elements
 of the list. The corresponding `spines = false` result for these policies
 remains open.
+
+[ReadbackSolves](../guard/Nested/Instance/ReadbackSolves.v) provides
+`original_recursor_solves` for the executable `RecursorView.checker`
+with `spines = true` and the model's `em_hyp` principle.
+[RecursorStructural](../guard/Nested/Instance/RecursorStructural.v)
+uses the case shapes of the inspected block together with the original
+body typing. In [ModelFixType](theories/Inductive/ModelFixType.v),
+`structural_steps` supplies locality and result membership on partial
+assignments. The lemma `fix_ok_original` uses membership excluded
+middle to extend a partial table while keeping every typed answer.
+For independent blocks and inspected structural or unary match cases,
+`original_recursor_fix` needs no assumption on unrelated constructor fields.
+The full `spines = false` case and the general `ScopedDescent.policy`
+fixpoint proof remain open.
 
 `Instances.replay` also requires `GuardCheckerCorrect` for the chosen
 hint policy. The tests `erased_replay_not_correct`,
@@ -1676,6 +1706,16 @@ entirely. `ListWalk.recognize` parses the callback and compares the rebuilt
 block with the input, including annotations. It permits a recursive argument
 to name any of the three callback binders. `CallbackGuard.checked_block`
 proves the guard restricts every such read to the head.
+
+For the original scoped guard, `ScopedExamples.tree_solution_stable`
+constructs a unique solution and a per-input bound for iteration from
+typed tables. It derives a finite representation from mutual induction
+and proves semantic membership in the separately declared list type.
+`ScopedExamples.data_solution` transfers this result through scoped
+transformations for computational inductive outputs. The
+[guard proof overview](../guard/README.md#fixpoint-solutions-in-the-set-model)
+describes the remaining premises of the general iteration and trace
+theorems.
 
 `recognized_semantics` takes successful global translation, recognition
 and the full Template recursive guard decision under the environment and

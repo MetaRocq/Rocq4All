@@ -22,6 +22,7 @@ theories/Legacy/Pipeline/ModelNested.v
 theories/Legacy/Pipeline/ModelNestedRose.v
 theories/Core/ModelPCUICLemmas.v
 theories/Core/ModelInterp.v
+theories/Core/ModelNameless.v
 theories/Core/ModelTelescope.v
 theories/Legacy/Pipeline/ModelNestedUniformTelescope.v
 theories/Legacy/Pipeline/ModelNestedParameterLets.v
@@ -422,6 +423,7 @@ theories/Legacy/NestedEnvConsistency.v
 ../guard/Nested/Instance/ListMethodDirect.v
 ../guard/Nested/Instance/NestedListGuardDirect.v
 ../guard/Nested/Instance/NestedProduction.v
+../guard/Nested/Instance/ScopedFold.v
 ../guard/Nested/Instance/NestedListSem.v
 ../guard/Nested/Instance/NestedMatchesDirect.v
 ../guard/Nested/Model/Nonrecursive.v
@@ -429,6 +431,10 @@ theories/Legacy/NestedEnvConsistency.v
 ../guard/Nested/Model/NestedCertificate.v
 ../guard/Nested/Model/AutomaticNested.v
 ../guard/Nested/Instance/NestedPlain.v
+../guard/Nested/Instance/UnaryDescent.v
+../guard/Nested/Instance/ScopedIndependence.v
+../guard/Nested/Instance/RecursorStructural.v
+../guard/Nested/Instance/ReadbackSolves.v
 ../guard/Nested/Model/AmbientMethods.v
 ../guard/Nested/Model/CandidateTyping.v
 ../guard/Nested/Model/NestedReadback.v
@@ -442,6 +448,11 @@ theories/Legacy/NestedEnvConsistency.v
 ../guard/Nested/Model/ReadbackPipeline.v
 ../guard/Nested/Model/MultipleBlocks.v
 ../guard/Nested/Model/ModelGuardedCalls.v
+../guard/Nested/Instance/ScopedFoldTrace.v
+../guard/Nested/Instance/ScopedCover.v
+../guard/Nested/Instance/ScopedTransport.v
+../guard/Nested/Instance/ScopedIteration.v
+../guard/Nested/Instance/ScopedFoldInversion.v
 ../guard/Nested/Model/ModelMutualGuard.v
 ../guard/Nested/Model/ModelNestedFix.v
 ../guard/Nested/Model/ModelNestedListFix.v

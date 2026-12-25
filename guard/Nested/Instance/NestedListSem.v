@@ -7,7 +7,7 @@ From MetaRocq.PCUIC Require Import PCUICGuardSpecification PCUICPositivityDefaul
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICNestedListGuard.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ConsistencySpec.
 From MetaRocq.SetModel Require Import NestedDirectConsistency NestedGuardDirect NestedProduction.
-From MetaRocq.SetModel Require Import ModelSpine ModelCaseAcc NestedFixedPoint ModelNestedFix.
+From MetaRocq.SetModel Require Import ScopedFold ModelSpine ModelCaseAcc NestedFixedPoint ModelNestedFix.
 
 (** * Semantics of the guard for recursion through [list] (run 294)
 
@@ -19,7 +19,9 @@ From MetaRocq.SetModel Require Import ModelSpine ModelCaseAcc NestedFixedPoint M
     the interpretation ([repl_interp]). *)
 
 Module NestedListSemCore (Import Z : IZFU) (Import C : ChoiceOp Z).
-Include NestedProduction.NestedProductionCore Z C.
+Module Base := NestedProduction.NestedProductionCore Z C.
+Include Base.
+Module Fold := ScopedFold.ScopedFold Z Base.
 Include ModelSpine.ModelSpineF Z.
 
 Lemma is_call_rel f a u w : NestedListGuard.is_call f a u w = true -> u = tRel f /\ w = tRel a.
@@ -95,74 +97,10 @@ Lemma list_model_shape {cf : checker_flags} Σ (m : env_model Σ) ind mdecl u v 
   exS (list ZFSet) (fun l => x ≡ spine l ∧ all_in (fun a => a ∈ X) l) ∧
   (forall b xs, x ≡ cons_value b xs -> xs ∈ (genv_of Σ.(declarations)).(g_ind) ind u v [X]).
 Proof.
-  destruct ind as [kn j]. intros hsh hl hu hx. cbn in hl.
-  enough (hB : Box (exS (list ZFSet) (fun l => x ≡ spine l ∧ all_in (fun a => a ∈ X) l) ∧
-    (forall b xs, x ≡ cons_value b xs -> xs ∈ (genv_of Σ.(declarations)).(g_ind) {| inductive_mind := kn; inductive_ind := j |} u v [X]))) by (destruct hB as [hB]; exact hB).
-  have hd : declared_minductive Σ kn mdecl by exact (lookup_global_In' _ _ _ hl).
-  unfold list_shapedb in hsh. cbn in hsh. rw hl in hsh.
-  move/andP: hsh => [/andP [/andP [/andP [hj hnp] hpl] hnl] hb].
-  apply eqb_eq in hj, hnp. subst j.
-  destruct (ind_bodies mdecl) as [|b [|]] eqn:hbs; try discriminate.
-  destruct (ind_ctors b) as [|cn [|cc [|]]] eqn:hcs; try discriminate.
-  move/andP: hb => [/andP [/andP [/andP [/andP [ha0 ha2] hn0] hc2] hca] hpb].
-  destruct (ind_params mdecl) as [|d0 [|]] eqn:hps; try discriminate.
-  
-  destruct (cstr_args cc) as [|dl [|da [|]]] eqn:hcc; try discriminate.
-  destruct (cstr_args cn) eqn:hcn; try discriminate.
-  unfold cons_argsb in hca. move/andP: hca => [hta htl].
-  unfold plain_blockb in hpb. cbn in hpb. rw hl hbs in hpb. cbn in hpb.
-  move/and3P: hpb => [_ /andP [hprop _] hlets]. rw hcs in hlets. cbn in hlets.
-  rw hcc in hlets. cbn in hlets. move/andP: hlets => [_ hlc].
-  have nolet : forall c d, no_letsb c = true -> In d c -> d.(decl_body) = None.
-  { intros c d hc hin. unfold no_letsb in hc. move/forallb_forall: hc => hc.
-    move: (hc d hin). destruct (decl_body d); [discriminate|reflexivity]. }
-  have hdl : dl.(decl_body) = None.
-  { move: hlc. destruct (decl_body dl), (decl_body da); cbn; try discriminate. auto. }
-  have hda : da.(decl_body) = None.
-  { move: hlc. destruct (decl_body dl), (decl_body da); cbn; try discriminate. auto. }
-  have hd0 : d0.(decl_body) = None by (move: hnl; unfold no_letsb; cbn; destruct (decl_body d0); cbn; try discriminate; auto).
-  pose (P := fun (j : nat) (a : list ZFSet) (y : ZFSet) =>
-    exS (list ZFSet) (fun l => y ≡ spine l ∧ all_in (fun z => z ∈ nth 0 a ∅) l) ∧
-    (forall b xs, y ≡ cons_value b xs -> xs ∈ (genv_of Σ.(declarations)).(g_ind) {| inductive_mind := kn; inductive_ind := 0 |} u v [nth 0 a ∅])).
-  refine (em_rec Σ m kn mdecl u v P hd hu _ 0 [X] x hx).
-  intros j' idecl k cdecl pv iv bs hj' hk hpv hpt hfit hih.
-  rw hbs in hj'. destruct j' as [|[]]; cbn in hj'; try discriminate. injection hj' as <-.
-  unfold ctor_fits in hfit. rw hk in hfit. destruct hfit as [hlen [hts _]].
-  destruct pv as [|p [|]]; cbn in hpv; try lia.
-  unfold ctor_val. rw (negbTE hprop).
-  rw hcs in hk. destruct k as [|[|k]]; cbn in hk; [| |destruct k; discriminate]; (have e := f_equal (fun o => match o with Some c => c | None => cdecl end) hk); cbn in e; destruct e; clear hk.
-  - rw hcn in hlen. eapply eqS_nat_elim; [exact hlen|]. destruct bs; cbn; [|discriminate]. intros _.
-    refine (mkAndS _ _); [exists []; exact (mkAndS (eqS_refl _) ttS)|].
-    intros b' xs h. have h0 := tag_inj _ _ (fstS (pair_inj (tag 0) (enc []) (tag 1) (enc [b'; xs]) h)).
-    eapply eqS_nat_elim; [exact h0|]. discriminate.
-  - rw hcc in hlen. eapply eqS_nat_elim; [exact hlen|].
-    cbn; rw hdl hda; cbn. destruct bs as [|b0 [|b1 []]]; cbn; try discriminate. intros _.
-    move: hts hih. unfold ctel. rw hcc. cbn. rw hda hdl. cbn.
-    have hta2 : decl_type da = tRel 0 by apply/eqb_eq. rw hta2.
-    destruct (decl_type dl) eqn:htdl; try discriminate.
-    destruct args as [|[] [|]]; try discriminate; destruct n as [|[|]]; try discriminate.
-    have hi : ind = {| inductive_mind := kn; inductive_ind := 0 |} by apply/eqb_eq. subst ind.
-    have hu0 : ui = abstract_ind_instance mdecl.
-    { refine (em_recarg Σ m {| inductive_mind := kn; inductive_ind := 0 |} mdecl b 1 cc 0 dl [] _ ui [tRel 1] sProp _ _ _ hdl _ eq_refl).
-      - split; [exact hd|cbn; rw hbs; reflexivity].
-      - rw hcs; reflexivity.
-      - rw hcc; reflexivity.
-      - rw htdl; reflexivity. }
-    subst ui.
-    assert (hpe : forall i, penv (genv_of (declarations Σ)) (PCUICUnivSubstitutionConv.subst_instance_valuation u v) mdecl [p] i ≡ scons p junk i).
-    { intros i. unfold penv, ptel. rw hps. cbn. rw hd0. cbn. reflexivity. }
-    cbn. intros [hb0 [hb1 _]] hih.
-    have hp0 := hpe 0. cbn in hp0. have hb0' : b0 ∈ p := transpS (fun z => b0 ∈ z) hp0 hb0.
-    have hb1a := transpS (fun z => b1 ∈ (genv_of (declarations Σ)).(g_ind) {| inductive_mind := kn; inductive_ind := 0 |} (abstract_ind_instance mdecl) (PCUICUnivSubstitutionConv.subst_instance_valuation u v) [z]) hp0 hb1.
-    assert (hb1' : b1 ∈ (genv_of (declarations Σ)).(g_ind) {| inductive_mind := kn; inductive_ind := 0 |} u v [p]).
-    { exact (transpS (fun z => b1 ∈ z) (g_ind_abstract _ (genv_of_ok _) mdecl u v _ [p] hu) hb1a). }
-    have hrec := hih 0 dl [] {| inductive_mind := kn; inductive_ind := 0 |} (abstract_ind_instance mdecl) [tRel 1] sProp ltac:(rw hcc; reflexivity) hdl ltac:(rw htdl; reflexivity) eq_refl ∅ empty_in_oneS.
-    cbn in hrec.
-    destruct (hrec (transpS (fun z => b1 ∈ (genv_of (declarations Σ)).(g_ind) {| inductive_mind := kn; inductive_ind := 0 |} u v [z]) (sym hp0) hb1')) as [[l [e hl']] _].
-    refine (mkAndS _ _); [|intros b' xs h; exact (transpS (fun z => z ∈ (genv_of (declarations Σ)).(g_ind) {| inductive_mind := kn; inductive_ind := 0 |} u v [p]) (fequal (fun l => nth 1 l ∅) (enc_inj [b0; b1] [b'; xs] eq_refl (sndS (pair_inj _ _ _ _ h)))) hb1')].
-    exists (b0 :: l). refine (mkAndS _ _).
-    + exact (transpS (fun z => cons_value b0 b1 ≡ cons_value b0 z) e (eqS_refl _)).
-    + refine (mkAndS hb0' _). exact (transpS (fun z => all_in (fun a => a ∈ z) l) hp0 hl').
+  intros shape lookup size.
+  exact (Fold.list_representation Σ _ (genv_of_ok _) ind mdecl u v X x
+    (fun P decl => em_rec Σ m _ mdecl u v P decl size)
+    (em_recarg Σ m) shape lookup size).
 Qed.
 
 Lemma list_model_spine {cf : checker_flags} Σ (m : env_model Σ) ind mdecl u v X x :

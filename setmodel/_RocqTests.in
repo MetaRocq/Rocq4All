@@ -79,6 +79,8 @@ tests/Legacy/NestedRepeatedSpecializationTests.v
 ../guard/Nested/Regressions/MultipleBlocksTests.v
 ../guard/Nested/Regressions/NestedReadbackTests.v
 ../guard/Nested/Regressions/ReadbackEnvironmentTests.v
+../guard/Nested/Regressions/ReadbackSolvesTests.v
+../guard/Nested/Regressions/ScopedDescentBoundary.v
 ../guard/Nested/Regressions/RegistryBoundary.v
 ../guard/Nested/Tests/ModelListCallback.v
 ../guard/Nested/Tests/ModelMutualGuardTests.v
