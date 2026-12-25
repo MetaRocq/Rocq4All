@@ -28,7 +28,7 @@ From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateStag
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SetModel Require Import NestedMvpElabTests.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ConsistencySpec SupportedDec.
-From MetaRocq.SetModel Require Import NestedGuardDirect NestedListGuardDirect NestedPlain.
+From MetaRocq.SetModel Require Import NestedGuardDirect NestedListGuardDirect NestedPlain RecursorView RecursorDirect.
 Import NestedListGuard.
 Local Open Scope bs_scope.
 
@@ -252,13 +252,57 @@ Example ordinary_structural :
 Proof. vm_compute. reflexivity. Qed.
 End AmbientMethod.
 
+(** Re-abstract the list field over an explicit method. Its body reads
+    the newly bound list, and the original recursive slot moves under
+    the extra binder. Contracting the method restores the size block. *)
+Definition wrap_list (d : def sort term) :=
+  map_def (@id term)
+    (fun body => match body with
+     | tLambda n s r A C (tCase ci p x [br]) =>
+       tLambda n s r A C (tCase ci p x
+         [mk_branch br.(bcontext)
+           (tApp (bn "_") sa Sort.type0 roses natT
+             (tLambda (bn "xs") sa Sort.type0 roses natT (lift 1 1 br.(bbody))) (tRel 0))])
+     | _ => body end) d.
+
+Definition saturated_size := size_with true sizes_def.
+
+Example wrapped_list_rules :
+  ListMethod.extra rsΣ [saturated_size] = false /\
+  ListMethod.extra rsΣ open_size = true /\
+  RecursorView.decision rsΣe [] [wrap_list (size_with true (sizes_with 5 0))] = false /\
+  RecursorView.block [wrap_list saturated_size] = [saturated_size] /\
+  RecursorView.decision rsΣe [] [wrap_list saturated_size] = true /\
+  @guard_obligations RecursorView.checker rsΣe [wrap_list saturated_size] =
+    nested_obligations [saturated_size] /\
+  RecursorView.block [wrap_list (size_by (tRel 3) false sizes_def)] = open_size /\
+  RecursorView.decision rsΣe [vass (bn "step") Sort.type0 (arr natT natT)]
+    [wrap_list (size_by (tRel 3) false sizes_def)] = true /\
+  @guard_obligations RecursorView.checker rsΣe [wrap_list (size_by (tRel 3) false sizes_def)] =
+    MethodStructural.obligations rsΣ open_size.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+Definition wrapped_cb : constant_body :=
+  {| cst_type := size_cb.(cst_type); cst_body := Some (tFix [wrap_list saturated_size] 0);
+     cst_universes := Monomorphic_ctx; cst_relevance := Relevant; cst_quot := None;
+     cst_height := 0; cst_abbrev := false; cst_opaque := false |}.
+Definition wrapped_top := [(size_kn, ConstantDecl wrapped_cb); (add_kn, ConstantDecl add_cb)].
+Definition wrapped_env := mk_global_env univs (List.app wrapped_top bottom) Retroknowledge.empty.
+Definition wrapped_ext : global_env_ext := (wrapped_env, Monomorphic_ctx).
+
+Example wrapped_guard_in_context :
+  let prefix := mk_global_env univs ((add_kn, ConstantDecl add_cb) :: bottom) Retroknowledge.empty in
+  RecursorView.decision (prefix, Monomorphic_ctx) [] [wrap_list saturated_size] = true.
+Proof. vm_compute. reflexivity. Qed.
+
 Lemma rs_axiom_free : axiom_free rs_bottom.
 Proof. apply axiom_freeb_spec. vm_compute. reflexivity. Qed.
 End RoseSizeData.
 
 Module RoseSizeGuardTests (Import Z : IZFU).
 Module ZC := NoChoice Z.
-Module Plain := NestedPlain.NestedPlain Z ZC.
+Module Direct := RecursorDirect.RecursorDirect Z ZC.
+Module Plain := Direct.S.P.
 Module Import N := Plain.D.
 Import RoseSizeData.
 
@@ -294,6 +338,20 @@ Proof.
   intros hbot hwf.
   exact (nested_structural_model rsΣe top bottom eq_refl eq_refl hbot rs_axiom_free
     rs_direct_okb rs_top_definitions hwf).
+Qed.
+
+(** The original guard supplies the model even though the plain-field
+    condition fails for [rose]. The definition in [wrapped_top] still
+    contains the explicit application. As above, typing is a premise. *)
+Theorem rose_size_recursor_model {cf : checker_flags} (em : em_hyp) :
+  @wf (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker rs_bottom ->
+  @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf RecursorView.checker wrapped_ext ->
+  env_model wrapped_env.
+Proof.
+  intros hbot hwf.
+  have defs : Forall is_definition wrapped_top by repeat constructor.
+  exact (Direct.original_recursor_model em wrapped_ext wrapped_top bottom eq_refl eq_refl hbot rs_axiom_free
+    rs_direct_okb defs hwf).
 Qed.
 
 Theorem rose_size_consistency {cf : checker_flags} na s t :

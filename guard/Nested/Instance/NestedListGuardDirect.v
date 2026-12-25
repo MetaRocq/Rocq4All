@@ -26,7 +26,7 @@ Import NestedListGuard.
     [list_nested_guard] over inductive blocks checked by the direct route.
 
     Run 308: [nested_list_semantics] is proved ([nested_list_semantics_holds],
-    from [nested_list_semantics_nil] and the side conditions [outer_sideb]
+    from [nested_list_steps_nil] and the side conditions [outer_sideb]
     of [nested_listb]), and the guard theorems at the end of the module no
     longer take it as a premise: see [design/R308-nested-guard-done.md]. *)
 
@@ -95,7 +95,7 @@ Proof.
   rw -e in hl. exact (list_shape_field_ne Σ lst mdecl i idecl k cdecl j dcl lst u' ind pi pars hsh hl hi hk hj ht).
 Qed.
 
-(** The guard premise of [nested_fix_sol_leaves] from [nested_blocks_mono]. *)
+(** The guard premise of [nested_steps_leaves] from [nested_blocks_mono]. *)
 Lemma nested_block_guard (Σ : global_env) φ (hu : on_global_univs Σ.(universes)) (hbm : nested_blocks_mono Σ)
     pre kn mdecl rest u :
   Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest -> ~ plain_positivity kn mdecl ->
@@ -137,7 +137,9 @@ Arguments ne_body {_ _ _ _ _ _} _ _ _ _ _.
     leaf's case-instance, so [inversion_tInd] gives a consistent instance. *)
 Lemma leaf_univs_of_prems {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) φ (m : env_model Σ) Γ d na sT sP T P na' s1 s2 A B ci p brs :
   nested_listb Σ [d] = true ->
-  @nested_evidence cf gc Σ φ Γ d ->
+  (forall ob, In ob (nested_obligations [d]) ->
+    on_obligation (Prop_local_conj (fun Δ t T => @typing cf gc (Σ, φ) Δ t T)
+      (PtyX (Σ, φ) (genv_of Σ.(declarations)))) Γ ob) ->
   d.(dtype) = tProd na sT sP T P ->
   d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs) ->
   leaf_univs (Σ, φ) brs.
@@ -154,7 +156,7 @@ Proof.
   { eexists. apply (nested_obligations_inner d na sT sP T P na' s1 s2 A B ci p brs br d' j hty hbd hbin hin).
     unfold inner_obligations. rw hty3 hbd'. right. left. reflexivity. }
   destruct hob as [t hob].
-  destruct (ne_obligations hp _ hob) as [_ [ht _]].
+  destruct (hp _ hob) as [_ [ht _]].
   cbn in ht.
   destruct (PCUICAlphaAdmissible.inversion_tProd ht) as [_ ht1].
   destruct (PCUICAlphaAdmissible.inversion_tProd ht1) as [_ ht2].
@@ -244,10 +246,12 @@ Proof.
       destruct (eqb_spec lst.(inductive_mind) kn); [contradiction|exact hfv].
 Qed.
 
-Theorem nested_list_semantics_nil {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) φ
+Theorem nested_list_steps_nil {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) φ
   (m : env_model Σ) (hpb : params_below Σ) (hu : on_global_univs Σ.(universes)) (hbm : nested_blocks_mono Σ) Γ d na sT sP T P na' s1 s2 A B ci p brs lst pu'
   (hn : nested_listb Σ [d] = true)
-  (hp : @nested_evidence cf gc Σ φ Γ d)
+  (hp : forall ob, In ob (nested_obligations [d]) ->
+    on_obligation (Prop_local_conj (fun Δ t T => @typing cf gc (Σ, φ) Δ t T)
+      (PtyX (Σ, φ) (genv_of Σ.(declarations)))) Γ ob)
   (hty : d.(dtype) = tProd na sT sP T P)
   (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs))
   (hpu0 : p.(puinst) = [])
@@ -263,8 +267,7 @@ Theorem nested_list_semantics_nil {cf : checker_flags} {gc : GuardChecker} (Σ :
                   = map (interp (genv_of Σ.(declarations)) v γ) p.(pparams))
   (hpuc : closedu_instance 0 pu') :
   Box (forall v γ, satisfies v (global_ext_constraints (Σ, φ)) -> sat_ctx (genv_of Σ.(declarations)) v γ Γ ->
-    exS (list ZFSet) (uniqueS (fix_sol #|[d]| (fix_tys (genv_of Σ.(declarations)) v γ [d])
-                                         (fix_bods (genv_of Σ.(declarations)) v γ [d])))).
+    list_steps (genv_of Σ.(declarations)) v γ d).
 Proof.
   have hlu := leaf_univs_of_prems Σ φ m Γ d na sT sP T P na' s1 s2 A B ci p brs hn hp hty hbd.
   have hd : outer_okb Σ d = true by (have h0 := hn; move/andP: h0 => [h0 _]; exact h0).
@@ -301,10 +304,10 @@ Proof.
                  (PCUICUnivSubstitutionConv.subst_instance_valuation p.(puinst) v)
     by (intros v; rw hpu0; exact (vagree_inst_nil v)).
   constructor. intros v γ hv hγ.
-  refine (nested_fix_sol_leaves (Σ, φ) m (fun Δ t T => @typing cf gc (Σ, φ) Δ t T) Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q pre rest _ mdecl idecl lst pu'
-    hg0 hnpars hpar G hGc hmG hd hty hbd hcod (ne_obligations hp) hv hγ hlu hdecl hnotin hlk eq_refl hidecl hnp hlets
+  refine (nested_steps_leaves (Σ, φ) m (fun Δ t T => @typing cf gc (Σ, φ) Δ t T) Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q pre rest _ mdecl idecl lst pu'
+    hg0 hnpars hpar G hGc hmG hd hty hbd hcod hp hv hγ hlu hdecl hnotin hlk eq_refl hidecl hnp hlets
     (hbrs mdecl idecl hlk hidecl) hL1 hnoocc (hG v hv) (hvag v) (hpars pre rest mdecl hdecl v γ hv hγ) hclo hlsh hpu
-    (ne_head hp v γ hv hγ) (ne_body hp v γ hv hγ) _).
+    _).
   intros k cdecl bs j dcl hk hx hj ht.
   subst T.
   assert (hia : inst_agree pu' pu' (PCUICUnivSubstitutionConv.subst_instance_valuation p.(puinst) v) v).
@@ -345,14 +348,17 @@ Proof.
   split; [|exact hx]. apply (in_map (fun br : branch term => leaves br.(bbody))). exact (nth_error_In _ _ hk).
 Qed.
 
-Lemma nested_evidence_solution {cf : checker_flags} {gc : GuardChecker}
+(** A successful check and the original obligation judgments suffice
+    for coverage, even when the kernel typed a different body. *)
+Lemma nested_obligation_steps {cf : checker_flags} {gc : GuardChecker}
     (Σ : global_env) φ (hm : env_model Σ) (hpb : params_below Σ)
     (hbm : nested_blocks_mono Σ) (hu : on_global_univs Σ.(universes)) Γ d
-    (hn : nested_listb Σ [d] = true) (hp : @nested_evidence cf gc Σ φ Γ d) :
+    (hn : nested_listb Σ [d] = true) (hp : forall ob, In ob (nested_obligations [d]) ->
+    on_obligation (Prop_local_conj (fun Δ t T => @typing cf gc (Σ, φ) Δ t T)
+      (PtyX (Σ, φ) (genv_of Σ.(declarations)))) Γ ob) :
   Box (forall v γ, satisfies v (global_ext_constraints (Σ, φ)) ->
     sat_ctx (genv_of Σ.(declarations)) v γ Γ ->
-    exS (list ZFSet) (uniqueS (fix_sol #|[d]| (fix_tys (genv_of Σ.(declarations)) v γ [d])
-      (fix_bods (genv_of Σ.(declarations)) v γ [d])))).
+    list_steps (genv_of Σ.(declarations)) v γ d).
 Proof.
   destruct (nested_listb_shape Σ [d] hn)
     as (d' & na & sT & sP & T & P & na' & s1 & s2 & A & B & ci & p & brs & eq & hd & hty & hbd).
@@ -367,7 +373,7 @@ Proof.
   { rw hld. intros x [<-|hx]; [reflexivity|exact (hLs x hx)]. }
   have hL0 : L0 = tInd ci'.(ci_ind) p'.(puinst) [T].
   { rw -(hall _ (leaf_doms_in brs k0 br0 _ hbk0 hin0)). cbn [fst fix_dom]. rw hty0. reflexivity. }
-  refine (nested_list_semantics_nil Σ φ hm hpb hu hbm Γ d na sT sP T P na' s1 s2 A B ci p brs
+  refine (nested_list_steps_nil Σ φ hm hpb hu hbm Γ d na sT sP T P na' s1 s2 A B ci p brs
     ci'.(ci_ind) p'.(puinst) hn hp hty hbd hpu0 _ _ _ _).
   - intros mdecl idecl hl hi k cdecl hk.
     have hn' := ctors_countb_inv Σ ci.(ci_ind) #|brs| mdecl idecl hcc hl hi.
@@ -379,6 +385,20 @@ Proof.
     rw -hL0 -(hall _ (leaf_doms_in brs k br _ hk hin)). cbn [fst fix_dom]. rw hty'. reflexivity.
   - intros. rw hpp. reflexivity.
   - rw hL0 in hcl. exact hcl.
+Qed.
+
+Lemma nested_evidence_solution {cf : checker_flags} {gc : GuardChecker}
+    (Σ : global_env) φ (hm : env_model Σ) (hpb : params_below Σ)
+    (hbm : nested_blocks_mono Σ) (hu : on_global_univs Σ.(universes)) Γ d
+    (hn : nested_listb Σ [d] = true) (hp : @nested_evidence cf gc Σ φ Γ d) :
+  Box (forall v γ, satisfies v (global_ext_constraints (Σ, φ)) ->
+    sat_ctx (genv_of Σ.(declarations)) v γ Γ ->
+    exS (list ZFSet) (uniqueS (fix_sol #|[d]| (fix_tys (genv_of Σ.(declarations)) v γ [d])
+      (fix_bods (genv_of Σ.(declarations)) v γ [d])))).
+Proof.
+  destruct (nested_obligation_steps Σ φ hm hpb hbm hu Γ d hn (ne_obligations hp)) as [steps].
+  constructor. intros v γ hv hγ. exact (list_steps_solution _ _ _ _ (steps v γ hv hγ)
+    (ne_head hp v γ hv hγ) (ne_body hp v γ hv hγ)).
 Qed.
 
 Theorem nested_list_semantics_holds {cf : checker_flags} : nested_list_semantics.

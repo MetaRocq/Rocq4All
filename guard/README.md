@@ -604,6 +604,22 @@ checks on the inspected block, and successful unary match checks on that
 block. The structural case uses `ListMethod.exclusive` to show that the
 list method rule cannot have overridden the structural obligations.
 
+[RecursorDirect.original_recursor_direct](Nested/Instance/RecursorDirect.v)
+proves `guard_solutions_at RecursorView.checker` in the direct model
+with membership excluded middle. It covers both nested list rules,
+including a branch whose original application contracts to an ambient
+method. The list obligations give a typed partial computation for the
+inspected branch. The proof uses its answers to complete partial
+tables, transfers agreement to the original branch, and gets result
+membership from typing the original body. It does not require the
+contracted block to be independently typable.
+
+[RoseSizeGuardTests](Nested/Tests/RoseSizeGuardTests.v) exercises both
+rules on `rose` with a `list rose` field. The regression checks the
+inspected blocks, decisions and obligations and rejects a call on the
+original tree. The model theorem assumes well-formedness of the
+inductive environment and of the complete environment.
+
 For independent blocks, joint inhabitation of the signatures is
 equivalent to existence of a unique solution. The checker supplies
 inhabitants by checking the lowered bodies outside the recursive
