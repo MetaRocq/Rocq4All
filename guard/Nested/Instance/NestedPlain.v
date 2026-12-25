@@ -97,11 +97,26 @@ Proof.
 Qed.
 
 Import ListMethod MethodStructural.
-Lemma method_rule :
-  @guard_obligations gc Σ mf = MethodStructural.obligations Σ.1 mf -> Sol.
+(** The selected block can be the view of a different typed block.
+    Only the original block has a body typing judgment. *)
+Lemma method_cases viewed :
+  @guard_obligations gc Σ mf = MethodStructural.obligations Σ.1 viewed ->
+  (FixShape.skeleton_accepted Σ.1 viewed = true /\
+   @guard_obligations gc Σ mf = FixShape.fix_obligation_list Σ.1 viewed) \/
+  (exists obs, NestedMatches.check (FixShape.lookup_ind Σ.1)
+     (map canonical_def viewed) = Some obs /\ @guard_obligations gc Σ mf = obs).
 Proof.
   intros eq. unfold MethodStructural.obligations in eq.
-  destruct (extra Σ.1 mf); [|exact (matches_rule eq)].
+  destruct (extra Σ.1 viewed).
+  2: { unfold OpenStructural.obligations in eq.
+       destruct (NestedStructural.accepts Σ.1 viewed).
+       - unfold NestedStructural.obligations in eq.
+         destruct (FixShape.skeleton_accepted Σ.1 viewed) eqn:ok; [now left|].
+         destruct (NestedStructural.annotated Σ.1 viewed) as [obs|] eqn:a; [|exact (False_rect _ (valid eq))].
+         destruct (NestedLookup.annotated_sound _ _ _ nd a) as [nested _].
+         exact (False_rect _ (no_list_field _ _ fields nested)).
+       - destruct (NestedMatches.check _ _) as [obs|] eqn:a; [right; now exists obs|].
+         exact (False_rect _ (valid eq)). }
   have good := valid.
   unfold local_env in eq.
   destruct project as [[s a]|]; [|contradiction]. cbn [RecursionSyntax.obind] in eq.
@@ -112,6 +127,14 @@ Proof.
   apply andb_prop in h as [_ ok].
   have real := valid_sealed _ _ b (NestedLookup.lift_block _ _ (NestedLookup.selected _ _ _ dep) nd _ ok).
   exact (False_rect _ (no_list_field _ _ fields real)).
+Qed.
+
+Lemma method_rule :
+  @guard_obligations gc Σ mf = MethodStructural.obligations Σ.1 mf -> Sol.
+Proof.
+  intro checks. destruct (method_cases mf checks) as [[_ eq]|[obs [a eq]]].
+  - exact (ordinary eq).
+  - exact (N.matches_solution Σ g env Γ mf hp obs a eq).
 Qed.
 End Solutions.
 

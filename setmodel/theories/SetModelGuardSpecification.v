@@ -21,13 +21,35 @@ Import L.
     while checking constructors against temporary arities. *)
 Record guard_environment {cf : checker_flags} (Σ : global_env_ext) (g : genv) : Type := {
   ge_ok : genv_ok g;
+  (** A fixpoint signature may unfold a global definition even when the
+      recursive context has no satisfying valuation. Supply the same
+      constant interpretation used by the typing and conversion proofs. *)
+  ge_constants : const_interp Σ g;
   ge_ctor : forall ind k mdecl idecl u v args, declared_inductive Σ ind mdecl idecl ->
     g.(g_ctor) ind k u v args ≡ ctor_sem mdecl idecl k u v args;
   ge_closed : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
     ind_closed (declared_name Σ) mdecl idecl;
+  (** The constructor telescopes are small in the declared sort.
+      Together with [ge_ind] this gives [ind_sem_sorted] even before
+      we have any values for the recursive variables. *)
+  ge_small : forall ind mdecl idecl k cdecl u v pv,
+    declared_inductive Σ ind mdecl idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u -> satisfies v (global_ext_constraints Σ) ->
+    Sort.is_propositional idecl.(ind_sort) = false ->
+    #|pv| = context_assumptions mdecl.(ind_params) ->
+    tsat g (subst_instance_valuation u v) (ptel mdecl) junk pv ->
+    tsmall g (subst_instance_valuation u v) (lvl (subst_instance_valuation u v) idecl.(ind_sort))
+      (ctel cdecl) (penv g (subst_instance_valuation u v) mdecl pv);
   ge_branch : forall ind k mdecl idecl u v pv iv cv, declared_inductive Σ ind mdecl idecl ->
     forall cdecl, nth_error idecl.(ind_ctors) k = Some cdecl ->
     g.(g_branch) ind k u v pv iv cv ≡ branch_sem g mdecl idecl k u v pv iv cv;
+  (** Constructing values requires the forward interpretation, even when
+      the recursive context has no satisfying valuation. *)
+  ge_ind : forall ind mdecl idecl u v args, declared_inductive Σ ind mdecl idecl ->
+    ind_informative idecl ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u -> satisfies v (global_ext_constraints Σ) ->
+    pars_fit g mdecl (subst_instance_valuation u v) args ->
+    g.(g_ind) ind u v args ≡ ind_sem g mdecl idecl u v args;
   ge_ind_sub : forall ind mdecl idecl u v args x, declared_inductive Σ ind mdecl idecl ->
     ind_informative idecl -> satisfies v (global_ext_constraints Σ) -> x ∈ g.(g_ind) ind u v args ->
     pars_fit g mdecl (subst_instance_valuation u v) args ∧ x ∈ ind_sem g mdecl idecl u v args ∧ projs_ok idecl x;
@@ -134,7 +156,7 @@ Definition guard_spine_induction_when spines (Σ : global_env) g : Type :=
 
 (** ** Obligations of a guard *)
 
-(** Solve accepted fixpoints relative to the inductive interpretation in
+(** Solve accepted fixpoints relative to the global interpretation in
     use. A model can rule out cofixpoints using all their typing premises. *)
 Record semantic_guard_sound_with_induction (cf : checker_flags) (gc : GuardChecker)
     (pc : PositivityCriterion) (spines : bool) : Type := {

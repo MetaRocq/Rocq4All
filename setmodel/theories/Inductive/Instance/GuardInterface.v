@@ -14,7 +14,7 @@ From MetaRocq.SetModel Require Import SupportedTyped NestedDirectConsistency Nes
 
     Design probe for R334 (see [design/R334-guard-interface.md]).  [GuardSolves gc pc spines] is the
     only property of the guard the set model needs: every fixpoint block accepted by [gc] (with its
-    typing premises) has a unique solution in every model whose inductive part satisfies
+    typing premises) has a unique solution in every model whose constants and inductives satisfy
     [guard_environment], and [gc] accepts no cofixpoint.  The direct consistency theorem below is
     proved for ANY guard with this interface, through the existing guard-generic lemmas
     [env_model_wf_semantic], [model_positivity_sound] and [gm_sound_in_semantic]; [GuardShape] is

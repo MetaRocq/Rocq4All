@@ -242,13 +242,13 @@ Definition certified_stable := body_stable branches.
 (** Evaluate each lowered body in the outer environment. Its value has
     the declared type there, and reinserting any list of recursive values
     leaves it unchanged. This gives existence and uniqueness together. *)
-Lemma independent_solution {cf : checker_flags} {gc : GuardChecker}
+Lemma independent_solution_incl {cf : checker_flags} {gc : GuardChecker}
     (Σ : global_env_ext) g Γ mf (hp : @fix_prems cf gc Σ g Γ mf)
-    (agree : @guard_obligations gc Σ mf = Base.steps mf) :
+    (agree : incl (Base.steps mf) (@guard_obligations gc Σ mf)) :
   Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     exS (list ZFSet) (uniqueS (fix_sol #|mf| (fix_tys g v γ mf) (fix_bods g v γ mf)))).
 Proof.
-  destruct hp as (_ & _ & _ & _ & _ & obs). rw agree in obs.
+  destruct hp as (_ & _ & _ & _ & _ & obs).
   constructor. intros v γ hv hγ.
   pose (value := fun d : def sort term => interp g v γ (remove_binders #|mf| 0 (BasicAst.dbody d))).
   pose (values := map value mf).
@@ -260,7 +260,7 @@ Proof.
     2: { apply nth_error_None in sel. lia. }
     have member : In (Base.entry #|mf| d) (Base.steps mf).
     { apply in_map. exact (nth_error_In _ _ sel). }
-    destruct (All_In_ob _ _ obs _ member) as [[typed [[_ [sem _]] _]] _].
+    destruct (All_In_ob _ _ obs _ (agree _ member)) as [[typed [[_ [sem _]] _]] _].
     unfold Base.entry in typed, sem.
     destruct (Base.valid #|mf| d) eqn:ok.
     2: { exfalso. exact (typing_annotation_mismatch typed). }
@@ -282,6 +282,15 @@ Proof.
   - intros other [size eq]. apply (eqS_nat_elim _ _ _ size). intros len.
     apply list_eqS_nth; [now rw count len|]. intros k bound. rw count in bound.
     exact (trans (sndS (at_member k bound) _) (sym (sndS (eq k bound)))).
+Qed.
+
+Lemma independent_solution {cf : checker_flags} {gc : GuardChecker}
+    (Σ : global_env_ext) g Γ mf (hp : @fix_prems cf gc Σ g Γ mf)
+    (agree : @guard_obligations gc Σ mf = Base.steps mf) :
+  Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+    exS (list ZFSet) (uniqueS (fix_sol #|mf| (fix_tys g v γ mf) (fix_bods g v γ mf)))).
+Proof.
+  apply (independent_solution_incl Σ g Γ mf hp). now rw agree.
 Qed.
 
 Theorem certified_solutions {cf : checker_flags} : guard_solutions_at certified.

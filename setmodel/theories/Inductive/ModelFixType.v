@@ -765,16 +765,20 @@ Section FixType.
     exact (sym (abstract_loc_sem g v _ _ FixShape.no_call (fun _ _ _ => eq_refl) t r _ _ htr (loc_node _ _ _ hl))).
   Qed.
 
-  Lemma case_node k d sh (sf : shape_facts Σ d sh) e (nd : node_data d sh sf e) l :
+  Lemma case_node_at k d sh (sf : shape_facts Σ d sh) e (nd : node_data d sh sf e) l
+      (bs' : list (branch term)) (b' : branch term) :
+    nth_error bs' (nd_c _ _ _ _ nd) = Some b' ->
+    #|b'.(bcontext)| = #|(nd_br _ _ _ _ nd).(bcontext)| ->
     nth_error mfix k = Some d -> nth_error shapes k = Some sh -> #|l| = #|mfix| ->
     let m := S d.(rarg) + #|sh.(FixShape.fs_rest)| in
-    interp g v (Eo m l e) (tCase sh.(FixShape.fs_ci) sh.(FixShape.fs_p) (tRel #|sh.(FixShape.fs_rest)|) sh.(FixShape.fs_brs)) ≡
+    interp g v (Eo m l e) (tCase sh.(FixShape.fs_ci) sh.(FixShape.fs_p) (tRel #|sh.(FixShape.fs_rest)|) bs') ≡
     interp g v (branch_env g v mdecl (nd_cdecl _ _ _ _ nd) sh.(FixShape.fs_p).(puinst)
-                  (map (interp g v (tenvn m γ e)) sh.(FixShape.fs_pars)) (nd_bs _ _ _ _ nd) (Eo m l e)) (nd_br _ _ _ _ nd).(bbody).
+                  (map (interp g v (tenvn m γ e)) sh.(FixShape.fs_pars)) (nd_bs _ _ _ _ nd) (Eo m l e)) b'.(bbody).
   Proof.
-    intros hk hsh hl m. destruct nd as [idecl inds c cdecl br ob bs hd hwfp hpctx hps hpars hidxa hc hbr hbo hobm' hobin hbsl hbs hx hci hpf].
+    intros slot size hk hsh hl m. destruct nd as [idecl inds c cdecl br ob bs hd hwfp hpctx hps hpars hidxa hc hbr hbo hobm' hobin hbsl hbs hx hci hpf].
     cbn [nd_cdecl nd_bs nd_br].
     destruct (branch_obligation_inv _ _ _ _ _ _ _ _ _ _ _ hbo) as [hbl _].
+    cbn [nd_c nd_br] in slot, size. rw -size in hbl.
     destruct (shape_rel _ _ _ sf (hrelm _ _ _ hk hsh)) as [_ [_ hsc]].
     have hps' : Sort.is_propositional sh.(FixShape.fs_p).(psort) = false by (rw hps; exact hsc).
     destruct (hcasety _ _ hsh) as [hcons hel].
@@ -786,17 +790,27 @@ Section FixType.
     have hd' : declared_inductive Σ sh.(FixShape.fs_ci).(ci_ind) mdecl idecl by (rw (sf_ci _ _ _ sf); exact hd).
     assert (hcv : interp g v (Eo m l e) (tRel #|sh.(FixShape.fs_rest)|) ≡ ctor_val idecl c bs).
     { cbn [interp]. refine (trans (tenvn_fix_lt _ _ _ _ _ _ _) hx). unfold m. lia. }
-    refine (trans (fequal (fun pv => case_val g v (Eo m l e) sh.(FixShape.fs_ci) sh.(FixShape.fs_p) sh.(FixShape.fs_brs) pv
+    refine (trans (fequal (fun pv => case_val g v (Eo m l e) sh.(FixShape.fs_ci) sh.(FixShape.fs_p) bs' pv
                              (map (interp g v (Eo m l e)) sh.(FixShape.fs_p).(pindices))
                              (interp g v (Eo m l e) (tRel #|sh.(FixShape.fs_rest)|)))
                     (pars_node d sh sf l e hl hpars)) _).
-    refine (trans (fequal (fun iv => case_val g v (Eo m l e) sh.(FixShape.fs_ci) sh.(FixShape.fs_p) sh.(FixShape.fs_brs)
+    refine (trans (fequal (fun iv => case_val g v (Eo m l e) sh.(FixShape.fs_ci) sh.(FixShape.fs_p) bs'
                              (map (interp g v (tenvn m γ e)) sh.(FixShape.fs_pars)) iv
                              (interp g v (Eo m l e) (tRel #|sh.(FixShape.fs_rest)|)))
                     (abs_node d sh sf l e _ _ hl hidxa)) _).
-    refine (case_select Σ g hbranch hsingle_ctors hsingle_args v _ _ _ _ mdecl idecl c cdecl br bs _ _ _ _
-              hd' hc hbr hbl hbsl hps' (hel _ (proj2 hd)) hcons hvsat hpvl hpf hbs _ hcv).
+    refine (case_select Σ g hbranch hsingle_ctors hsingle_args v _ _ _ _ mdecl idecl c cdecl b' bs _ _ _ _
+              hd' hc slot hbl hbsl hps' (hel _ (proj2 hd)) hcons hvsat hpvl hpf hbs _ hcv).
     rw (sf_idxs _ _ _ sf) hmd. exact hci.
+  Qed.
+
+  Lemma case_node k d sh (sf : shape_facts Σ d sh) e (nd : node_data d sh sf e) l :
+    nth_error mfix k = Some d -> nth_error shapes k = Some sh -> #|l| = #|mfix| ->
+    let m := S d.(rarg) + #|sh.(FixShape.fs_rest)| in
+    interp g v (Eo m l e) (tCase sh.(FixShape.fs_ci) sh.(FixShape.fs_p) (tRel #|sh.(FixShape.fs_rest)|) sh.(FixShape.fs_brs)) ≡
+    interp g v (branch_env g v mdecl (nd_cdecl _ _ _ _ nd) sh.(FixShape.fs_p).(puinst)
+                  (map (interp g v (tenvn m γ e)) sh.(FixShape.fs_pars)) (nd_bs _ _ _ _ nd) (Eo m l e)) (nd_br _ _ _ _ nd).(bbody).
+  Proof.
+    exact (case_node_at k d sh sf e nd l _ _ (nd_brn _ _ _ _ nd) eq_refl).
   Qed.
 
   Lemma ctx_env_nil E i : ctx_env 0 [] E i = E i.
@@ -2064,20 +2078,18 @@ Section FixType.
 
   End Node.
 
-  (** A block into types over a family with recursive arguments has a
-      unique solution: the values at the nodes, defined by well-founded
-      recursion on the children, are the bodies of the obligations of the
-      branches the matches take, at the values of the induction
-      hypotheses. *)
-  Theorem fix_ok_type :
-    (forall l, #|l| = #|mfix| ->
-      (forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty mfix k)) ->
-      forall k, k < #|mfix| ->
-        interp g v (ctx_env #|mfix| (List.rev l) γ) (fdbody mfix k) ∈ interp g v γ (fdty mfix k)) ->
-    exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix))).
+  (** The branch obligations supply both locality and membership at
+      the children before a total recursive assignment is available. *)
+  Lemma structural_steps :
+    (forall t rec rec', fnodes g v γ mfix tm t ->
+       (forall c, child c t -> rec c ∈ fconcl g v γ mfix tm c) ->
+       (forall c, child c t -> rec c ≡ rec' c) ->
+       fstep g v γ mfix tm tinner t rec ≡ fstep g v γ mfix tm tinner t rec') ∧
+    (forall t rec, fnodes g v γ mfix tm t ->
+       (forall c, child c t -> rec c ∈ fconcl g v γ mfix tm c) ->
+       fstep g v γ mfix tm tinner t rec ∈ fconcl g v γ mfix tm t).
   Proof.
-    intros hbody.
-    apply (fix_sol_rec g v γ mfix tm tinner child child_wf); [| |exact tm_rel|exact tm_strip|exact hok|exact hbody].
+    split.
     - intros [k e] rec rec' ht hrc hch. apply (node_cases k e _ ht). intros d sh hk hsh he.
       have sf := ty_shape_facts _ _ _ hk hsh.
       apply (node_dec k d sh sf e _ hk hsh (dsetn_dsetp g v _ _ _ _ he)). intros nd.
@@ -2096,6 +2108,145 @@ Section FixType.
       rw (fconcl_node _ _ _ _ hk hsh).
       exact (transpS (fun X => X ∈ _) (sym (node_eq k d sh sf e nd hk hsh he ihs t hihs habs hob rec hch))
                (node_mem k d sh sf e nd hk hsh he ihs t hihs hob rec hch)).
+  Qed.
+
+  (** Changing only branch bodies preserves dependence on the children
+      when the branch change reflects agreement of results. *)
+  Section Original.
+  Context (original : mfixpoint) (inner : nat -> term)
+    (hlen : #|original| = #|mfix|)
+    (hty : forall k, fdty original k = fdty mfix k).
+  Let old := fstep g v γ original tm inner.
+  Let new := fstep g v γ mfix tm tinner.
+  Let valid := fnodes g v γ mfix tm.
+  Let cod := fconcl g v γ mfix tm.
+
+  Context (branches : forall k d sh, nth_error mfix k = Some d -> nth_error shapes k = Some sh ->
+    let m := S d.(rarg) + #|sh.(FixShape.fs_rest)| in
+    ∑ bs, (inner k = tCase sh.(FixShape.fs_ci) sh.(FixShape.fs_p) (tRel #|sh.(FixShape.fs_rest)|) bs) ×
+      (forall c br, nth_error sh.(FixShape.fs_brs) c = Some br ->
+        ∑ b, (nth_error bs c = Some b) × (#|b.(bcontext)| = #|br.(bcontext)|) ×
+          Box (forall E F, (forall j, j < #|br.(bcontext)| + m \/ #|br.(bcontext)| + m + #|mfix| <= j ->
+            E j ≡ F j) -> interp g v E br.(bbody) ≡ interp g v F br.(bbody) ->
+            interp g v E b.(bbody) ≡ interp g v F b.(bbody)))).
+
+  Lemma step_reflect t r s : valid t -> new t r ≡ new t s -> old t r ≡ old t s.
+  Proof.
+    destruct t as [k e]. intros ht eq. apply (node_cases k e _ ht). intros d sh hk hsh he.
+    have sf := ty_shape_facts _ _ _ hk hsh.
+    apply (node_dec k d sh sf e _ hk hsh (dsetn_dsetp g v _ _ _ _ he)). intros nd.
+    destruct (branches k d sh hk hsh) as [bs [hinner agree]].
+    destruct (agree _ _ (nd_brn _ _ _ _ nd)) as [b [slot [size [reflect]]]].
+    pose (m := S d.(rarg) + #|sh.(FixShape.fs_rest)|).
+    pose (ρ := fun f => branch_env g v mdecl (nd_cdecl _ _ _ _ nd) sh.(FixShape.fs_p).(puinst)
+      (map (interp g v (tenvn m γ e)) sh.(FixShape.fs_pars)) (nd_bs _ _ _ _ nd)
+      (Eo m (fvals g v γ mfix tm f) e)).
+    assert (eval : forall f, old (k,e) f ≡ interp g v (ρ f) b.(bbody)).
+    { intro f. unfold old, fstep, finner. cbn [fst snd]. rw hinner (tm_eq _ _ _ hk hsh) hlen.
+      have vals : fvals g v γ original tm f = fvals g v γ mfix tm f.
+      { unfold fvals. rw hlen. apply map_ext. intro j. now rw hty. }
+      rw vals. exact (case_node_at k d sh sf e nd _ bs b slot size hk hsh (length_fvals _ _ _ _ _ _)). }
+    refine (trans (eval r) (trans _ (sym (eval s)))). apply reflect.
+    - destruct (branch_obligation_inv _ _ _ _ _ _ _ _ _ _ _ (nd_bo _ _ _ _ nd)) as [len _].
+      rw len.
+      pose (loc := fun f => branch_loc (nd_cdecl _ _ _ _ nd) sh.(FixShape.fs_p).(puinst)
+        (map (interp g v (tenvn m γ e)) sh.(FixShape.fs_pars)) (nd_bs _ _ _ _ nd)
+        m (fvals g v γ mfix tm f) e (length_fvals _ _ _ _ _ _)).
+      intros j [hi|hi].
+      + exact (trans (sym (fstS (loc r) j hi)) (fstS (loc s) j hi)).
+      + exact (trans (sym (sndS (loc r) j hi)) (sndS (loc s) j hi)).
+    - unfold new in eq. rw !(fstep_node _ _ _ _ _ hk hsh) in eq.
+      pose (atbr := fun f => case_node k d sh sf e nd (fvals g v γ mfix tm f) hk hsh
+        (length_fvals _ _ _ _ _ _)).
+      exact (trans (sym (atbr r)) (trans eq (atbr s))).
+  Qed.
+
+  Lemma old_local t r s : valid t ->
+      (forall c, child c t -> r c ∈ cod c) -> (forall c, child c t -> r c ≡ s c) ->
+      old t r ≡ old t s.
+  Proof.
+    intros ht typed same. apply (step_reflect _ _ _ ht).
+    exact (fstS structural_steps t r s ht typed same).
+  Qed.
+  (** A total assignment from the structural recursion fills exactly
+      the entries where a partial table has no typed answer. *)
+  Let safe (x y A : ZFSet) := choose [ (x ∈ A, x); (¬ (x ∈ A), y) ].
+
+  Lemma safe_keep x y A : x ∈ A -> safe x y A ≡ x.
+  Proof.
+    intro hx. apply choose_eq.
+    - split; [intros _; reflexivity|]. split; [intros bad; destruct (bad hx)|exact ttS].
+    - left. split; [exact hx|reflexivity].
+  Qed.
+
+  Lemma safe_in x y A : (x ∈ A ∨ ¬ (x ∈ A)) -> y ∈ A -> safe x y A ∈ A.
+  Proof.
+    intros [hx|bad] hy.
+    - exact (transpS (fun z => z ∈ A) (sym (safe_keep x y A hx)) hx).
+    - assert (eq : safe x y A ≡ y).
+      { apply choose_eq.
+        - split; [intros hx; destruct (bad hx)|]. split; [intros _; reflexivity|exact ttS].
+        - right. left. split; [exact bad|reflexivity]. }
+      exact (transpS (fun z => z ∈ A) (sym eq) hy).
+  Qed.
+
+  Theorem fix_ok_original :
+    (forall x A, x ∈ A ∨ ¬ (x ∈ A)) ->
+    (forall k, k < #|original| -> FixShape.strip_lambdas (tm k) (fdbody original k) = Some (inner k)) ->
+    (forall l, #|l| = #|original| ->
+      (forall k, k < #|original| -> nth k l ∅ ∈ interp g v γ (fdty original k)) ->
+      forall k, k < #|original| ->
+        interp g v (ctx_env #|original| (List.rev l) γ) (fdbody original k) ∈ interp g v γ (fdty original k)) ->
+    exS (list ZFSet) (uniqueS (fix_sol #|original| (fix_tys g v γ original) (fix_bods g v γ original))).
+  Proof.
+    intros em strip body.
+    have dom : forall t, fnodes g v γ original tm t = valid t.
+    { intros t. unfold valid, fnodes. now rw hlen hty. }
+    assert (rel : forall k, k < #|original| -> relprods (tm k) (fdty original k)).
+    { rw hlen. intros k hk. rw hty. exact (tm_rel _ hk). }
+    assert (head : forall k, k < #|original| -> headok g v γ (fdty original k)).
+    { rw hlen. intros k hk. rw hty. exact (hok _ hk). }
+    apply (fix_sol_rec g v γ original tm inner child); [| | |exact rel|exact strip|exact head|exact body].
+    - intros P ih t ht. rw dom in ht. refine (child_wf P _ t ht).
+      intros c hc. apply ih. now rw dom.
+    - intros t r s ht hr. apply old_local; [now rw dom in ht|].
+      intros c hc. unfold cod, fconcl. rw -hty. exact (hr c hc).
+    - intros t r ht hr.
+      pose (V := rval valid child new).
+      assert (vin : forall c, valid c -> V c ∈ cod c).
+      { exact (rval_in valid child child_wf new (fun c y => y ∈ cod c)
+          (sndS structural_steps) (fstS structural_steps) (fun c y => y ∈ cod c)
+          (sndS structural_steps)). }
+      pose (s := fun c => safe (r c) (V c) (cod c)).
+      assert (total : forall c, fnodes g v γ original tm c -> s c ∈ fconcl g v γ original tm c).
+      { intros c hc. rw dom in hc. unfold fconcl. rw hty. exact (safe_in _ _ _ (em _ _) (vin c hc)). }
+      assert (local : old t r ≡ old t s).
+      { rw dom in ht. apply (old_local _ _ _ ht).
+        - intros c hc. unfold cod, fconcl. rw -hty. exact (hr c hc).
+        - intros c hc. apply sym, safe_keep. unfold cod, fconcl. rw -hty. exact (hr c hc). }
+      refine (transpS (fun z => z ∈ _) (sym local) _).
+      pose (l := fvals g v γ original tm s).
+      assert (inside : forall k, k < #|original| -> nth k l ∅ ∈ interp g v γ (fdty original k)).
+      { intros k hk. unfold l. rw nth_fvals; [exact hk|].
+        apply curn_in; [exact (rel _ hk)|exact (head _ hk)|].
+        intros e he. exact (total _ (fnodes_intro _ _ _ _ _ _ _ hk he)). }
+      have len := length_fvals g v γ original tm s.
+      destruct (fnodes_inv _ _ _ _ _ _ ht) as [hk [he]].
+      refine (transpS (fun z => z ∈ _) (finner_body g v γ original tm inner rel strip body l t len inside ht) _).
+      exact (uncn_in g v _ _ _ _ _ (rel _ hk) (body l len inside _ hk) he).
+  Qed.
+  End Original.
+
+  Theorem fix_ok_type :
+    (forall l, #|l| = #|mfix| ->
+      (forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty mfix k)) ->
+      forall k, k < #|mfix| ->
+        interp g v (ctx_env #|mfix| (List.rev l) γ) (fdbody mfix k) ∈ interp g v γ (fdty mfix k)) ->
+    exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix))).
+  Proof.
+    intros hbody.
+    exact (fix_sol_rec g v γ mfix tm tinner child child_wf
+      (fstS structural_steps) (sndS structural_steps) tm_rel tm_strip hok hbody).
   Qed.
 
   End Rec.
@@ -2585,14 +2736,15 @@ Section Checks.
       passes the checks.  R1 and R2 are the kernel's checks
       ([fix_obligations_sorted_prods], [fix_obligations_propositional],
       [def_shape_checks], [fix_obligations_shapes]). *)
-  Theorem block_hyps_of Γ mfix obs (bf : block_facts Σ mfix obs) :
-    structural_prems Σ g Γ mfix ->
+  Theorem block_hyps_from_cases Γ mfix obs (bf : block_facts Σ mfix obs) :
+    (∑ obs', FixShape.fix_obligations Σ mfix = Some obs') ->
+    (forall k sh, nth_error (bf_shapes _ _ _ bf) k = Some sh ->
+       consistent_instance_ext Σ (bf_mdecl _ _ _ bf).(ind_universes) sh.(FixShape.fs_p).(puinst)) ->
     fix_block_checks (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ->
     block_hyps Σ g Γ mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ×
     block_motive mfix (bf_shapes _ _ _ bf).
   Proof.
-    intros hp fc.
-    destruct (fix_prems_obligations_real Σ g Γ mfix hp) as [obs' ho].
+    intros [obs' ho] cases fc.
     have hs := bf_map _ _ _ bf.
     set (shapes := bf_shapes _ _ _ bf) in *. set (kn := bf_kn _ _ _ bf) in *. set (mdecl := bf_mdecl _ _ _ bf) in *.
     have hdm : declared_minductive Σ kn mdecl := lookup_global_Some_if_In _ _ _ (bf_lookup _ _ _ bf).
@@ -2623,7 +2775,7 @@ Section Checks.
       destruct (def_obligations_facts _ _ _ _ _ _ hdo) as [idecl inds hnth hkel _ _ _ _ _ hpu _ _ _].
       have hd : declared_inductive Σ sh.(FixShape.fs_ind) mdecl idecl.
       { split; [|exact hnth]. rw (bf_kn_eq _ _ _ bf _ _ hsh). exact hdm. }
-      destruct (block_case_facts Γ mfix obs bf hp k sh hsh) as [hcons _].
+      have hcons := cases k sh hsh.
       rw hpu (proj2 (hpars _ _ hsh)) in hcons.
       exact (idecl; (hd, (hnth, (or_intror hkel, hcons)))). }
     split.
@@ -2696,6 +2848,17 @@ Section Checks.
         rw (hb k sh hsh) in h. exact h.
       + right. intros k d sh hk hsh. have h := hsorted k d sh hk hsh.
         rw (hb k sh hsh) in h. exact h.
+  Qed.
+
+  Theorem block_hyps_of Γ mfix obs (bf : block_facts Σ mfix obs) :
+    structural_prems Σ g Γ mfix ->
+    fix_block_checks (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ->
+    block_hyps Σ g Γ mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ×
+    block_motive mfix (bf_shapes _ _ _ bf).
+  Proof.
+    intros hp. exact (block_hyps_from_cases Γ mfix obs bf
+      (fix_prems_obligations_real Σ g Γ mfix hp)
+      (fun k sh hk => (block_case_facts Γ mfix obs bf hp k sh hk).1)).
   Qed.
 End Checks.
 

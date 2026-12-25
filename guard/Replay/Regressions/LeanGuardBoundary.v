@@ -122,7 +122,7 @@ Proof.
  - exists {|valuation_mono:=fun _=>xH;valuation_poly:=fun _=>0|}.
    intros x member. exfalso. now apply UnivConstraintSet.empty_spec in member.
 Qed.
-Local Lemma empty_udecl : on_udecl ContextSet.empty Monomorphic_ctx.
+Lemma empty_udecl : on_udecl ContextSet.empty Monomorphic_ctx.
 Proof.
  repeat split.
  - intros x member. exfalso. now apply LevelSet.empty_spec in member.

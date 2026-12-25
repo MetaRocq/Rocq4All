@@ -760,7 +760,7 @@ Proof.
       rw -rebuilt in failed. exact (extension_checked _ _ _ _ _ _ run failed).
     - rw rebuilt (CallbackGuard.no_read_canonical _ reads).
       exact (CallbackGuard.guard_generated _ target src recursor rec out zero p). }
-  have same := CallbackGuard.checked_block _ _ _ _ _ _ target parsed checked.
+  have same := CallbackGuard.checked_block 1 _ _ _ _ _ _ parsed checked.
   clear rebuilt.
   subst input.
   have ok := guarded_walk_headok minor_ok (stage_completed raw) checked.
