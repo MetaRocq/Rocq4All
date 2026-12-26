@@ -19,7 +19,8 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes EnvironmentTyping.
 From MetaRocq.Template Require Ast.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuard PCUICPositivityDefault PCUICWeakeningEnvTyp.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
+From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate PCUICToTemplateOccurrence.
+From MetaRocq.Template Require TemplateBasicAst.
 From MetaRocq.SafeChecker Require Import TemplateNestedKernel TemplateExportPipeline TemplateKernelView
   TemplateDirectInductiveCorrectness.
 From MetaRocq.Export Require ImportUnified LeanTranslate LeanStream.
@@ -87,7 +88,68 @@ Definition constructor_fieldsb (Σ : global_env) : bool :=
                     | ConstantDecl _ => true end)
     Σ.(declarations).
 
+(** Run 340: parameters free of their own block. With [constructor_fieldsb]
+    this makes every block [plain_positivityb], hence [direct_okb]
+    ([plain_direct_okb]). Unlike [constructor_fieldsb], it only reads syntax
+    kept by [trans] (parameters are not abstracted, [no_ind_occ_trans]), so it
+    has an exact Template mirror on the accepted environment. *)
+Definition params_fresh_decls (ds : global_declarations) : bool :=
+  forallb (fun d => match d.2 with
+                    | InductiveDecl mdecl =>
+                      forallb (fun c => no_ind_occ d.1 c.(decl_type) &&
+                        option_default (no_ind_occ d.1) c.(decl_body) true) mdecl.(ind_params)
+                    | ConstantDecl _ => true end) ds.
 
+Definition params_freshb (Σ : global_env) : bool := params_fresh_decls Σ.(declarations).
+
+Definition template_params_fresh_decls (ds : TE.global_declarations) : bool :=
+  forallb (fun d => match d.2 with
+                    | TE.InductiveDecl mdecl =>
+                      forallb (fun c => template_no_ind_occ d.1 c.(TemplateBasicAst.decl_type) &&
+                        option_default (template_no_ind_occ d.1) c.(TemplateBasicAst.decl_body) true)
+                        mdecl.(TE.ind_params)
+                    | TE.ConstantDecl _ => true end) ds.
+
+Definition template_params_freshb (Σ : TE.global_env) : bool :=
+  template_params_fresh_decls Σ.(TE.declarations).
+
+Lemma trans_params_fresh_local kn Γ :
+  forallb (fun c => template_no_ind_occ kn c.(TemplateBasicAst.decl_type) &&
+    option_default (template_no_ind_occ kn) c.(TemplateBasicAst.decl_body) true) (trans_local Γ) =
+  forallb (fun c => no_ind_occ kn c.(decl_type) && option_default (no_ind_occ kn) c.(decl_body) true) Γ.
+Proof.
+  induction Γ as [|[na [b|] T] Γ ih]; cbn; [reflexivity| |];
+    rw ih !no_ind_occ_trans; reflexivity.
+Qed.
+
+Lemma trans_params_fresh_decls ds ds' :
+  trans_global_decls ds = Some ds' -> template_params_fresh_decls ds' = params_fresh_decls ds.
+Proof.
+  induction ds as [|[kn d] ds ih] in ds' |- *; cbn.
+  - intro h. injection h as <-. reflexivity.
+  - unfold trans_global_decls in *. cbn [List.map map_option_out].
+    destruct (option_map _ (trans_global_decl _ _)) as [[kn' d']|] eqn:hd; [|discriminate].
+    destruct (map_option_out _) as [rest|] eqn:hr; [|discriminate].
+    intro h. injection h as <-. unfold template_params_fresh_decls, params_fresh_decls in *.
+    cbn [forallb fst snd]. rw (ih rest eq_refl).
+    destruct d as [cb|mdecl]; cbn in hd.
+    + injection hd as <- <-. reflexivity.
+    + destruct (trans_minductive_body kn mdecl) as [m|] eqn:hm; cbn in hd; [|discriminate].
+      injection hd as <- <-. cbn.
+      have -> : m.(TE.ind_params) = trans_local mdecl.(ind_params).
+      { move: hm. unfold trans_minductive_body. case: (map_option_out _) => [bodies|] //=.
+        intro e. apply (f_equal (fun o => match o with Some m => TE.ind_params m | None => [] end)) in e.
+        exact (eq_sym e). }
+      now rw trans_params_fresh_local.
+Qed.
+
+Lemma trans_params_freshb Σ checked :
+  trans_global_env Σ = Some checked -> template_params_freshb checked = params_freshb Σ.
+Proof.
+  unfold trans_global_env, template_params_freshb, params_freshb.
+  destruct (trans_global_decls _) as [ds'|] eqn:h; cbn; [|discriminate].
+  intro e. injection e as <-. cbn. exact (trans_params_fresh_decls _ _ h).
+Qed.
 
 (** ** The two branches of the readback pipeline *)
 
@@ -135,6 +197,20 @@ Proof.
   intros i idecl k cdecl hi hk.
   move/forallb_forall: hb => hb. have hc := hb _ (nth_error_In _ _ hi).
   move/forallb_forall: hc => hc. apply plain_telb_spec. exact (hc _ (nth_error_In _ _ hk)).
+Qed.
+
+(** Run 340: fresh parameters and plain constructor fields make every block
+    [plain_positivityb], which [env_chk] accepts without the nested test. *)
+Lemma plain_direct_okb Σ :
+  params_freshb Σ = true -> constructor_fieldsb Σ = true -> S.D.direct_okb Σ = true.
+Proof.
+  rw S.D.direct_okb_spec. unfold params_freshb, params_fresh_decls, constructor_fieldsb.
+  generalize (declarations Σ) as ds. intro ds.
+  induction ds as [|[kn [cb|md]] ds ih]; cbn [forallb fst snd S.D.nested_env_okcb]; [reflexivity| |].
+  - rw !Bool.andb_true_l. exact ih.
+  - move/andP => [hp hps] /andP [hf hfs].
+    have hpl : plain_positivityb kn md = true by unfold plain_positivityb; apply/andP; split; [exact hp|exact hf].
+    rw /S.D.direct_blockb hpl. exact (ih hps hfs).
 Qed.
 
 Section Consistency.
@@ -236,6 +312,65 @@ Proof.
     destruct (readback_consistency kernel em raw checked first hr ha) as [[Σ [[tr wfΣ] cons]]].
     constructor. exists Σ. split; [split; [exact tr|exact wfΣ]|].
     intros hok hf. exact (fst (cons hok hf)).
+  - exists raw, checked. split; [exact imported|]. split; [exact view|]. now right.
+Qed.
+(** Run 340: [direct_okb] moved to [checked].  [template_params_freshb] is a
+    boolean on the accepted Template environment, transported by
+    [trans_params_freshb]; together with [constructor_fieldsb] it implies
+    [direct_okb] ([plain_direct_okb]).  [constructor_fieldsb] stays on the
+    witness: [trans_global_env] erases [tUp]/[tUpA] and the [tApp]
+    annotations, on which [prod_ind_shape] depends, so no boolean on
+    [checked] determines it (see [ReadbackConsistencyTests.fields_not_erasure_invariant]). *)
+Theorem readback_consistency_checked
+    (kernel : direct_kernel_assumptions (gc:=RecursorView.checker)
+      (pc:=@pcuic_positivity_criterion cf RecursorView.checker))
+    (em : S.D.em_hyp) raw checked :
+  ReadbackPipeline.reconstructed raw ↦ Some checked ->
+  checked.(TE.retroknowledge) = Retroknowledge.empty ->
+  template_axiom_freeb checked = true ->
+  template_params_freshb checked = true ->
+  ∥ ∑ Σ : global_env,
+    Box (trans_global_env Σ = Some checked) *
+    @wf (@pcuic_positivity_criterion cf RecursorView.checker) cf RecursorView.checker Σ *
+    (constructor_fieldsb Σ = true ->
+     (forall na s t, Sort.is_propositional s = true ->
+       @typing cf RecursorView.checker (empty_ext Σ) [] t
+         (tProd na (Sort.super s) s (tSort s) (tRel 0)) -> False) *
+     (forall ind u args t md id, declared_inductive Σ ind md id -> id.(ind_ctors) = [] ->
+       @typing cf RecursorView.checker (empty_ext Σ) [] t (tInd ind u args) -> False)) ∥.
+Proof.
+  intros run hr ha hp.
+  destruct (readback_consistency kernel em raw checked run hr ha) as [[Σ [[tr wfΣ] cons]]].
+  have hp' : params_freshb Σ = true by rw -(trans_params_freshb _ _ (unbox tr)).
+  constructor. exists Σ. split; [split; [exact tr|exact wfΣ]|].
+  intro hf. exact (cons (plain_direct_okb Σ hp' hf) hf).
+Qed.
+
+Theorem main_consistency_checked
+    (kernel : direct_kernel_assumptions (gc:=RecursorView.checker)
+      (pc:=@pcuic_positivity_criterion cf RecursorView.checker))
+    (em : S.D.em_hyp) s out :
+  ReadbackPipeline.main s ↦ CheckAccepted out ->
+  exists raw checked, import_env s ↦ ImportOk raw /\ checked = kernel_env_view raw /\
+    ((ReadbackPipeline.reconstructed raw ↦ Some checked /\
+      (checked.(TE.retroknowledge) = Retroknowledge.empty -> template_axiom_freeb checked = true ->
+       template_params_freshb checked = true ->
+       ∥ ∑ Σ : global_env,
+         Box (trans_global_env Σ = Some checked) *
+         @wf (@pcuic_positivity_criterion cf RecursorView.checker) cf RecursorView.checker Σ *
+         (constructor_fieldsb Σ = true ->
+          forall na s t, Sort.is_propositional s = true ->
+            @typing cf RecursorView.checker (empty_ext Σ) [] t
+              (tProd na (Sort.super s) s (tSort s) (tRel 0)) -> False) ∥)) \/
+     (ReadbackPipeline.reconstructed raw ↦ None /\ @ScopedDescent.run cf raw ↦ Some checked)).
+Proof.
+  intro accepted.
+  destruct (main_branches s out accepted) as [raw [checked [imported [view [first|second]]]]].
+  - exists raw, checked. split; [exact imported|]. split; [exact view|]. left. split; [exact first|].
+    intros hr ha hp.
+    destruct (readback_consistency_checked kernel em raw checked first hr ha hp) as [[Σ [[tr wfΣ] cons]]].
+    constructor. exists Σ. split; [split; [exact tr|exact wfΣ]|].
+    intro hf. exact (fst (cons hf)).
   - exists raw, checked. split; [exact imported|]. split; [exact view|]. now right.
 Qed.
 End Consistency.
