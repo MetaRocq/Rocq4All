@@ -451,6 +451,16 @@ environment and the definitions checked above it. The general
 facts. That case and the general `ScopedDescent.policy` fixpoint proof
 remain open.
 
+[ScopedFields](../guard/Nested/Instance/ScopedFields.v) proves a
+constructive case of the original scoped policy for mutual recursion over
+a single finite tree type with direct recursive fields. It uses
+`ge_rec` to represent semantic inputs and `ge_branch` to track the fields
+selected at run time. For the supported body forms, `scoped_fields_iff`
+reduces dependent computational results to simultaneous signature
+inhabitation. For functions returning that same tree type,
+`scoped_fields` constructs the initial assignment. Neither theorem
+requires membership excluded middle, choice or spine induction.
+
 `Instances.replay` also requires `GuardCheckerCorrect` for the chosen
 hint policy. The tests `erased_replay_not_correct`,
 `bounded_completed_not_correct` and `selected_completed_not_correct`

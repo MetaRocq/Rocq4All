@@ -453,6 +453,7 @@ theories/Legacy/NestedEnvConsistency.v
 ../guard/Nested/Instance/ScopedCover.v
 ../guard/Nested/Instance/ScopedTransport.v
 ../guard/Nested/Instance/ScopedIteration.v
+../guard/Nested/Instance/ScopedFields.v
 ../guard/Nested/Instance/ScopedFoldInversion.v
 ../guard/Nested/Model/ModelMutualGuard.v
 ../guard/Nested/Model/ModelNestedFix.v
