@@ -4,7 +4,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversionFoundations.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst PCUICInduction
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst PCUICInduction PCUICReflect
   PCUICTyping PCUICGuard PCUICCumulativitySpec.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.Template Require Ast TemplateBasicAst.
@@ -49,12 +49,35 @@ Let U := g.(g_ind) i [] v [].
 Fixpoint render (j : tree) : Ast.term :=
   match j with node k l => Ast.tApp (Ast.tConstruct i k []) (map render l) end.
 
+(** Nonrecursive fields can carry arbitrary payloads. We need a
+    representation only for fields used as trees. *)
+Definition direct c q :=
+  match nth_error c.(cstr_args) q with
+  | Some d => (d.(decl_body) == None) && (d.(decl_type) == tInd i [] [])
+  | None => false
+  end.
+
+(** Convert field indices to levels in the extended branch context. *)
+Definition payloads h c :=
+  let n := #|c.(cstr_args)| in
+  map (fun q => n + h - S q) (filter (fun q => negb (direct c q)) (seq 0 n)).
+
+Lemma outside_payloads h c q :
+  q < #|c.(cstr_args)| -> ~ In (#|c.(cstr_args)| + h - S q) (payloads h c) ->
+  direct c q = true.
+Proof.
+  intros lt allowed. destruct (direct c q) eqn:e; [reflexivity|].
+  exfalso. apply allowed. apply in_map_iff. exists q. split; [reflexivity|]. apply filter_In. split.
+  - apply in_seq. lia.
+  - now rw e.
+Qed.
+
 Inductive shows : ZFSet -> tree -> SProp :=
 | shows_node x k c bs l :
     x ∈ U -> nth_error id.(ind_ctors) k = Some c ->
     x ≡ ⟨ tag k ; enc bs ⟩ ->
     #|l| = #|c.(cstr_args)| ->
-    (forall q j, nth_error l q = Some j ->
+    (forall q j, nth_error l q = Some j -> direct c q = true ->
        shows (nth q (g.(g_branch) i k [] v [] [] x) ∅) j) ->
     shows x (node k l).
 
@@ -70,8 +93,6 @@ Context {cf : checker_flags} (Σ : global_env_ext) (env : guard_environment (cf:
   (zero : md.(ind_npars) = 0)
   (mono : #|abstract_instance md.(ind_universes)| = 0)
   (computes : Sort.is_propositional id.(ind_sort) = false)
-  (fields : forall c, In c id.(ind_ctors) -> forall d, In d c.(cstr_args) ->
-     d.(decl_body) = None /\ d.(decl_type) = tInd i [] [])
   (sat : satisfies v (global_ext_constraints Σ)).
 Let w := subst_instance_valuation [] v.
 
@@ -85,10 +106,12 @@ Proof.
   rw zero in np. destruct pv; [|discriminate].
   unfold ctor_fits in fit. rw hc in fit. destruct fit as [size [tel _]].
   pose (E := tenv g w (ctel c) (penv g w md []) bs).
-  assert (child : forall q, q < #|c.(cstr_args)| -> exS tree (shows (E q))).
-  { intros q lt. destruct (nth_error c.(cstr_args) q) as [d|] eqn:hd;
+  assert (child : forall q, q < #|c.(cstr_args)| ->
+       exS tree (fun t => direct c q = true -> shows (E q) t)).
+  { intros q lt. destruct (direct c q) eqn:dir; [|exists (node 0 []); discriminate].
+    unfold direct in dir. destruct (nth_error c.(cstr_args) q) as [d|] eqn:hd;
       [|apply nth_error_None in hd; lia].
-    destruct (fields c (nth_error_In _ _ hc) d (nth_error_In _ _ hd)) as [none ty].
+    apply andb_true_iff in dir as [none ty]. apply eqb_eq in none, ty.
     assert (inside : E q ∈ U).
     { have arg := hd. rw (nth_error_rev _ _ lt) in arg.
       have h := tsat_nth _ _ _ _ _ _ _ tel arg none.
@@ -97,15 +120,16 @@ Proof.
       exact (transpS (fun Y => E q ∈ Y)
         (sym (interp_subst_instance g v [] (tInd i [] []) junk (ge_ok _ _ env))) h). }
     specialize (ih q d [] i [] [] sProp hd none ltac:(now rw ty) eq_refl).
-    rw ty in ih. exact (ih ∅ empty_in_oneS inside inside). }
-  destruct (collect (fun q => shows (E q)) _ child) as [l [len children]].
+    rw ty in ih. destruct (ih ∅ empty_in_oneS inside inside) as [t ht].
+    exists t. exact (fun _ => ht). }
+  destruct (collect (fun q t => direct c q = true -> shows (E q) t) _ child) as [l [len children]].
   exists (node k l). eapply eqS_nat_elim; [exact len|]. intro hl.
   refine (shows_node _ _ c bs _ mem hc _ hl _).
   - unfold ctor_val. now rw computes.
-  - intros q j e.
+  - intros q j e dir.
     have hi : nth_error md.(ind_bodies) 0 = Some id by now rw single.
     have br := ge_branch Σ g env i k md id [] v [] [] (ctor_val id k bs) (conj decl hi) c hc.
-    refine (transpS (fun z => shows z j) (sym _) (children _ _ e)).
+    refine (transpS (fun z => shows z j) (sym _) (children _ _ e dir)).
     refine (trans (fequal (fun l => nth q l ∅) br) _).
     unfold branch_sem. rw hc (branch_fields_rel _ _ _ _ computes) -(eqS_nat _ _ size)
       (nth_map_seq _ #|c.(cstr_args)| q ∅ ltac:(rw -hl; exact (nth_error_Some_length e))).
@@ -115,34 +139,45 @@ End Representation.
 
 (** [reads] describes data flow, without checking which recursive
     arguments decrease. In particular a call on the root has this shape.
-    Only the original certificate will exclude that call. *)
-Inductive reads (n : nat) : nat -> term -> Prop :=
-| independent h t :
-    (forall q, h <= q -> q < h+n -> noccur_plain_idx q 1 t) -> reads n h t
-| call h na sa sb A B f x :
-    h <= f -> f < h+n -> x < h ->
-    reads n h (tApp na sa sb A B (tRel f) (tRel x))
-| construct h ind k u args :
-    (forall a, In a args -> reads n h a) -> reads n h (tConstruct ind k u args)
-| method h na sa sb A B f a :
-    (f < h \/ h+n <= f) -> reads n h a ->
-    reads n h (tApp na sa sb A B (tRel f) a)
-| continue h na sa sb A B f a slot args :
+    Only the original certificate will exclude that call.
+
+    [ordinary] lists the levels of additional parameters and payloads,
+    counted from the outermost local binder. A new binder shifts indices
+    but leaves the levels of existing binders unchanged. *)
+Inductive reads_at (n : nat) : list nat -> nat -> term -> Prop :=
+| independent ordinary h t :
+    (forall q, h <= q -> q < h+n -> noccur_plain_idx q 1 t) -> reads_at n ordinary h t
+| call ordinary h na sa sb A B f x :
+    h <= f -> f < h+n -> x < h -> ~ In (h - S x) ordinary ->
+    reads_at n ordinary h (tApp na sa sb A B (tRel f) (tRel x))
+| construct ordinary h ind k u args :
+    (forall a, In a args -> reads_at n ordinary h a) -> reads_at n ordinary h (tConstruct ind k u args)
+| method ordinary h na sa sb A B f a :
+    (f < h \/ h+n <= f) -> reads_at n ordinary h a ->
+    reads_at n ordinary h (tApp na sa sb A B (tRel f) a)
+| continue ordinary h na sa sb A B f a slot args :
     PCUICToTemplate.trans f = Ast.tApp (Ast.tRel slot) args ->
-    reads n h f -> reads n h a -> reads n h (tApp na sa sb A B f a)
-| constant h na sa sb A B name u a :
-    reads n h a -> reads n h (tApp na sa sb A B (tConst name u) a)
-| apply_local h na a b A B nm sa sb C body x :
-    x < h -> reads n (S h) body ->
-    reads n h (tApp na a b A B (tLambda nm sa sb (tInd i [] []) C body) (tRel x))
-| lift_type h a b t : reads n h t -> reads n h (tUp a b t)
-| select h ci p x brs :
+    reads_at n ordinary h f -> reads_at n ordinary h a -> reads_at n ordinary h (tApp na sa sb A B f a)
+| constant ordinary h na sa sb A B name u a :
+    reads_at n ordinary h a -> reads_at n ordinary h (tApp na sa sb A B (tConst name u) a)
+| apply_local ordinary h na a b A B nm sa sb C body x :
+    x < h -> ~ In (h - S x) ordinary -> reads_at n ordinary (S h) body ->
+    reads_at n ordinary h (tApp na a b A B (tLambda nm sa sb (tInd i [] []) C body) (tRel x))
+| abstraction ordinary h na sa sb A B t :
+    (forall q, h <= q -> q < h+n -> noccur_plain_idx q 1 A) ->
+    reads_at n (h :: ordinary) (S h) t ->
+    reads_at n ordinary h (tLambda na sa sb A B t)
+| lift_type ordinary h a b t : reads_at n ordinary h t -> reads_at n ordinary h (tUp a b t)
+| select ordinary h ci p x brs :
     ci.(ci_ind) = i -> p.(puinst) = [] -> p.(pparams) = [] -> p.(pindices) = [] ->
-    x < h ->
+    x < h -> ~ In (h - S x) ordinary ->
     (forall k c, nth_error id.(ind_ctors) k = Some c ->
        exists b, nth_error brs k = Some b /\ #|b.(bcontext)| = #|c.(cstr_args)|) ->
-    (forall b, In b brs -> reads n (#|b.(bcontext)| + h) b.(bbody)) ->
-    reads n h (tCase ci p (tRel x) brs).
+    (forall k c b, nth_error id.(ind_ctors) k = Some c -> nth_error brs k = Some b ->
+       reads_at n (payloads h c ++ ordinary) (#|b.(bcontext)| + h) b.(bbody)) ->
+    reads_at n ordinary h (tCase ci p (tRel x) brs).
+
+Definition reads n := reads_at n [].
 
 Lemma selected (ρ : nat -> ZFSet) ci (p : predicate term) brs x k bs b :
     ci.(ci_ind) = i -> p.(puinst) = [] -> p.(pparams) = [] -> p.(pindices) = [] ->
@@ -204,22 +239,28 @@ Proof.
     exact (app_lam U (fun y => r (at_node f y)) x hx).
 Qed.
 
-(** Local variables carry their finite witnesses. The mutual functions
-    occupy a reversed interval immediately after the local variables. *)
-Definition frame (l : list tree) r s (ρ σ : nat -> ZFSet) :=
-   (forall q j, nth_error l q = Some j -> shows (ρ q) j) ∧
+(** The local list has a slot for each binder. Only tree slots require
+    finite witnesses. The other slots use an arbitrary placeholder, so we
+    can use the same indices for semantic and operational lookup. The
+    mutual functions occupy the next interval in reverse order. *)
+Definition frame (ordinary : list nat) (l : list tree) r s (ρ σ : nat -> ZFSet) :=
+   (forall q j, nth_error l q = Some j -> ~ In (#|l| - S q) ordinary -> shows (ρ q) j) ∧
    (forall q, q < #|l| \/ #|l| + n <= q -> ρ q ≡ σ q) ∧
    (forall f, f < n -> ρ (#|l|+f) ≡ nth f (recval r) ∅ ∧ σ (#|l|+f) ≡ nth f (recval s) ∅).
 
-Lemma extend l r s ρ σ (h : frame l r s ρ σ) (xs : list tree) a :
-   (forall q j, nth_error xs q = Some j -> shows (nth q a ∅) j) ->
-   frame (xs ++ l) r s (ctx_env #|xs| a ρ) (ctx_env #|xs| a σ).
+Lemma extend ordinary l r s ρ σ (h : frame ordinary l r s ρ σ) (xs : list tree) a c :
+   #|xs| = #|c.(cstr_args)| ->
+   (forall q j, nth_error xs q = Some j -> direct c q = true -> shows (nth q a ∅) j) ->
+   frame (payloads #|l| c ++ ordinary) (xs ++ l) r s (ctx_env #|xs| a ρ) (ctx_env #|xs| a σ).
 Proof.
-  destruct h as [inside [same calls]]. intros fields.
+  destruct h as [inside [same calls]]. intros size fields.
   unfold frame. rw length_app. split.
-  - intros q j e. unfold ctx_env. destruct (Nat.ltb_spec q #|xs|).
-    + rw nth_error_app1 in e; [lia|exact (fields _ _ e)].
-    + rw nth_error_app2 in e; [lia|exact (inside _ _ e)].
+  - intros q j e allowed. unfold ctx_env. destruct (Nat.ltb_spec q #|xs|).
+    + rw nth_error_app1 in e; [lia|]. apply (fields _ _ e).
+      apply (outside_payloads #|l|); [lia|]. intro payload. apply allowed. apply in_or_app.
+      left. now rw size.
+    + rw nth_error_app2 in e; [lia|]. apply (inside _ _ e).
+      replace (#|l| - S (q - #|xs|)) with (#|xs| + #|l| - S q) by lia. intro bad. apply allowed. apply in_or_app. now right.
   - split.
     + intros q bound. unfold ctx_env. destruct (Nat.ltb_spec q #|xs|).
       * reflexivity.
@@ -263,15 +304,16 @@ Proof.
   - eapply Snd.argument; [apply in_or_app; left; eassumption|eassumption].
 Qed.
 
-Lemma read_local h t (shape : reads n h t) : forall l ρ σ r s,
-    #|l| = h -> frame l r s ρ σ -> queries l t r s ->
+Lemma read_local ordinary h t (shape : reads_at n ordinary h t) : forall l ρ σ r s,
+    #|l| = h -> frame ordinary l r s ρ σ -> queries l t r s ->
     interp g v ρ t ≡ interp g v σ t.
 Proof.
-  induction shape as [h t free|h na sa sb A B f x lo hi bound|
-    h ind k u args _ ih|h na sa sb A B f a no _ ih|
-    h na sa sb A B f a slot args spine _ ihf _ iha|h na sa sb A B name u a _ ih|
-    h na a b A B nm sa sb C body x bound _ ih|h a b t _ ih|
-    h ci p x brs ii uu pp ix bound branches _ ih];
+  induction shape as [m h t free|m h na sa sb A B f x lo hi bound treevar|
+    m h ind k u args _ ih|m h na sa sb A B f a no _ ih|
+    m h na sa sb A B f a slot args spine _ ihf _ iha|m h na sa sb A B name u a _ ih|
+    m h na a b A B nm sa sb C body x bound treevar _ ih|
+    m h na sa sb A B t free _ ih|m h a b t _ ih|
+    m h ci p x brs ii uu pp ix bound treevar branches _ ih];
     intros l ρ σ r s len fr agree.
   - apply (interp_noccur_idx g v t (fun q => (h <=? q) && (q <? h+n))).
     + intros q. move/andP => [/Nat.leb_le a /Nat.ltb_lt b]. exact (free q a b).
@@ -281,7 +323,7 @@ Proof.
     destruct (nth_error l x) as [j|] eqn:look;
       [|apply nth_error_None in look; lia].
     destruct fr as [inside [same calls]].
-    specialize (inside _ _ look).
+    specialize (inside _ _ look ltac:(now rw len)).
     have lt : f-h < n by lia.
     specialize (calls _ lt). replace (#|l| + (f-h)) with f in calls by lia.
     destruct calls as [er es].
@@ -326,14 +368,14 @@ Proof.
     destruct (Sort.is_propositional sb); [exact (fequal (app ∅) same)|].
     destruct (nth_error l x) as [j|] eqn:look;
       [|apply nth_error_None in look; lia].
-    have inside := fstS fr _ _ look.
+    have inside := fstS fr _ _ look ltac:(now rw len).
     have hx := shown _ _ inside.
     refine (trans (app_lam U (fun y => interp g v (scons y ρ) body) _ hx) _).
     refine (trans _ (sym (app_lam U (fun y => interp g v (scons y σ) body) _
       (transpS (fun z => z ∈ U) same hx)))).
     apply (ih (j::l) _ _ r s (f_equal S len)).
     + split.
-      * intros [|q] z e; [now injection e as <-|exact (fstS fr _ _ e)].
+      * intros [|q] z e allowed; [now injection e as <-|exact (fstS fr _ _ e allowed)].
       * split.
         -- intros [|q] out; [exact same|]. apply (fstS (sndS fr)). cbn in out. lia.
         -- exact (sndS (sndS fr)).
@@ -342,15 +384,31 @@ Proof.
       eapply Snd.redex with (vs:=[render j]).
       * constructor; [|constructor]. intros ds _. constructor. now rw nth_error_map look.
       * apply Snd.under. exact ask.
+  - cbn [interp]. destruct (Sort.is_propositional sb); [reflexivity|].
+    apply lam_ext.
+    + apply (interp_noccur_idx g v A (fun q => (h <=? q) && (q <? h+n))).
+      * intros q. move/andP => [/Nat.leb_le a /Nat.ltb_lt b]. exact (free q a b).
+      * intros q e. apply (fstS (sndS fr)). move/andb_false_iff: e =>
+          [/Nat.leb_gt a|/Nat.ltb_ge b]; lia.
+    + intros y _. apply (ih (node 0 [] :: l) _ _ r s (f_equal S len)).
+      * split.
+        -- intros [|q] z e allowed.
+           ++ exfalso. apply allowed. left. cbn. lia.
+           ++ apply (fstS fr q z e). intro bad. apply allowed. right. exact bad.
+        -- split.
+           ++ intros [|q] out; [reflexivity|]. apply (fstS (sndS fr)). cbn in out. lia.
+           ++ exact (sndS (sndS fr)).
+      * intros c z hc hz ask. apply (agree c z hc hz).
+        cbn [PCUICToTemplate.trans]. eapply Snd.in_abstraction. exact ask.
   - exact (ih l ρ σ r s len fr agree).
   - destruct (Sort.is_propositional p.(psort)) eqn:sort;
       [cbn [interp]; now rw sort|].
     destruct (nth_error l x) as [j|] eqn:look; [|apply nth_error_None in look; lia].
-    pose proof (fstS fr _ _ look) as repr.
+    pose proof (fstS fr _ _ look ltac:(now rw len)) as repr.
     assert (layer : forall z, shows z j -> forall (P : SProp),
       (forall k c bs xs, j = node k xs -> nth_error id.(ind_ctors) k = Some c ->
        z ≡ ⟨ tag k ; enc bs ⟩ -> #|xs| = #|c.(cstr_args)| ->
-       (forall q y, nth_error xs q = Some y ->
+       (forall q y, nth_error xs q = Some y -> direct c q = true ->
          shows (nth q (g.(g_branch) i k [] v [] [] z) ∅) y) -> P) -> P).
     { clear. intros z e. destruct e as [z k c bs xs _ hc eq count all].
       intros P cont. exact (cont k c bs xs eq_refl hc eq count all). }
@@ -363,8 +421,9 @@ Proof.
     replace #|b.(bcontext)| with #|xs| by lia.
     refine (trans _ (fequal (fun z => interp g v
       (ctx_env #|xs| (g.(g_branch) i k [] v [] [] z) σ) b.(bbody)) ex)).
-    apply (ih b (nth_error_In _ _ hb) (xs ++ l) _ _ r s
-      ltac:(rw length_app; lia) (extend _ _ _ _ _ fr xs _ all)).
+    have extended := extend _ _ _ _ _ _ fr xs _ c count all.
+    rw len in extended.
+    apply (ih k c b hc hb (xs ++ l) _ _ r s ltac:(rw length_app; lia) extended).
     intros child j valid repr' ask. apply (agree _ _ valid repr').
     cbn [PCUICToTemplate.trans]. rw map_app in ask.
     refine (Snd.branch_call _ _ _ _ _ _ _ _ k
@@ -406,9 +465,9 @@ Proof.
   have hx := node_value _ valid.
   refine (trans (app_lam U (fun x => interp g v (scons x (ρ r)) u) x hx) _).
   refine (trans _ (sym (app_lam U (fun x => interp g v (scons x (ρ s)) u) x hx))).
-  apply (read_local _ _ path [j] _ _ r s eq_refl).
+  apply (read_local _ _ _ path [j] _ _ r s eq_refl).
   - split.
-    + intros [|[|q]] y e; try discriminate. injection e as <-. exact repr.
+    + intros [|[|q]] y e _; try discriminate. injection e as <-. exact repr.
     + split.
       * intros [|q] out; [reflexivity|].
         cbn in out. have hi : (q <? n) = false by apply Nat.ltb_ge; lia.
@@ -474,9 +533,9 @@ Proof.
     destruct (repr x (transpS (fun X => x ∈ X) (sym eq) hx)) as [j hj].
     exists j. clear hx. induction hj as [x k c bs l hx hc tag_eq len sub rec].
     refine (shows_node _ _ _ _ _ _ c bs _ (transpS (fun X => x ∈ X) eq hx) hc tag_eq len _).
-    intros q a e.
+    intros q a e dir.
     have br := sndS (sndS (sndS ok)) (mkInd kn 0) k [] [] v _ [] [] x inst.
-    exact (transpS (fun y => shows _ _ _ _ (nth q y ∅) a) br (rec q a e)).
+    exact (transpS (fun y => shows _ _ _ _ (nth q y ∅) a) br (rec q a e dir)).
 Qed.
 
 Definition endomorphisms kn id (mf : mfixpoint) :=
@@ -494,6 +553,55 @@ Proof.
   destruct e, ty. exact h.
 Qed.
 
+(** Construct an initial assignment out of the function arguments.
+    Each member can use a different local expression. The context here
+    contains only its own parameters. The recovered source environment
+    therefore needs no separate satisfaction hypothesis. *)
+Inductive local_term : context -> term -> term -> Prop :=
+| parameter Δ j d :
+    nth_error Δ j = Some d ->
+    local_term Δ (tRel j) (lift0 (S j) d.(decl_type))
+| abstract_arg Δ na sa sb A B b :
+    Sort.is_propositional sb = false ->
+    local_term (vass na sa A :: Δ) b B ->
+    local_term Δ (tLambda na sa sb A B b) (tProd na sa sb A B)
+| specialize_arg Δ na sa sb A B f a :
+    Sort.is_propositional sb = false ->
+    local_term Δ f (tProd na sa sb A B) -> local_term Δ a A ->
+    local_term Δ (tApp na sa sb A B f a) (B{0 := a})
+| raise_type Δ t A s s' :
+    local_term Δ t A -> local_term Δ t (tUp s s' A).
+
+Lemma local_member g v Δ t A (h : local_term Δ t A) :
+    forall γ, sat_ctx g v γ Δ -> interp g v γ t ∈ interp g v γ A.
+Proof.
+  induction h as [Δ j d at_j | Δ na sa sb A B b rel _ ih |
+    Δ na sa sb A B f a rel _ ihf _ iha | Δ t A s s' _ ih]; intros γ ctx.
+  - refine (transpS (fun Y => γ j ∈ Y) (sym (interp_lift0 g v _ _ γ)) _).
+    exact (fstS (sat_ctx_nth g v Δ γ j d ctx at_j)).
+  - cbn [interp]. rw rel. apply InformativeProducts.lam_in_pi. intros x hx.
+    exact (ih (scons x γ) (mkAndS ctx (mkAndS hx ttS))).
+  - specialize (ihf γ ctx). cbn [interp] in ihf |- *. rw rel in ihf |- *.
+    refine (transpS (fun Y => _ ∈ Y) (sym (interp_subst0 g v a B γ)) _).
+    exact (InformativeProducts.app_in_pi _ _ _ _ ihf (iha γ ctx)).
+  - exact (ih γ ctx).
+Qed.
+
+Lemma local_assignment g v γ (mf : mfixpoint) :
+    (forall d, In d mf -> exists t, local_term [] t d.(dtype)) ->
+    inhabited (T.equations g v γ mf).
+Proof.
+  unfold inhabited. cbn [T.equations T.count T.types]. unfold fix_tys.
+  induction mf as [|d rest ih]; intro init.
+  - exists []. split; [reflexivity|intros k lt; cbn in lt; lia].
+  - destruct (init d (or_introl eq_refl)) as [t ht].
+    destruct (ih (fun d hd => init d (or_intror hd))) as [l [len members]].
+    exists (interp g v γ t :: l). split; [exact (fequal S len)|].
+    intros [|k] lt.
+    + exact (local_member g v _ _ _ ht γ ttS).
+    + exact (members k (le_S_n _ _ lt)).
+Qed.
+
 Section Solves.
 Context {cf : checker_flags} (Σ : global_env_ext) (g : genv)
   (env : guard_environment (cf:=cf) Σ g)
@@ -504,8 +612,6 @@ Context {cf : checker_flags} (Σ : global_env_ext) (g : genv)
   (zero : md.(ind_npars) = 0)
   (mono : #|abstract_instance md.(ind_universes)| = 0)
   (computes : Sort.is_propositional id.(ind_sort) = false)
-  (fields : forall c, In c id.(ind_ctors) -> forall d, In d c.(cstr_args) ->
-     d.(decl_body) = None /\ d.(decl_type) = tInd (mkInd kn 0) [] [])
   (Γ : context) (final : mfixpoint) (hp : @fix_prems cf ScopedDescent.policy Σ g Γ final)
   (prefix : global_env) (ds : TemplateStaged.template_staged_declarations) (original : mfixpoint)
   (evidence : ScopedDescent.evidence Fix prefix ds original)
@@ -525,7 +631,7 @@ Proof.
   destruct (T.pull_family g _ _ _ _ (ge_ok _ _ env) path v γ) as [w [δ [vw same]]].
   pose proof (T.compose _ _ _ same (T.reverse _ _ (I.inspected_eq g w δ original))) as eq.
   refine (T.transfer _ _ eq _).
-  have cover := @representation g v kn id cf Σ env md decl finite single zero mono computes fields sat.
+  have cover := @representation g v kn id cf Σ env md decl finite single zero mono computes sat.
   have repr := revalue g v w kn id (ge_ok _ _ env) vw cover.
   refine (fields_solution g w kn id δ mf syntax depth ds cert
     (T.pull_maps _ _ eq (T.ordinary_maps g Σ Γ final hp v γ sat ctx)) repr _).
@@ -545,21 +651,25 @@ Proof.
   - intro seed. exact (solve_at v γ sat ctx syntax (fun w δ eq => same_inhabited _ _ eq seed)).
 Qed.
 
+Theorem scoped_arguments
+    (syntax : forall d, In d mf -> shape kn id mf d)
+    (init : forall d, In d mf -> exists t, local_term [] t d.(dtype))
+    v γ (sat : satisfies v (global_ext_constraints Σ)) (ctx : sat_ctx g v γ Γ) :
+    exS (list ZFSet) (uniqueS (fix_sol #|final| (fix_tys g v γ final) (fix_bods g v γ final))).
+Proof.
+  exact (solve_at v γ sat ctx syntax (fun w δ _ => local_assignment g w δ mf init)).
+Qed.
+
 (** For functions returning the argument type, the identity gives the
     initial assignment, including when that type is empty. *)
 Theorem scoped_fields (syntax : endomorphisms kn id mf)
     v γ (sat : satisfies v (global_ext_constraints Σ)) (ctx : sat_ctx g v γ Γ) :
     exS (list ZFSet) (uniqueS (fix_sol #|final| (fix_tys g v γ final) (fix_bods g v γ final))).
 Proof.
-  refine (solve_at v γ sat ctx (fun d hd => proj1 (syntax d hd)) _).
-  intros w δ _. exists (repeat (lam (g.(g_ind) i [] w []) (fun x => x)) #|mf|).
-  split; [rw repeat_length; reflexivity|].
-  cbn [T.equations T.count T.types]. intros k lt.
-  rw (nth_tys g w δ mf k lt) nth_repeat_lt; [exact lt|].
-  unfold fdty. destruct (nth_error mf k) eqn:e; [|apply nth_error_None in e; lia].
-  destruct (proj2 (syntax d (nth_error_In _ _ e))) as (na & sa & sb & ty & rel).
-  rw ty. cbn [interp]. rw rel.
-  apply InformativeProducts.lam_in_pi. exact (fun _ hx => hx).
+  refine (scoped_arguments (fun d hd => proj1 (syntax d hd)) _ v γ sat ctx).
+  intros d hd. destruct (proj2 (syntax d hd)) as (na & sa & sb & ty & rel).
+  rw ty. eexists. apply abstract_arg; [exact rel|].
+  eapply parameter with (j:=0) (d:=vass na sa (tInd i [] [])). reflexivity.
 Qed.
 End Solves.
 

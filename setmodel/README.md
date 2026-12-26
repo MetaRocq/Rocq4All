@@ -453,13 +453,15 @@ remain open.
 
 [ScopedFields](../guard/Nested/Instance/ScopedFields.v) proves a
 constructive case of the original scoped policy for mutual recursion over
-a single finite tree type with direct recursive fields. It uses
-`ge_rec` to represent semantic inputs and `ge_branch` to track the fields
-selected at run time. For the supported body forms, `scoped_fields_iff`
-reduces dependent computational results to simultaneous signature
-inhabitation. For functions returning that same tree type,
-`scoped_fields` constructs the initial assignment. Neither theorem
-requires membership excluded middle, choice or spine induction.
+a single finite tree type. It uses `ge_rec` to represent semantic inputs
+and `ge_branch` to track direct recursive fields among ordinary data
+fields. Additional lambdas can bind parameters after the tree argument.
+For the supported body forms, `scoped_fields_iff` reduces dependent
+computational results to simultaneous signature inhabitation.
+`scoped_arguments` supplies an initial assignment from expressions
+over each member's parameters. This covers the identity on trees and
+the polymorphic accumulator in the labelled tree regression. These
+proofs require no membership excluded middle, choice or spine induction.
 
 `Instances.replay` also requires `GuardCheckerCorrect` for the chosen
 hint policy. The tests `erased_replay_not_correct`,

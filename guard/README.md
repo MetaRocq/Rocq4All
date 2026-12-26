@@ -718,13 +718,18 @@ major arguments, there are two ways to use the certificate.
 [ScopedFields](Nested/Instance/ScopedFields.v) proves representation and
 locality for mutually recursive functions whose first argument is a
 tree. The tree declaration is a single finite computational inductive
-with no parameters or universe arguments. Each constructor can have
-any number of fields of that tree type. An induction over semantic
-members builds finite witnesses in branch binder order.
+with no parameters or universe arguments. Constructors can mix direct
+recursive fields with other data. Induction over semantic members
+builds finite witnesses for the direct fields in branch binder order.
+The other fields keep their positions but need no tree witness.
 
 The `reads` relation describes the annotated bodies, including nested
 matches, constructor applications, variable-headed application spines
-and lambdas applied to local fields. It allows calls on the root.
+and lambdas applied to local fields. Extra lambdas after the tree can
+bind values of arbitrary types. `reads_at` tracks their binder levels
+and those of the nonrecursive fields. A body can use these values as
+ordinary arguments. Recursive calls and tree matches require a tree
+slot. The relation still allows calls on the root.
 `read_local` relates actual lookups in the reversed mutual assignment
 to invocations in the erased program. The original scoped certificate
 then supplies strict descent. These proofs add no executable checks.
@@ -732,14 +737,24 @@ then supplies strict descent. These proofs add no executable checks.
 - `scoped_fields_iff` allows dependent computational results. A unique
   solution exists exactly when the final signatures admit a simultaneous
   typed assignment. This holds across the six guard transformations.
-- `scoped_fields` supplies the identity assignment for functions from
-  the tree type to itself, even when that type is empty.
+- `scoped_arguments` constructs that assignment when each member can
+  return a local expression built from its arguments by abstraction,
+  application and type lifting. The proof uses the source signatures
+  and needs no separate typing judgment for the recovered environment.
+  `scoped_fields` specializes this to the identity on the tree type,
+  even when the type is empty.
 - [ScopedFieldsTests](Nested/Regressions/ScopedFieldsTests.v) checks a
   two-member block over binary trees. One member recurses through the
   other on both children. The second calls back under a lambda. Rocq
   checks both members' typing and the joint solution theorem. Replacing
   a child by the root preserves the syntax premise and fails the
   executable guard.
+- The same file checks a labelled tree fold of type
+  `tree → ∀ X : Type, (nat → X → X) → X → X`. The branch combines a label
+  with the result on one child and passes that value to the other child.
+  Returning the initial accumulator supplies a typed starting assignment
+  for every `X`. The test checks kernel typing, rejection of a call on
+  the root and unique solvability through the scoped transformations.
 
 [ModelListCallback](Nested/Tests/ModelListCallback.v) proves coverage
 and stability for a tree traversal using a declared fold. The proof derives
