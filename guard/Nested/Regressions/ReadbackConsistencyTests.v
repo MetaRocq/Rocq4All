@@ -56,4 +56,16 @@ Example fields_not_erasure_invariant :
   trans_global_env env1 = trans_global_env env0 /\
   constructor_fieldsb env0 = true /\ constructor_fieldsb env1 = false.
 Proof. vm_compute. repeat split. Qed.
+(** Run 341: all four side conditions of [RC.readback_consistency_output] on
+    the translation of [env0]. [template_constructor_fieldsb] replays the
+    readback on [checked]; it can only hold if the cache reconstructed [nat]. *)
+Example nat_output_checks :
+  match trans_global_env env0 with
+  | Some checked =>
+      checked.(Ast.Env.retroknowledge) = Retroknowledge.empty /\
+      (template_axiom_freeb checked && template_params_freshb checked &&
+       @template_constructor_fieldsb sprop_checker_flags checked) = true
+  | None => False
+  end.
+Proof. vm_compute. split; reflexivity. Qed.
 End ReadbackConsistencyTests.

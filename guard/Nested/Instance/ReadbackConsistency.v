@@ -151,6 +151,75 @@ Proof.
   intro e. injection e as <-. cbn. exact (trans_params_fresh_decls _ _ h).
 Qed.
 
+(** ** Run 341: [constructor_fieldsb] on [checked]
+
+    The witness of [ReadbackEnvironment.run_with_sound_canonical] contains
+    every declaration of the readback cache verbatim ([fields_canonical]); the
+    cache is recomputed from [checked] alone ([readback_cache]). So the check
+    below is a boolean on [checked]: every inductive of [checked] was
+    reconstructed by the readback cache, with plain constructor fields. It is
+    not a purely syntactic Template check: it replays the readback. *)
+(** Plain constructor fields of one declaration (the body of [constructor_fieldsb]). *)
+Definition plain_fields_declb (kn : kername) (d : global_decl) : bool :=
+  match d with
+  | InductiveDecl mdecl =>
+    forallb (fun idecl => forallb (fun cdecl => plain_telb kn cdecl.(cstr_args))
+      idecl.(ind_ctors)) mdecl.(ind_bodies)
+  | ConstantDecl _ => true end.
+
+Definition template_constructor_fields_decls (cache : global_declarations)
+    (ds : TE.global_declarations) : bool :=
+  forallb (fun d => match d.2 with
+    | TE.InductiveDecl _ =>
+      match lookup_global cache d.1 with
+      | Some (InductiveDecl a) => plain_fields_declb d.1 (InductiveDecl a)
+      | _ => false end
+    | TE.ConstantDecl _ => true end) ds.
+
+Definition template_constructor_fieldsb {cf : checker_flags} (checked : TE.global_env) : bool :=
+  template_constructor_fields_decls
+    (ReadbackEnvironment.readback_cache (gc:=ReadbackPipeline.policy) RecursorView.decision checked)
+    checked.(TE.declarations).
+
+Lemma trans_global_decls_In_inductive ds ds' kn md :
+  trans_global_decls ds = Some ds' -> In (kn, InductiveDecl md) ds ->
+  exists m, In (kn, TE.InductiveDecl m) ds'.
+Proof.
+  induction ds as [|[kn0 d] ds ih] in ds' |- *; cbn; [now intros _ []|].
+  unfold trans_global_decls in *. cbn [List.map map_option_out].
+  destruct (option_map _ (trans_global_decl _ _)) as [[kn' d']|] eqn:hd; [|discriminate].
+  destruct (map_option_out _) as [rest|] eqn:hr; [|discriminate].
+  intros h [e|i]; injection h as <-.
+  - injection e as -> ->. cbn in hd.
+    destruct (trans_minductive_body kn md) as [m|]; cbn in hd; [|discriminate].
+    injection hd as <- <-. exists m. now left.
+  - destruct (ih rest eq_refl i) as [m im]. exists m. now right.
+Qed.
+
+Lemma fields_canonical_fieldsb (cache : global_declarations) (Σ : global_env) checked :
+  NoDup (map fst Σ.(declarations)) ->
+  ReadbackEnvironment.fields_canonical cache Σ ->
+  trans_global_env Σ = Some checked ->
+  template_constructor_fields_decls cache checked.(TE.declarations) = true ->
+  constructor_fieldsb Σ = true.
+Proof.
+  intros nd canon tr ok.
+  have [ds' [htr e]] : exists ds', trans_global_decls Σ.(declarations) = Some ds' /\
+      checked.(TE.declarations) = ds'.
+  { move: tr. unfold trans_global_env. destruct (trans_global_decls _) as [ds'|]; cbn; [|discriminate].
+    intro e. injection e as <-. now exists ds'. }
+  rw e in ok.
+  unfold constructor_fieldsb. apply forallb_forall. intros [kn d] i. cbn [fst snd].
+  destruct d as [cb|md]; [reflexivity|].
+  destruct (trans_global_decls_In_inductive _ _ _ _ htr i) as [m im].
+  move: ok => /forallb_forall /(_ _ im). cbn [fst snd].
+  destruct (lookup_global cache kn) as [[|a]|] eqn:hc; try discriminate.
+  have hΣ := canon _ _ hc.
+  have hΣ' : lookup_env Σ kn = Some (InductiveDecl md).
+  { unfold lookup_env. now apply lookup_global_Some_iff_In_NoDup. }
+  rw hΣ in hΣ'. injection hΣ' as ->. exact.
+Qed.
+
 (** ** The two branches of the readback pipeline *)
 
 Section Branches.
@@ -371,6 +440,68 @@ Proof.
     destruct (readback_consistency_checked kernel em raw checked first hr ha hp) as [[Σ [[tr wfΣ] cons]]].
     constructor. exists Σ. split; [split; [exact tr|exact wfΣ]|].
     intro hf. exact (fst (cons hf)).
+  - exists raw, checked. split; [exact imported|]. split; [exact view|]. now right.
+Qed.
+(** Run 341: every side condition is a boolean on [checked]. *)
+Theorem readback_consistency_output
+    (kernel : direct_kernel_assumptions (gc:=RecursorView.checker)
+      (pc:=@pcuic_positivity_criterion cf RecursorView.checker))
+    (em : S.D.em_hyp) raw checked :
+  ReadbackPipeline.reconstructed raw ↦ Some checked ->
+  checked.(TE.retroknowledge) = Retroknowledge.empty ->
+  template_axiom_freeb checked = true ->
+  template_params_freshb checked = true ->
+  template_constructor_fieldsb checked = true ->
+  ∥ ∑ Σ : global_env,
+    Box (trans_global_env Σ = Some checked) *
+    @wf (@pcuic_positivity_criterion cf RecursorView.checker) cf RecursorView.checker Σ *
+    (forall na s t, Sort.is_propositional s = true ->
+      @typing cf RecursorView.checker (empty_ext Σ) [] t
+        (tProd na (Sort.super s) s (tSort s) (tRel 0)) -> False) *
+    (forall ind u args t md id, declared_inductive Σ ind md id -> id.(ind_ctors) = [] ->
+      @typing cf RecursorView.checker (empty_ext Σ) [] t (tInd ind u args) -> False) ∥.
+Proof.
+  intros run hr ha hp hf.
+  destruct (ReadbackEnvironment.run_with_sound_canonical (gc:=ReadbackPipeline.policy)
+    (gcc:=ReadbackPipeline.valid_policy) RecursorView.decision (fun _ _ _ h => h) kernel _ _ run)
+    as [[Σ [[[wfΣ [tr]] _] [canon]]]].
+  have hr' : Σ.(retroknowledge) = Retroknowledge.empty by rw -(trans_retroknowledge _ _ tr).
+  have ha' : axiom_freeb Σ = true by rw -(trans_axiom_freeb _ _ tr).
+  have hp' : params_freshb Σ = true by rw -(trans_params_freshb _ _ tr).
+  have nd : NoDup (map fst Σ.(declarations)).
+  { pose proof wfΣ as [_ decls]. exact (@NoDup_on_global_decls _ _ _ _ _ decls). }
+  have hf' : constructor_fieldsb Σ = true := fields_canonical_fieldsb _ Σ checked nd canon tr hf.
+  have hok := plain_direct_okb Σ hp' hf'.
+  constructor. exists Σ. split; [split; [split; [exact (box tr)|exact wfΣ]|]|].
+  - intros na s t. exact (recursor_wf_consistency em Σ na s t wfΣ hr' ha' hok hf').
+  - intros ind u args t md id.
+    exact (recursor_wf_empty_inductive em Σ ind u args t md id wfΣ hr' ha' hok hf').
+Qed.
+
+Theorem main_consistency_output
+    (kernel : direct_kernel_assumptions (gc:=RecursorView.checker)
+      (pc:=@pcuic_positivity_criterion cf RecursorView.checker))
+    (em : S.D.em_hyp) s out :
+  ReadbackPipeline.main s ↦ CheckAccepted out ->
+  exists raw checked, import_env s ↦ ImportOk raw /\ checked = kernel_env_view raw /\
+    ((ReadbackPipeline.reconstructed raw ↦ Some checked /\
+      (checked.(TE.retroknowledge) = Retroknowledge.empty -> template_axiom_freeb checked = true ->
+       template_params_freshb checked = true -> template_constructor_fieldsb checked = true ->
+       ∥ ∑ Σ : global_env,
+         Box (trans_global_env Σ = Some checked) *
+         @wf (@pcuic_positivity_criterion cf RecursorView.checker) cf RecursorView.checker Σ *
+         (forall na s t, Sort.is_propositional s = true ->
+            @typing cf RecursorView.checker (empty_ext Σ) [] t
+              (tProd na (Sort.super s) s (tSort s) (tRel 0)) -> False) ∥)) \/
+     (ReadbackPipeline.reconstructed raw ↦ None /\ @ScopedDescent.run cf raw ↦ Some checked)).
+Proof.
+  intro accepted.
+  destruct (main_branches s out accepted) as [raw [checked [imported [view [first|second]]]]].
+  - exists raw, checked. split; [exact imported|]. split; [exact view|]. left. split; [exact first|].
+    intros hr ha hp hf.
+    destruct (readback_consistency_output kernel em raw checked first hr ha hp hf)
+      as [[Σ [[[tr wfΣ] cons] _]]].
+    constructor. exists Σ. split; [split; [exact tr|exact wfΣ]|exact cons].
   - exists raw, checked. split; [exact imported|]. split; [exact view|]. now right.
 Qed.
 End Consistency.

@@ -131,6 +131,26 @@ Proof.
       as [-> head_ok]. split; [reflexivity|now constructor].
 Qed.
 
+(** Run 341: the cache built by [declarations] is a function of the
+    accepted declarations alone ([extend] reads no raw input). *)
+Fixpoint replay (decls : E.global_declarations) : global_declarations :=
+  match decls with
+  | [] => []
+  | (kn,head)::rest => extend (replay rest) kn head
+  end.
+
+Lemma declarations_cache raws decls cache :
+  declarations raws ↦ Some (decls,cache) -> cache = replay decls.
+Proof.
+  induction raws as [|[kn raw] rest ih] in decls,cache |- *; intro exec.
+  - apply kernel_ret_inv in exec. injection exec as <- <-. reflexivity.
+  - cbn [declarations] in exec.
+    apply kernel_direct_bind_inv in exec as [[prefix prior] [tail exec]].
+    apply kernel_direct_bind_inv in exec as [head [accepted ret]].
+    apply kernel_ret_inv in ret. injection ret as <- <-.
+    cbn [replay]. now rewrite (ih _ _ tail).
+Qed.
+
 Section Correctness.
 Local Arguments kn_fresh {_ _ _ _ _ _ _} _.
 Local Arguments on_udecl_udecl {_ _ _ _ _ _ _} _.
@@ -395,6 +415,41 @@ Proof.
   split; [split|exact (box ready)].
   - apply wf_uniform_production. exact (box u,valid).
   - constructor. unfold trans_global_env. cbn [PE.declarations]. now rewrite tr.
+Qed.
+
+(** Run 341: the witness contains the readback's own declarations verbatim.
+    On blocks the readback cache holds, the witness is the reconstructed
+    candidate; elsewhere it is an existential preimage. *)
+Definition fields_canonical (cache : global_declarations) (Σ : global_env) : Prop :=
+  forall kn d, lookup_global cache kn = Some d -> lookup_env Σ kn = Some d.
+
+Definition readback_cache (checked : E.global_env) : global_declarations :=
+  replay decide checked.(E.universes) checked.(E.retroknowledge) checked.(E.declarations).
+
+Theorem run_with_sound_canonical (kernel : direct_kernel_assumptions) raw checked :
+  run_with raw ↦ Some checked ->
+  ∥ ∑ Σ, wf Σ * Box (trans_global_env Σ = Some checked) *
+    Box (retroknowledge_wellformed_env Σ) * Box (fields_canonical (readback_cache checked) Σ) ∥.
+Proof.
+  unfold run_with. destruct (on_global_univs_dec raw.(E.universes)) as [u|bad];
+    intro exec; [|kernel_none].
+  apply nested_direct_bind_some_inv in exec as [[decls cache] [walk ret]].
+  apply kernel_ret_inv in ret. injection ret as <-.
+  pose proof (declarations_cache _ _ _ _ _ _ _ walk) as cached.
+  destruct (declarations_sound
+    (pc := uniform_comparison_positivity_criterion (convSpec0 typing))
+    (pst := uniform_comparison_positivity_stable)
+    decide template_uniform_positivity_check _ _
+    (sound) template_uniform_positivity_sound
+    (uniform_kernel_assumptions kernel) u _ _ _ walk)
+    as [[ds [[[[valid tr] ready] _] agree]]].
+  constructor. exists (mk_global_env raw.(E.universes) ds raw.(E.retroknowledge)).
+  split; [split; [split|exact (box ready)]|].
+  - apply wf_uniform_production. exact (box u,valid).
+  - constructor. unfold trans_global_env. cbn [PE.declarations]. now rewrite tr.
+  - constructor. unfold readback_cache, direct_prefix. cbn. rewrite <- cached.
+    unfold agrees, lookup_agree, positivity_lookup_agree in agree.
+    destruct agree as [_ look _ _]. intros kn d h. exact (look kn d h).
 Qed.
 
 End WithDecision.
