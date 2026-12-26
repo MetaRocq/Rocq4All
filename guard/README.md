@@ -588,7 +588,18 @@ single definition of type `A → Alias` where the instantiated body of
 `Alias` is `A`. The identity supplies an initial value even when the
 actual body differs. The regression applies this lemma to the original
 `ScopedDescent.policy` and constructs the full model for the example
-(`scoped_in_model`). General `GuardSolves` for this policy remains open.
+(`scoped_in_model`).
+
+[ScopedStreamBoundary](Nested/Regressions/ScopedStreamBoundary.v)
+proves that `ScopedDescent.policy` cannot satisfy the full
+`GuardSolves` record for any checker flags or value of `spines`. The executable and
+the kernel accept `cofix repeat := Cons lo repeat` for streams of bits.
+The concrete model interprets constructors inductively, so a stream
+would have a strictly smaller stream as its tail. Constructor induction
+excludes every such value. The body judgment in the recursive context
+then holds vacuously, and the example supplies all of `cofix_prems`.
+This contradicts `sgs_cofix` for both the PCUIC and Postel positivity
+criteria. The unrestricted fixpoint field `sgs_fix` remains open.
 
 [ReadbackSolves.original_recursor_solves](Nested/Instance/ReadbackSolves.v)
 proves `GuardSolves` for the executable `RecursorView.checker` in the
@@ -614,11 +625,26 @@ tables, transfers agreement to the original branch, and gets result
 membership from typing the original body. It does not require the
 contracted block to be independently typable.
 
+[RecursorDirect.original_recursor_solves](Nested/Instance/RecursorDirect.v)
+proves `GuardSolves` for `RecursorView.checker` with `spines = false`
+and an arbitrary positivity criterion. It assumes `em_hyp` and
+[Fold.pair_induction](Nested/Instance/ScopedFold.v). The latter allows
+induction through components of encoded pairs in the set universe.
+`pair_induction_of_foundation` derives it from membership induction,
+which is not part of `IZFU`. In an abstract guard environment,
+`ge_ind_sub` exposes the constructor arguments. Pair induction then
+reaches both the tail of a list and each child in a nested list field.
+The direct-model theorem above continues to use the concrete block
+induction and needs no foundation premise.
+
 [RoseSizeGuardTests](Nested/Tests/RoseSizeGuardTests.v) exercises both
 rules on `rose` with a `list rose` field. The regression checks the
 inspected blocks, decisions and obligations and rejects a call on the
 original tree. The model theorem assumes well-formedness of the
 inductive environment and of the complete environment.
+`rose_size_generic_model` uses the generic result and assumes only
+well-formedness of the complete environment in addition to the two
+set-theoretic premises.
 
 For independent blocks, joint inhabitation of the signatures is
 equivalent to existence of a unique solution. The checker supplies

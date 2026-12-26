@@ -354,6 +354,21 @@ Proof.
     rs_direct_okb defs hwf).
 Qed.
 
+(** The generic result uses the original checker for the whole environment,
+    including the nested declaration. No separate structural prefix or
+    plain constructor-field judgment is needed. *)
+Theorem rose_size_generic_model {cf : checker_flags} (em : em_hyp)
+    (ind : Fold.pair_induction) :
+  @wf_ext (@pcuic_positivity_criterion cf RecursorView.checker) cf RecursorView.checker wrapped_ext ->
+  @TypingModel cf RecursorView.checker wrapped_ext.
+Proof.
+  intro hwf.
+  refine (Direct.original_recursor_generic_model em ind wrapped_ext eq_refl hwf _ _ _).
+  - apply axiom_freeb_spec. vm_compute. reflexivity.
+  - vm_compute. reflexivity.
+  - discriminate.
+Qed.
+
 Theorem rose_size_consistency {cf : checker_flags} na s t :
   @wf (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker rs_bottom ->
   @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf list_nested_guard rsΣe ->

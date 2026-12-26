@@ -185,19 +185,19 @@ Proof.
 Qed.
 
 Lemma viewed_list_solution {cf : checker_flags} {gc : GuardChecker}
-    (Σ : global_env) φ Γ d (em : em_hyp)
-    (hp : @fix_prems cf gc (Σ, φ) (genv_of Σ.(declarations)) Γ [d])
+    (Σ : global_env) φ {g : genv} Γ d (em : em_hyp)
+    (hp : @fix_prems cf gc (Σ, φ) g Γ [d])
     (steps : forall v γ, satisfies v (global_ext_constraints (Σ, φ)) ->
-      sat_ctx (genv_of Σ.(declarations)) v γ Γ ->
-      list_steps (genv_of Σ.(declarations)) v γ (inspected (canonical_def d))) :
+      sat_ctx g v γ Γ ->
+      list_steps g v γ (inspected (canonical_def d))) :
   Box (forall v γ, satisfies v (global_ext_constraints (Σ, φ)) ->
-    sat_ctx (genv_of Σ.(declarations)) v γ Γ ->
-    exS (list ZFSet) (uniqueS (fix_sol 1 (fix_tys (genv_of Σ.(declarations)) v γ [d])
-      (fix_bods (genv_of Σ.(declarations)) v γ [d])))).
+    sat_ctx g v γ Γ ->
+    exS (list ZFSet) (uniqueS (fix_sol 1 (fix_tys g v γ [d])
+      (fix_bods g v γ [d])))).
 Proof.
   constructor. intros v γ hv hγ.
   have sol := original_steps _ _ _ _ em (steps v γ hv hγ).
-  assert (head : headok (genv_of Σ.(declarations)) v γ (canonical_def d).(dtype)).
+  assert (head : headok g v γ (canonical_def d).(dtype)).
   { cbn [canonical_def dtype]. rw RecursionSyntax.strip_up_s_fst.
     apply nested_signature_head. exact (nested_prems_headok Σ φ Γ d hp v γ hv hγ). }
   specialize (sol head). match type of sol with ?P -> _ => assert (typed : P) end.
@@ -208,8 +208,8 @@ Proof.
       (old l len _ k hk)).
     intros j hj. exact (transpS (fun X => _ ∈ X) (nested_signature_at _ _ _ _ j) (mem j hj)). }
   destruct (sol typed) as [l [hl uniq]]. exists l.
-  assert (et : fix_tys (genv_of Σ.(declarations)) v γ [canonical_def d] ≡
-            fix_tys (genv_of Σ.(declarations)) v γ [d]).
+  assert (et : fix_tys g v γ [canonical_def d] ≡
+            fix_tys g v γ [d]).
   { cbn [fix_tys map]. apply (fequal (fun x => [x])). exact (nested_signature_at _ _ _ d 0). }
   split.
   + exact (fix_sol_ext _ _ _ _ _ _ et (fun k vals => ltac:(reflexivity)) hl).
@@ -219,15 +219,18 @@ Qed.
 (** The ordinary nested-list rule and its ambient-method variant supply
     coverage. Use the existing per-block theorem for independent blocks,
     structural recursion and unary matches. *)
-Theorem original_recursor_direct {cf : checker_flags} (em : em_hyp) :
-    guard_solutions_at RecursorView.checker.
+Lemma original_recursor_at {cf : checker_flags} (em : em_hyp)
+    (Σ : global_env) φ g (env : guard_environment (cf:=cf) (Σ,φ) g)
+    (nd : NoDup (map fst Σ.(declarations)))
+    (nested : forall Γ d, nested_listb Σ [d] = true ->
+      (forall ob, In ob (nested_obligations [d]) ->
+        on_obligation (Prop_local_conj (fun Δ t T => @typing cf RecursorView.checker (Σ, φ) Δ t T)
+          (PtyX (Σ, φ) g)) Γ ob) ->
+      Box (forall v γ, satisfies v (global_ext_constraints (Σ, φ)) ->
+        sat_ctx g v γ Γ -> list_steps g v γ d)) :
+    guard_solutions (Σ,φ) g RecursorView.checker.
 Proof.
-  intros Σ φ hm hpb hbm hu nd Γ mf hp.
-  have wf0 := wf_univs (cf:=cf) (gc:=structural_guard_checker)
-    (pc:=@pcuic_positivity_criterion cf structural_guard_checker) _ Retroknowledge.empty hu.
-  pose proof (@gm_guard_environment cf structural_guard_checker
-    (@pcuic_positivity_criterion cf structural_guard_checker) _ (fun _ _ _ => True)
-    (fun _ _ _ _ => I) Σ _ φ _ (env_gm _ hm) wf0 eq_refl) as env.
+  intros Γ mf hp.
   pose proof (S.original_recursor_fix (Σ,φ) _ Γ mf hp env em) as basic.
   destruct (Nonrecursive.independent mf) eqn:free; [apply basic; now left|].
   destruct (FixShape.skeleton_accepted Σ (RecursorView.block mf)) eqn:structural;
@@ -254,10 +257,10 @@ Proof.
     refine (viewed_list_solution Σ φ Γ d em hp _).
     have obs : forall ob, In ob (nested_obligations (sealed r b)) ->
       on_obligation (Prop_local_conj (fun Δ t T => @typing cf RecursorView.checker (Σ, φ) Δ t T)
-        (PtyX (Σ, φ) (genv_of Σ.(declarations)))) Γ ob.
+        (PtyX (Σ, φ) g)) Γ ob.
     { intros ob hin. destruct hp as (_ & _ & _ & _ & _ & all).
       rw eq in all. exact (All_In_ob _ _ all ob hin). }
-    destruct (nested_obligation_steps Σ φ hm hpb hbm hu Γ _ real obs) as [run].
+    destruct (nested Γ _ real obs) as [run].
     intros v γ hv hγ. rw e. apply unseal_steps. exact (run v γ hv hγ).
   - unfold OpenStructural.obligations in eq.
     destruct (NestedStructural.accepts Σ (RecursorView.block mf)).
@@ -268,12 +271,45 @@ Proof.
       refine (viewed_list_solution Σ φ Γ d em hp _).
       rw same in eq. destruct hp as (_ & _ & _ & _ & _ & all).
       rw eq in all.
-      destruct (@nested_obligation_steps cf RecursorView.checker Σ φ hm hpb hbm hu Γ
+      destruct (nested Γ
         (inspected (canonical_def d)) ok (fun ob hin => All_In_ob _ _ all ob hin)) as [run].
       exact run.
     + destruct (NestedMatches.check _ _) as [obs|] eqn:matched; [|contradiction].
       apply basic. right. right. now exists obs.
 Qed.
+
+Theorem original_recursor_direct {cf : checker_flags} (em : em_hyp) :
+    guard_solutions_at RecursorView.checker.
+Proof.
+  intros Σ φ hm hpb hbm hu nd.
+  have wf0 := wf_univs (cf:=cf) (gc:=structural_guard_checker)
+    (pc:=@pcuic_positivity_criterion cf structural_guard_checker) _ Retroknowledge.empty hu.
+  pose proof (@gm_guard_environment cf structural_guard_checker
+    (@pcuic_positivity_criterion cf structural_guard_checker) _ (fun _ _ _ => True)
+    (fun _ _ _ _ => I) Σ _ φ _ (env_gm _ hm) wf0 eq_refl) as env.
+  exact (original_recursor_at em Σ φ _ env nd
+    (@nested_obligation_steps cf RecursorView.checker Σ φ hm hpb hbm hu)).
+Qed.
+
+(** The original guard, including the two nested list routes, in an
+    arbitrary guard environment. Pair induction concerns the set universe
+    only. No constructor-field or spine premise is used. *)
+Theorem original_recursor_solves {cf : checker_flags} {pc : PositivityCriterion}
+    (em : em_hyp) (ind : Fold.pair_induction) :
+    @GuardSolves cf RecursorView.checker pc false.
+Proof.
+  constructor.
+  - intros [Σ φ] g [_ wf] env _.
+    exact (original_recursor_at em Σ φ g env (NoDup_on_global_decls _ _ _ _ wf)
+      (@nested_obligation_steps_with cf RecursorView.checker Σ φ g
+        (@component_steps_nil cf RecursorView.checker Σ φ g env ind))).
+  - intros Σ g _ Γ mf [_ [bad _]]. exact bad.
+Qed.
+
+Definition original_recursor_generic_model {cf : checker_flags} (em : em_hyp) (ind : Fold.pair_induction) :=
+  @production_typing_model cf RecursorView.checker false (original_recursor_solves em ind).
+Definition original_recursor_generic_consistency {cf : checker_flags} (em : em_hyp) (ind : Fold.pair_induction) :=
+  @production_consistency cf RecursorView.checker false (original_recursor_solves em ind).
 
 Definition original_recursor_model {cf : checker_flags} (em : em_hyp) :=
   @direct_model_for cf RecursorView.checker (fun _ _ _ h => h) (original_recursor_direct em).
