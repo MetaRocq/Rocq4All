@@ -715,8 +715,34 @@ major arguments, there are two ways to use the certificate.
   arguments evaluate the entire body without assuming a syntactic
   lambda prefix.
 
-[ModelListCallback](Nested/Tests/ModelListCallback.v) proves these
-facts for a tree traversal using a declared fold. The proof derives
+[ScopedFields](Nested/Instance/ScopedFields.v) proves representation and
+locality for mutually recursive functions whose first argument is a
+tree. The tree declaration is a single finite computational inductive
+with no parameters or universe arguments. Each constructor can have
+any number of fields of that tree type. An induction over semantic
+members builds finite witnesses in branch binder order.
+
+The `reads` relation describes the annotated bodies, including nested
+matches, constructor applications, variable-headed application spines
+and lambdas applied to local fields. It allows calls on the root.
+`read_local` relates actual lookups in the reversed mutual assignment
+to invocations in the erased program. The original scoped certificate
+then supplies strict descent. These proofs add no executable checks.
+
+- `scoped_fields_iff` allows dependent computational results. A unique
+  solution exists exactly when the final signatures admit a simultaneous
+  typed assignment. This holds across the six guard transformations.
+- `scoped_fields` supplies the identity assignment for functions from
+  the tree type to itself, even when that type is empty.
+- [ScopedFieldsTests](Nested/Regressions/ScopedFieldsTests.v) checks a
+  two-member block over binary trees. One member recurses through the
+  other on both children. The second calls back under a lambda. Rocq
+  checks both members' typing and the joint solution theorem. Replacing
+  a child by the root preserves the syntax premise and fails the
+  executable guard.
+
+[ModelListCallback](Nested/Tests/ModelListCallback.v) proves coverage
+and stability for a tree traversal using a declared fold. The proof derives
 finite representations by mutual induction, reconstructs the recursive
 environment and types the body from traversal traces. The tree's
 mutual list field and the parameterized list used by the fold have

@@ -229,11 +229,18 @@ Let system := T.equations g v γ mf.
 Let step := observe system.
 Let vals := fvals g v γ mf ar.
 
+(** The inspected source may live in a different context, where a typing
+    derivation for its signatures is unavailable. It suffices to type the
+    curried tables, which can also be done directly for unary products. *)
+Section Curried.
+Context (members : forall r, total_table nodes answers r ->
+    forall i, i < #|mf| -> nth i (vals r) ∅ ∈ interp g v γ (fdty mf i)).
+
 Lemma table_typed r : total_table nodes answers r ->
     forall k, k < #|mf| -> nth k (vals r) ∅ ∈ nth k (T.types system) ∅.
 Proof.
   intros hr k hk. unfold system. cbn [T.equations T.types].
-  rw (nth_tys g v γ mf k hk). exact (table_members _ hr _ hk).
+  rw (nth_tys g v γ mf k hk). exact (members _ hr _ hk).
 Qed.
 
 Lemma result_typed r : total_table nodes answers r ->
@@ -287,7 +294,7 @@ Proof.
     + exact (eqS_of_eq _ _ (length_fvals g v γ mf ar V)).
     + intros k hk. split; [exact (table_typed _ total _ hk)|].
       apply (uncn_funext g v (ar k) (fdty mf k) γ _ _
-        (rel _ hk) (table_members _ total _ hk) (result_typed _ total _ hk)).
+        (rel _ hk) (members _ total _ hk) (result_typed _ total _ hk)).
       intros e he. unfold vals. rw (nth_fvals _ _ _ _ _ _ _ hk).
       refine (trans (uncn_curn _ _ _ _ _ _ _ (rel _ hk) he) _).
       exact (fixed (k,e) (fnodes_intro _ _ _ _ _ _ _ hk he)).
@@ -309,7 +316,7 @@ Proof.
     exact (sym (unique _ (tabulate_total _ mem) sol (k,e) (fnodes_intro _ _ _ _ _ _ _ hk he))).
 Qed.
 
-Theorem iterated_solution {J : Set} (render : J -> Ast.term) (rep : fnode -> J -> SProp)
+Theorem iterated_curried {J : Set} (render : J -> Ast.term) (rep : fnode -> J -> SProp)
     depth ds defs (cert : ScopedDescent.certificate depth ds defs)
     (represented : forall t, nodes t -> exS J (rep t))
     (local : local_on_calls nodes answers render rep defs step)
@@ -325,6 +332,10 @@ Proof.
     (limit_eq _ _ _ _ _ _ _ cert _ step_total local represented _ hr)
     (limit_unique _ _ _ _ _ _ _ cert _ step_total local represented _ hr)).
 Qed.
+
+End Curried.
+
+Definition iterated_solution {J : Set} := @iterated_curried table_members J.
 
 (** A partial computation can give the first total table as well as
     locality. Its values on invalid assignments need never agree with
@@ -349,7 +360,7 @@ Proof.
         represented trace r hr t ht) _).
     exact (fequal (fun u => uncn (ar t.1) (fdty mf t.1) u t.2)
       (sym (sndS (sndS same) t.1 (List.rev (vals r))))). }
-  refine (fixed_table V total _ _).
+  refine (fixed_table table_members V total _ _).
   - intros t ht. exact (trans (sndS (F.F.solution_step nodes answers partial t (cover t ht)))
       (agree V total t ht)).
   - intros r hr eq t ht. refine (F.F.solution_unique nodes answers partial r _ t (cover t ht)).
