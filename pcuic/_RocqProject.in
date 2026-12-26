@@ -248,3 +248,6 @@ theories/PremGuard/PCUICFixPremGuard.v
 theories/PremGuard/PCUICFixPremGuardLemmas.v
 theories/PremGuard/PCUICFixPremGuardCorrect.v
 theories/PremGuard/PCUICFixPremGuardTests.v
+theories/PremGuard/PCUICPremGuardToElimGuard.v
+theories/PremGuard/PCUICPremGuardToElimGuardCorrect.v
+theories/PremGuard/PCUICPremGuardToElimGuardTests.v
