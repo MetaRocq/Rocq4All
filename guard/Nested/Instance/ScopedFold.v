@@ -228,7 +228,7 @@ Import NestedListGuard.
 Lemma list_representation (Σ : global_env) g (ok : genv_ok g) ind mdecl u v X x
     (induction_rule : forall P, declared_minductive Σ ind.(inductive_mind) mdecl ->
       rec_step g ind.(inductive_mind) mdecl u v P ->
-      forall j a y, y ∈ g.(g_ind) (mkInd ind.(inductive_mind) j) u v a -> Box (P j a y))
+      x ∈ g.(g_ind) ind u v [X] -> Box (P ind.(inductive_ind) [X] x))
     (instance_rule : forall i m b k c q dd Δ i' u' args s,
       declared_inductive Σ i m b -> nth_error b.(ind_ctors) k = Some c ->
       nth_error c.(cstr_args) q = Some dd -> dd.(decl_body) = None ->
@@ -265,7 +265,7 @@ Proof.
   pose (P := fun (j : nat) (a : list ZFSet) (y : ZFSet) =>
     exS (list ZFSet) (fun l => y ≡ spine l ∧ all_in (fun z => z ∈ nth 0 a ∅) l) ∧
     (forall b xs, y ≡ cons_value b xs -> xs ∈ g.(g_ind) {| inductive_mind := kn; inductive_ind := 0 |} u v [nth 0 a ∅])).
-  refine (induction_rule P hd _ 0 [X] x hx).
+  refine (induction_rule P hd _ hx).
   intros j' idecl k cdecl pv iv bs hj' hk hpv hpt hfit hih.
   rw hbs in hj'. destruct j' as [|[]]; cbn in hj'; try discriminate. injection hj' as <-.
   unfold ctor_fits in hfit. rw hk in hfit. destruct hfit as [hlen [hts _]].
@@ -321,8 +321,135 @@ Lemma list_in_guard {cf : checker_flags} (Σ : global_env_ext) g (env : guard_en
 Proof.
   refine (list_representation Σ.1 g (ge_ok _ _ env) i md u v X x _
     (ge_recinst _ _ env) checked lookup size).
-  intros P decl step j a y hy. constructor.
-  exact (ge_rec Σ g env _ md u v P decl finite sat size step j a y hy).
+  intros P decl step hy. constructor.
+  exact (ge_rec Σ g env _ md u v P decl finite sat size step i.(inductive_ind) [X] x ltac:(now destruct i)).
+Qed.
+
+
+(** Descending through encoded constructor arguments only needs induction
+    along the components of ordered pairs. This is a separate hypothesis
+    on a set universe, since IZFU does not specify foundation. *)
+Definition component (a x : ZFSet) : SProp :=
+  forall P : ZFSet -> SProp,
+    (forall b c, P (ZFpair b c) -> P b ∧ P c) ->
+    (forall b c, x ≡ ZFpair b c -> P b ∧ P c) -> P a.
+
+Definition pair_induction : SProp :=
+  forall P : ZFSet -> SProp,
+    (forall x, (forall a, component a x -> P a) -> P x) -> forall x, P x.
+
+Lemma component_left a b : component a (ZFpair a b).
+Proof. intros P _ h. exact (fstS (h a b (eqS_refl _))). Qed.
+Lemma component_right a b : component b (ZFpair a b).
+Proof. intros P _ h. exact (sndS (h a b (eqS_refl _))). Qed.
+Lemma component_trans a b c : component a b -> component b c -> component a c.
+Proof.
+  intros h k P down start. refine (h P down _). intros x y e.
+  exact (down _ _ (transpS P e (k P down start))).
+Qed.
+
+Lemma pair_induction_of_foundation
+    (foundation : forall P : ZFSet -> SProp,
+      (forall x, (forall y, y ∈ x -> P y) -> P x) -> forall x, P x) :
+    pair_induction.
+Proof.
+  intros P step x.
+  pose (Q := fun y => forall a, component a y -> P a).
+  pose (R := fun y => Q y ∧ forall z, z ∈ y -> Q z).
+  apply step. refine (fstS (foundation R _ x)).
+  intros y ih. split; [|intros z hz; exact (fstS (ih z hz))].
+  assert (children : forall b c, y ≡ ZFpair b c -> (P b ∧ Q b) ∧ (P c ∧ Q c)).
+  { intros b c e.
+    assert (h : {b;c} ∈ y).
+    { refine (transpS (fun z => {b;c} ∈ z) (sym e) _).
+      apply (sndS (ZFinpairing _ _ _)). right. reflexivity. }
+    have both := sndS (ih _ h).
+    assert (hb : b ∈ {b;c}) by (apply (sndS (ZFinpairing _ _ _)); left; reflexivity).
+    assert (hc : c ∈ {b;c}) by (apply (sndS (ZFinpairing _ _ _)); right; reflexivity).
+    exact (mkAndS (mkAndS (step b (both b hb)) (both b hb))
+                  (mkAndS (step c (both c hc)) (both c hc))). }
+  intros a below. refine (fstS (below (fun t => P t ∧ Q t) _ children)).
+  intros b c [_ q]. split.
+  - split; [exact (q b (component_left b c))|].
+    intros z h. exact (q z (component_trans _ _ _ h (component_left b c))).
+  - split; [exact (q c (component_right b c))|].
+    intros z h. exact (q z (component_trans _ _ _ h (component_right b c))).
+Qed.
+
+Lemma component_enc bs j : j < #|bs| -> component (nth j bs ∅) (enc bs).
+Proof.
+  induction bs as [|a bs ih] in j |- *; cbn; [lia|].
+  destruct j; cbn; intro lt; [apply component_left|].
+  exact (component_trans _ _ _ (ih j ltac:(lia)) (component_right _ _)).
+Qed.
+
+Lemma component_spine (P : ZFSet -> SProp) l :
+  (forall a, component a (spine l) -> P a) -> all_in P l.
+Proof.
+  induction l as [|a l ih]; intros h; [constructor|]. split.
+  - apply h. exact (component_trans _ _ _ (component_left a (enc [spine l])) (component_right _ _)).
+  - apply ih. intros b hb. apply h.
+    refine (component_trans _ _ _ hb _).
+    exact (component_trans _ _ _ (component_left (spine l) ∅)
+      (component_trans _ _ _ (component_right a _) (component_right _ _))).
+Qed.
+
+Lemma list_by_components (induction_rule : pair_induction) {cf : checker_flags} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
+    i md u v X x
+    (checked : list_shapedb Σ.1 i = true)
+    (lookup : lookup_env Σ.1 i.(inductive_mind) = Some (InductiveDecl md))
+    (size : #|u| = #|abstract_instance md.(ind_universes)|)
+    (sat : satisfies v (global_ext_constraints Σ)) :
+    x ∈ g.(g_ind) i u v [X] ->
+    exS (list ZFSet) (fun l => x ≡ spine l ∧ all_in (fun a => a ∈ X) l) ∧
+    (forall b xs, x ≡ cons_value b xs -> xs ∈ g.(g_ind) i u v [X]).
+Proof.
+  refine (list_representation Σ.1 g (ge_ok _ _ env) i md u v X x _
+    (ge_recinst _ _ env) checked lookup size).
+  intros P decl step hx.
+  unfold list_shapedb in checked. rw lookup in checked.
+  move/andP: checked => [/andP [/andP [/andP [j np] _] _] ok].
+  apply eqb_eq in j, np.
+  destruct (ind_bodies md) as [|b [|]] eqn:bs; try discriminate.
+  destruct (ind_ctors b) as [|cn [|cc [|]]] eqn:ctors; try discriminate.
+  move/andP: ok => [/andP [/andP [/andP [_ hn] _] args] block].
+  unfold plain_blockb in block. rw lookup bs j in block. cbn in block.
+  move/and3P: block => [_ /andP [sort _] nolets]. rw ctors in nolets.
+  destruct (cstr_args cc) as [|dl [|da [|]]] eqn:fields; try discriminate.
+  destruct (cstr_args cn) eqn:nilargs; try discriminate.
+  cbn in nolets. rw fields in nolets. cbn in nolets.
+  move/andP: nolets => [_ nolets].
+  have no : dl.(decl_body) = None /\ da.(decl_body) = None.
+  { destruct (decl_body dl), (decl_body da); cbn in nolets; try discriminate; auto. }
+  destruct no as [hl ha].
+  unfold cons_argsb in args. move/andP: args => [hta htl]. apply eqb_eq in hta.
+  have hi : nth_error md.(ind_bodies) i.(inductive_ind) = Some b by now rw bs j.
+  have info : ind_informative b by (left; rw ctors; discriminate).
+  constructor. revert x X hx.
+  refine (induction_rule (fun x => forall X, x ∈ g.(g_ind) i u v [X] -> P i.(inductive_ind) [X] x) _).
+  intros x ih X hx.
+  destruct (ge_ind_sub _ _ env i md b u v [X] x (conj decl hi) info sat hx) as [[_ ht] [sem _]].
+  destruct (sndS (fstS (ZFincomp _ _ _) sem)) as [k [vs [ex fit]]].
+  rw np in ht fit.
+  refine (transpS (P _ _) (sym ex) _).
+  destruct (nth_error b.(ind_ctors) k) as [c|] eqn:hk; [|unfold ctor_fits in fit; rw hk in fit; destruct fit].
+  refine (step _ _ _ _ [X] [] vs hi hk (eq_sym np) ht fit _).
+  intros q dd Δ i' u' args' s hq hd decomp mind e he mem.
+  rw ctors in hk. destruct k as [|[|k]]; cbn in hk; [| |destruct k; discriminate]; injection hk as <-.
+  - rw nilargs in hq. destruct q; discriminate.
+  - rw fields in hq. destruct q as [|[|q]]; cbn in hq; [| |destruct q; discriminate]; injection hq as <-.
+    + destruct (decl_type dl) eqn:htdl; try discriminate.
+      destruct args as [|[] [|]]; try discriminate; destruct n as [|[|]]; try discriminate.
+      apply eqb_eq in htl. subst ind. cbn in decomp. injection decomp as <- <- <- <- <-.
+      apply ih; [|exact mem].
+      unfold ctor_fits in fit. rw ctors in fit. destruct fit as [len _].
+      rw fields in len. cbn in len. rw hl ha in len. cbn in len.
+      eapply eqS_nat_elim; [exact len|]. destruct vs as [|a [|t []]]; cbn; try discriminate. intros _.
+      unfold ctel. rw fields. cbn. rw ha hl. cbn.
+      refine (transpS (component t) (sym ex) _). unfold ctor_val. rw (negbTE sort).
+      exact (component_trans _ _ _ (component_left t ∅)
+        (component_trans _ _ _ (component_right a _) (component_right _ _))).
+    + rw hta in decomp. discriminate.
 Qed.
 
 Lemma tup_append l r : tup (l ++ r) = tupcat l (tup r).
