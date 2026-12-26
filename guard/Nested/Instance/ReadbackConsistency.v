@@ -1,0 +1,242 @@
+(* Distributed under the terms of the MIT license. *)
+(** Run 339: readback acceptance composed with set-model consistency.
+
+    [ReadbackEnvironment.run_with_sound] turns an accepted readback run
+    (under [RecursorView]) into a PCUIC environment [Σ] that is [wf] for the
+    guard [RecursorView.checker] and the production positivity criterion.
+    [ReadbackSolves.original_recursor_solves] solves every fixpoint accepted by
+    that guard in the plain model ([spines = true]), so
+    [GuardPositivityF.production_consistency] applies to [empty_ext Σ].
+
+    Remaining premises: the named meta-assumptions [direct_kernel_assumptions]
+    and [em_hyp], and booleans on the accepted environment
+    ([Retroknowledge.empty], [template_axiom_freeb], [direct_okb],
+    [constructor_fieldsb]).  Only the [RecursorView] branch of
+    [ReadbackPipeline.run] is covered; [main_branches] makes the split explicit.
+    See setmodel/design/R339-readback-consistency.md. *)
+From Stdlib Require Import ssreflect ssrbool.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config BasicAst Universes EnvironmentTyping.
+From MetaRocq.Template Require Ast.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuard PCUICPositivityDefault PCUICWeakeningEnvTyp.
+From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
+From MetaRocq.SafeChecker Require Import TemplateNestedKernel TemplateExportPipeline TemplateKernelView
+  TemplateDirectInductiveCorrectness.
+From MetaRocq.Export Require ImportUnified LeanTranslate LeanStream.
+From MetaRocq.SetModel Require Import SetTheory ModelAxioms ConsistencySpec SupportedSpec SupportedDec
+  SetModelGuardSpecification RecursorView ScopedDescent ReadbackEnvironment ReadbackPipeline ReadbackSolves.
+From Partial Require Import Util Partial.
+Import LeanTranslate(import_result(..)).
+Import ImportUnified(import_env).
+Set Default Goal Selector "!".
+
+(** ** Computable side conditions (model independent) *)
+
+Module TE := Ast.Env.
+
+(** Axiom freeness of a Template environment, mirroring [axiom_freeb]. *)
+Definition template_axiom_free_decls (ds : TE.global_declarations) : bool :=
+  forallb (fun d => match d.2 with
+                    | TE.ConstantDecl cb =>
+                      option_default (fun _ => true) cb.(TE.cst_body)
+                        (option_default (fun _ => true) cb.(TE.cst_quot) false)
+                    | TE.InductiveDecl _ => true end) ds.
+
+Definition template_axiom_freeb (Σ : TE.global_env) : bool :=
+  template_axiom_free_decls Σ.(TE.declarations).
+
+Lemma trans_axiom_free_decls ds ds' :
+  trans_global_decls ds = Some ds' ->
+  template_axiom_free_decls ds' = axiom_freeb (mk_global_env ContextSet.empty ds Retroknowledge.empty).
+Proof.
+  unfold axiom_freeb; cbn [declarations].
+  induction ds as [|[kn d] ds ih] in ds' |- *; cbn.
+  - intro h. injection h as <-. reflexivity.
+  - unfold trans_global_decls in *. cbn [List.map map_option_out].
+    destruct (option_map _ (trans_global_decl _ _)) as [[kn' d']|] eqn:hd; [|discriminate].
+    destruct (map_option_out _) as [rest|] eqn:hr; [|discriminate].
+    intro h. injection h as <-. rw -(ih rest eq_refl). unfold template_axiom_free_decls. cbn [forallb snd].
+    destruct d as [cb|mdecl]; cbn in hd.
+    + injection hd as <- <-. cbn. destruct (cst_body cb), (cst_quot cb); reflexivity.
+    + destruct (trans_minductive_body kn mdecl); cbn in hd; [|discriminate].
+      injection hd as <- <-. reflexivity.
+Qed.
+
+Lemma trans_axiom_freeb Σ checked :
+  trans_global_env Σ = Some checked ->
+  template_axiom_freeb checked = axiom_freeb Σ.
+Proof.
+  unfold trans_global_env, template_axiom_freeb.
+  destruct (trans_global_decls _) as [ds'|] eqn:h; cbn; [|discriminate].
+  intro e. injection e as <-. cbn. exact (trans_axiom_free_decls _ _ h).
+Qed.
+
+Lemma trans_retroknowledge Σ checked :
+  trans_global_env Σ = Some checked -> checked.(TE.retroknowledge) = Σ.(retroknowledge).
+Proof.
+  unfold trans_global_env. destruct (trans_global_decls _); cbn; [|discriminate].
+  intro e. now injection e as <-.
+Qed.
+
+(** Plain constructor fields of every inductive declaration. *)
+Definition constructor_fieldsb (Σ : global_env) : bool :=
+  forallb (fun d => match d.2 with
+                    | InductiveDecl mdecl =>
+                      forallb (fun idecl => forallb (fun cdecl => plain_telb d.1 cdecl.(cstr_args))
+                        idecl.(ind_ctors)) mdecl.(ind_bodies)
+                    | ConstantDecl _ => true end)
+    Σ.(declarations).
+
+
+
+(** ** The two branches of the readback pipeline *)
+
+Section Branches.
+Context {cf : checker_flags}.
+
+(** An accepted run went through exactly one of the two policies.
+    No assumption is needed for this case split. *)
+Theorem main_branches s out :
+  ReadbackPipeline.main s ↦ CheckAccepted out ->
+  exists raw checked, import_env s ↦ ImportOk raw /\ checked = kernel_env_view raw /\
+    (ReadbackPipeline.reconstructed raw ↦ Some checked \/
+     (ReadbackPipeline.reconstructed raw ↦ None /\ @ScopedDescent.run cf raw ↦ Some checked)).
+Proof.
+  unfold ReadbackPipeline.main. rw LeanStream.import_env_stream_spec. intro accepted.
+  apply kernel_bind_inv in accepted as [r [imported exec]].
+  destruct r as [raw| | |]; cbn [ReadbackPipeline.outcome] in exec;
+    try (apply kernel_ret_inv in exec; discriminate).
+  apply kernel_bind_inv in exec as [[checked|] [ok printed]];
+    apply kernel_ret_inv in printed; [|discriminate].
+  exists raw, checked. split; [exact imported|].
+  unfold ReadbackPipeline.run in ok. apply kernel_bind_inv in ok as [[first|] [first_run next]].
+  - apply kernel_ret_inv in next. injection next as ->.
+    split; [exact (proj1 (ReadbackEnvironment.run_with_view (gc:=ReadbackPipeline.policy)
+      RecursorView.decision raw checked first_run))|].
+    now left.
+  - split; [exact (proj1 (@run_template_nested_kernel_environment_view ScopedDescent.template
+      use_sprop raw checked next))|].
+    right. now split.
+Qed.
+End Branches.
+
+(** ** Consistency (model dependent) *)
+
+Module ReadbackConsistency (Import Z : IZFU) (Import C : ChoiceOp Z).
+Module S := ReadbackSolves.ReadbackSolves Z C.
+
+Lemma constructor_fieldsb_spec Σ :
+  constructor_fieldsb Σ = true ->
+  Forall (fun d => S.D.declaration_constructor_fields d.1 d.2) Σ.(declarations).
+Proof.
+  unfold constructor_fieldsb. move/forallb_forall => h. apply Forall_forall.
+  intros [kn [cb|mdecl]] hin; cbn; [exact I|].
+  have hb := h _ hin. cbn in hb.
+  intros i idecl k cdecl hi hk.
+  move/forallb_forall: hb => hb. have hc := hb _ (nth_error_In _ _ hi).
+  move/forallb_forall: hc => hc. apply plain_telb_spec. exact (hc _ (nth_error_In _ _ hk)).
+Qed.
+
+Section Consistency.
+Context {cf : checker_flags}.
+Local Instance recursor_correct : @PCUICGuardSpecification.GuardCheckerCorrect cf RecursorView.checker :=
+  RecursorView.correct cf.
+
+(** PCUIC level: a [wf] environment under the [RecursorView] guard and the
+    production criterion, with the computable checks. *)
+Theorem recursor_wf_consistency (em : S.D.em_hyp) (Σ : global_env) na s t :
+  @wf (@pcuic_positivity_criterion cf RecursorView.checker) cf RecursorView.checker Σ ->
+  Σ.(retroknowledge) = Retroknowledge.empty ->
+  axiom_freeb Σ = true ->
+  S.D.direct_okb Σ = true ->
+  constructor_fieldsb Σ = true ->
+  Sort.is_propositional s = true ->
+  @typing cf RecursorView.checker (empty_ext Σ) [] t (tProd na (Sort.super s) s (tSort s) (tRel 0)) ->
+  False.
+Proof.
+  intros wfΣ hr ha hok hf.
+  refine (S.original_recursor_consistency em (empty_ext Σ) na s t hr _ _ hok _).
+  - apply on_global_env_ext_empty_ext; exact wfΣ.
+  - apply axiom_freeb_spec. now rw ha.
+  - intros _. exact (constructor_fieldsb_spec _ hf).
+Qed.
+
+Theorem recursor_wf_empty_inductive (em : S.D.em_hyp) (Σ : global_env) ind u args t md id :
+  @wf (@pcuic_positivity_criterion cf RecursorView.checker) cf RecursorView.checker Σ ->
+  Σ.(retroknowledge) = Retroknowledge.empty ->
+  axiom_freeb Σ = true ->
+  S.D.direct_okb Σ = true ->
+  constructor_fieldsb Σ = true ->
+  declared_inductive Σ ind md id -> id.(ind_ctors) = [] ->
+  @typing cf RecursorView.checker (empty_ext Σ) [] t (tInd ind u args) -> False.
+Proof.
+  intros wfΣ hr ha hok hf.
+  refine (@S.D.production_empty_inductive cf RecursorView.checker true (S.original_recursor_solves em)
+    (empty_ext Σ) ind u args t md id hr _ _ hok _).
+  - apply on_global_env_ext_empty_ext; exact wfΣ.
+  - apply axiom_freeb_spec. now rw ha.
+  - intros _. exact (constructor_fieldsb_spec _ hf).
+Qed.
+
+(** Readback level: an accepted [RecursorView] run. The PCUIC environment
+    is the one [run_with_sound] produces; it translates back to [checked]. *)
+Theorem readback_consistency
+    (kernel : direct_kernel_assumptions (gc:=RecursorView.checker)
+      (pc:=@pcuic_positivity_criterion cf RecursorView.checker))
+    (em : S.D.em_hyp) raw checked :
+  ReadbackPipeline.reconstructed raw ↦ Some checked ->
+  checked.(TE.retroknowledge) = Retroknowledge.empty ->
+  template_axiom_freeb checked = true ->
+  ∥ ∑ Σ : global_env,
+    Box (trans_global_env Σ = Some checked) *
+    @wf (@pcuic_positivity_criterion cf RecursorView.checker) cf RecursorView.checker Σ *
+    (S.D.direct_okb Σ = true -> constructor_fieldsb Σ = true ->
+     (forall na s t, Sort.is_propositional s = true ->
+       @typing cf RecursorView.checker (empty_ext Σ) [] t
+         (tProd na (Sort.super s) s (tSort s) (tRel 0)) -> False) *
+     (forall ind u args t md id, declared_inductive Σ ind md id -> id.(ind_ctors) = [] ->
+       @typing cf RecursorView.checker (empty_ext Σ) [] t (tInd ind u args) -> False)) ∥.
+Proof.
+  intros run hr ha.
+  destruct (ReadbackEnvironment.run_with_sound (gc:=ReadbackPipeline.policy)
+    (gcc:=ReadbackPipeline.valid_policy) RecursorView.decision (fun _ _ _ h => h) kernel _ _ run)
+    as [[Σ [[wfΣ [tr]] _]]].
+  have hr' : Σ.(retroknowledge) = Retroknowledge.empty by rw -(trans_retroknowledge _ _ tr).
+  have ha' : axiom_freeb Σ = true by rw -(trans_axiom_freeb _ _ tr).
+  constructor. exists Σ. split; [split; [exact (box tr)|exact wfΣ]|].
+  intros hok hf. split.
+  - intros na s t. exact (recursor_wf_consistency em Σ na s t wfΣ hr' ha' hok hf).
+  - intros ind u args t md id. exact (recursor_wf_empty_inductive em Σ ind u args t md id wfΣ hr' ha' hok hf).
+Qed.
+
+(** Pipeline level: an accepted run either went through [RecursorView]
+    (and then [readback_consistency] applies) or through the [ScopedDescent]
+    fallback, which this file does not cover. *)
+Theorem main_consistency
+    (kernel : direct_kernel_assumptions (gc:=RecursorView.checker)
+      (pc:=@pcuic_positivity_criterion cf RecursorView.checker))
+    (em : S.D.em_hyp) s out :
+  ReadbackPipeline.main s ↦ CheckAccepted out ->
+  exists raw checked, import_env s ↦ ImportOk raw /\ checked = kernel_env_view raw /\
+    ((ReadbackPipeline.reconstructed raw ↦ Some checked /\
+      (checked.(TE.retroknowledge) = Retroknowledge.empty -> template_axiom_freeb checked = true ->
+       ∥ ∑ Σ : global_env,
+         Box (trans_global_env Σ = Some checked) *
+         @wf (@pcuic_positivity_criterion cf RecursorView.checker) cf RecursorView.checker Σ *
+         (S.D.direct_okb Σ = true -> constructor_fieldsb Σ = true ->
+          forall na s t, Sort.is_propositional s = true ->
+            @typing cf RecursorView.checker (empty_ext Σ) [] t
+              (tProd na (Sort.super s) s (tSort s) (tRel 0)) -> False) ∥)) \/
+     (ReadbackPipeline.reconstructed raw ↦ None /\ @ScopedDescent.run cf raw ↦ Some checked)).
+Proof.
+  intro accepted.
+  destruct (main_branches s out accepted) as [raw [checked [imported [view [first|second]]]]].
+  - exists raw, checked. split; [exact imported|]. split; [exact view|]. left. split; [exact first|].
+    intros hr ha.
+    destruct (readback_consistency kernel em raw checked first hr ha) as [[Σ [[tr wfΣ] cons]]].
+    constructor. exists Σ. split; [split; [exact tr|exact wfΣ]|].
+    intros hok hf. exact (fst (cons hok hf)).
+  - exists raw, checked. split; [exact imported|]. split; [exact view|]. now right.
+Qed.
+End Consistency.
+End ReadbackConsistency.

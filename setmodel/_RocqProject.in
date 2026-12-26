@@ -448,6 +448,7 @@ theories/Legacy/NestedEnvConsistency.v
 ../guard/Nested/Model/StreamGuard.v
 ../guard/Nested/Model/ScopedDescent.v
 ../guard/Nested/Model/ReadbackPipeline.v
+../guard/Nested/Instance/ReadbackConsistency.v
 ../guard/Nested/Model/MultipleBlocks.v
 ../guard/Nested/Model/ModelGuardedCalls.v
 ../guard/Nested/Instance/ScopedFoldTrace.v
