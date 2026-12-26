@@ -5198,3 +5198,166 @@ stays red: from l.528 it requires `TemplateFixElimGuardCorrect`.
   compiled source of a green file changed.
 - Read: the annotation relation, the typing rules cited, the PCUIC guard.
 - Hand: section 2 typings, the three points of section 3.
+
+## Elimination guard, principal environment ruling: design check (STOPPED)
+
+Tip before this session 285fe69de. Ruling received: "your counter example
+use a constant whose type is not principal, if you assume that the global
+context only has constants with principal types, it should be fine". Task:
+add an environment hypothesis to `template_elim_guard_sound` and finish the
+proof. Verdict: STOPPED at step 0 (design), before any proof. No tracked
+source is changed; `wip-elim1.patch` was applied, read and reverted, and
+still applies to this tip. No build was run (no compiled file changed).
+Tags: READ, HAND. Nothing new is MACHINE in this section.
+
+### 1. No determinism lemma, no environment predicate exists
+
+READ. `annotation_derivation` is used in `TemplateBidirectional.v`,
+`TemplateDirectReconstruction.v`, `TemplateCheckCompleteness.v`,
+`TemplateDirectInductiveCorrectness.v`, `TemplateGuardReadback.v`,
+`TemplateGuardSpecification.v` and the guard files. There is no
+functionality or uniqueness lemma for it, and no predicate anywhere saying
+that the declarations of `Σ` are annotation or elaboration outputs.
+Determinism by source alone would not be enough anyway: `annotate_Cast`
+drops the cast from the output and returns the user's type, so the user's
+`source` and the erasure of the reference are different sources; the
+statement needed is "two outputs with the same erasure have the same
+flags".
+
+### 2. H1 (declarations are annotation outputs) collapses to "no lift in the environment"
+
+HAND, from READ of the rules. No rule of `annotation_derivation` outputs
+`tUp` or `tUpA`, and `annotate_check` never inserts one. The caches of an
+output are copies of inferred types, which are built from context types,
+declared types, substitution, universe instantiation and `whred`. So, by
+induction on the environment, H1 implies H0: no declaration of `Σ`
+contains a `tUp` or `tUpA` node at all, caches included (modulo the lemma
+"reduction of a lift free term in a lift free environment and context is
+lift free", not proved). Under H1 the whole reannotated world never uses
+Prop <= Type. H0 is a boolean predicate on `Σ`, and it excludes the
+environment of `LeastKindCx.v` (the body of `C` is `tUp sProp Type0 F`).
+`gen_elim_block` (`PCUICSyntacticPositivityEliminators.v`) constructs no
+lift, so under H0 the reference is lift free too.
+
+The naive "principal cache" predicate H2 has the defect already noted (a
+bound `q : C` has the lower type `F` after delta), and a semantic version
+("the weak head normal form of every cached type is hereditarily not a
+lift") is not stable under substitution without a logical relation. The
+syntactic H0 is the only invariant found that is closed under lifting,
+substitution and instantiation for free.
+
+### 3. The pipeline cannot discharge H0, H1, or any environment hypothesis today
+
+READ. Two independent reasons.
+
+- The contracts quantify over every well formed environment.
+  `direct_kernel_blocks` (`TemplateDirectInductiveCorrectness.v` l.329) is
+  `forall Σ ds, wf Σ -> staged_declarations_translation .. -> forall Γ co
+  raw, ..`, and `guard_comparison_on` / `recover_on`
+  (`TemplateGuardReadback.v` l.234, l.271) are of the same form. The PCUIC
+  environment is never built; the certificate holds for all `Σ` over the
+  Template declarations. An environment premise can be routed through
+  `allow : block_restriction` (it receives `Σ` and `Γ`), so
+  `elim_guard_compatible_on allow` can be stated under "allow implies the
+  premise", but then `recover_on allow` has to prove the premise for an
+  arbitrary well formed `Σ`, which is false (the counterexample is well
+  formed). Discharging it needs `direct_kernel_blocks` and its clients
+  restated over a restricted class of environments: a pipeline change.
+- The elaborated environments DO contain lifts. The direct checker inserts
+  a lift at check positions: `direct_spine_interpolant`
+  (`TemplateDirectCheck.v` l.325, "a saturated spine at a sort is lifted
+  outside the head"), witness `tUp x a h` at l.974, and
+  `TemplateDirectDeclarationCheck.v` l.669 ("a context type is elaborated
+  by inference alone and never coerced. A constructor index may be
+  coerced"). Any declaration that uses a proposition where a type is
+  expected (a constant `C : Type0 := F` with `F : Prop`, a constructor
+  argument `Option (a = b)`) is elaborated with a `tUp`. Such an
+  environment violates H0 and H1, although its annotations are principal
+  in the sense of the ruling (inference plus a coercion at check
+  positions). So "declarations are outputs of `annotation_derivation`" is
+  not the notion of principal the pipeline implements; the right relation
+  would be the direct checker's own elaboration, which today exists only
+  as an existential PCUIC witness inside opaque proofs, with no relational
+  specification of its caches.
+
+Side remark for the owner. `annotation_derivation` never inserts a lift,
+while environments have them at check positions. A block whose own check
+positions need a lift (an argument `a = b` passed at a `Type` parameter)
+has no `annotation_derivation`, so the `guard_comparison_on` contracts are
+vacuous on it, and `recover_on` has to fail there or go another way. Not
+investigated further.
+
+### 4. What the proof would cost under H0 (plan, nothing compiled)
+
+The comparison section of `TemplateFixElimGuardCorrect.v` (l.2985 to 4780
+of the patched file) is generic: two typed terms with the same erasure in
+`normal_ctx_move` related contexts. Its false core is `chain_prop_flag`.
+The replacement under H0 (plus "Γ is lift free", needed because the root
+theorem takes an arbitrary `Γ`; or a proof that the closed block never
+reads `Γ`):
+
+(L) `Chain Σ Γ A B`, `A : tSort s`, `B : tSort s'`, `A`, `B`, `Γ`, `Σ`
+    lift free, then `is_propositional s = is_propositional s'`.
+
+Tools that exist: `PCUICChainCollapse.chain_lagree` (weak head normal ends
+of a chain agree: products with chain related domains and codomains,
+`chain_product_codomains`; non products convertible at one sort; or two
+nodes of a cumulative block), `whnf_at_sort`, `sort_of_type_compare`,
+`prod_typed_kind`. Missing:
+
+1. lift freeness is preserved by the certified reduction behind
+   `whnf_at_sort` / `deep_type_normalization_in` (induction over the
+   `certified_derivation` rules, with lift, substitution, instantiation,
+   iota, fix unfolding, projections, primitives);
+2. (L) itself: the lift can sit in the codomain of a product
+   (`tProd na sA s' A (tUp sB s' B)`, `lift_whnf`), so the argument
+   recurses through product codomains and needs an induction on the deep
+   normal form, plus transport of the right hand codomain from the context
+   `Γ ,, A'` to `Γ ,, A` along a chain;
+3. outputs of `annotation_derivation` are lift free, caches included
+   (induction on the relation, uses 1 for `whred`);
+4. `gen_elim_block` preserves lift freeness (syntactic, through the whole
+   generator);
+5. the 1400 line comparison section redone with lift freeness carried
+   through the zeta substitutions `σ`, `τ` of `substituted_prop_flags`
+   (every lemma statement changes).
+
+Estimate: several thousand lines, items 1 and 2 in machinery (certified
+normal forms) not touched before in this exploration. Not started, because
+of section 3: the hypothesis it would serve cannot be discharged by the
+pipeline and excludes every environment that uses Prop <= Type.
+
+An alternative with a smaller proof: assume directly that the reference
+block of each declared inductive is an output of `annotation_derivation`
+of its own erasure, and prove determinism of the relation up to casts,
+binder names and weakening of `Γ` (needs determinism of `whred`,
+`PCUICDeepNormalDeterminism`). It is a hypothesis on the environment and
+the generator together, it is not the ruling, and the pipeline cannot
+discharge it either (same two reasons).
+
+### 5. For a ruling
+
+(r1) Accept H0 ("no lift node in `Σ` and `Γ`") as the hypothesis, knowing
+     it is not dischargeable for environments elaborated with coercions and
+     that the proof is the plan of section 4.
+(r2) Specify principal as the direct checker's elaboration: needs a
+     relational specification of the elaborated PCUIC environment (lifts
+     only at check positions, caches inferred) exported by the pipeline,
+     and the kernel contracts restated over such environments. Then the
+     user's block should be elaborated by the same relation, not by
+     `annotation_derivation`. Pipeline work, out of scope here.
+(r3) Options (a) (`model_sort_view` compares only what the guard reads,
+     executable change) and (c) (keep completeness and the PCUIC side,
+     state Template soundness conditionally on the model views) of
+     "Elimination guard after rebase", section 4, are unchanged.
+
+### Read, hand
+
+- Read: `annotation_derivation`, `TemplateGuardReadback.v` contracts,
+  `direct_kernel_blocks`, `direct_spine_interpolant` and the comments
+  cited, `PCUICChainCollapse.v` statements, `annotation_skeleton` (erases
+  `tUp`, `tUpA`), the generator for lift nodes (none).
+- Hand: H1 implies H0; (L) and the plan of section 4.
+- State of the tree: clean at 285fe69de plus this note;
+  `TemplateFixElimGuardCorrect.v` and `TemplateFixElimGuardTests.v` still
+  red, safechecker not green.
