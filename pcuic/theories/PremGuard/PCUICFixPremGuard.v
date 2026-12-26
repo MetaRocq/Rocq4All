@@ -512,6 +512,12 @@ Definition check_block_sorts (check_body : bool -> def sort term -> bool)
   end.
 
 
+(** The shared result class is needed for recursive applications and
+    entry matches. The encoder can impose additional universe constraints
+    when choosing a target sort for its eliminator. *)
+Definition check_common_result_class (defs : mfixpoint) : bool :=
+  check_block_sorts (fun _ _ => true) defs.
+
 (** The common sort is read at the structural product of each definition.
     A root raise leaves this annotation unchanged. *)
 Fixpoint fix_result_sort (n : nat) (ty : term) : option sort :=
@@ -525,6 +531,8 @@ Fixpoint fix_result_sort (n : nat) (ty : term) : option sort :=
   | _ => None
   end.
 
+(** Exact equality is needed by the encoder that uses the first member's
+    universe for every motive. *)
 Definition check_common_result_sort (defs : mfixpoint) : bool :=
   match defs with
   | [] => false
@@ -611,8 +619,8 @@ Definition check_uniform_scopes (Σ : global_env) (defs : mfixpoint) : bool :=
   end.
 
 Definition check_fix_annotations (Σ : global_env) (defs : mfixpoint) : bool :=
-  ((check_sort_classes Σ defs && check_common_result_sort defs) &&
-    fixpoint_annotations_free defs) && check_uniform_scopes Σ defs.
+  (check_sort_classes Σ defs && fixpoint_annotations_free defs) &&
+    check_uniform_scopes Σ defs.
 
 (** A spine entry records the original argument and the sort of the
     application codomain. Both are inspected at the recursive head. *)
@@ -717,7 +725,7 @@ Definition check_annotated_block (Σ : global_env) (defs : mfixpoint) : bool :=
   let signatures := map (map_def annotation_skeleton id) defs in
   match recover_fixpoint_block Σ signatures with
   | Some (kn, mib, u, prefix) =>
-      check_common_result_sort defs &&
+      check_common_result_class defs &&
       forallb2 (fun '(i, d) component =>
         check_fixpoint_prefix mib component kn u prefix i (map_def annotation_skeleton id d) &&
         check_uniform_arguments #|prefix.(prefix_uniform)| prefix.(prefix_nfixed) d &&

@@ -1,20 +1,22 @@
 From MetaRocq.Template Require Import TemplateSyntaxSharing.
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.Utils Require utils.
-From MetaRocq.Common Require config BasicAst Universes Reflect.
+From MetaRocq.Common Require config BasicAst Universes UniversesDec Reflect.
 From MetaRocq.Template Require Ast TemplateBasicAst AstUtils.
 From MetaRocq.PCUIC Require PCUICAst PCUICTyping PCUICEquality PCUICCases PCUICInstDef PCUICCtxInst PCUICContextSubst PCUICSubstitution PCUICCaseInstantiation PCUICConversionBoundary PCUICLiftSubst PCUICAnnotatedSpine PCUICWfUniverses PCUICCumulativitySpec PCUICAnnotatedTypingBoundary PCUICAnnotatedProjection PCUICPrimitiveFree.
 From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
 From MetaRocq.PCUIC.Conversion Require PCUICConstructorObserver PCUICContextSelfInstantiation PCUICUnivSubstitutionConv PCUICAlphaCase PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComparisonInduction.
 From MetaRocq.TemplatePCUIC Require PCUICToTemplate.
 From MetaRocq.SafeChecker Require TemplateConversion TemplateConversionFoundations TemplateConversionAgreements TemplateBidirectional TemplateCaseTyping TemplateCheckCompleteness PCUICCaseParameters TemplateDirectCheck TemplateDirectCheckApplication TemplateDirectConversionModel TemplateConversionEnvironmentModel TemplateConversionTwoContexts TemplateAnnotationSearch TemplateConversionSimulations TemplateRecursiveTyping.
+From MetaRocq.UntypedSafeChecker Require UntypedSpineNormal.
+From MetaRocq.SafeChecker Require TemplateConversionSplitNeutrals.
 From Stdlib Require ssreflect ssrbool Lia.
 From MetaRocq.PCUIC.Typing Require PCUICContextConversionTyp PCUICWeakeningTyp PCUICRenameTyp PCUICWeakeningEnvTyp.
 From Partial Require Util Partial.
 From Equations Require Equations.
 
 From MetaRocq.SafeChecker Require Import TemplateDirectCheckEliminations.
-From MetaRocq.SafeChecker Require PCUICRaiseLift TemplateLNKernelTyping.
+From MetaRocq.SafeChecker Require PCUICRaiseLift PCUICRaiseInterpolation TemplateLNKernelTyping TemplateConversionLazyDeltaCorrectness.
 From MetaRocq.Export Require TemplateContract.
 From MetaRocq.PCUIC Require PCUICAnnotatedCumulTyping PCUICAlphaAdmissible.
 Import PCUICCases PCUICCtxInst PCUICEquality PCUICAnnotatedSpine PCUICRenameTyp TemplateCaseTyping Lia.
@@ -29,11 +31,248 @@ Set Default Goal Selector "!".
 Local Open Scope type_scope.
 Arguments existT {A P}.
 
+From MetaRocq.PCUIC.Conversion Require PCUICChainCollapse PCUICNormalSound PCUICRaiseJoin PCUICArityRaise.
+From MetaRocq.SafeChecker Require PCUICSafeConversionElChains.
+Import TypingCertificates PCUICConversionChain PCUICConversionBoundary PCUICNormalSound PCUICWfUniverses PCUICContextConversionTyp PCUICChainCollapse PCUICRaiseJoin PCUICArityRaise PCUICSafeConversionElChains.
+
+(** The stored arity reads each product from a certified head reduction
+    of the inferred type. Conversion can relate the final sort without
+    supplying any new terms in the product domains. *)
+Inductive arity_exposure {cf : checker_flags} {gc : GuardChecker}
+    {Σ : global_env_ext} (Γ : context) : term -> term -> Type :=
+| expose_arity_sort X s :
+    Chain Σ Γ X (tSort s) ->
+    arity_exposure Γ X (tSort s)
+| expose_arity_product X name sA sB sC A B C :
+    whred Σ Γ X (tProd name sA sB A B) ->
+    arity_exposure (Γ ,, vass name sA A) B C ->
+    arity_exposure Γ X (tProd name sA sC A C).
+
+Section ExposedArity.
+Import TypingCertificates.
+Context {pc : PositivityCriterion} {pst : PositivityStable}.
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  {Σ : global_env_ext} (wfΣ : wf Σ).
+Local Existing Instance pst.
+Local Existing Instance gcc.
+Context (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ).
+
+Local Lemma whnf_of_sorted_type {Γ X s} (typed : Σ ⨾ Γ ⊢ X : tSort s) :
+  ∑ H, whred Σ Γ X H × whnf Σ Γ H ×
+    convSpec0 typing Σ Γ X H (tSort s).
+Proof.
+  have sorted : Σ ⨾ Γ ⊢ tSort s : tSort (Sort.super s).
+  { apply type_Sort; [exact (typing_wf_local typed)|exact (typing_wf_sort wfΣ typed)]. }
+  destruct (deep_type_normalization_in typed sorted) as [nA [n norm]].
+  unfold deep_normal in norm. destruct s; depelim norm.
+  all: lazymatch goal with
+       | H : certified_derivation Σ (nj_red_type _ (tSort _) _ _) |- _ => depelim H
+       end.
+  all: lazymatch goal with
+       | H : certified_derivation Σ (nj_red _ (tSort _) _) |- _ => pose proof (red_from_sort H) as ->
+       end.
+  all: lazymatch goal with
+       | H : certified_derivation Σ (nj_red_term _ _ ?t' _ _) |- _ => exists t'; depelim H
+       end.
+  all: split; [eassumption|split; eassumption].
+Qed.
+
+Local Lemma expose_raising_arity reference Γ X sX sRef a b :
+  Σ ⨾ Γ ⊢ X : tSort sX ->
+  Σ ⨾ Γ ⊢ reference : tSort sRef ->
+  arity_concl reference = Some a ->
+  Chain Σ Γ X reference ->
+  Σ ⨾ Γ ⊢ arity_up reference b : tSort (arity_up_sort reference b) ->
+  ∑ chosen sChosen,
+    arity_exposure (Σ := Σ) Γ X chosen × arity_concl chosen = Some a ×
+    (Σ ⨾ Γ ⊢ chosen : tSort sChosen) ×
+    (Σ ⨾ Γ ⊢ arity_up chosen b : tSort (arity_up_sort chosen b)) ×
+    Chain Σ Γ X chosen × Chain Σ Γ (arity_up chosen b) (arity_up reference b).
+Proof.
+  induction reference in Γ, X, sX, sRef, a, b |- *; intros
+    typed_X typed_ref conclusion source_chain typed_lift;
+    cbn [arity_concl arity_up arity_up_sort] in conclusion, typed_lift; try discriminate conclusion.
+  - lazymatch type of typed_ref with typing _ _ (tSort ?source_sort) _ =>
+      exists (tSort source_sort), sRef
+    end.
+    repeat split; try solve [assumption | apply chain_nil | now constructor].
+  - destruct (whnf_of_sorted_type typed_X) as [H [red_H [wh_H conv_H]]].
+    pose proof (typed_H := (conv_typing wfΣ _ _ _ _ conv_H).2).
+    have chain_H : Chain Σ Γ X H.
+    { eapply chain_cons with (Y := H); [now exists sX|constructor]. }
+    have chain_ref : Chain Σ Γ H (tProd na sA sB reference1 reference2).
+    { exact (chain_trans (chain_sym chain_H) source_chain). }
+    have shape : ∑ name dom_sort cod_sort domain codomain,
+        H = tProd name dom_sort cod_sort domain codomain.
+    { pose proof (agree := chain_lagree wfΣ hNorm hInj typed_H wh_H
+        (dn_whnf_prod Σ Γ na sA sB reference1 reference2) chain_ref).
+      depelim agree; [now repeat eexists|cbn in *; discriminate..]. }
+    destruct shape as [name [dom_sort [cod_sort [domain [codomain ->]]]]].
+    destruct (inversion_tProd typed_H) as [domain_typed codomain_typed].
+    destruct (inversion_tProd typed_ref) as [_ ref_codomain_typed].
+    destruct (inversion_tProd typed_lift) as [_ lifted_ref_codomain_typed].
+    have domain_chain := (chain_product_collapse (positivity_stable := pst) (gcc := gcc) wfΣ hNorm hInj typed_H chain_ref).1.
+    have codomain_chain := chain_product_codomains (positivity_stable := pst) (gcc := gcc) wfΣ hNorm hInj typed_H chain_ref.
+    have ctx_retype := normal_ctx_transport_vass_chain (positivity_stable := pst) (gcc := gcc) (na' := na) (s' := sA)
+      wfΣ (typing_wf_local codomain_typed) domain_chain.
+    have ref_codomain_typed' := (fst (snd ctx_retype)) [] _ _ ref_codomain_typed.
+    have lifted_ref_codomain_typed' := (fst (snd ctx_retype)) [] _ _ lifted_ref_codomain_typed.
+    destruct (IHreference2 (Γ ,, vass name dom_sort domain)
+      codomain cod_sort sB a b
+      codomain_typed ref_codomain_typed' conclusion codomain_chain lifted_ref_codomain_typed')
+      as [chosen [chosen_sort [exposure [arity_eq [typed_chosen [typed_up [before after]]]]]]].
+    have prod_chosen := type_Prod Σ Γ name domain chosen dom_sort chosen_sort
+      domain_typed typed_chosen.
+    have prod_up := type_Prod Σ Γ name domain (arity_up chosen b)
+      dom_sort (arity_up_sort chosen b) domain_typed typed_up.
+    exists (tProd name dom_sort chosen_sort domain chosen), (Sort.sort_of_product dom_sort chosen_sort).
+    cbn [arity_concl arity_up arity_up_sort]. repeat split; try assumption.
+    + now eapply expose_arity_product.
+    + eapply chain_trans; [exact chain_H|].
+      exact (product_chain_lifted (pst := pst) (gcc := gcc) wfΣ hNorm hInj hComparison typed_H prod_chosen
+        eq_refl (chain_nil Σ Γ _) typed_chosen before).
+    + exact (product_chain_lifted (pst := pst) (gcc := gcc) wfΣ hNorm hInj hComparison prod_up typed_lift
+        (prod_chain_relevance wfΣ hNorm hInj prod_up typed_lift domain_chain)
+        domain_chain lifted_ref_codomain_typed' after).
+Qed.
+(** Conversion preserves the terminal sort of a syntactic arity. *)
+Local Lemma chain_arity_final_sort Γ T U a b s :
+  arity_concl T = Some a ->
+  arity_concl U = Some b ->
+  Σ ⨾ Γ ⊢ T : tSort s ->
+  Chain Σ Γ T U ->
+  eq_sort Σ a b.
+Proof.
+  induction T in U, Γ, a, b, s |- *; destruct U;
+    cbn [arity_concl]; try discriminate.
+  - intros [= <-] [= <-] source chain.
+    exact (chain_sorts wfΣ hNorm hInj (typing_wf_local source)
+      (conv_boundary_Sort_wf source) chain).
+  - intros _ _ source chain.
+    destruct (chain_target_sorted_any wfΣ chain _ source) as [s' target].
+    exfalso. eapply (PCUICChainCollapse.chain_prod_sort_absurd wfΣ hNorm hInj target).
+    exact (chain_sym chain).
+  - intros _ _ source chain.
+    exfalso. exact (PCUICChainCollapse.chain_prod_sort_absurd wfΣ hNorm hInj source chain).
+  - intros from into source chain.
+    eapply IHT2; [exact from|exact into|exact ((inversion_tProd source).2)|].
+    exact (chain_product_codomains wfΣ hNorm hInj source chain).
+Qed.
+
+Local Lemma arity_up_final_sort T a b :
+  arity_concl T = Some a -> arity_concl (arity_up T b) = Some b.
+Proof. induction T; cbn; try discriminate; auto. Qed.
+
+(** When the terminal sort stays equal under the constraints, the raised
+    arity can be reached by conversion alone. *)
+Local Lemma chain_arity_up_equal Γ T a b s :
+  arity_concl T = Some a ->
+  eq_sort Σ a b ->
+  Σ ⨾ Γ ⊢ T : tSort s ->
+  Σ ⨾ Γ ⊢ arity_up T b : tSort (arity_up_sort T b) ->
+  Chain Σ Γ T (arity_up T b).
+Proof.
+  induction T in Γ, s |- *; cbn [arity_concl arity_up arity_up_sort]; try discriminate.
+  - intros [= <-] equal source target.
+    exact (PCUICRaiseInterpolation.chain_sort_eq (typing_wf_local source)
+      (conv_boundary_Sort_wf source) (conv_boundary_Sort_wf target) equal).
+  - intros concl equal source target.
+    have codomain := (inversion_tProd target).2.
+    eapply (product_chain_lifted wfΣ hNorm hInj hComparison source target).
+    + reflexivity.
+    + apply chain_nil.
+    + exact codomain.
+    + exact (IHT2 _ _ concl equal ((inversion_tProd source).2) codomain).
+Qed.
+
+(** A witness for reconstruction whose cached arity comes from the
+    inferred type. Keep [raise_lift_with_factor] for clients that only
+    require typing. *)
+Theorem raise_lift_with_exposure {Γ t X A sA} :
+  Σ ⨾ Γ ⊢ t : X -> Σ ⨾ Γ ⊢ A : tSort sA -> Raise Σ Γ X A ->
+  ∑ chosen, (Σ ⨾ Γ ⊢ chosen : A) ×
+    ((chosen = t) + (∑ factor : PCUICRaiseLift.raise_factor (Σ := Σ) Γ X A,
+      (arity_exposure (Σ := Σ) Γ X factor.π1 ×
+       (Chain Σ Γ X A -> False)) × chosen = up_at factor.π1 factor.π2.π2.π1 t)).
+Proof.
+  intros typed_t typed_A raised.
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) typed_t) as [sX typed_X].
+  destruct (PCUICRaiseLift.raise_lift_form wfΣ hNorm hInj hComparison raised _ _ typed_X typed_A)
+    as [chain|(reference & a & b & sRef & arity_eq & b_wf & le & typed_ref & typed_ref_up & source_chain & target_chain)].
+  - exists t. split; [exact (chain_retype wfΣ chain typed_t)|now left].
+  - destruct (UniversesDec.eq_sort_dec (ϕ := global_ext_constraints Σ) a b) as [equal|different].
+    + have middle := chain_arity_up_equal Γ reference a b sRef arity_eq equal typed_ref typed_ref_up.
+      exists t. split; [|now left].
+      exact (chain_retype wfΣ (chain_trans source_chain (chain_trans middle target_chain)) typed_t).
+    + have strict : Chain Σ Γ X A -> False.
+      { intro convertible. apply different.
+        eapply chain_arity_final_sort; [exact arity_eq|exact (arity_up_final_sort reference a b arity_eq)|exact typed_ref|].
+        exact (chain_trans (chain_sym source_chain) (chain_trans convertible (chain_sym target_chain))). }
+      destruct (expose_raising_arity reference Γ X sX sRef a b
+          typed_X typed_ref arity_eq source_chain typed_ref_up)
+          as [cache [sCache [exposure [cached_arity [typed_cache [typed_cache_up [before after]]]]]]].
+        have chosen_target := chain_trans after target_chain.
+        exists (up_at cache b t). split.
+      * exact (chain_retype wfΣ chosen_target (PCUICComputationalNormalSound.ComputationalSoundness.type_up_at
+            (chain_retype wfΣ before typed_t) typed_cache cached_arity
+            (PCUICRaiseLift.typed_arity_relevant wfΣ hNorm hInj cache Γ a sCache cached_arity typed_cache)
+            b_wf le typed_cache_up)).
+      * right. unshelve eexists.
+        -- exists cache, a, b, sCache. repeat split; eassumption.
+        -- split; [now split|reflexivity].
+Qed.
+
+End ExposedArity.
+
 (** Derivations for the direct checker. The input of a judgment is the
     original syntax, before cast removal. In particular a cast cannot be
     silently inserted to change the inferred codomain of a lambda.
     [ej_mfix] records reconstruction before the guard is called. *)
 Module DirectReconstruction.
+
+(** A directed application step may occur under the lifts that have already
+    crossed that application. The annotations of those surrounding lifts
+    stay fixed. *)
+Inductive application_lift_step : term -> term -> Type :=
+| move_lift_across_application na sa sb A B na' sa' sb' A' B' s s' f a :
+    arity_concl B' = Some s ->
+    application_lift_step
+      (tApp na sa sb A B (tUpA (tProd na' sa' sb' A' B') s' f) a)
+      (up_at (subst0 [a] B') s' (tApp na' sa' sb' A' B' f a))
+| move_lift_under_sort s s' t u :
+    application_lift_step t u ->
+    application_lift_step (tUp s s' t) (tUp s s' u)
+| move_lift_under_arity A s t u :
+    application_lift_step t u ->
+    application_lift_step (tUpA A s t) (tUpA A s u).
+
+Inductive application_lift_steps : term -> term -> Type :=
+| application_lift_steps_refl t : application_lift_steps t t
+| application_lift_steps_cons t u v :
+    application_lift_step t u ->
+    application_lift_steps u v ->
+    application_lift_steps t v.
+
+Local Lemma application_lift_steps_under_up_at P s t u :
+  application_lift_steps t u ->
+  application_lift_steps (up_at P s t) (up_at P s u).
+Proof.
+  intros steps. induction steps as [t|t u v first rest IH].
+  - constructor.
+  - eapply application_lift_steps_cons; [|exact IH].
+    destruct P; cbn [up_at];
+      first [now apply move_lift_under_sort | now apply move_lift_under_arity].
+Qed.
+
+Local Lemma application_lift_step_erasure t u :
+  application_lift_step t u -> trans t = trans u.
+Proof.
+  induction 1; cbn [trans].
+  - now rw TemplateConversionSimulations.TemplateConversionReduction.trans_up_at.
+  - assumption.
+  - assumption.
+Qed.
 
 Section Derivation.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
@@ -78,12 +317,14 @@ Inductive annotation_derivation : elaboration_judgment -> Type :=
     annotation_derivation (ej_infer Γ raw c F) ->
     head_exposure Γ F (tInd p.(proj_ind) u pars) ->
     Σ ⨾ Γ ⊢ tProj p u pars s c : T ->
+    TemplateAnnotationSearch.principal_type Σ Γ (tProj p u pars s c) = Some T ->
     annotation_derivation (ej_infer Γ (Ast.tProj p raw) (tProj p u pars s c) T)
 | array Γ u raw_values raw_default raw_type xs d A T :
     annotation_derivation (ej_check Γ raw_type A (tSort (sType u))) ->
     annotation_derivation (ej_check Γ raw_default d A) ->
     All2 (fun r x => annotation_derivation (ej_check Γ r x A)) raw_values xs ->
     Σ ⨾ Γ ⊢ array_node u A d xs : T ->
+    TemplateAnnotationSearch.principal_type Σ Γ (array_node u A d xs) = Some T ->
     annotation_derivation (ej_infer Γ (Ast.tArray u raw_values raw_default raw_type)
       (array_node u A d xs) T)
 | string Γ n p raw x T :
@@ -138,6 +379,16 @@ Inductive annotation_derivation : elaboration_judgment -> Type :=
       tUpA (subst0 [a] C) s' (tApp na' sa' sb' A' C f a) : T ->
     annotation_derivation (ej_infer Γ src
       (tUpA (subst0 [a] C) s' (tApp na' sa' sb' A' C f a)) T)
+| application_lift_under_sort Γ src s s' t u T :
+    application_lift_step t u ->
+    annotation_derivation (ej_infer Γ src (tUp s s' t) T) ->
+    Σ ⨾ Γ ⊢ tUp s s' t ≡ tUp s s' u : T ->
+    annotation_derivation (ej_infer Γ src (tUp s s' u) T)
+| application_lift_under_arity Γ src A s t u T :
+    application_lift_step t u ->
+    annotation_derivation (ej_infer Γ src (tUpA A s t) T) ->
+    Σ ⨾ Γ ⊢ tUpA A s t ≡ tUpA A s u : T ->
+    annotation_derivation (ej_infer Γ src (tUpA A s u) T)
 | saturated Γ x ys t T :
     direct_saturated declarations x #|ys| = true ->
     direct_global_application_trace (Σ := Σ)
@@ -153,6 +404,7 @@ Inductive annotation_derivation : elaboration_judgment -> Type :=
     annotation_derivation (ej_branches Γ ci p ps md id ptm n (cd :: cds) (rb :: raw) (br :: brs))
 | elimination Γ ci rawp rawc rawbrs p c brs md id :
     declared_inductive Σ ci.(ci_ind) md id ->
+    rawp.(Ast.pcontext) = forget_types p.(pcontext) ->
     let Δ := case_predicate_context ci.(ci_ind) md id p in
     annotation_derivation (ej_sort (Γ ,,, Δ) rawp.(Ast.preturn) p.(preturn) p.(psort)) ->
     annotation_derivation (ej_check Γ rawc c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))) ->
@@ -170,7 +422,9 @@ Inductive annotation_derivation : elaboration_judgment -> Type :=
 | checking Γ x t T t' A :
     annotation_derivation (ej_infer Γ x t T) ->
     ((t' = t) + (∑ factor : PCUICRaiseLift.raise_factor (Σ := Σ) Γ T A,
-      t' = up_at factor.π1 factor.π2.π2.π1 t)) ->
+      (arity_exposure (Σ := Σ) Γ T factor.π1 ×
+       (Chain Σ Γ T A -> False)) *
+      (t' = up_at factor.π1 factor.π2.π2.π1 t))) ->
     Σ ⨾ Γ ⊢ t' : A ->
     annotation_derivation (ej_check Γ x t' A)
 | block_nil Γ Ξ : annotation_derivation (ej_mfix Γ Ξ [] [])
@@ -238,6 +492,51 @@ Local Abbreviation check := (direct_check declarations universes).
 Import PCUICConversionBoundary TemplateConversionAgreements TemplateAnnotationSearch TemplateConversionSimulations.
 Set Default Goal Selector "1".
 
+Local Lemma application_lift_step_sound Γ t u (step : application_lift_step t u) :
+  forall T, Σ ⨾ Γ ⊢ t : T -> Σ ⨾ Γ ⊢ t ≡ u : T.
+Proof.
+  induction step; intros T typed.
+  - eapply PCUICComputationalNormalSound.ComputationalSoundness.upA_beta_step_comparison_sound;
+      eassumption.
+  - eapply PCUICComputationalNormalSound.ComputationalSoundness.up_step_comparison_sound;
+      eassumption.
+  - eapply PCUICComputationalNormalSound.ComputationalSoundness.upA_step_comparison_sound;
+      eassumption.
+Qed.
+
+(** Keep the original application derivation when moving a lift, including
+    for steps beneath lifts moved earlier. *)
+Lemma reconstruct_application_lift_step Γ src t u T (step : application_lift_step t u) :
+  annotation_derivation (ej_infer Γ src t T) ->
+  Σ ⨾ Γ ⊢ t : T ->
+  annotation_derivation (ej_infer Γ src u T) * (Σ ⨾ Γ ⊢ u : T) * (trans u = trans t).
+Proof.
+  intros trace typed.
+  pose proof (converted := application_lift_step_sound Γ t u step T typed).
+  split; [split|].
+  - destruct step as [na sa sb A B na' sa' sb' A' B' s s' f a concl|s s' t u inner|A s t u inner].
+    + destruct B'; cbn [arity_concl] in concl; try discriminate.
+      * eapply application_lift_sort; eassumption.
+      * eapply application_lift_arity; eassumption.
+    + eapply application_lift_under_sort; eassumption.
+    + eapply application_lift_under_arity; eassumption.
+  - exact (conv_typing wfΣ _ _ _ _ converted).2.
+  - symmetry. exact (application_lift_step_erasure _ _ step).
+Qed.
+
+Lemma reconstruct_application_lift_steps Γ src t u T (steps : application_lift_steps t u) :
+  annotation_derivation (ej_infer Γ src t T) ->
+  Σ ⨾ Γ ⊢ t : T ->
+  annotation_derivation (ej_infer Γ src u T) * (Σ ⨾ Γ ⊢ u : T) * (trans u = trans t).
+Proof.
+  induction steps as [t|t u v step rest IH]; intros trace typed.
+  - repeat split; assumption || reflexivity.
+  - destruct (reconstruct_application_lift_step Γ src t u T step trace typed)
+      as [[traced_u typed_u] erased_u].
+    destruct (IH traced_u typed_u) as [[traced_v typed_v] erased_v].
+    split; [now split|now rw erased_v].
+Qed.
+
 (** Move the lift by one application step. The source and inferred type
     stay fixed, including when a remaining product needs another [tUpA]. *)
 Lemma application_lift_after Γ src na sa sb A B na' sa' sb' A' B' s s' f a T
@@ -251,18 +550,62 @@ Lemma application_lift_after Γ src na sa sb A B na' sa' sb' A' B' s s' f a T
   (trans moved = trans (tApp na sa sb A B (tUpA (tProd na' sa' sb' A' B') s' f) a)).
 Proof.
   cbv zeta.
-  pose proof (conversion_step :=
-    PCUICComputationalNormalSound.ComputationalSoundness.upA_beta_step_comparison_sound
-      wfΣ hNorm hInj concl typed).
-  pose proof (typed_moved := (conv_typing wfΣ _ _ _ _ conversion_step).2).
-  split; [split|].
-  - destruct B'; cbn [arity_concl] in concl; try discriminate.
-    + eapply application_lift_sort; eassumption.
-    + eapply application_lift_arity; eassumption.
-  - exact typed_moved.
-  - rw TemplateConversionSimulations.TemplateConversionReduction.trans_up_at.
-    reflexivity.
+  eapply reconstruct_application_lift_step; [|exact trace|exact typed].
+  eapply move_lift_across_application. exact concl.
 Qed.
+
+Section ApplicationHeadLifts.
+Import UntypedSpineNormal.
+Import TemplateConversionSplitNeutrals.TemplateConversionPartialSoundness.
+
+(** Move the function's outer lifts across a single application. This is
+    the recursion of [push_root_lifts] with the directed steps retained. *)
+Lemma application_head_lift_steps f :
+  plain (strip_lifts f) ->
+  forall Γ na sa sb A B a T,
+  Σ ⨾ Γ ⊢ tApp na sa sb A B f a : T ->
+  ∑ moved, application_lift_steps (tApp na sa sb A B f a) moved *
+    plain (strip_lifts moved).
+Proof.
+  induction f; intros plain_f Γ na0 sa0 sb0 A0 B0 a0 T0 typed.
+  all: try solve [eexists; split; [constructor|exact plain_f]].
+  - exfalso. destruct (inversion_tApp typed) as (_ & _ & typed_f & _).
+    exact (up_not_prod wfΣ hNorm hInj typed_f).
+  - destruct (inversion_tApp typed) as (_ & _ & typed_f & _).
+    destruct (PCUICComputationalNormalSound.ComputationalSoundness.inversion_tUpA_parts typed_f)
+      as (na' & sa' & sb' & A' & B' & s & sT & sU & arity & typed_body & sorted &
+          concl & wf_sort & leq & sorted_lift).
+    subst f1.
+    pose proof (converted := PCUICComputationalNormalSound.ComputationalSoundness.upA_beta_step_comparison_sound
+      wfΣ hNorm hInj concl typed).
+    pose proof (typed_lift := (conv_typing wfΣ _ _ _ _ converted).2).
+    destruct (up_at_inner_typed typed_lift) as [inner_type typed_inner].
+    destruct (IHf2 plain_f _ _ _ _ _ _ _ _ typed_inner) as (moved & steps & plain_moved).
+    exists (up_at (subst0 [a0] B') s' moved). split.
+    + eapply application_lift_steps_cons.
+      * eapply move_lift_across_application; exact concl.
+      * exact (application_lift_steps_under_up_at _ _ _ _ steps).
+    + now rw strip_lifts_up_at.
+Qed.
+
+(** Successive source arguments can reuse this lemma once the reconstruction
+    of the function has a plain spine below its root lifts. *)
+Lemma move_application_head_lifts Γ src na sa sb A B f a T :
+  plain (strip_lifts f) ->
+  annotation_derivation (ej_infer Γ src (tApp na sa sb A B f a) T) ->
+  Σ ⨾ Γ ⊢ tApp na sa sb A B f a : T ->
+  ∑ moved, annotation_derivation (ej_infer Γ src moved T) *
+    (Σ ⨾ Γ ⊢ moved : T) * (trans moved = trans (tApp na sa sb A B f a)) *
+    plain (strip_lifts moved).
+Proof.
+  intros plain_f trace typed.
+  destruct (application_head_lift_steps f plain_f _ _ _ _ _ _ _ _ typed)
+    as [moved [steps plain_moved]].
+  exists moved. split; [|exact plain_moved].
+  exact (reconstruct_application_lift_steps _ _ _ _ _ steps trace typed).
+Qed.
+
+End ApplicationHeadLifts.
 
 Lemma sort_correct Γ raw p
     (correct : inferred Γ raw p) :
@@ -305,10 +648,10 @@ Proof.
         eapply direct_bind_some; [exact compared|apply hasdef_ret].
       * destruct (@direct_model_conv_sound cf gc pc pst Σ declarations backend conversion _ _ _ _ _ _
           sortedX sorted compared) as [_ [raised]].
-        destruct (PCUICRaiseLift.raise_lift_with_factor wfΣ hNorm hInj hComparison typed sorted raised)
+        destruct (raise_lift_with_exposure wfΣ hNorm hInj hComparison typed sorted raised)
           as [t' [typed' shape]].
         apply sq. exists t'. split; [split; [exact typed'|]|eapply checking; [exact trace|exact shape|exact typed']].
-        destruct shape as [->|[factor ->]]; [exact erased|now rw TemplateConversionSimulations.TemplateConversionReduction.trans_up_at].
+        destruct shape as [->|[factor [_ ->]]]; [exact erased|now rw TemplateConversionSimulations.TemplateConversionReduction.trans_up_at].
     + exists None. split; [|exact I].
       eapply direct_bind_some; [exact computed|].
       eapply direct_bind_some; [exact compared|apply hasdef_ret].
@@ -900,7 +1243,11 @@ Proof.
     + apply run. eapply direct_bind_some; [exact checked_branches|]. rw result_type. apply hasdef_ret.
     + apply sq. exists (tCase ci p c brs), (case_type (case_predicate_context ci.(ci_ind) md id p) p inds c).
       split.
-      2: { eapply elimination; [eassumption|eassumption|eassumption|eassumption|].
+      2: { assert (predicate_names : srcp.(Ast.pcontext) = forget_types p.(pcontext)).
+           { pose proof (f_equal (@Ast.pcontext Ast.term) erased_p) as names_equal.
+             rewrite samep in names_equal.
+             symmetry. exact names_equal. }
+           eapply elimination; [eassumption|exact predicate_names|eassumption|eassumption|eassumption|].
            cbn [p p0 pparams pindices puinst]. now rw -args_split. }
       split; [split|reflexivity].
       * eapply type_Case; try first [eassumption|apply case_side_conditions_c_of; eassumption].
@@ -969,16 +1316,66 @@ Proof.
     exists (direct_projection_result declarations p (trans c) (trans H)). split.
     + unfold direct_projection. rw -erased. eapply direct_bind_some; [exact computed|].
       eapply direct_bind_some; [exact exposed|apply hasdef_ret].
-    + destruct (direct_projection_result declarations p (trans c) (trans H)) eqn:result;
+    + destruct (direct_projection_result declarations p (trans c) (trans H)) as [returned_type|] eqn:result;
         [|exact I].
       assert (typed_c : Σ ⨾ Γ ⊢ c : H) by (eapply type_Conv; eassumption).
       destruct (direct_projection_result_with_trace_sound wfΣ hInj hNorm translated Γ p c H s _
         typed_c typedH result) as [[u [pars [sP [T [[shape projection_typed] returned]]]]]].
-      apply sq. exists (tProj p u pars sP c), T.
+      destruct (inversion_tProj projection_typed)
+        as (md & id & cd & pd & declared & instance_ok & subject & count & parameters & sorted_type & sort_eq).
+      set (exact_type := subst0 (c :: List.rev pars) pd.(proj_type)@[u]).
+      have typed_exact : Σ ⨾ Γ ⊢ tProj p u pars sP c : exact_type.
+      { eapply type_Proj; eassumption. }
+      have type_origin : TemplateAnnotationSearch.principal_type Σ Γ (tProj p u pars sP c) = Some exact_type.
+      { pose proof (declared_projection_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared) as found.
+        apply declared_projection_lookup_gen in found.
+        change (PCUICAst.PCUICLookup.lookup_projection Σ p = Some (md, id, cd, pd)) in found.
+        cbn [TemplateAnnotationSearch.principal_type]. now rw found. }
+      have exact_result : direct_projection_result declarations p (trans c)
+          (trans (tInd p.(proj_ind) u pars)) = Some (trans exact_type).
+      { unfold exact_type. eapply direct_projection_result_complete; eassumption. }
+      have exact_returned : trans exact_type = returned_type.
+      { rw -shape TemplateConversionReduction.source_surface_core_trans in exact_result.
+        rw result in exact_result. now inversion exact_result. }
+      apply sq. exists (tProj p u pars sP c), exact_type.
       split; [split; [split|]|]; try assumption.
       * cbn [trans direct_cast_view]. now rw erased.
-      * eapply projection; [exact trace| |exact projection_typed]. exists H. now split.
+      * eapply projection; [exact trace| |exact typed_exact|exact type_origin].
+        exists H. now split.
   - exists None. split; [now apply direct_bind_none|exact I].
+Qed.
+
+Local Lemma direct_bind_result {X Y} (input : partial (option X))
+    (continue : X -> partial (option Y)) result :
+  direct_bind input continue ↦ Some result ->
+  exists x, continue x ↦ Some result.
+Proof.
+  unfold direct_bind.
+  intros execution.
+  destruct (TemplateConversionLazyDeltaCorrectness.TemplateLazyDeltaCorrectness.hasdef_bind_inv _ _ _ execution)
+    as [[x|] [_ rest]].
+  - now exists x.
+  - apply TemplateConversionLazyDeltaCorrectness.TemplateLazyDeltaCorrectness.hasdef_ret_inv in rest. discriminate.
+Qed.
+
+Local Lemma direct_array_result u raw_type type_check default_check values name result :
+  primitive_constant Σ primArray = Some name ->
+  direct_array_literal declarations universes valid_sort u raw_type type_check default_check
+    values ↦ Some result ->
+  Ast.mkApps (Ast.tConst name [u]) [raw_type] = result.
+Proof.
+  intros primitive execution. unfold direct_array_literal in execution.
+  change (universes.(template_retroknowledge).(MetaRocq.Common.Environment.Retroknowledge.retro_array))
+    with (primitive_constant Σ primArray) in execution.
+  rw primitive in execution.
+  destruct (template_lookup declarations name) as [[constant|inductive]|];
+    try (apply TemplateConversionLazyDeltaCorrectness.TemplateLazyDeltaCorrectness.hasdef_ret_inv in execution; discriminate).
+  destruct (valid_sort (sType u));
+    [|apply TemplateConversionLazyDeltaCorrectness.TemplateLazyDeltaCorrectness.hasdef_ret_inv in execution; discriminate].
+  apply direct_bind_result in execution as [? execution].
+  apply direct_bind_result in execution as [? execution].
+  apply direct_bind_result in execution as [? execution].
+  now apply TemplateConversionLazyDeltaCorrectness.TemplateLazyDeltaCorrectness.hasdef_ret_inv in execution; injection execution.
 Qed.
 
 Local Abbreviation test := (direct_check_with declarations universes valid_instance run).
@@ -1179,9 +1576,23 @@ Proof.
         Γ wfΓ u (view A) (view d) _ _ _ _ _ _ (argument_trace Γ) typeC defaultC valuesC).
       destruct ok as [[B|] [computed sound]]; eexists; split; [exact computed| |exact computed|exact I].
       destruct sound as [[A' [d' [xs' [T [[[typed erased] returned] [[Atrace dtrace] xstrace]]]]]]].
-      apply sq. exists (array_node u A' d' xs'), T.
+      destruct (inversion_tPrim typed)
+        as (name & declaration & local & primitive & declared & invariant & contents).
+      set (exact_type := prim_type (primArray; primArrayModel
+        {| array_universe := u; array_type := A'; array_default := d'; array_value := xs' |}) name).
+      have typed_exact : Σ ⨾ Γ ⊢ array_node u A' d' xs' : exact_type.
+      { exact (type_Prim _ _ _ _ _ local primitive declared invariant contents). }
+      have type_origin : TemplateAnnotationSearch.principal_type Σ Γ (array_node u A' d' xs') = Some exact_type.
+      { cbn [TemplateAnnotationSearch.principal_type array_node]. now rw primitive. }
+      have element_erasure : trans A' = view A.
+      { exact (f_equal (fun t => match t with Ast.tArray _ _ _ X => X | _ => Ast.tRel 0 end) erased). }
+      have exact_returned : trans exact_type = B.
+      { unfold exact_type. rw prim_type_equation_4. cbn [trans array_type array_universe].
+        rw element_erasure. now eapply direct_array_result; eassumption. }
+      apply sq. exists (array_node u A' d' xs'), exact_type.
       rw map_map map_id in xstrace. rw map_map in erased.
-      exact (((typed, erased), returned), array _ _ _ _ _ _ _ _ _ Atrace dtrace xstrace typed).
+      exact (((typed_exact, erased), exact_returned),
+        array _ _ _ _ _ _ _ _ _ Atrace dtrace xstrace typed_exact type_origin).
     - cbn [template_direct_infer_terms].
       destruct (TemplateSyntaxEquality.eqb_template_term_spec (direct_cast_view declarations valid_instance raw) raw)
         as [viewx|]; [|exists None; split; [apply hasdef_ret|exact I]].

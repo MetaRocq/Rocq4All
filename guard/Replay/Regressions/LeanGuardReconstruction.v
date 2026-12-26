@@ -4,7 +4,8 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Kernames EnvironmentTyping.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICLiftSubst PCUICAstUtils PCUICTyping
   PCUICCumulativitySpec PCUICWfUniverses PCUICFixObligation PCUICPositivityDefault PCUICReflect.
-From MetaRocq.PCUIC.Conversion Require PCUICNormalCertificate PCUICNormalInjectivity.
+From MetaRocq.PCUIC.Conversion Require PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalSound.
+From MetaRocq.PCUIC Require PCUICConversionChain.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard
   PCUICStructuralGuardTests PCUICFixShape PCUICGuardCorrectProofs
   TemplateStructuralGuard TemplateLeanGuard.
@@ -17,7 +18,8 @@ Set Default Goal Selector "!".
 Local Existing Instance sprop_checker_flags.
 From MetaRocq.SafeChecker Require Import TemplateDirectCheck TemplateDirectCheckApplication
   TemplateBidirectional TemplateDirectReconstruction TemplateDirectConversionModel
-  TemplateConversion TemplateConversionTwoContexts TemplateConversionEnvironmentModel.
+  TemplateConversion TemplateConversionTwoContexts TemplateConversionEnvironmentModel
+  TemplateAnnotationSearch.
 From MetaRocq.SetModel Require Import LeanGuardBoundary.
 From Partial Require Import Util Partial.
 Import LeanGuardBoundary.
@@ -67,7 +69,7 @@ Lemma branch_type Γ A :
 Proof.
   intro h. inversion h; subst.
   match goal with sh : ((_ = _) + _) |- _ =>
-    destruct sh as [same|[factor same]]; [subst|destruct factor as [P rest]; destruct P; discriminate]
+    destruct sh as [same|[factor [_ same]]]; [subst|destruct factor as [P rest]; destruct P; discriminate]
   end.
   match goal with hi : derives (ej_infer _ _ _ _) |- _ => inversion hi; subst; try discriminate; discriminate_leaf; discriminate_global end.
   - destruct x; try discriminate.
@@ -85,7 +87,7 @@ Proof.
   intro h. inversion h; subst.
   match goal with tr : derives (ej_check _ _ _ _) |- _ => inversion tr; subst end.
   match goal with sh : ((_ = _) + _) |- _ =>
-    destruct sh as [same|[factor same]]; [subst|destruct factor as [P rest]; destruct P; discriminate]
+    destruct sh as [same|[factor [_ same]]]; [subst|destruct factor as [P rest]; destruct P; discriminate]
   end.
   match goal with hi : derives (ej_infer _ _ _ _) |- _ => inversion hi; subst; try discriminate; discriminate_leaf; discriminate_global end.
   - match goal with tr : derives (ej_infer _ _ (tCase _ _ _ _) _) |- _ =>
@@ -243,6 +245,7 @@ Proof.
   eapply R.checking; [|left; reflexivity|exact (case_typed _ hidden_branch)].
   eapply (R.elimination _ _ _ _ _ _ _ _ _ _ _ md unit_body).
   - split; [apply lookup_global_Some_if_In; reflexivity|reflexivity].
+  - reflexivity.
   - have eq : case_predicate_context info.(ci_ind) md unit_body pred = [arg]
       by (apply eqb_eq; vm_compute; reflexivity).
     rw eq. apply sort_U. exact (extend _ wf_body).
@@ -464,7 +467,66 @@ Proof.
   - apply hasdef_ret.
   - apply R.product_exposure_refl.
 Qed.
+(** The stored lambda codomain must come from the declaration of a
+    projection or primitive array when the body is one of these forms. *)
+Example projection_inference_retains_principal_type raw p inst params s subject T
+    (trace : derives (ej_infer Γ (Ast.tProj p raw) (tProj p inst params s subject) T)) :
+  TemplateAnnotationSearch.principal_type Σ Γ (tProj p inst params s subject) = Some T.
+Proof.
+  inversion trace; subst; try discriminate; discriminate_leaf; discriminate_global.
+  all: try solve [assumption | destruct co; discriminate].
+Qed.
+
+Example array_inference_retains_principal_type raw_values raw_default raw_type universe values default element_type T
+    (trace : derives (ej_infer Γ (Ast.tArray universe raw_values raw_default raw_type)
+      (array_node universe element_type default values) T)) :
+  TemplateAnnotationSearch.principal_type Σ Γ (array_node universe element_type default values) = Some T.
+Proof.
+  inversion trace; subst; try discriminate; discriminate_leaf; discriminate_global.
+  all: try solve [assumption | destruct co; discriminate].
+Qed.
 End AnnotationEvidence.
+
+Section ArityEvidence.
+Import PCUICNormalCertificate.TypingCertificates.
+Context {gc : GuardChecker} (Γ : context).
+
+Local Definition input_arity :=
+  tProd g_name g_sort (Sort.super Sort.type0) U (tSort Sort.type0).
+
+(** A weak head reduction of a product cannot expand its domain to a
+    beta redex, even when that redex computes to the original domain. *)
+Example arity_exposure_excludes_expanded_domain x :
+  TemplateDirectReconstruction.arity_exposure (Σ := Σ) Γ input_arity
+    (tProd g_name g_sort (Sort.super Sort.type0) (result x) (tSort Sort.type0)) ->
+  False.
+Proof.
+  intros exposure. inversion exposure; subst.
+  match goal with
+  | reduced : whred _ _ _ (tProd _ _ _ _ _) |- _ =>
+    cbv [input_arity] in reduced;
+    apply PCUICNormalSound.certified_red_from_prod in reduced;
+    discriminate reduced
+  end.
+Qed.
+
+(** The second product is exposed below the first binder. Its domain
+    keeps the reference to that binder. *)
+Example arity_exposure_keeps_dependent_domain :
+  let body_sort := Sort.sort_of_product Sort.type0 (Sort.super Sort.type0) in
+  let inner := tProd g_name Sort.type0 (Sort.super Sort.type0) (tRel 0) (tSort Sort.type0) in
+  let delayed := tLetIn g_name g_sort u U (lift0 1 inner) (tSort body_sort) in
+  TemplateDirectReconstruction.arity_exposure (Σ := Σ) Γ
+    (tProd g_name (Sort.super Sort.type0) body_sort (tSort Sort.type0) delayed)
+    (tProd g_name (Sort.super Sort.type0) body_sort (tSort Sort.type0) inner).
+Proof.
+  cbn zeta.
+  eapply TemplateDirectReconstruction.expose_arity_product; [apply dn_red_refl|].
+  eapply TemplateDirectReconstruction.expose_arity_product.
+  - eapply dn_red_step; [apply dn_zeta|apply dn_red_refl].
+  - apply TemplateDirectReconstruction.expose_arity_sort. apply PCUICConversionChain.chain_nil.
+Qed.
+End ArityEvidence.
 
 Section Structural.
 Local Existing Instance structural_guard_checker.

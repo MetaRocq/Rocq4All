@@ -889,8 +889,8 @@ Proof.
     rw signature_inst. eapply recover_fixpoint_block_inst. exact recovered. }
   rw target length_map. cbn [inst_prefix prefix_nfixed prefix_uniform]. rw length_map.
   move/andP=> [sorts bodies]. apply/andP; split.
-  - apply (check_common_result_sort_map id); [|exact sorts].
-    intros x sort read. unfold transform. cbn. now apply fix_result_sort_inst.
+  - unfold check_common_result_class in *.
+    eapply T.check_block_sorts_inst; [intros; reflexivity|exact sorts].
   - move: bodies. unfold mapi. apply mapi_forallb2_transport.
     intros i x component. move/andP=> [/andP [prefix_ok uniform] body].
     apply/andP; split; [apply/andP; split|].
@@ -1027,10 +1027,8 @@ Proof.
   destruct (recover_fixpoint_block Σ (map (map_def annotation_skeleton id) defs))
     as [[[[kn mib] u] prefix]|]; [|discriminate].
   apply Descent.andb_preserves.
-  - intros sorts. eapply check_common_result_sort_preserved with (f := id); [|exact sorts].
-    clear sorts.
-    induction raised as [|d d' ds ds' [->|[upper ->]] rel ih];
-      constructor; auto.
+  - unfold check_common_result_class.
+    eapply T.check_block_sorts_raise; [intros; reflexivity|intros; reflexivity|exact raised].
   - have count : #|defs| = #|defs'| by now apply Forall2_length in raised.
     have signature : map rarg defs = map rarg defs'.
     { clear count. induction raised as [|d d' ds ds' [->|[upper ->]] rel ih];
@@ -1079,8 +1077,9 @@ Proof.
     [|discriminate].
   rw (recover_fixpoint_block_instance _ _ _ _ _ _ _ v _ found) length_map.
   apply Descent.andb_preserves.
-  - eapply check_common_result_sort_map with (f := subst_instance_sort v).
-    intros entry s read. cbn [transform map_def_su rarg dtype]. now rw fix_result_sort_instance read.
+  - unfold check_common_result_class.
+    change (map transform defs) with (subst_instance_mfix defs v).
+    apply T.check_block_sorts_instance. intros. reflexivity.
   - unfold mapi. apply mapi_forallb2_transport. intros i entry component.
     move/andP => [/andP [prefix_check uniform] body].
     apply/andP; split; [apply/andP; split|].
@@ -1113,10 +1112,8 @@ Proof.
   destruct (recover_fixpoint_block Σ (map (map_def annotation_skeleton id) defs))
     as [[[[kn mib] u] prefix]|]; [|discriminate].
   apply Descent.andb_preserves.
-  - intros sorts. eapply check_common_result_sort_preserved with (f := id); [|exact sorts].
-    eapply All2_Forall2; [exact paired|].
-    intros d d' [ty [_ [[recarg] _]]] s read.
-    now rw -recarg -(fix_result_sort_names _ _ _ _ ty).
+  - unfold check_common_result_class.
+    eapply T.check_block_sorts_names; [intros; reflexivity|exact names].
   - rw -(All2_length paired).
     have signature : map rarg defs = map rarg defs'.
     { apply All2_eq, All2_map.

@@ -15,6 +15,7 @@
 -R ../guard/AlwaysReject/PCUIC MetaRocq.PCUIC
 -R ../guard/Elimination/PCUIC MetaRocq.PCUIC.ElimGuard
 -R ../guard/Elimination/Template MetaRocq.SafeChecker.ElimGuard
+-R ../guard/PremGuard/Template MetaRocq.SafeChecker.PremGuard
 -R ../guard/Nested/Checker MetaRocq.SafeChecker.GuardChecker
 -R ../guard/Structural/Checker MetaRocq.SafeChecker.GuardChecker
 -R ../guard/Tests/Checker MetaRocq.SafeChecker
@@ -565,6 +566,9 @@ theories/template-typechecker/TemplateRecursiveInstancesTests.v
 ../guard/Structural/Checker/TemplateIncrementalStructural.v
 ../guard/Structural/Checker/TemplateStructuralGuard.v
 ../guard/Structural/Checker/TemplateStructuralGuardTyping.v
+../guard/PremGuard/Template/TemplateFixPremGuard.v
+../guard/PremGuard/Template/TemplateFixPremGuardCorrect.v
+../guard/PremGuard/Template/TemplateFixPremGuardCorrectRes.v
 ../guard/Tests/Checker/TemplateGuardTestRuns.v
 ../guard/Tests/Checker/TemplateUncheckedGuardTests.v
 ../guard/Tests/Irrelevant/PCUICIrrelevantGuardBoundaryTests.v

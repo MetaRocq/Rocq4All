@@ -217,6 +217,7 @@ Proof.
   rw -e.
   eapply (R.elimination _ _ _ Γ info (template_erased_predicate pred) (Ast.tRel n) _ pred (tRel n) [mk_branch [] t; mk_branch [] u] md unit_body).
   - split; [apply lookup_global_Some_if_In; reflexivity|reflexivity].
+  - reflexivity.
   - rw eq. apply sort_U; [exact valid|exact (extend _ w)].
   - exact scrut.
   - apply R.branches_cons; [reflexivity| |].
