@@ -147,3 +147,41 @@ not happen under `wf`, since parameters are typed before `kn` is declared, but t
 Non-vacuity: `ReadbackConsistencyTests.nat_template_checks` evaluates
 `template_axiom_freeb` and `template_params_freshb` with `vm_compute` on the translation of `env0`
 (`trans_global_env env0 = Some _`).
+
+## Run 341: every side condition on `checked`
+
+How the witness Σ is built: `run_with_sound` takes Σ = `mk_global_env raw.universes ds raw.retro`,
+where `ds` comes from `declarations_sound`. For each block, `step` uses the readback candidate
+`C.select … kn m = Some a` verbatim if there is one. Otherwise it falls back to the existential
+witness of the safechecker's `nested_inductive_sound_at`, whose syntactic shape is not determined.
+`declarations_sound` already returns `agrees cache ds` (lookup inclusion of the readback cache
+in `ds`), and `run_with_sound` threw that away. The smallest change keeps it, plus the fact that
+the cache depends on `checked` alone.
+
+New in `ReadbackEnvironment.v` (additive):
+- `replay` re-runs `extend` over Template declarations.
+- `declarations_cache` : `declarations raws ↦ Some (decls, cache) -> cache = replay decls`.
+- `fields_canonical cache Σ := forall kn d, lookup_global cache kn = Some d -> lookup_env Σ kn = Some d`.
+- `readback_cache checked := replay decide checked.universes checked.retroknowledge checked.declarations`.
+- `run_with_sound_canonical` is `run_with_sound` plus `Box (fields_canonical (readback_cache checked) Σ)`.
+
+New in `ReadbackConsistency.v` (additive):
+- `template_constructor_fieldsb checked`: every inductive of `checked` has its readback-cache entry
+  as an `InductiveDecl`, with `plain_telb` constructor fields.
+  This is a boolean on `checked`. It is not a purely syntactic Template check: it replays the readback.
+  It is false if some block of `checked` was only accepted through the safechecker fallback.
+- `fields_canonical_fieldsb` gives `constructor_fieldsb Σ` from canonical fields, `trans`, the boolean
+  and `NoDup` of names (which follows from `wf`).
+- `readback_consistency_output` and `main_consistency_output` take as premises: retro empty,
+  `template_axiom_freeb`, `template_params_freshb` and `template_constructor_fieldsb`, all on `checked`.
+
+Test: `ReadbackConsistencyTests.nat_output_checks` checks all four by `vm_compute` on
+`trans_global_env env0`. Print Assumptions output: `design/r341/PA.out.txt`.
+A purely syntactic decider (characterising `NestedReadback.read` output) is not done.
+
+Run 341 verification: top-level `make -j16 setmodel` and `make -j16 guard`, setmodel `make -j8`,
+`real-all -q`, `make -j8 tests` and the coverage script all exit 0.
+`make -C pipeline readback_checker.exe` fails during extraction ("The informative inductive type prod has a
+Prop instance"). It fails the same way with the base (ff2e2cb15) `ReadbackEnvironment.v` recompiled, so this
+run did not cause it. Probe timings (one run each, before -> after): `ReadbackEnvironment.v` 10.1 s -> 14.5 s;
+`ReadbackConsistency.v` 180.3 s -> 135.0 s (the before run was probably on a loaded machine).

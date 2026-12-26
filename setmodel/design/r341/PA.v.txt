@@ -1,0 +1,6 @@
+From MetaRocq.SetModel Require Import SetTheory ModelAxioms ReadbackConsistency.
+Module PA (Import Z : IZFU) (Import C : ChoiceOp Z).
+Module RC := ReadbackConsistency.ReadbackConsistency Z C.
+Print Assumptions RC.readback_consistency_output.
+Print Assumptions RC.main_consistency_output.
+End PA.
