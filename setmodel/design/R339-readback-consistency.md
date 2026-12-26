@@ -85,3 +85,65 @@ No project axioms, no admits. Beyond Rocq primitive-type axioms
 - `trans_axiom_freeb`, `constructor_fieldsb_spec`, `nat_checks`: primitives only.
 
 `direct_kernel_assumptions` and `em_hyp` are hypotheses of the theorems, not axioms.
+
+## Run 340: side conditions on `checked`
+
+Script and output: `design/r340/PA.v.txt`, `design/r340/PA.out.txt`. Decision record:
+`setmodel-resume/r340/NOTES.md`.
+
+Final statement (same functor/section; the old `readback_consistency` is kept and
+the new one is derived from it):
+
+```coq
+Theorem readback_consistency_checked
+    (kernel : direct_kernel_assumptions (gc:=RecursorView.checker)
+      (pc:=@pcuic_positivity_criterion cf RecursorView.checker))
+    (em : S.D.em_hyp) raw checked :
+  ReadbackPipeline.reconstructed raw ↦ Some checked ->
+  checked.(TE.retroknowledge) = Retroknowledge.empty ->
+  template_axiom_freeb checked = true ->
+  template_params_freshb checked = true ->
+  ∥ ∑ Σ : global_env,
+    Box (trans_global_env Σ = Some checked) *
+    @wf (@pcuic_positivity_criterion cf RecursorView.checker) cf RecursorView.checker Σ *
+    (constructor_fieldsb Σ = true ->
+     (forall na s t, Sort.is_propositional s = true ->
+       @typing cf RecursorView.checker (empty_ext Σ) [] t
+         (tProd na (Sort.super s) s (tSort s) (tRel 0)) -> False) *
+     (forall ind u args t md id, declared_inductive Σ ind md id -> id.(ind_ctors) = [] ->
+       @typing cf RecursorView.checker (empty_ext Σ) [] t (tInd ind u args) -> False)) ∥.
+```
+
+Also `main_consistency_checked` (same shape as `main_consistency`).
+
+| premise | evaluated on |
+|---|---|
+| `checked.(retroknowledge) = Retroknowledge.empty` | `checked` |
+| `template_axiom_freeb checked = true` | `checked` (transport `trans_axiom_freeb`) |
+| `template_params_freshb checked = true` (new) | `checked` (transport `trans_params_freshb`: exact, `no_ind_occ` is erasure invariant) |
+| `S.D.direct_okb Σ` | removed: implied by `params_freshb Σ` and `constructor_fieldsb Σ` (`plain_direct_okb`: every block is `plain_positivityb`) |
+| `constructor_fieldsb Σ = true` | still the PCUIC witness `Σ` |
+
+Why `constructor_fieldsb` cannot move: `trans_global_env` erases `tUp`/`tUpA`
+and `tApp` annotations, while `prod_ind_shape` rejects them.
+`ReadbackConsistencyTests.fields_not_erasure_invariant` (vm_compute) exhibits
+`env1` (field of `S` is `tUp g_sort g_sort natT`) with
+`trans_global_env env1 = trans_global_env env0`, `constructor_fieldsb env0 = true`,
+`constructor_fieldsb env1 = false`. Hence no function of `checked` equals
+`constructor_fieldsb Σ`. (`env1` is not shown to be well formed, so this does not yet
+rule out a sound one-way mirror on accepted environments.)
+Missing lemma (needs edits in safechecker/ and guard/ readback, outside this run's scope):
+`run_with_sound_canonical : run_with RecursorView.decision raw ↦ Some checked ->
+∥∑ Σ, wf Σ * Box (trans_global_env Σ = Some checked) * Box (fields_canonical Σ)∥`, where
+`fields_canonical` means no `tUp`/`tUpA`/`tApp`-over-`tInd` on constructor field spines, plus
+`fields_canonical Σ -> trans_global_env Σ = Some checked -> template_constructor_fieldsb checked = constructor_fieldsb Σ`.
+Estimate: several hundred lines, threaded through `ReadbackEnvironment.step` and `C.select_sound`.
+
+Relation to the old theorem: neither implies the other formally. The new one needs
+`params_freshb`; the old one needs `direct_okb Σ`. They differ only on an environment whose
+parameters mention the block being declared but which `nested_okcb` still accepts. That should
+not happen under `wf`, since parameters are typed before `kn` is declared, but this is NOT proved.
+
+Non-vacuity: `ReadbackConsistencyTests.nat_template_checks` evaluates
+`template_axiom_freeb` and `template_params_freshb` with `vm_compute` on the translation of `env0`
+(`trans_global_env env0 = Some _`).

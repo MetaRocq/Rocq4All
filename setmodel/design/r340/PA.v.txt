@@ -1,0 +1,13 @@
+From MetaRocq.SetModel Require Import SetTheory ReadbackConsistency ReadbackConsistencyTests.
+Declare Module Z : IZFU.
+Declare Module Ch : ChoiceOp Z.
+Module RC := ReadbackConsistency.ReadbackConsistency Z Ch.
+Module T := ReadbackConsistencyTests.ReadbackConsistencyTests Z Ch.
+Print Assumptions trans_params_freshb.
+Print Assumptions RC.plain_direct_okb.
+Print Assumptions RC.readback_consistency_checked.
+Print Assumptions RC.main_consistency_checked.
+Print Assumptions T.nat_template_checks.
+Print Assumptions T.fields_not_erasure_invariant.
+About RC.readback_consistency_checked.
+About RC.main_consistency_checked.
