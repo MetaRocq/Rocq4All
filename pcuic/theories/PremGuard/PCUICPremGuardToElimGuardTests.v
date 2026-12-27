@@ -442,3 +442,77 @@ Example nested_recursive_fixpoint_replaces_outer_call :
   end = true.
 Proof. vm_compute. reflexivity. Qed.
 End NestedFixpointEncoding.
+
+Module AmbientSubstitutionEncoding.
+
+Import EncodingTests.
+
+Local Definition substitute_block (values : list term) (cutoff : nat)
+    (defs : mfixpoint) : mfixpoint :=
+  map (map_def (subst values cutoff) (subst values (#|defs| + cutoff))) defs.
+
+Example simultaneous_substitution_under_nonzero_cutoff :
+  let source := function_capturing (test_app (tRel 3) (test_app (tRel 4) (tRel 2))) in
+  let values := [test_lambda (tRel 0); test_lambda (tRel 0)] in
+  match PE.encode_fix test_env [source] 0 with
+  | Some compiled =>
+      PE.encode_fix test_env (substitute_block values 1 [source]) 0 =
+      Some (subst values 1 compiled)
+  | None => False
+  end.
+Proof. vm_compute. reflexivity. Qed.
+
+Example substitution_in_functional_field_application_under_fixed_prefix :
+  let field := vass test_name test_sort RecursiveFieldRecognition.functional_field_type in
+  let component := EncodingFixtures.make_component "nat" []
+    [test_ctor "O" []; test_ctor "S" [field]] in
+  let block := EncodingFixtures.make_block [] [component] in
+  let env := EncodingFixtures.make_environment [(nat_name, InductiveDecl block)] in
+  let call := test_app (test_app (tRel 3) (tRel 2)) (test_app (tRel 0) (tRel 4)) in
+  let body := tCase (mk_case_info nat_ind 0 Relevant)
+    {| puinst := []; psort := test_sort; pparams := []; pindices := [];
+       pcontext := [vass test_name test_sort nat_type]; preturn := nat_type |}
+    (tRel 0)
+    [{| bcontext := []; bbody := test_zero |};
+     {| bcontext := [field]; bbody := call |}] in
+  let defs := [map_def id (fun _ => test_lambda (test_lambda body)) fixed_function] in
+  check_fix env [vass test_name test_sort nat_type] defs = true /\
+  match PE.encode_fix env defs 0 with
+  | Some compiled =>
+      PE.encode_fix env (substitute_block [test_zero] 0 defs) 0 =
+      Some (subst0 [test_zero] compiled)
+  | None => False
+  end.
+Proof. vm_compute. split; reflexivity. Qed.
+
+Example substitution_reaches_branches_under_entry_arity_lift :
+  let body := match type_code_case with
+    | tCase ci p discr branches =>
+        tCase ci p discr
+          (map (fun br => map_branch (fun _ => tRel (#|br.(bcontext)| + 2)) id br) branches)
+    | t => t
+    end in
+  let source := lifted_type_code_function
+    (tUpA lifted_type_code_arity Sort.type1 (type_code_lambda body)) in
+  match PE.encode_fix test_env [source] 0 with
+  | Some compiled =>
+      PE.encode_fix test_env (substitute_block [nat_type] 0 [source]) 0 =
+      Some (subst0 [nat_type] compiled)
+  | None => False
+  end.
+Proof. vm_compute. reflexivity. Qed.
+
+Example substitution_reaches_captured_value_in_nested_fixpoints :
+  let inner := function_capturing (tRel 5) in
+  let outer := nat_function (test_lambda
+    (test_case (tRel 0) (test_app (tFix [inner] 0) (tRel 0)))) in
+  let compile := translate_fixpoints PE.encode_fix test_env in
+  match compile (tFix [outer] 0) with
+  | Some compiled =>
+      compile (tFix (substitute_block [test_zero] 0 [outer]) 0) =
+      Some (subst0 [test_zero] compiled)
+  | None => False
+  end.
+Proof. vm_compute. reflexivity. Qed.
+
+End AmbientSubstitutionEncoding.
