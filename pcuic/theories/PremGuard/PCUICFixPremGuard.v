@@ -11,6 +11,7 @@ Import PCUICEnvironment.
 From MetaRocq.PCUIC.SyntacticPositivity
   Require PCUICSyntacticPositivityUniformParameters.
 From MetaRocq.PCUIC Require Import PCUICGuard.
+From MetaRocq.PCUIC.SyntacticPositivity Require PCUICSyntacticPositivityEliminators.
 Module UniformParameters := PCUICSyntacticPositivityUniformParameters.
 Set Primitive Projections.
 Set Mangle Names.
@@ -31,25 +32,11 @@ Definition is_spec_strictly_smaller spec := eq_subterm_spec spec StrictSubterm.
 (* -------------------------------------------------------------------------- *)
 (** * 2. Recursive Arguments *)
 
-(** Recognize a direct recursive constructor argument by inspecting its
-    type: peel products, lets and applications, then compare the inductive
-    block of the result with [ind]. Parameters remain abstract; nested
-    inductives are not recognized. This classifies a constructor field, not
-    the structural-argument position of a fixpoint. *)
-Fixpoint is_recursive_argument (ind : inductive) (ty : term) : bool :=
-  match ty with
-  | tProd _ _ _ _ body | tLetIn _ _ _ _ body _ => is_recursive_argument ind body
-  | tApp _ _ _ _ _ f _ | tUp _ _ f | tUpA _ _ f => is_recursive_argument ind f
-  | tInd ind' _ _ => eqb ind.(inductive_mind) ind'.(inductive_mind)
-  | _ => false
-  end.
-
-(** Produce one Boolean per context declaration, in context order,
-    identifying direct recursive fields from their types. This selection is used
-    when tagging constructor branches; let-bindings are filtered by tagging. *)
+(** Classify constructor fields using the same view as IH generation.
+    Local definitions introduce no constructor argument. *)
 Definition recursive_field_selection (ind : inductive) (ctx : context) : list bool :=
   map (fun d => negb (isSome d.(decl_body)) &&
-    is_recursive_argument ind d.(decl_type)) ctx.
+    isSome (PCUICSyntacticPositivityEliminators.recursive_field_view ind.(inductive_mind) d.(decl_type) d.(decl_sort))) ctx.
 
 Definition subterm_context := list (context_decl * subterm_spec).
 

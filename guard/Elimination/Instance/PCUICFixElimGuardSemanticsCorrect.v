@@ -2279,7 +2279,7 @@ Lemma generated_hypothesis_layout_of kn mib nuniform Γ shared_args offset posit
   make_rec_call_proof kn mib nuniform Γ shared_args offset position ty sd = Some (Some proof) ->
   generated_hypothesis_layout kn mib nuniform Γ shared_args offset position ty sd proof.
 Proof.
-  unfold make_rec_call_proof.
+  unfold make_rec_call_proof, PCUICSyntacticPositivityEliminators.recursive_field_view.
   destruct (decompose_prod_decls ty sd) as [[locals head] s] eqn:exposed.
   destruct head; try discriminate.
   match goal with

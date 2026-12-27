@@ -147,6 +147,43 @@ Proof.
     exact (unlift_TypUniv checked).
 Qed.
 
+Local Lemma recursive_field_view_recognizes_head kn t s :
+  isSome (P.recursive_field_view kn t s) =
+  match (PCUICAnnotatedTerm.decompose_prod_decls t s).1.2 with
+  | tInd ind _ _ => eqb kn ind.(inductive_mind)
+  | _ => false
+  end.
+Proof.
+  unfold P.recursive_field_view.
+  destruct (PCUICAnnotatedTerm.decompose_prod_decls t s) as [[ctx head] r].
+  destruct head; cbn; try reflexivity.
+  now destruct (eqb kn (inductive_mind ind)).
+Qed.
+
+(** The skeleton may erase arity lifts, so field recognition can only be
+    read from it once the declaration's type spine has been checked. *)
+Lemma recursive_field_view_skeleton_isSome kn t s s' :
+  type_spine_without_arity_lifts t ->
+  isSome (P.recursive_field_view kn (annotation_skeleton t) s') =
+  isSome (P.recursive_field_view kn t s).
+Proof.
+  rewrite !recursive_field_view_recognizes_head.
+  induction t in s, s' |- *;
+    cbn [type_spine_without_arity_lifts annotation_skeleton PCUICAnnotatedTerm.decompose_prod_decls];
+    intros valid; try reflexivity; try contradiction.
+  - now apply IHt.
+  - specialize (IHt2 sB Sort.type0 valid).
+    destruct (PCUICAnnotatedTerm.decompose_prod_decls t2 sB) as [[ctx head] r].
+    destruct (PCUICAnnotatedTerm.decompose_prod_decls (annotation_skeleton t2) Sort.type0)
+      as [[ctx' head'] r'].
+    exact IHt2.
+  - specialize (IHt3 s s' valid).
+    destruct (PCUICAnnotatedTerm.decompose_prod_decls t3 s) as [[ctx head] r].
+    destruct (PCUICAnnotatedTerm.decompose_prod_decls (annotation_skeleton t3) s')
+      as [[ctx' head'] r'].
+    exact IHt3.
+Qed.
+
 Import TemplateConversionTranslation TemplateConversionContexts.
 
 Module T := TemplateSyntacticPositivityEliminators.
@@ -1118,7 +1155,7 @@ Proof.
   destruct (PCUICAnnotatedTerm.decompose_prod_decls t sd) as [[locals head] r] eqn:decomposed.
   cbn in decomposed_trans.
   unfold T.make_rec_call_hyp. rw decomposed_trans.
-  unfold P.make_rec_call_hyp in generated. rw decomposed in generated.
+  unfold P.make_rec_call_hyp, P.recursive_field_view in generated. rw decomposed in generated.
   pose proof (positive_argument_terminal kn #|mib.(ind_bodies)| t sd
     locals head r decomposed valid positive) as terminal.
   destruct head; try (cbn in generated; injection generated as <-;
@@ -1161,7 +1198,7 @@ Proof.
   destruct (PCUICAnnotatedTerm.decompose_prod_decls t sd) as [[locals head] r] eqn:decomposed.
   cbn in decomposed_trans.
   unfold T.make_rec_call_proof. rw decomposed_trans.
-  unfold P.make_rec_call_proof in generated. rw decomposed in generated.
+  unfold P.make_rec_call_proof, P.recursive_field_view in generated. rw decomposed in generated.
   pose proof (positive_argument_terminal kn #|mib.(ind_bodies)| t sd
     locals head r decomposed valid positive) as terminal.
   destruct head; try (cbn in generated; injection generated as <-;
@@ -1998,6 +2035,20 @@ End Coincide.
 (** Typed constructor telescopes have no arity lifts on the spines inspected
     by either Template generator. This proposition needs only the checker's
     squashed normalization and injectivity witnesses. *)
+Lemma declared_constructor_field_spines
+    {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
+    {gcc : GuardCheckerCorrect}
+    (kernel : direct_kernel_assumptions) (Σ : global_env_ext) ind j mib component ctor
+    (wfΣ : wf Σ) (declared : declared_constructor Σ (ind, j) mib component ctor) :
+  forallb Coincide.method_field_type_spineb ctor.(cstr_args).
+Proof.
+  destruct (kernel_normalization kernel (Σ.1, mib.(ind_universes)) wfΣ) as [normalize].
+  destruct (kernel_injectivity kernel (Σ.1, mib.(ind_universes)) wfΣ) as [injective_types].
+  pose proof (conv_boundary_cstr_telescope_decl (wfΣ := wfΣ) declared) as local.
+  exact (Coincide.local_method_field_type_spines (Σ := (Σ.1, mib.(ind_universes)))
+    wfΣ normalize injective_types _ _ local).
+Qed.
+
 Local Lemma checker_constructor_field_spines
     {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
     (kernel : direct_kernel_assumptions) (Σ : global_env_ext) mib ind
@@ -2005,16 +2056,12 @@ Local Lemma checker_constructor_field_spines
   forall i j ctor, In (i, j, ctor) (P.constructors mib) ->
     forallb Coincide.method_field_type_spineb ctor.(cstr_args).
 Proof.
-  destruct (kernel_normalization kernel (Σ.1, mib.(ind_universes)) wfΣ) as [normalize].
-  destruct (kernel_injectivity kernel (Σ.1, mib.(ind_universes)) wfΣ) as [injective_types].
   intros i j ctor member.
   destruct (constructors_member mib i j ctor member)
     as [component [selected constructed]].
-  assert (found : declared_constructor Σ (mkInd ind.(inductive_mind) i, j) mib component ctor).
-  { split; [split|]; assumption. }
-  pose proof (conv_boundary_cstr_telescope_decl (wfΣ := wfΣ) found) as local.
-  exact (Coincide.local_method_field_type_spines (Σ := (Σ.1, mib.(ind_universes)))
-    wfΣ normalize injective_types _ _ local).
+  eapply (declared_constructor_field_spines kernel Σ
+    (mkInd ind.(inductive_mind) i) j mib component ctor wfΣ).
+  split; [split|]; assumption.
 Qed.
 
 (** The translated declaration is computed before using the checker assumptions.

@@ -293,7 +293,7 @@ Lemma make_rec_call_hyp_subst_instance kn mib s nuniform ctx pred_offset pos arg
   option_map (option_map subst_type_sort)
     (make_rec_call_hyp kn mib s nuniform ctx pred_offset pos arg_type arg_sort).
 Proof.
-  unfold make_rec_call_hyp.
+  unfold make_rec_call_hyp, PCUICSyntacticPositivityEliminators.recursive_field_view.
   rw decompose_prod_decls_subst_instance.
   destruct (decompose_prod_decls arg_type arg_sort) as [[locals head] s_head].
   destruct head; cbn [subst_instance subst_instance_constr]; try reflexivity.
@@ -520,7 +520,7 @@ Lemma make_rec_call_proof_subst_instance kn mib nuniform ctx shared_args fix_off
   make_rec_call_proof kn mib nuniform (SU ctx) (SU shared_args) fix_offset pos (SU arg_type) (SU arg_sort) =
   option_map (option_map SU) (make_rec_call_proof kn mib nuniform ctx shared_args fix_offset pos arg_type arg_sort).
 Proof.
-  unfold make_rec_call_proof.
+  unfold make_rec_call_proof, PCUICSyntacticPositivityEliminators.recursive_field_view.
   rw decompose_prod_decls_subst_instance.
   destruct (decompose_prod_decls arg_type arg_sort) as [[locals head] s_head].
   destruct head; cbn [subst_instance subst_instance_constr]; try reflexivity.

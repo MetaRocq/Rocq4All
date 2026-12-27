@@ -1028,7 +1028,7 @@ Local Lemma make_rec_call_hyp_closed kn mib s n_uparams Γ pred_offset arg_posit
     Some (Some hyp) ->
   closedn #|Γ| hyp.1.
 Proof.
-  intros ctx_closed arg_type_closed. unfold make_rec_call_hyp.
+  intros ctx_closed arg_type_closed. unfold make_rec_call_hyp, recursive_field_view.
   destruct (decompose_prod_decls arg_type arg_sort) as [[locals head] sd] eqn:decomposed.
   destruct head; try discriminate.
   destruct (kn == inductive_mind ind); [|discriminate].
@@ -1185,6 +1185,210 @@ Proof.
       cbn [bind]; [| |discriminate].
     all: intros computed; apply ih in computed; cbn [length] in *;
       rw ?length_map in computed; cbn [length] in computed; rw ?length_map in computed; lia.
+Qed.
+
+Module ElimFacts := PCUICSyntacticPositivityEliminatorsCorrect.
+
+(** A generated IH closes a motive application over the field's locals. *)
+Definition induction_hypothesis_shape (ty : term) : Prop :=
+  exists locals ctx position params indices field motive s,
+    make_pred (locals ++ ctx) position params indices field = Some motive /\
+    ty = it_mkProd_or_LetIn locals s motive.(annotated_value).
+
+Lemma induction_hypothesis_telescope ty :
+  induction_hypothesis_shape ty ->
+  exists locals result s, isApp result = true /\
+    ty = it_mkProd_or_LetIn locals s result.
+Proof.
+  intros (locals & ctx & position & params & indices & field & motive & s & made & ->).
+  exists locals, motive.(annotated_value), s. split; [|reflexivity].
+  now eapply ElimFacts.make_pred_isApp.
+Qed.
+
+Definition field_hypothesis_at (ctx : context) (position : nat) : Prop :=
+  0 < position /\
+  exists ih, nth_error ctx (position - 1) = Some ih /\
+    induction_hypothesis_shape ih.(decl_type).
+
+Local Lemma field_hypothesis_at_weaken (ctx : context) decl position :
+  field_hypothesis_at ctx position ->
+  field_hypothesis_at (decl :: ctx) (S position).
+Proof.
+  intros [positive [ih [found shape]]].
+  split; [lia|]. exists ih. split; [|exact shape].
+  destruct position; [lia|].
+  replace (S (S position) - 1) with (S position) by lia.
+  replace (S position - 1) with position in found by lia.
+  exact found.
+Qed.
+
+(** The positions record constructor fields in reverse insertion order.
+    Prepending declarations shifts all earlier field and IH positions
+    together. *)
+Lemma interleave_induction_hypotheses_layout
+    (select : context_decl -> Prop) build s base_depth args ctx positions
+    originals final_ctx final_positions :
+  (forall ctx positions original arg output,
+    In (original, arg) args ->
+    build ctx original (map_decl
+      (relocate_fields positions (#|ctx| - base_depth)) arg) = Some output ->
+    select original ->
+    exists ih, output = Some ih /\ induction_hypothesis_shape ih.1) ->
+  Forall2 (fun original position =>
+    select original -> field_hypothesis_at ctx position) originals positions ->
+  interleave_induction_hypotheses build s base_depth args ctx positions =
+    Some (final_ctx, final_positions) ->
+  Forall2 (fun original position =>
+    select original -> field_hypothesis_at final_ctx position)
+    (List.rev (map fst args) ++ originals) final_positions.
+Proof.
+  induction args as [|[original arg] args ih] in ctx, positions, originals |- *.
+  - intros make_ih layout computed. now injection computed as <- <-.
+  - intros make_ih layout. cbn [interleave_induction_hypotheses].
+    set (field := map_decl (relocate_fields positions (#|ctx| - base_depth)) arg).
+    destruct (build ctx original field) as [[hyp|]|] eqn:built;
+      cbn [bind]; [| |discriminate].
+    all: intros computed; cbn [map List.rev fst]; rw -app_assoc.
+    + eapply ih; [| |exact computed].
+      * intros. eapply make_ih; [right; eassumption|eassumption|assumption].
+      * cbn [map app]. constructor.
+        -- intros selected.
+           destruct (make_ih _ _ _ _ _ (or_introl eq_refl) built selected)
+             as [h [[= <-] shape]].
+           split; [lia|]. eexists. split; [reflexivity|exact shape].
+        -- rw map_map. apply Forall2_map_right.
+           eapply Forall2_impl; [exact layout|].
+           intros field_decl position same selected. now do 2 apply field_hypothesis_at_weaken.
+    + eapply ih; [| |exact computed].
+      * intros. eapply make_ih; [right; eassumption|eassumption|assumption].
+      * constructor.
+        -- intros selected.
+           destruct (make_ih _ _ _ _ _ (or_introl eq_refl) built selected)
+             as [h [bad _]].
+           discriminate bad.
+        -- apply Forall2_map_right.
+           eapply Forall2_impl; [exact layout|].
+           intros field_decl position same selected. now apply field_hypothesis_at_weaken.
+Qed.
+
+Lemma recursive_field_view_isSome_signature kn ty s :
+  isSome (recursive_field_view kn ty s) =
+  match ElimFacts.recursive_signature ty with
+  | Some (ind, _) => eqb kn ind.(inductive_mind)
+  | None => false
+  end.
+Proof.
+  pose proof (signature := ElimFacts.recursive_signature_decompose ty s).
+  pose proof (terminal := decompose_prod_decls_head ty s).
+  unfold recursive_field_view.
+  destruct (decompose_prod_decls ty s) as [[locals head] sort].
+  rewrite <- signature.
+  destruct head; try reflexivity;
+    try solve [destruct terminal as [no_product no_wrapper];
+      cbn in no_product, no_wrapper; discriminate].
+  cbn [ElimFacts.recursive_signature]. now destruct (kn == ind.(inductive_mind)).
+Qed.
+
+Local Definition is_selected_constructor_field kn (d : context_decl) :=
+  negb (isSome d.(decl_body)) && isSome (recursive_field_view kn d.(decl_type) d.(decl_sort)).
+
+Local Lemma make_rec_call_hyp_shape kn mib s nup ctx offset position ty sort output :
+  recursive_field_view kn ty sort <> None ->
+  make_rec_call_hyp kn mib s nup ctx offset position ty sort = Some output ->
+  exists ih, output = Some ih /\ induction_hypothesis_shape ih.1.
+Proof.
+  unfold make_rec_call_hyp.
+  destruct (recursive_field_view kn ty sort) as [[[locals ind] args]|]; [|congruence].
+  destruct (nth_error mib.(ind_bodies) ind.(inductive_ind)); [|discriminate].
+  destruct (apply_source_rel (locals ++ ctx) (position + #|locals|)
+    (context_arguments locals 0)) as [field|]; cbn [bind]; [|discriminate].
+  destruct (make_pred _ _ _ _ _) as [motive|] eqn:computed; cbn [bind]; [|discriminate].
+  intros _ [= <-]. eexists. split; [reflexivity|].
+  unfold induction_hypothesis_shape.
+  exists locals, ctx. do 5 eexists. exists s.
+  split; [exact computed|reflexivity].
+Qed.
+
+Local Lemma make_args_and_rec_calls_layout kn mib s nup offset base args ctx positions
+    originals final_ctx final_positions :
+  Forall2 (fun original position =>
+    is_selected_constructor_field kn original -> field_hypothesis_at ctx position)
+    originals positions ->
+  make_args_and_rec_calls kn mib s nup offset base args ctx positions =
+    Some (final_ctx, final_positions) ->
+  Forall2 (fun original position =>
+    is_selected_constructor_field kn original -> field_hypothesis_at final_ctx position)
+    (List.rev args ++ originals) final_positions.
+Proof.
+  intros layout generated. unfold make_args_and_rec_calls in generated.
+  have list_eq : map fst (map (fun d : context_decl => (d, d)) args) = args
+    by rw map_map /= map_id.
+  rw -list_eq.
+  eapply interleave_induction_hypotheses_layout; [|exact layout|exact generated].
+  intros processed field_positions original arg output member made selected.
+  apply in_map_iff in member as [d [[= <- <-] _]].
+  cbn [map_decl decl_body decl_type decl_sort] in made.
+  move/andP: selected => [assumption_field recursive_field].
+  destruct d.(decl_body) eqn:body; [discriminate|].
+  eapply make_rec_call_hyp_shape; [|exact made].
+  intro missing.
+  have before := recursive_field_view_isSome_signature kn d.(decl_type) d.(decl_sort).
+  have after := recursive_field_view_isSome_signature kn
+    (lift0 1 (relocate_fields field_positions (#|processed| - 0) d.(decl_type))) d.(decl_sort).
+  rw missing /= ElimFacts.recursive_signature_lift ElimFacts.recursive_signature_relocate -before in after.
+  now rw -after in recursive_field.
+Qed.
+
+(** The position of an IH in a successfully generated open method, as
+    indexed by the original constructor context. *)
+Lemma make_eliminator_method_field_hypothesis kn u mib s component constructor ctor
+    uniform nonuniform previous outer method field_index position :
+  make_eliminator_method kn u mib s component constructor ctor uniform nonuniform
+    previous outer = Some method ->
+  nth_error (PCUICFixPremGuard.recursive_field_selection (mkInd kn component) ctor.(cstr_args))
+    field_index = Some true ->
+  nth_error method.(method_field_positions) field_index = Some position ->
+  field_hypothesis_at method.(method_inputs) position.
+Proof.
+  unfold make_eliminator_method, get_args.
+  set (extra := #|mib.(ind_bodies)| + previous).
+  set (nuparams := lift_context extra 0 nonuniform).
+  set (args := subst_instance u ctor.(cstr_args)).
+  set (lifted := lift_context extra #|nonuniform| args).
+  destruct (make_args_and_rec_calls kn mib s #|context_arguments uniform 0|
+    (#|nonuniform| + previous) (nuparams ++ outer) (List.rev lifted) [] [])
+    as [[fields positions]|] eqn:layout; cbn [bind]; [|discriminate].
+  destruct (make_pred _ _ _ _ _) as [motive|]; cbn [bind]; [|discriminate].
+  intros [= <-] selected found. cbn [method_field_positions method_inputs] in *.
+  pose proof (ordered := make_args_and_rec_calls_layout _ _ _ _ _ _ _ _ _ [] _ _
+    (Forall2_nil _) layout).
+  rw List.rev_involutive app_nil_r in ordered.
+  unfold PCUICFixPremGuard.recursive_field_selection in selected.
+  rw nth_error_map in selected.
+  destruct (nth_error ctor.(cstr_args) field_index) as [field|] eqn:field_at; [|discriminate].
+  cbn in selected. injection selected as selected.
+  have lifted_at : nth_error lifted field_index =
+    Some (map_decl (lift extra (#|nonuniform| + #|args| - S field_index))
+      (subst_instance u field)).
+  { unfold lifted, args. rw nth_error_lift_context.
+    change (subst_instance u ctor.(cstr_args)) with
+      (map (subst_instance u) ctor.(cstr_args)).
+    now rw nth_error_map field_at. }
+  have selected_lifted : is_selected_constructor_field kn
+    (map_decl (lift extra (#|nonuniform| + #|args| - S field_index))
+      (subst_instance u field)).
+  { unfold is_selected_constructor_field.
+    destruct field as [na [body|] A sort]; [discriminate selected|].
+    change (isSome (recursive_field_view kn A sort) = true) in selected.
+    change (isSome (recursive_field_view kn
+      (lift extra (#|nonuniform| + #|args| - S field_index) (subst_instance u A))
+      (subst_instance_sort u sort)) = true).
+    rw recursive_field_view_isSome_signature in selected.
+    now rw recursive_field_view_isSome_signature ElimFacts.recursive_signature_lift ElimFacts.recursive_signature_instance. }
+  pose proof (has_ih := Forall2_nth_error field_index _ _ ordered lifted_at found selected_lifted).
+  destruct has_ih as [positive [ih [ih_at type_shape]]].
+  split; [exact positive|]. exists ih. split; [|exact type_shape].
+  now apply nth_error_app_left.
 Qed.
 
 (** The open telescope and its arguments are scoped under the same prefix. *)
@@ -1565,7 +1769,7 @@ Local Lemma make_rec_call_proof_closed kn mib n_uparams Γ shared_args fix_offse
   make_rec_call_proof kn mib n_uparams Γ shared_args fix_offset position ty s = Some (Some call) ->
   closedn #|Γ| call.
 Proof.
-  intros ctx_closed shared_closed ty_closed. unfold make_rec_call_proof.
+  intros ctx_closed shared_closed ty_closed. unfold make_rec_call_proof, recursive_field_view.
   destruct (decompose_prod_decls ty s) as [[locals head] sd] eqn:decomposed.
   destruct head; try discriminate.
   destruct (kn == inductive_mind ind); [|discriminate].

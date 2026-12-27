@@ -21,19 +21,31 @@ Lemma forallb_mapi_All2 {A B} (f : nat -> A -> bool) (g : nat -> B -> bool) xs y
   forallb id (mapi f xs) = forallb id (mapi g ys).
 Proof. unfold mapi. generalize 0 as k. intros k h; induction h in k |- *; cbn; now rw ?p ?IHh. Qed.
 
-Lemma is_recursive_argument_skeleton ind t :
-  is_recursive_argument ind (annotation_skeleton t) = is_recursive_argument ind t.
+From MetaRocq.PCUIC Require Import PCUICAnnotatedTerm.
+From MetaRocq.PCUIC.SyntacticPositivity Require Import PCUICSyntacticPositivityEliminators.
+
+(** Anonymizing declarations preserves the recursive field selected by the
+    generator, including the arguments in its terminal inductive application. *)
+Lemma decompose_prod_decls_nl t s :
+  decompose_prod_decls (nl t) s =
+  let '(locals, head, result_sort) := decompose_prod_decls t s in
+  (nlctx locals, nl head, result_sort).
 Proof.
-  induction t using term_forall_list_ind; cbn; auto.
+  induction t in s |- *; cbn [nl decompose_prod_decls]; try reflexivity; try apply IHt.
+  - rw IHt2. destruct (decompose_prod_decls t2 sB) as [[locals head] rs].
+    now unfold nlctx; rw map_app.
+  - rw IHt3. destruct (decompose_prod_decls t3 s) as [[locals head] rs].
+    now unfold nlctx; rw map_app.
 Qed.
 
-Lemma recursive_field_selection_skeleton ind ctx :
-  recursive_field_selection ind (recursive_skeleton_context ctx) =
-  recursive_field_selection ind ctx.
+Lemma recursive_field_view_isSome_nl kn t s :
+  isSome (recursive_field_view kn (nl t) s) =
+  isSome (recursive_field_view kn t s).
 Proof.
-  unfold recursive_field_selection, recursive_skeleton_context, map_context_su.
-  induction ctx as [|[na [b|] A s] ctx IH]; cbn in *;
-    rw ?is_recursive_argument_skeleton ?IH; reflexivity.
+  unfold recursive_field_view. rw decompose_prod_decls_nl.
+  destruct (decompose_prod_decls t s) as [[locals head] rs].
+  destruct head; cbn; try reflexivity.
+  now destruct (eqb kn (inductive_mind ind)).
 Qed.
 
 Lemma tag_selected_context_length selection spec ctx :
@@ -134,32 +146,16 @@ Proof.
 Qed.
 End BranchEnvironment.
 
-Lemma recursive_branch_selection_block_skeleton m ci k :
-  recursive_branch_selection_block (guard_block_skeleton m) ci k =
-  recursive_branch_selection_block m ci k.
-Proof.
-  unfold recursive_branch_selection_block. cbn.
-  destruct (ci_npar ci == ind_npars m); [|reflexivity].
-  rw nth_error_map.
-  destruct (nth_error (ind_bodies m) (inductive_ind (ci_ind ci))) as [o|]; cbn; [|reflexivity].
-  rw nth_error_map. destruct (nth_error (ind_ctors o) k) as [c|]; cbn; [|reflexivity].
-  apply recursive_field_selection_skeleton.
-Qed.
-
-Lemma recursive_branch_selection_reannotation Σ Σ' :
-  guard_annotation_lookup_agreement Σ Σ' ->
+Lemma recursive_branch_selection_extends (Σ Σ' : global_env) :
+  (forall kn decl, lookup_env Σ kn = Some decl ->
+    lookup_env Σ' kn = Some decl) ->
   forall ci k, recursive_branch_selection Σ ci k = [] \/
     recursive_branch_selection Σ ci k = recursive_branch_selection Σ' ci k.
 Proof.
-  intros agreement ci k. unfold recursive_branch_selection.
+  intros lookup ci k. unfold recursive_branch_selection.
   destruct (lookup_env Σ (inductive_mind (ci_ind ci))) as [[c|m]|] eqn:found;
     try solve [left; reflexivity].
-  destruct (agreement _ _ found) as [d [found' same]]. rw found'.
-  destruct d as [c'|m']; cbn in same; [discriminate|].
-  assert (blocks : guard_block_skeleton m = guard_block_skeleton m').
-  { exact (f_equal (fun d => match d with InductiveDecl b => b | _ => guard_block_skeleton m end) same). } right.
-  rw -(recursive_branch_selection_block_skeleton m) -(recursive_branch_selection_block_skeleton m') blocks.
-  reflexivity.
+  right. now rw (lookup _ _ found).
 Qed.
 
 Lemma recursive_branch_selection_arities m ci k :

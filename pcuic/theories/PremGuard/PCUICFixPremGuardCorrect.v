@@ -159,10 +159,12 @@ Qed.
 
 Theorem check_fix_shape_reannotation Σ Σ' defs :
   guard_annotation_lookup_agreement Σ Σ' ->
+  (forall ci k, recursive_branch_selection Σ ci k = [] \/
+    recursive_branch_selection Σ ci k = recursive_branch_selection Σ' ci k) ->
   check_fix_shape Σ defs -> check_fix_shape Σ' defs.
 Proof.
-  intros same. apply check_fix_shape_environment_mono.
-  - now apply Descent.recursive_branch_selection_reannotation.
+  intros same branches. apply check_fix_shape_environment_mono.
+  - exact branches.
   - intros. now eapply recover_fixpoint_block_environment.
 Qed.
 
@@ -170,7 +172,8 @@ Theorem check_fix_shape_extends Σ Σ' defs :
   lookup_agree Σ Σ' -> check_fix_shape Σ defs -> check_fix_shape Σ' defs.
 Proof.
   intros [_ lookup _ _]. apply check_fix_shape_reannotation.
-  intros kn decl found. exists decl. split; [now apply lookup|reflexivity].
+  - intros kn decl found. exists decl. split; [now apply lookup|reflexivity].
+  - now apply Descent.recursive_branch_selection_extends.
 Qed.
 
 Theorem check_fix_shape_complete (Σ : global_env_ext) kn md defs :
@@ -976,10 +979,12 @@ Qed.
 
 Theorem check_annotated_block_reannotation Σ Σ' defs :
   guard_annotation_lookup_agreement Σ Σ' ->
+  (forall ci k, recursive_branch_selection Σ ci k = [] \/
+    recursive_branch_selection Σ ci k = recursive_branch_selection Σ' ci k) ->
   check_annotated_block Σ defs -> check_annotated_block Σ' defs.
 Proof.
-  intros same. apply check_annotated_block_environment_mono.
-  - now apply Descent.recursive_branch_selection_reannotation.
+  intros same branches. apply check_annotated_block_environment_mono.
+  - exact branches.
   - intros. now eapply recover_fixpoint_block_environment.
 Qed.
 
@@ -987,7 +992,8 @@ Theorem check_annotated_block_extends Σ Σ' defs :
   lookup_agree Σ Σ' -> check_annotated_block Σ defs -> check_annotated_block Σ' defs.
 Proof.
   intros [_ lookup _ _]. apply check_annotated_block_reannotation.
-  intros kn decl found. exists decl. split; [now apply lookup|reflexivity].
+  - intros kn decl found. exists decl. split; [now apply lookup|reflexivity].
+  - now apply Descent.recursive_branch_selection_extends.
 Qed.
 
 Theorem check_annotated_block_complete (Σ : global_env_ext) kn md defs :

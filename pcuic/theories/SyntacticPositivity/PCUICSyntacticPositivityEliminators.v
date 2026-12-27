@@ -59,14 +59,23 @@ Definition make_pred_context kn u (mib : mutual_inductive_body) s uparams nupara
     let ty := make_type_pred kn u i ind s uparams nuparams i in
     vass (mkBindAnn (nNamed "P") Relevant) ty.2 ty.1) mib.(ind_bodies)).
 
+(** Read a direct recursive field of the given mutual block. The field may
+    quantify over arguments, and ordinary universe lifts are transparent. *)
+Definition recursive_field_view (kn : kername) (ty : term) (s : sort)
+    : option (context * inductive * list term) :=
+  let '(locals, head, _) := decompose_prod_decls ty s in
+  match head with
+  | tInd ind _ args =>
+      if eqb kn ind.(inductive_mind) then Some (locals, ind, args) else None
+  | _ => None
+  end.
+
 (** [pred_offset] locates the last motive. Rebind the locals of a
     function-valued field, shifting both its position and the motive. *)
 Definition make_rec_call_hyp kn (mib : mutual_inductive_body) s n_uparams
     Γ pred_offset arg_position arg_type arg_sort : option (option (term * sort)) :=
-  let '(locals, head, _) := decompose_prod_decls arg_type arg_sort in
-  match head with
-  | tInd ind _ args =>
-    if eqb kn ind.(inductive_mind) then
+  match recursive_field_view kn arg_type arg_sort with
+  | Some (locals, ind, args) =>
       match nth_error mib.(ind_bodies) ind.(inductive_ind) with
       | None => None
       | Some _ =>
@@ -78,8 +87,7 @@ Definition make_rec_call_hyp kn (mib : mutual_inductive_body) s n_uparams
           (skipn mib.(ind_npars) args) value.(annotated_value) in
         Some (Some (close_prods locals s hyp.(annotated_value)))
       end
-    else Some None
-  | _ => Some None
+  | None => Some None
   end.
 
 (** Map old field indices to [positions] and shift references outside the fields by [depth]. *)
@@ -340,10 +348,8 @@ Definition gen_elim_type (mib : mutual_inductive_body) (ind : inductive)
     is abstracted over those binders. *)
 Definition make_rec_call_proof kn (mib : mutual_inductive_body) n_uparams
     Γ (shared_args : list term) fix_offset arg_position arg_type arg_sort : option (option term) :=
-  let '(locals, head, _) := decompose_prod_decls arg_type arg_sort in
-  match head with
-  | tInd ind _ args =>
-    if eqb kn ind.(inductive_mind) then
+  match recursive_field_view kn arg_type arg_sort with
+  | Some (locals, ind, args) =>
       match nth_error mib.(ind_bodies) ind.(inductive_ind) with
       | None => None
       | Some _ =>
@@ -356,8 +362,7 @@ Definition make_rec_call_proof kn (mib : mutual_inductive_body) n_uparams
            [value.(annotated_value)]) in
         Some (Some (close_lambdas locals call).(annotated_value))
       end
-    else Some None
-  | _ => Some None
+  | None => Some None
   end.
 
 (** Branch fields keep their indices in the complete branch context. Lift

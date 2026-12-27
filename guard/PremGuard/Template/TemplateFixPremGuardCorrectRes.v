@@ -51,6 +51,7 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate TemplateSyntaxEqualit
 Module P := PCUICFixPremGuard.
 Module R := TemplateDirectReconstruction.DirectReconstruction.
 
+From MetaRocq.SafeChecker.PremGuard Require TemplateFixPremGuardCorrect.
 From MetaRocq.SafeChecker.PremGuard Require Import TemplateFixPremGuard.
 From MetaRocq.SafeChecker Require Import TemplateConversionBinderNames.
 From MetaRocq.SafeChecker.ElimGuard Require TemplateFixElimGuard TemplateFixElimGuardCorrect.
@@ -59,33 +60,6 @@ Set Default Goal Selector "!".
 
 Module Uniform := PCUICSyntacticPositivityUniformParameters.
 Module Descent := PCUICFixPremGuardLemmas.Descent.
-
-(** Constructor field classification does not depend on binder names. *)
-Local Lemma recursive_argument_nl ind t :
-  P.is_recursive_argument ind (nl t) = P.is_recursive_argument ind t.
-Proof. induction t; cbn; auto. Qed.
-
-Local Lemma recursive_field_selection_nl ind Δ :
-  P.recursive_field_selection ind (nlctx Δ) = P.recursive_field_selection ind Δ.
-Proof.
-  unfold P.recursive_field_selection, nlctx.
-  induction Δ as [|[na [body|] ty s] Δ ih]; cbn;
-    now rw ?recursive_argument_nl ?ih.
-Qed.
-
-Local Lemma branch_selection_nl m ci k :
-  P.recursive_branch_selection_block
-    (guard_block_without_projections (nl_mutual_inductive_body m)) ci k =
-  P.recursive_branch_selection_block m ci k.
-Proof.
-  unfold P.recursive_branch_selection_block. cbn.
-  destruct (ci_npar ci == ind_npars m); [|reflexivity].
-  rw !nth_error_map.
-  destruct (nth_error (ind_bodies m) (inductive_ind (ci_ind ci))) as [o|]; cbn; [|reflexivity].
-  rw nth_error_map.
-  destruct (nth_error (ind_ctors o) k); cbn; [|reflexivity].
-  apply recursive_field_selection_nl.
-Qed.
 
 Local Lemma parameter_reference_nl refs t :
   Uniform.parameter_reference refs (nl t) = Uniform.parameter_reference refs t.
@@ -204,93 +178,6 @@ Proof.
     destruct a; cbn in *.
     rw map_map. apply All2_map.
     eapply All_All2; [eassumption|]. intros a ih. apply ih.
-Qed.
-
-Local Definition inductive_view (m : mutual_inductive_body) :=
-  guard_block_without_projections (nl_mutual_inductive_body (guard_block_skeleton m)).
-
-Local Definition inductive_component_view c :=
-  guard_inductive_without_projections (nl_one_inductive_body (guard_inductive_skeleton c)).
-
-Local Lemma singleton_branch_selection Σ kn m :
-  lookup_env Σ kn = Some (InductiveDecl m) ->
-  forall ci k,
-    P.recursive_branch_selection
-      (add_global_decl empty_global_env (kn, InductiveDecl (inductive_view m))) ci k = [] \/
-    P.recursive_branch_selection
-      (add_global_decl empty_global_env (kn, InductiveDecl (inductive_view m))) ci k =
-    P.recursive_branch_selection Σ ci k.
-Proof.
-  intros declared ci k.
-  unfold P.recursive_branch_selection at 1 2.
-  cbn [lookup_env lookup_global add_global_decl declarations empty_global_env fst snd].
-  case: eqb_spec => [same|different]; [right|now left].
-  unfold P.recursive_branch_selection. rw same declared.
-  unfold inductive_view. rw branch_selection_nl Descent.recursive_branch_selection_block_skeleton.
-  reflexivity.
-Qed.
-
-Local Lemma read_prefix_inductive_view kn m c d :
-  P.read_prefix (inductive_view m) (inductive_component_view c) kn d =
-  P.read_prefix m c kn d.
-Proof.
-  unfold P.read_prefix.
-  destruct (P.structural_view d) as [[[[Δ ind] u] args]|]; [|reflexivity].
-  cbn beta iota zeta.
-  have uniform := PCUICFixElimGuardCorrect.PCUICFixElimGuardRegeneration.count_uniform_parameters_skeleton.
-  cbn [inductive_view inductive_component_view guard_block_without_projections
-    guard_inductive_without_projections nl_mutual_inductive_body nl_one_inductive_body
-    ind_npars ind_indices].
-  rw !uniform count_uniform_parameters_nl context_assumptions_nlctx
-    PCUICFixPremGuardCorrect.component_assumptions_skeleton uniform.
-  reflexivity.
-Qed.
-
-Local Lemma check_shape_singleton Σ kn m defs :
-  lookup_env Σ kn = Some (InductiveDecl m) ->
-  P.check_fix_shape (add_global_decl empty_global_env
-    (kn, InductiveDecl (inductive_view m))) defs = true ->
-  P.check_fix_shape Σ defs = true.
-Proof.
-  intros declared.
-  have branches := singleton_branch_selection _ _ _ declared.
-  unfold P.check_fix_shape.
-  destruct (map skeleton_def defs) as [|d rest] eqn:skeleton; [discriminate|].
-  unfold P.recover_fixpoint_block.
-  destruct (P.structural_view d) as [[[[Δ ind] u] args]|]; [|discriminate].
-  cbn beta iota zeta.
-  cbn [lookup_env lookup_global add_global_decl declarations empty_global_env fst snd].
-  case: eqb_spec => [same|different]; [|discriminate].
-  fold (lookup_env Σ (inductive_mind ind)).
-  rw same declared.
-  have bodies : ind_bodies (inductive_view m) = map inductive_component_view (ind_bodies m).
-  { unfold inductive_view, inductive_component_view.
-    cbn [guard_block_without_projections nl_mutual_inductive_body guard_block_skeleton ind_bodies].
-    now rw !map_map. }
-  rw bodies.
-  destruct (ind_bodies m) as [|c cs] eqn:members; [discriminate|].
-  cbn [map nth_error inductive_component_view guard_inductive_without_projections
-    nl_one_inductive_body guard_inductive_skeleton ind_kelim].
-  destruct (ind_kelim c); [|discriminate].
-  rw read_prefix_inductive_view.
-  destruct (P.read_prefix m c kn d) as [[[first v] prefix]|]; [|discriminate].
-  cbn beta iota zeta.
-  rw bodies members.
-  generalize (mapi (fun i d => (i,d)) (d :: rest)) (c :: cs).
-  intros entries components.
-  induction entries as [|[i entry] entries ih] in components |- *;
-    destruct components as [|component components]; cbn [map forallb2];
-    try discriminate; try reflexivity.
-  move/andP => [head tail]. apply/andP. split; [|now apply ih].
-  unfold P.check_fixpoint_definition, P.check_fixpoint_prefix in *.
-  rw read_prefix_inductive_view in head.
-  move/andP: head => [prefix_ok body_ok].
-  apply/andP. split; [exact prefix_ok|].
-  unfold P.check_one_fix_with_prefix in *.
-  destruct (P.decompose_fix_body _ _ _ _ _) as [[tagged core]|]; [|discriminate].
-  destruct core; try discriminate.
-  move/andP: body_ok => [same_ind body_ok]. apply/andP. split; [exact same_ind|].
-  now eapply PCUICFixPremGuardCorrect.check_elim_case_environment.
 Qed.
 
 (** A cached type with no free references to the mutual block passes
@@ -7071,7 +6958,9 @@ Proof.
   unfold FixShape.skeleton_lookup_ind, FixShape.lookup_ind in declaration.
   destruct (lookup_env Σ.1 kn) as [[constant|mib]|] eqn:declared; try discriminate.
   injection declaration as <-.
-  have checked := check_shape_singleton _ _ _ (d :: rest) declared accepted.
+  have checked := @TemplateFixPremGuardCorrect.check_shape_singleton
+    cf pc pst P.prem_guard_checker (@PCUICFixPremGuardCorrect.prem_guard_checker_correct cf)
+    Σ assumptions kn mib (d :: rest) wfΣ declared accepted.
   rw -skeleton in checked.
   rw -(PCUICFixPremGuardCorrect.check_fix_shape_skeleton Σ.1 defs).
   have names : upto_names (tFix (map skeleton_def defs) 0)

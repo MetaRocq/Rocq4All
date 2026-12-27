@@ -54,6 +54,9 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate TemplateSyntaxEqualit
 Module P := PCUICFixPremGuard.
 Module R := TemplateDirectReconstruction.DirectReconstruction.
 
+From MetaRocq.SafeChecker.SyntacticPositivity Require TemplateSyntacticPositivityEliminatorsCorrect.
+Module FieldSpines := TemplateSyntacticPositivityEliminatorsCorrect.Coincide.
+
 From MetaRocq.SafeChecker.PremGuard Require Import TemplateFixPremGuard.
 From MetaRocq.SafeChecker Require Import TemplateConversionBinderNames.
 From MetaRocq.SafeChecker.ElimGuard Require TemplateFixElimGuard TemplateFixElimGuardCorrect.
@@ -64,16 +67,29 @@ Module Uniform := PCUICSyntacticPositivityUniformParameters.
 Module Descent := PCUICFixPremGuardLemmas.Descent.
 
 (** Constructor field classification does not depend on binder names. *)
-Local Lemma recursive_argument_nl ind t :
-  P.is_recursive_argument ind (nl t) = P.is_recursive_argument ind t.
-Proof. induction t; cbn; auto. Qed.
-
 Local Lemma recursive_field_selection_nl ind Δ :
   P.recursive_field_selection ind (nlctx Δ) = P.recursive_field_selection ind Δ.
 Proof.
   unfold P.recursive_field_selection, nlctx.
   induction Δ as [|[na [body|] ty s] Δ ih]; cbn;
-    now rw ?recursive_argument_nl ?ih.
+    now rw ?Descent.recursive_field_view_isSome_nl ?ih.
+Qed.
+
+Local Lemma recursive_field_selection_skeleton ind fields :
+  forallb FieldSpines.method_field_type_spineb fields ->
+  P.recursive_field_selection ind (recursive_skeleton_context fields) =
+    P.recursive_field_selection ind fields.
+Proof.
+  unfold P.recursive_field_selection, recursive_skeleton_context, map_context_su.
+  induction fields as [|[na [value|] A s] fields ih]; cbn [map forallb];
+    intros spines; [reflexivity| |].
+  - cbn [FieldSpines.method_field_type_spineb decl_body andb] in spines.
+    cbn [map_decl_su decl_body isSome andb negb].
+    now rw ih.
+  - move/andP: spines => [spine remaining].
+    have valid := proj1 (FieldSpines.type_spine_without_arity_liftsb_spec A) spine.
+    cbn [map_decl_su decl_body decl_type decl_sort isSome andb negb].
+    now rw (FieldSpines.recursive_field_view_skeleton_isSome _ _ s Sort.type0 valid) (ih remaining).
 Qed.
 
 Local Lemma branch_selection_nl m ci k :
@@ -215,7 +231,10 @@ Local Definition inductive_view (m : mutual_inductive_body) :=
 Local Definition inductive_component_view c :=
   guard_inductive_without_projections (nl_one_inductive_body (guard_inductive_skeleton c)).
 
-Local Lemma singleton_branch_selection Σ kn m :
+Local Lemma singleton_branch_selection {cf : checker_flags} {pc : PositivityCriterion}
+    {pst : PositivityStable} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
+    (Σ : global_env_ext) (kernel : direct_kernel_assumptions) kn m :
+  wf Σ ->
   lookup_env Σ kn = Some (InductiveDecl m) ->
   forall ci k,
     P.recursive_branch_selection
@@ -224,13 +243,26 @@ Local Lemma singleton_branch_selection Σ kn m :
       (add_global_decl empty_global_env (kn, InductiveDecl (inductive_view m))) ci k =
     P.recursive_branch_selection Σ ci k.
 Proof.
-  intros declared ci k.
+  intros wfΣ declared ci k.
   unfold P.recursive_branch_selection at 1 2.
   cbn [lookup_env lookup_global add_global_decl declarations empty_global_env fst snd].
   case: eqb_spec => [same|different]; [right|now left].
   unfold P.recursive_branch_selection. rw same declared.
-  unfold inductive_view. rw branch_selection_nl Descent.recursive_branch_selection_block_skeleton.
-  reflexivity.
+  unfold inductive_view. rw branch_selection_nl.
+  unfold P.recursive_branch_selection_block.
+  cbn [guard_block_skeleton ind_npars ind_bodies].
+  destruct (ci_npar ci == ind_npars m); [|reflexivity].
+  rw nth_error_map.
+  destruct (nth_error (ind_bodies m) (inductive_ind (ci_ind ci))) as [component|] eqn:component_at;
+    cbn; [|reflexivity].
+  rw nth_error_map.
+  destruct (nth_error (ind_ctors component) k) as [ctor|] eqn:ctor_at; cbn; [|reflexivity].
+  apply recursive_field_selection_skeleton.
+  apply (TemplateSyntacticPositivityEliminatorsCorrect.declared_constructor_field_spines
+    kernel Σ (ci_ind ci) k m component ctor wfΣ).
+  split; [split|exact ctor_at].
+  - unfold declared_minductive. cbn. rw same. now apply lookup_global_Some_if_In.
+  - exact component_at.
 Qed.
 
 Local Lemma read_prefix_inductive_view kn m c d :
@@ -249,14 +281,17 @@ Proof.
   reflexivity.
 Qed.
 
-Local Lemma check_shape_singleton Σ kn m defs :
+Lemma check_shape_singleton {cf : checker_flags} {pc : PositivityCriterion}
+    {pst : PositivityStable} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
+    (Σ : global_env_ext) (kernel : direct_kernel_assumptions) kn m defs :
+  wf Σ ->
   lookup_env Σ kn = Some (InductiveDecl m) ->
   P.check_fix_shape (add_global_decl empty_global_env
     (kn, InductiveDecl (inductive_view m))) defs = true ->
   P.check_fix_shape Σ defs = true.
 Proof.
-  intros declared.
-  have branches := singleton_branch_selection _ _ _ declared.
+  intros wfΣ declared.
+  have branches := @singleton_branch_selection cf pc pst gc gcc Σ kernel kn m wfΣ declared.
   unfold P.check_fix_shape.
   destruct (map skeleton_def defs) as [|d rest] eqn:skeleton; [discriminate|].
   unfold P.recover_fixpoint_block.
@@ -7041,7 +7076,9 @@ Proof.
   unfold FixShape.skeleton_lookup_ind, FixShape.lookup_ind in declaration.
   destruct (lookup_env Σ.1 kn) as [[constant|mib]|] eqn:declared; try discriminate.
   injection declaration as <-.
-  have checked := check_shape_singleton _ _ _ (d :: rest) declared accepted.
+  have checked := @check_shape_singleton cf pc pst P.prem_guard_checker
+    (@PCUICFixPremGuardCorrect.prem_guard_checker_correct cf)
+    Σ assumptions kn mib (d :: rest) wfΣ declared accepted.
   rw -skeleton in checked.
   rw -(PCUICFixPremGuardCorrect.check_fix_shape_skeleton Σ.1 defs).
   have names : upto_names (tFix (map skeleton_def defs) 0)

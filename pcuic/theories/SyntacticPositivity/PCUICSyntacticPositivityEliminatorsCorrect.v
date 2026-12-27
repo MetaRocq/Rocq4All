@@ -11,6 +11,7 @@
 
     Uniform parameter conversion follows from the lift check in syntactic
     positivity. Guard acceptance is supplied through [GuardAcceptsEliminators]. *)
+From MetaRocq.PCUIC Require Import PCUICRecursionSyntax.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping
@@ -882,7 +883,7 @@ Proof.
   pose proof (signature := recursive_signature_decompose ty sd).
   pose proof (head_free := decompose_prod_decls_head ty sd).
   pose proof (local_arity := product_arity_decompose ty sd).
-  unfold P.make_rec_call_hyp.
+  unfold P.make_rec_call_hyp, PCUICSyntacticPositivityEliminators.recursive_field_view.
   destruct (decompose_prod_decls ty sd) as [[locals head] r] eqn:decomposed.
   destruct head; cbn [isProd] in head_free; try (exfalso; destruct head_free as [a b]; congruence).
   all: try (exists None; split; [reflexivity|]; unfold recursive_field; cbn;
@@ -1137,7 +1138,7 @@ Proof.
   pose proof (signature := recursive_signature_decompose ty sd).
   pose proof (head_free := decompose_prod_decls_head ty sd).
   pose proof (local_arity := product_arity_decompose ty sd).
-  unfold P.make_rec_call_proof.
+  unfold P.make_rec_call_proof, PCUICSyntacticPositivityEliminators.recursive_field_view.
   destruct (decompose_prod_decls ty sd) as [[locals head] r] eqn:decomposed.
   destruct head; cbn [isProd] in head_free;
     try (exfalso; destruct head_free as [a b]; congruence).
@@ -3359,7 +3360,7 @@ Lemma make_rec_call_hyp_typing_same_instance {cf : checker_flags} {gc : GuardChe
 Proof.
   intros preds Γ wfΣ declared selected local partition assumptions bound found
     decomposed trivial parameters generated.
-  unfold P.make_rec_call_hyp in generated. rw decomposed in generated.
+  unfold P.make_rec_call_hyp, PCUICSyntacticPositivityEliminators.recursive_field_view in generated. rw decomposed in generated.
   cbn [inductive_mind inductive_ind] in generated. rw eqb_refl selected in generated.
   destruct (apply_source_rel (locals ++ Γ) (position + #|locals|)
     (context_arguments locals 0)) as [value|] eqn:applied; [|discriminate].
@@ -3440,7 +3441,7 @@ Local Lemma make_rec_call_hyp_relevance kn mib s nuniform Γ offset position ty 
   P.make_rec_call_hyp kn mib s nuniform Γ offset position ty sd = Some (Some hyp) ->
   relevance_of_sort hyp.2 = relevance_of_sort s.
 Proof.
-  unfold P.make_rec_call_hyp.
+  unfold P.make_rec_call_hyp, PCUICSyntacticPositivityEliminators.recursive_field_view.
   destruct (decompose_prod_decls ty sd) as [[locals head] r].
   destruct head; try discriminate.
   destruct (eqb kn ind.(inductive_mind)); [|discriminate].
@@ -3984,7 +3985,7 @@ Proof.
     checked generated.
   apply (make_rec_call_hyp_decl Σ kn mib s (context_assumptions uniform) Γ
     (#|nonuniform| + #|ctors| + S #|ctx|) 0 _ _ hyp generated).
-  pose proof generated as shape. unfold P.make_rec_call_hyp in shape.
+  pose proof generated as shape. unfold P.make_rec_call_hyp, PCUICSyntacticPositivityEliminators.recursive_field_view in shape.
   destruct (decompose_prod_decls (lift0 1 target.(decl_type)) target.(decl_sort))
     as [[locals head] r] eqn:decomposed.
   destruct head; try discriminate.
@@ -5553,19 +5554,21 @@ Proof.
   intros preds outer full functions Γ wfΣ declared formed uniform_assumptions outer_assumptions
     outer_local instance sorted split returns selected
     local found decomposed trivial parameters hyp_generated proof_generated.
-  unfold P.make_rec_call_hyp in hyp_generated. rw decomposed in hyp_generated.
+  unfold P.make_rec_call_hyp, PCUICSyntacticPositivityEliminators.recursive_field_view in hyp_generated. rw decomposed in hyp_generated.
   cbn [inductive_mind inductive_ind] in hyp_generated. rw eqb_refl selected in hyp_generated.
   destruct (apply_source_rel (locals ++ Γ) (position + #|locals|)
     (context_arguments locals 0)) as [field|] eqn:field_applied; [|discriminate].
+  cbn in hyp_generated.
   destruct (P.make_pred (locals ++ Γ)
     (#|prefix| + #|ctors| + (#|mib.(ind_bodies)| - S i) + #|locals|)
     (skipn (context_assumptions uniform) (firstn mib.(ind_npars) args))
     (skipn mib.(ind_npars) args) field.(annotated_value)) as [motive|] eqn:motive_applied;
     [|discriminate].
   cbn in hyp_generated. injection hyp_generated as <-.
-  unfold P.make_rec_call_proof in proof_generated. rw decomposed in proof_generated.
+  unfold P.make_rec_call_proof, PCUICSyntacticPositivityEliminators.recursive_field_view in proof_generated. rw decomposed in proof_generated.
   cbn [inductive_mind inductive_ind] in proof_generated.
   rw eqb_refl selected field_applied in proof_generated.
+  cbn in proof_generated.
   set (positionF := #|prefix| + #|outer| + (#|mib.(ind_bodies)| - S i) + #|locals|).
   set (prefix' := locals ++ prefix).
   set (varying := skipn (context_assumptions uniform) args ++ [field.(annotated_value)]).
@@ -7021,14 +7024,14 @@ Proof.
 Qed.
 
 (** Recognizing a recursive field determines whether an induction hypothesis is emitted. *)
-Local Lemma make_rec_call_hyp_count kn mib s nuniform Γ offset position ty sd hyp :
+Lemma make_rec_call_hyp_count kn mib s nuniform Γ offset position ty sd hyp :
   P.make_rec_call_hyp kn mib s nuniform Γ offset position ty sd = Some hyp ->
   (match hyp with Some _ => 1 | None => 0 end) =
     recursive_field kn (vass (mkBindAnn nAnon Relevant) sd ty).
 Proof.
   pose proof (recursive_signature_decompose ty sd) as signature.
   pose proof (decompose_prod_decls_head ty sd) as head_free.
-  unfold P.make_rec_call_hyp.
+  unfold P.make_rec_call_hyp, PCUICSyntacticPositivityEliminators.recursive_field_view.
   destruct (decompose_prod_decls ty sd) as [[locals head] r].
   destruct head; cbn [isProd] in head_free;
     try (exfalso; destruct head_free as [a b]; congruence).
@@ -7049,7 +7052,7 @@ Lemma make_rec_call_proof_count kn mib nuniform Γ shared_args offset position t
 Proof.
   pose proof (recursive_signature_decompose ty sd) as signature.
   pose proof (decompose_prod_decls_head ty sd) as head_free.
-  unfold P.make_rec_call_proof.
+  unfold P.make_rec_call_proof, PCUICSyntacticPositivityEliminators.recursive_field_view.
   destruct (decompose_prod_decls ty sd) as [[locals head] r].
   destruct head; cbn [isProd] in head_free;
     try (exfalso; destruct head_free as [a b]; congruence).
@@ -7463,7 +7466,7 @@ Lemma recognized_recursive_hypothesis_data kn mib s nuniform Γ offset position 
     (hyp = close_prods locals s motive.(annotated_value)).
 Proof.
   intros decomposed generated.
-  unfold P.make_rec_call_hyp in generated. rw decomposed in generated.
+  unfold P.make_rec_call_hyp, PCUICSyntacticPositivityEliminators.recursive_field_view in generated. rw decomposed in generated.
   destruct (eqb kn ind.(inductive_mind)) eqn:own; [|discriminate].
   destruct (nth_error mib.(ind_bodies) ind.(inductive_ind)) as [component|] eqn:selected;
     [|discriminate].
@@ -8158,14 +8161,14 @@ Proof.
 Qed.
 
 (** Expose the recursive component recognized by hypothesis generation. *)
-Local Lemma make_rec_call_hyp_recognized kn mib s nuniform Γ offset position ty sd hyp :
+Lemma make_rec_call_hyp_recognized kn mib s nuniform Γ offset position ty sd hyp :
   P.make_rec_call_hyp kn mib s nuniform Γ offset position ty sd = Some (Some hyp) ->
   ∑ locals ind instance args r component,
     decompose_prod_decls ty sd = (locals, tInd ind instance args, r) ×
     eqb kn ind.(inductive_mind) = true ×
     nth_error mib.(ind_bodies) ind.(inductive_ind) = Some component.
 Proof.
-  intro made. unfold P.make_rec_call_hyp in made.
+  intro made. unfold P.make_rec_call_hyp, PCUICSyntacticPositivityEliminators.recursive_field_view in made.
   destruct (decompose_prod_decls ty sd) as [[locals head] r] eqn:decomposed.
   destruct head; try discriminate.
   match goal with H : context [eqb kn (inductive_mind ?ind)] |- _ =>
@@ -8185,7 +8188,7 @@ Lemma make_rec_call_proof_recognized kn mib nuniform Γ shared_args offset posit
     eqb kn ind.(inductive_mind) = true ×
     nth_error mib.(ind_bodies) ind.(inductive_ind) = Some component.
 Proof.
-  intro made. unfold P.make_rec_call_proof in made.
+  intro made. unfold P.make_rec_call_proof, PCUICSyntacticPositivityEliminators.recursive_field_view in made.
   destruct (decompose_prod_decls ty sd) as [[locals head] r] eqn:decomposed.
   destruct head; try discriminate.
   match goal with H : context [eqb kn (inductive_mind ?ind)] |- _ =>
@@ -11613,7 +11616,7 @@ Lemma recognized_recursive_call_proof_data kn mib nuniform Γ shared_args offset
     (proof = (close_lambdas locals call).(annotated_value)).
 Proof.
   intros decomposed generated.
-  unfold P.make_rec_call_proof in generated. rw decomposed in generated.
+  unfold P.make_rec_call_proof, PCUICSyntacticPositivityEliminators.recursive_field_view in generated. rw decomposed in generated.
   destruct (eqb kn ind.(inductive_mind)) eqn:own; [|discriminate].
   destruct (nth_error mib.(ind_bodies) ind.(inductive_ind)) as [component|] eqn:selected;
     [|discriminate].

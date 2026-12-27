@@ -1020,3 +1020,58 @@ Example nested_recursive_fixpoint_acceptance :
 Proof. vm_compute. split; reflexivity. Qed.
 
 End NestedFixpointAnnotations.
+
+Module RecursiveFieldRecognition.
+
+Definition functional_field_type :=
+  tProd test_name test_sort test_sort nat_type nat_type.
+
+Example direct_fields_follow_the_generator :
+  PCUICFixPremGuard.recursive_field_selection nat_ind
+    (map (vass test_name test_sort)
+      [nat_type;
+       functional_field_type;
+       tProd test_name test_sort Sort.type1 nat_type (tUp test_sort Sort.type1 nat_type);
+       tUp test_sort Sort.type1 functional_field_type;
+       tUpA (tProd test_name test_sort Sort.type1 nat_type test_dummy)
+         Sort.type1 functional_field_type;
+       test_app nat_type test_zero]) =
+    [true; true; true; true; false; false].
+Proof. vm_compute. reflexivity. Qed.
+
+Example local_definition_has_no_induction_hypothesis :
+  PCUICFixPremGuard.recursive_field_selection nat_ind
+    [vdef test_name test_sort test_zero nat_type] = [false].
+Proof. vm_compute. reflexivity. Qed.
+
+Definition guard_functional_field (field_type : term) :=
+  let field := vass test_name test_sort field_type in
+  let block := {| ind_finite := Finite; ind_npars := 0; ind_npars_rec := 0;
+    ind_params := []; ind_bodies :=
+      [GeneratedEliminatorTests.Fixtures.make_component "nat" []
+        [test_ctor "O" []; test_ctor "S" [field]]];
+    ind_universes := Monomorphic_ctx; ind_variance := None |} in
+  let env := GeneratedEliminatorTests.Fixtures.make_environment
+    [(nat_name, InductiveDecl block)] in
+  let call := test_app (tRel 2) (test_app (tRel 0) test_zero) in
+  let body := tCase (mk_case_info nat_ind 0 Relevant)
+    {| puinst := []; psort := test_sort; pparams := []; pindices := [];
+       pcontext := [vass test_name test_sort nat_type]; preturn := nat_type |}
+    (tRel 0)
+    [{| bcontext := []; bbody := test_zero |};
+     {| bcontext := [field]; bbody := call |}] in
+  PCUICFixPremGuard.check_fix env [] [test_definition (test_lambda body)].
+
+(** The recursive call applies the field before descending. Only the
+    declared field type changes in the second test. These are syntax fixtures. *)
+Example functional_field_application_remains_guarded :
+  guard_functional_field functional_field_type = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example field_hidden_by_arity_lift_does_not_supply_an_ih :
+  guard_functional_field
+    (tUpA (tProd test_name test_sort Sort.type1 nat_type test_dummy)
+      Sort.type1 functional_field_type) = false.
+Proof. vm_compute. reflexivity. Qed.
+
+End RecursiveFieldRecognition.
