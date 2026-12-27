@@ -945,7 +945,7 @@ Qed.
     the instance the form records is untouched. *)
 Lemma ren_type_ind {i u args md id S nargs} :
   declared_inductive Σ i md id ->
-  ind_var i md id = None ->
+  ind_type_variance i md id = None ->
   Σ ⨾ Γ ⊢ tInd i u args : tSort S ->
   normal_sort_eqb Σ S (id.(ind_sort))@[u] = true ->
   certified_derivation Σ (nj_args Δ (map (rename g) args)
@@ -961,7 +961,7 @@ Defined.
 
 Lemma ren_normal_ind {i u args md id S U nargs} :
   declared_inductive Σ i md id ->
-  ind_var i md id = None ->
+  ind_type_variance i md id = None ->
   Σ ⨾ Γ ⊢ tInd i u args : tSort S ->
   certified_derivation Σ (nj_type_whnf Δ (rename g (tSort S))
     (rename_nf g (nfSort S)) U) ->
@@ -981,7 +981,7 @@ Defined.
 
 Lemma ren_type_indV {i u args md id v S nargs} :
   declared_inductive Σ i md id ->
-  ind_var i md id = Some v ->
+  ind_type_variance i md id = Some v ->
   Σ ⨾ Γ ⊢ tInd i u args : tSort S ->
   normal_sort_eqb Σ S (id.(ind_sort))@[u] = true ->
   certified_derivation Σ (nj_args Δ (map (rename g) args)
@@ -998,7 +998,7 @@ Defined.
 
 Lemma ren_normal_indV {i u args md id v S U nargs} :
   declared_inductive Σ i md id ->
-  ind_var i md id = Some v ->
+  ind_type_variance i md id = Some v ->
   Σ ⨾ Γ ⊢ tInd i u args : tSort S ->
   certified_derivation Σ (nj_type_whnf Δ (rename g (tSort S))
     (rename_nf g (nfSort S)) U) ->

@@ -337,7 +337,8 @@ Definition mvp_bshare_ix_old : mvp_bshared :=
      bsh_mt := mvp_bix_mt_old sb D kn target md |}.
 
 Context (hcs0 : mvp_born_consb_t D md [] bx.(bsh_T)).
-Context {hup : mvp_up_sound (global_constraints Σ0)} {hpxs : mvp_px_sound hxf}.
+Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true} {hpxs : mvp_px_sound hxf}.
 Context (wfp : wf (positivity_criterion := pcuic_positivity_criterion) Σ0)
   (acc : accepts_production_positivity pc).
 Context (hud : on_udecl Σ0.(universes) md.(ind_universes))
@@ -362,7 +363,7 @@ Proof.
   apply (ar_body_checks (mvp_bix_mt_old sb D kn target md) bx.(bsh_mt)
     (eq_sym (mvp_bshare_ix_arities sb D kn target md))).
   exact (mvp_born_g_copies_bodies (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf mvp_bshare_ix_old
-    eq_refl eq_refl (mvp_bshare_ix_origs_length sb D kn target md) hcs0 (hup := hup) wfp acc hud fkn ftg onI
+    eq_refl eq_refl (mvp_bshare_ix_origs_length sb D kn target md) hcs0 (hup := hup) (cumulative := cumulative) wfp acc hud fkn ftg onI
     hsrc hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hue hok hc0 hic hk2 hty).
 Qed.
 
@@ -412,7 +413,8 @@ Context {cf : checker_flags} {orc : mvp_orc} {ft : mvp_ftab} {ft2 : mvp_ftab2} {
   {pst : PositivityStable}.
 
 Theorem nested_target_step_born_final_np
-  (sb : bool) (Lf : mvp_btab -> LevelSet.t) univs retro rest kn md :
+  (sb : bool) (Lf : mvp_btab -> LevelSet.t) univs retro rest kn md
+  {cumulative : use_cumulativity = true} :
   let Σ0 := mk_global_env univs rest retro in
   let md' := mvp_np_md md in
   let tg := mvp_target_name rest kn in
@@ -436,7 +438,7 @@ Theorem nested_target_step_born_final_np
    (forall sel, iblock_shape mt sel)).
 Proof.
   intros Σ0 md' tg b mt hok hup wfΣ0 hud fkn onI hchk hwu hside hit hfin hbod.
-  have onI' := np_on_inductive_b (orc := orc) (cf := cf) (gc := structural_guard_checker) (pc := pcuic_positivity_criterion) (pst := pst) (hnpos := mvp_np_pos_pcuic) (gcc := structural_guard_checker_correct) Σ0 kn md hok (hup := hup) wfΣ0 hud fkn onI hchk hwu hside.
+  have onI' := np_on_inductive_b (orc := orc) (cf := cf) (gc := structural_guard_checker) (pc := pcuic_positivity_criterion) (pst := pst) (hnpos := mvp_np_pos_pcuic) (gcc := structural_guard_checker_correct) Σ0 kn md hok (hup := hup) (cumulative := cumulative) wfΣ0 hud fkn onI hchk hwu hside.
   have e := mvp_np_md_universes md.
   have := nested_target_step_born_final_ix orc0 (pc := pcuic_positivity_criterion) sb Lf univs retro rest kn md'
     wfΣ0 (fun _ _ _ h => h) ltac:(rw /md' e; exact hud) fkn ltac:(rw /md' e; exact onI')
@@ -534,7 +536,8 @@ Context (sb : bool) (Lf : mvp_btab -> LevelSet.t).
 
 Let bx := mvp_bshare_bixk_n3_ix sb D kn target md.
 Context (hcs0 : mvp_born_consb_t D md [] bx.(bsh_T)).
-Context {hup : mvp_up_sound (global_constraints Σ0)} {hpxs : mvp_px_sound hxf}.
+Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true} {hpxs : mvp_px_sound hxf}.
 Context (wfp : wf (positivity_criterion := pcuic_positivity_criterion) Σ0)
   (acc : accepts_production_positivity pc).
 Context (hud : on_udecl Σ0.(universes) md.(ind_universes))
@@ -559,7 +562,7 @@ Proof.
   apply (ar_body_checks (mvp_bix_mt_old sb D kn target md) bx.(bsh_mt)
     (eq_sym (mvp_bshare_ix_arities sb D kn target md))).
   exact (NestedMvpBornCopiesG.mvp_born_g_copies_bodies (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf (mvp_bshare_ix_old Σ0 kn target md sb)
-    eq_refl eq_refl (mvp_bshare_ix_origs_length sb D kn target md) hcs0 (hup := hup) wfp acc hud fkn ftg onI
+    eq_refl eq_refl (mvp_bshare_ix_origs_length sb D kn target md) hcs0 (hup := hup) (cumulative := cumulative) wfp acc hud fkn ftg onI
     hsrc hblk hpa (mvp_indexed_capb3_asmb _ _ _ _ hidx) hue hok hc0 hic hk2 hty).
 Qed.
 
@@ -678,7 +681,8 @@ Let o := #|mvp_originals D kn target md|.
 Let Σt := arities_env Σ target mt.
 
 Context (hcs0 : mvp_born_consb_t D md [] bx.(bsh_T)).
-Context {hup : mvp_up_sound (global_constraints Σ0)} {hpxs : mvp_px_sound hxf}.
+Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true} {hpxs : mvp_px_sound hxf}.
 Context (wfp : wf (positivity_criterion := pcuic_positivity_criterion) Σ0)
   (acc : accepts_production_positivity pc).
 Let wfΣ0 : wf Σ0 := wf_production_transfer acc Σ0 wfp.
@@ -702,7 +706,7 @@ Context {wd : bool}
 
 Let hcps0 := mvp_born_cps0b_spec md cps hc0.
 Let wfΣt : wf Σt.1 := NestedMvpBornCopiesG.mvp_born_g_target_arities_wf_pc (pst := pst) (gcc := gcc)
-  Σ0 kn target md sb Lf bo eq_refl (mvp_bshare_ix_origs_length sb D kn target md) hcs0 (hup := hup) wfp acc hud fkn ftg onI hsrc hpa (mvp_indexed_capb3_asmb _ _ _ _ hidx) hue hok.
+  Σ0 kn target md sb Lf bo eq_refl (mvp_bshare_ix_origs_length sb D kn target md) hcs0 (hup := hup) (cumulative := cumulative) wfp acc hud fkn ftg onI hsrc hpa (mvp_indexed_capb3_asmb _ _ _ _ hidx) hue hok.
 
 Lemma mvp_born_ix_hkx k cmd : In k keys -> mvp_container D k = Some cmd ->
   {ue : option LevelSet.t & mvp_ue_ok ue (global_ext_levels Σ) /\
@@ -770,7 +774,7 @@ Proof.
     apply forall_nth_error_All. intros j c hj. cbn in hj. rw nth_error_map in hj.
     destruct (nth_error bv.(ind_ctors) j) as [c'|] eqn:hc; [|discriminate]. injection hj as <-.
     exact (mvp_original_ncc_typed_ix (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) sb Σ0 kn target md ik keys T
-      (hup := hup) (hcvx := mvp_cvx_sound_cv10 Σ0 wfΣ0) wfΣ0 hud fkn ftg ne onI hsrc hblk hpa hidx hcps0
+      (hup := hup) (cumulative := cumulative) (hcvx := mvp_cvx_sound_cv10 (cumulative := cumulative) Σ0 wfΣ0) wfΣ0 hud fkn ftg ne onI hsrc hblk hpa hidx hcps0
       tbl wfΣt hlate hlead hsorts hccl mvp_born_ix_hkx htbl hcaps hdeps hidxi i bv j c' hb hc).
   - cbn [mvp_original_body_sh_ix nbv_constructors nbv_sort nbv_elimination].
     apply (mvp_check_ind_sorts_gen Σ Σ _ _ _ _ _ _ _ _ _ hnp hnp (ind_sorts ob)).
@@ -791,7 +795,7 @@ Proof.
       (nested_body_indices (mvp_original_body D kn target md bv)).
     rw (NestedMvpCtorTyping.mvp_original_body_indices Σ0 kn target md wfΣ0 fkn onI (mvp_indexed_capb3_asmb _ _ _ _ hidx) i bv hb) (mvp_params_context md hpa) hpl.
     exact (mvp_original_ncc_indices_ix (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) sb Σ0 kn target md ik keys T
-      (hup := hup) (hcvx := mvp_cvx_sound_cv10 Σ0 wfΣ0) wfΣ0 hud fkn ftg ne onI hsrc hblk hpa hidx hcps0
+      (hup := hup) (cumulative := cumulative) (hcvx := mvp_cvx_sound_cv10 (cumulative := cumulative) Σ0 wfΣ0) wfΣ0 hud fkn ftg ne onI hsrc hblk hpa hidx hcps0
       tbl wfΣt hlate hlead hsorts hccl mvp_born_ix_hkx htbl hcaps hdeps hidxi i bv j c' hb hc).
 Qed.
 
@@ -813,7 +817,8 @@ Let bx := mvp_bshare_bixk_n3_ix sb D kn target md.
 Let bo := mvp_bshare_ix_old Σ0 kn target md sb.
 Let ik := mvp_inner_keys_ix D kn target md.
 Context (hcs0 : mvp_born_consb_t D md [] bx.(bsh_T)).
-Context {hup : mvp_up_sound (global_constraints Σ0)} {hpxs : mvp_px_sound hxf}.
+Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true} {hpxs : mvp_px_sound hxf}.
 Context (wfp : wf (positivity_criterion := pcuic_positivity_criterion) Σ0)
   (acc : accepts_production_positivity pc).
 Context (hud : on_udecl Σ0.(universes) md.(ind_universes))
@@ -850,10 +855,10 @@ Proof.
     rw Nat.add_0_l.
     apply (ar_body_check (mvp_bix_mt_old sb D kn target md) bx.(bsh_mt) (eq_sym (mvp_bshare_ix_arities sb D kn target md))).
     rw (mvp_bshare_ix_origs_length sb D kn target md).
-    exact (mvp_born_ix_original_body_check (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf hcs0 (hup := hup)
+    exact (mvp_born_ix_original_body_check (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf hcs0 (hup := hup) (cumulative := cumulative)
       wfp acc hud fkn ftg ne onI hsrc hblk hpa hidx hue hok hc0 hlate hlead hsorts hccl hcaps hdeps hidxi hokk r bv hb).
   - rw Nat.add_0_l.
-    exact (mvp_born_ix_copies_bodies3 (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf hcs0 (hup := hup) (hpxs := hpxs)
+    exact (mvp_born_ix_copies_bodies3 (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf hcs0 (hup := hup) (cumulative := cumulative) (hpxs := hpxs)
       wfp acc hud fkn ftg onI hsrc hblk hpa hidx hue hok hc0 hic hk2 hty).
 Qed.
 End FinalIx.
@@ -886,7 +891,8 @@ Context {cf : checker_flags} {orc : mvp_orc} {ft : mvp_ftab} {ft2 : mvp_ftab2} {
   {pst : PositivityStable} {hpxs : mvp_px_sound hxf}.
 
 Theorem nested_target_step_born_final_np_ix
-  (sb : bool) (Lf : mvp_btab -> LevelSet.t) univs retro rest kn md (wd : bool) :
+  (sb : bool) (Lf : mvp_btab -> LevelSet.t) univs retro rest kn md (wd : bool)
+  {cumulative : use_cumulativity = true} :
   let Σ0 := mk_global_env univs rest retro in
   let md' := mvp_np_md md in
   let tg := mvp_target_name rest kn in
@@ -928,16 +934,16 @@ Theorem nested_target_step_born_final_np_ix
 Proof.
   intros Σ0 md' tg b bo ik mt hok hup wfΣ0 hud fkn onI hchk hwu hside hit hfin
     hsrc hblk hidx hue hcs0 hokb hc0 hic hk2 hty hlate hlead hsorts hccl hcaps hdeps hidxi hokk.
-  have onI' := np_on_inductive_b (orc := orc) (cf := cf) (gc := structural_guard_checker) (pc := pcuic_positivity_criterion) (pst := pst) (hnpos := mvp_np_pos_pcuic) (gcc := structural_guard_checker_correct) Σ0 kn md hok (hup := hup) wfΣ0 hud fkn onI hchk hwu hside.
+  have onI' := np_on_inductive_b (orc := orc) (cf := cf) (gc := structural_guard_checker) (pc := pcuic_positivity_criterion) (pst := pst) (hnpos := mvp_np_pos_pcuic) (gcc := structural_guard_checker_correct) Σ0 kn md hok (hup := hup) (cumulative := cumulative) wfΣ0 hud fkn onI hchk hwu hside.
   have e := mvp_np_md_universes md.
   have hud' : on_udecl univs md'.(ind_universes) by rw /md' e.
   have onI2 : on_inductive (pc := pcuic_positivity_criterion) (lift_typing typing) (Σ0, md'.(ind_universes)) kn md'
     by rw /md' e; exact onI'.
   have hbod := @mvp_born_ix_final_bodies_g orc hxf ft ft2 cf structural_guard_checker pcuic_positivity_criterion pst
-    structural_guard_checker_correct NestedInductiveRenamingTyping.structural_guard_rename_stable Σ0 kn tg md' sb Lf hcs0 hup hpxs wfΣ0 (fun _ _ _ h => h) hud' fkn
+    structural_guard_checker_correct NestedInductiveRenamingTyping.structural_guard_rename_stable Σ0 kn tg md' sb Lf hcs0 hup cumulative hpxs wfΣ0 (fun _ _ _ h => h) hud' fkn
     (mvp_target_name_fresh rest kn) (fun h => mvp_target_name_neq rest kn (eq_sym h)) onI2 hsrc hblk
     (mvp_np_md_assumptions md hok) hidx hue hokb hc0 hic hk2 hty wd hlate hlead hsorts hccl hcaps hdeps hidxi hokk.
-  exact (@nested_target_step_born_final_np orc cf orc ft ft2 hxf pst sb Lf univs retro rest kn md
+  exact (@nested_target_step_born_final_np orc cf orc ft ft2 hxf pst sb Lf univs retro rest kn md cumulative
     hok hup wfΣ0 hud fkn onI hchk hwu hside hit hfin hbod).
 Qed.
 End StepNpIx.

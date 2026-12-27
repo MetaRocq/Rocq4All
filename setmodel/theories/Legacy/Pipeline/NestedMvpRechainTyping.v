@@ -93,7 +93,8 @@ Context (lk : kername -> option global_decl) (oki : universes_decl -> Instance.t
 Context (Σ : global_env_ext) (wfΣ : wf Σ)
   (hlk : forall k, lk k = lookup_env Σ.1 k)
   (hoki : forall ud u, oki ud u -> forallb (wf_universeb Σ) u -> consistent_instance_ext Σ ud u)
-  {hup : mvp_up_sound (global_constraints Σ.1)}.
+  {hup : mvp_up_sound (global_constraints Σ.1)}
+  {cumulative : use_cumulativity = true}.
 
 Abbreviation eqt napp := (eq_term_upto_univ_napp empty_global_env (eq_universe Σ) (eq_sort Σ) napp).
 
@@ -116,8 +117,8 @@ Lemma mvp_rechain_typing c u Γ t :
 Proof.
   intros hn hb hcu wu. induction t; try discriminate. rename t into A, IHt into IHA. cbn [mvp_rechain].
   cbn [mvp_strip_up] in hb. destruct (mvp_noup A) eqn:e.
-  - rw (mvp_strip_up_noup _ e) in hb. exact (type_Up _ _ _ _ _ hb wu (mvp_up_sound_ext Σ hup _ _ hcu)).
-  - exact (type_Up _ _ _ _ _ (IHA eq_refl hb) wu ltac:(reflexivity)).
+  - rw (mvp_strip_up_noup _ e) in hb. exact (type_Up _ _ _ _ _ cumulative hb wu (mvp_up_sound_ext Σ hup _ _ hcu)).
+  - exact (type_Up _ _ _ _ _ cumulative (IHA eq_refl hb) wu ltac:(reflexivity)).
 Qed.
 
 (** The rechained chain is the single lift of its core. *)
@@ -129,10 +130,10 @@ Proof.
   intros hw hn hb hcu wu. induction t; try discriminate. rename t into A, IHt into IHA. cbn [mvp_rechain].
   cbn [mvp_strip_up] in hb |- *. destruct (mvp_noup A) eqn:e.
   - rw (mvp_strip_up_noup _ e) in hb |- *.
-    exact (conv_Refl typing Σ Γ _ _ (type_Up _ _ _ _ _ hb wu (mvp_up_sound_ext Σ hup _ _ hcu))).
+    exact (conv_Refl typing Σ Γ _ _ (type_Up _ _ _ _ _ cumulative hb wu (mvp_up_sound_ext Σ hup _ _ hcu))).
   - have hR := mvp_rechain_typing c u Γ A e hb hcu wu.
     refine (conv_Trans typing Σ Γ _ _ _ _ (wf_local_closed_context hw) _ (IHA eq_refl hb)).
-    exact (conv_up_refl typing Σ Γ _ u u hR wu ltac:(reflexivity)).
+    exact (conv_up_refl typing Σ Γ _ u u cumulative hR wu ltac:(reflexivity)).
 Qed.
 
 (** At the parameter's declared type, for [mvp_rc_arg]. *)

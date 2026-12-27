@@ -187,7 +187,7 @@ Proof.
   cbn in hu, hA |- *.
   destruct (inversion_tUp hA) as [h0 [w l]].
   lazymatch goal with IH : is_true (mvp_bdom _ A') -> _ |- _ =>
-    exact (IH h Δ x _ (type_Lower _ _ _ _ _ _ hu h0 w l) h0) end.
+    exact (IH h Δ x _ (type_Lower _ _ _ _ _ _ (typing_tUp_cumulative hA) hu h0 w l) h0) end.
 Qed.
 
 (** sort-tracked chains *)
@@ -196,9 +196,11 @@ Inductive mvp_sch (Γ : context) : sort -> term -> sort -> term -> Type :=
 | sch_conv s X Y s2 Z :
     convSpec0 typing Σ Γ X Y (tSort s) -> mvp_sch Γ s Y s2 Z -> mvp_sch Γ s X s2 Z
 | sch_raise s s' X s2 Z :
+    use_cumulativity = true ->
     Σ ;;; Γ |- X : tSort s -> wf_sort Σ s' -> leq_sort φ s s' ->
     mvp_sch Γ s' (tUp s s' X) s2 Z -> mvp_sch Γ s X s2 Z
 | sch_lower s s' X s2 Z :
+    use_cumulativity = true ->
     Σ ;;; Γ |- X : tSort s -> wf_sort Σ s' -> leq_sort φ s s' ->
     mvp_sch Γ s X s2 Z -> mvp_sch Γ s' (tUp s s' X) s2 Z
 | sch_resort s s' X s2 Z :
@@ -218,28 +220,28 @@ Qed.
 Lemma mvp_sch_type {Γ s X s2 Z} : mvp_sch Γ s X s2 Z -> Σ ;;; Γ |- X : tSort s ->
   (Σ ;;; Γ |- Z : tSort s2) × (forall t, Σ ;;; Γ |- t : X -> Σ ;;; Γ |- t : Z).
 Proof.
-  induction 1 as [s X|s X Y s2 Z c ch IH|s s' X s2 Z hX w l ch IH|s s' X s2 Z hX w l ch IH
+  induction 1 as [s X|s X Y s2 Z c ch IH|s s' X s2 Z cumulative hX w l ch IH|s s' X s2 Z cumulative hX w l ch IH
     |s s' X s2 Z e w ch IH]; intros h.
   - split; [exact h|done].
   - destruct (conv_typing wfΣ _ _ _ _ c) as [_ hY].
     destruct (IH hY) as [hZ tr]. split; [exact hZ|].
     intros t ht. exact (tr _ (type_Conv _ _ _ _ _ _ ht hY c)).
-  - destruct (IH (type_Up _ _ _ _ _ hX w l)) as [hZ tr]. split; [exact hZ|].
-    intros t ht. exact (tr _ (type_Raise _ _ _ _ _ _ ht hX w l)).
+  - destruct (IH (type_Up _ _ _ _ _ cumulative hX w l)) as [hZ tr]. split; [exact hZ|].
+    intros t ht. exact (tr _ (type_Raise _ _ _ _ _ _ cumulative ht hX w l)).
   - destruct (IH hX) as [hZ tr]. split; [exact hZ|].
-    intros t ht. exact (tr _ (type_Lower _ _ _ _ _ _ ht hX w l)).
+    intros t ht. exact (tr _ (type_Lower _ _ _ _ _ _ cumulative ht hX w l)).
   - exact (IH (mvp_resort_ty h e w)).
 Qed.
 
 Lemma mvp_sch_trans {Γ s X s2 Y s3 Z} :
   mvp_sch Γ s X s2 Y -> mvp_sch Γ s2 Y s3 Z -> mvp_sch Γ s X s3 Z.
 Proof.
-  induction 1 as [?|? ? ? ? ? c ch IH|? ? ? ? ? hX w l ch IH|? ? ? ? ? hX w l ch IH
+  induction 1 as [?|? ? ? ? ? c ch IH|? ? ? ? ? cumulative hX w l ch IH|? ? ? ? ? cumulative hX w l ch IH
     |? ? ? ? ? e w ch IH]; intros h.
   - exact h.
   - exact (sch_conv _ _ _ _ _ _ c (IH h)).
-  - exact (sch_raise _ _ _ _ _ _ hX w l (IH h)).
-  - exact (sch_lower _ _ _ _ _ _ hX w l (IH h)).
+  - exact (sch_raise _ _ _ _ _ _ cumulative hX w l (IH h)).
+  - exact (sch_lower _ _ _ _ _ _ cumulative hX w l (IH h)).
   - exact (sch_resort _ _ _ _ _ _ e w (IH h)).
 Qed.
 
@@ -256,7 +258,7 @@ Proof.
   intros hA.
   have wA : wf_sort Σ sA := mvp_wfs (vass_s_sorted hA).
   pose proof (conv_Refl typing Σ Γ _ _ (vass_s_sorted hA)) as rA.
-  induction 1 as [s X|s X Y s2 Z c ch IH|s s' X s2 Z hX w l ch IH|s s' X s2 Z hX w l ch IH
+  induction 1 as [s X|s X Y s2 Z c ch IH|s s' X s2 Z cumulative hX w l ch IH|s s' X s2 Z cumulative hX w l ch IH
     |s s' X s2 Z e w ch IH]; intros h.
   - exact (sch_nil _ _ _).
   - destruct (conv_typing wfΣ _ _ _ _ c) as [_ hY].
@@ -264,7 +266,7 @@ Proof.
     refine (sch_conv _ _ _ _ _ _ _ (IH hY)).
     refine (conv_Prod typing Σ Γ na na A A X Y sA sA s s _ _ wA _ ws hA rA c); try reflexivity.
   - set (S' := Sort.sort_of_product sA s').
-    have hX1 := type_Up _ _ _ _ _ hX w l.
+    have hX1 := type_Up _ _ _ _ _ cumulative hX w l.
     have hP0 := type_Prod _ _ _ _ _ _ _ hA hX.
     have hP1 := type_Prod _ _ _ _ _ _ _ hA hX1.
     have wS : wf_sort Σ S' := mvp_wfs hP1.
@@ -273,21 +275,21 @@ Proof.
     have l1 : leq_sort φ s' S' by apply leq_sort_product.
     have wSS : wf_sort Σ (Sort.sort_of_product sA S') := wf_sort_product wA wS.
     have eS : eq_sort φ (Sort.sort_of_product sA S') S' := mvp_sop_idem _ _ _.
-    refine (sch_raise _ _ _ _ _ _ hP0 wS l0 _).
-    refine (sch_conv _ _ _ _ _ _ (conv_up_Prod typing Σ Γ na A X sA s S' hA hX wS l0) _).
+    refine (sch_raise _ _ _ _ _ _ cumulative hP0 wS l0 _).
+    refine (sch_conv _ _ _ _ _ _ (conv_up_Prod typing Σ Γ na A X sA s S' cumulative hA hX wS l0) _).
     refine (sch_resort _ _ _ _ _ _ (mvp_eq_sym _ _ _ eS) wSS _).
     assert (c2 : convSpec0 typing Σ Γ (tProd na sA S' A (tUp s S' X))
               (tProd na sA S' A (tUp s' S' (tUp s s' X))) (tSort (Sort.sort_of_product sA S'))).
     { refine (conv_Prod typing Σ Γ na na A A _ _ sA sA S' S' _ _ wA _ wS hA rA _); try reflexivity.
-      exact (conv_Sym _ _ _ _ _ _ (conv_up_up typing Σ _ X s s' S' hX w wS l l1)). }
+      exact (conv_Sym _ _ _ _ _ _ (conv_up_up typing Σ _ X s s' S' cumulative hX w wS l l1)). }
     refine (sch_conv _ _ _ _ _ _ c2 _).
     refine (sch_resort _ _ _ _ _ _ eS wS _).
     refine (sch_conv _ _ _ _ _ _ (conv_Sym _ _ _ _ _ _
-      (conv_up_Prod typing Σ Γ na A (tUp s s' X) sA s' S' hA hX1 wS _)) _); [reflexivity|].
-    refine (sch_lower _ _ _ _ _ _ hP1 wS _ (IH hX1)). reflexivity.
+      (conv_up_Prod typing Σ Γ na A (tUp s s' X) sA s' S' cumulative hA hX1 wS _)) _); [reflexivity|].
+    refine (sch_lower _ _ _ _ _ _ cumulative hP1 wS _ (IH hX1)). reflexivity.
   - (* from [Π A (tUp s s' X)] at [sA * s'] down to [Π A X] at [sA * s] *)
     set (S' := Sort.sort_of_product sA s').
-    have hX1 := type_Up _ _ _ _ _ hX w l.
+    have hX1 := type_Up _ _ _ _ _ cumulative hX w l.
     have hP0 := type_Prod _ _ _ _ _ _ _ hA hX.
     have hP1 := type_Prod _ _ _ _ _ _ _ hA hX1.
     have wS : wf_sort Σ S' := mvp_wfs hP1.
@@ -296,19 +298,19 @@ Proof.
     have l1 : leq_sort φ s' S' by apply leq_sort_product.
     have wSS : wf_sort Σ (Sort.sort_of_product sA S') := wf_sort_product wA wS.
     have eS : eq_sort φ (Sort.sort_of_product sA S') S' := mvp_sop_idem _ _ _.
-    refine (sch_raise _ _ _ _ _ _ hP1 wS ltac:(reflexivity) _).
+    refine (sch_raise _ _ _ _ _ _ cumulative hP1 wS ltac:(reflexivity) _).
     refine (sch_conv _ _ _ _ _ _
-      (conv_up_Prod typing Σ Γ na A (tUp s s' X) sA s' S' hA hX1 wS ltac:(reflexivity)) _).
+      (conv_up_Prod typing Σ Γ na A (tUp s s' X) sA s' S' cumulative hA hX1 wS ltac:(reflexivity)) _).
     refine (sch_resort _ _ _ _ _ _ (mvp_eq_sym _ _ _ eS) wSS _).
     assert (c2 : convSpec0 typing Σ Γ (tProd na sA S' A (tUp s' S' (tUp s s' X)))
               (tProd na sA S' A (tUp s S' X)) (tSort (Sort.sort_of_product sA S'))).
     { refine (conv_Prod typing Σ Γ na na A A _ _ sA sA S' S' _ _ wA _ wS hA rA _); try reflexivity.
-      exact (conv_up_up typing Σ _ X s s' S' hX w wS l l1). }
+      exact (conv_up_up typing Σ _ X s s' S' cumulative hX w wS l l1). }
     refine (sch_conv _ _ _ _ _ _ c2 _).
     refine (sch_resort _ _ _ _ _ _ eS wS _).
     refine (sch_conv _ _ _ _ _ _ (conv_Sym _ _ _ _ _ _
-      (conv_up_Prod typing Σ Γ na A X sA s S' hA hX wS l0)) _).
-    exact (sch_lower _ _ _ _ _ _ hP0 wS l0 (IH hX)).
+      (conv_up_Prod typing Σ Γ na A X sA s S' cumulative hA hX wS l0)) _).
+    exact (sch_lower _ _ _ _ _ _ cumulative hP0 wS l0 (IH hX)).
   - have ws := mvp_wfs h.
     have h' := mvp_resort_ty h e w.
     refine (sch_conv _ _ _ _ _ _
@@ -351,9 +353,10 @@ Proof.
     exact (sch_resort _ _ _ _ _ _ e3 wY (sch_nil _ _ _)).
   - (* tUp *)
     move/andP: hl => [hl e]. apply mvp_seqb_sound in e.
+    pose proof (typing_tUp_cumulative hY) as cumulative.
     destruct (inversion_tUp hY) as [h0 [w l]].
     refine (mvp_sch_trans (IH Y0 _ _ _ _ hl hX h0) _).
-    exact (sch_raise _ _ _ _ _ _ h0 w l (sch_resort _ _ _ _ _ _ e wY (sch_nil _ _ _))).
+    exact (sch_raise _ _ _ _ _ _ cumulative h0 w l (sch_resort _ _ _ _ _ _ e wY (sch_nil _ _ _))).
   - (* tProd *)
     destruct X as [| | | | |nX s1 s2 A B| | | | | | | | | | | | | | ]; try discriminate.
     move/andP: hl => [/andP [/andP [/andP [er e1] e2] hB] hD]. apply eqb_eq in er.
@@ -377,12 +380,13 @@ Proof.
       exact (mvp_sch_prod hD' (IH B2 _ _ _ _ hB hBX' hBY) hBX').
     + destruct D as [| | | |a b A0| | | | | | | | | | | | | | | ]; try discriminate.
       move/andP: hD => [/andP [eA ea] eb]. apply eqb_eq in eA, ea, eb. subst A0 a b.
+      pose proof (typing_tUp_cumulative (vass_s_sorted hD')) as cumulative.
       destruct (inversion_tUp (vass_s_sorted hD')) as [_ [w1' l1]].
       have hBX' : Σ ;;; Γ ,, vass nY t1 (tUp s1 t1 A) |- B : tSort s2.
       { refine (mvp_ctx_retype hwY _ hBX).
         have h0 := type_Rel _ _ 0 _ hwY eq_refl. cbn in h0.
         have hAl := mvp_weaken1 hwY (vass_s_sorted hA). cbn in hAl.
-        exact (type_Lower _ _ _ _ _ _ h0 hAl w1' l1). }
+        exact (type_Lower _ _ _ _ _ _ cumulative h0 hAl w1' l1). }
       have hrel : relevance_of_sort t1 = binder_relevance nX.
       { rw (vass_s_rel hD'). symmetry. exact er. }
       have hjX := vass_s_intro (vass_s_sorted hD') hrel.
@@ -390,10 +394,10 @@ Proof.
       have hBX1 : Σ ;;; Γ ,, vass nX t1 (tUp s1 t1 A) |- B : tSort s2.
       { refine (mvp_ctx_retype hwX _ hBX'). exact (type_Rel _ _ 0 _ hwX eq_refl). }
       have wsop' : wf_sort Σ (Sort.sort_of_product t1 s2) := wf_sort_product wD ws2.
-      refine (sch_raise _ _ _ _ _ _ (type_Prod _ _ _ _ _ _ _ hA hBX) wsop'
+      refine (sch_raise _ _ _ _ _ _ cumulative (type_Prod _ _ _ _ _ _ _ hA hBX) wsop'
         (sort_of_product_mono_dom _ _ _ _ l1) _).
       refine (sch_conv _ _ _ _ _ _ (conv_Sym _ _ _ _ _ _
-        (conv_up_dom typing Σ Γ nX A B s1 t1 s2 hA hBX hBX1 wD wsop' l1)) _).
+        (conv_up_dom typing Σ Γ nX A B s1 t1 s2 cumulative hA hBX hBX1 wD wsop' l1)) _).
       refine (sch_conv _ _ _ _ _ _ (conv_Prod typing Σ Γ nX nY _ _ B B t1 t1 s2 s2 er
         ltac:(reflexivity) wD ltac:(reflexivity) ws2 hjX (conv_Refl _ _ _ _ _ (vass_s_sorted hD'))
         (conv_Refl _ _ _ _ _ hBX1)) _).
@@ -492,14 +496,15 @@ Qed.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}.
 
 Theorem mvp_cap_sort_cvb_sound (Σ : global_env_ext)
-  (hlk : forall k, lk k = lookup_env Σ.1 k) {hup : mvp_up_sound (global_constraints Σ.1)} L B s' :
+  (hlk : forall k, lk k = lookup_env Σ.1 k) {hup : mvp_up_sound (global_constraints Σ.1)}
+  (cumulative : use_cumulativity = true) L B s' :
   LevelSet.Subset L (global_ext_levels Σ) -> mvp_levels_wb L B ->
   mvp_cap_sort_cvb L B s' -> Σ ;;; [] |- B : tSort s'.
 Proof.
   intros hL hB h. destruct (mvp_cap_sort_cvb_inv _ _ _ h) as [s [hi [he [hs hs']]]].
   have hwB : wf_universes Σ B := mvp_levels_wb_wf (cf := cf) Σ L B hL hB.
   have tB : Σ ;;; [] |- B : tSort s
-    := mvp_infer_app_sound lk mvp_poly_inst (gc := gc) Σ hlk (mvp_poly_inst_sound Σ) (hup := hup) B [] _ hi localenv_nil hwB.
+    := mvp_infer_app_sound lk mvp_poly_inst (gc := gc) Σ hlk (mvp_poly_inst_sound Σ) (hup := hup) cumulative B [] _ hi localenv_nil hwB.
   have w : wf_sort Σ s.
   { have h' := mvp_levels_wb_wf (cf := cf) Σ L _ hL hs. cbn in h'. now apply/wf_sort_reflect. }
   have w' : wf_sort Σ s'.

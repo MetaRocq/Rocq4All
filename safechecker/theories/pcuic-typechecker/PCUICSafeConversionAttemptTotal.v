@@ -463,9 +463,9 @@ Proof.
      lazymatch goal with
      | declared : declared_inductive _ ind ?md ?id,
        failed : try_origin_inductive_optional ?w ?inj ?quot ?norm ?comp ?parent ?mode ?np ?sup ?next = None |- _ =>
-       rewrite (node_instance_eqb_declared wfΣ _ _ declared) in instances;
-       unfold PCUICDeepNormal.iota_instance_eqb in instances;
-       destruct (ind_var ind md id) as [v|] eqn:movable;
+       rewrite (type_node_instance_eqb_declared wfΣ _ _ declared) in instances;
+       unfold type_instance_eqb in instances;
+       destruct (PCUICNormalSyntax.ind_type_variance ind md id) as [v|] eqn:movable;
        [exfalso; apply distinct; cbn [PCUICChainCollapse.lift_core];
         exists ind, inst, inst', args, args', md, id, v; repeat split; try assumption; apply declared|];
        exact (try_origin_inductive_optional_total w inj quot norm comp parent ind inst args inst' args' md id S S'
@@ -480,7 +480,7 @@ Proof.
    apply andb_true_iff in metadata. destruct metadata as [family instances]. apply eqb_eq in family. subst ind'.
    exfalso. apply distinct. cbn [PCUICChainCollapse.lift_core].
    match goal with
-   | declared : declared_inductive _ ?ind ?md ?id, hv : ind_var _ _ _ = Some ?v |- var_pair (tInd _ ?ul ?al) (tInd _ ?ur ?ar) =>
+   | declared : declared_inductive _ ?ind ?md ?id, hv : PCUICNormalSyntax.ind_type_variance _ _ _ = Some ?v |- var_pair (tInd _ ?ul ?al) (tInd _ ?ur ?ar) =>
      exists ind, ul, ur, al, ar, md, id, v; repeat split; try assumption; apply declared
    end.
  - cbn [source_head_tag] in tags.
@@ -607,7 +607,7 @@ Proof.
          unshelve eapply declared_inductive_to_gen in dg; tea.
          unshelve eapply declared_inductive_to_gen in dg'; tea.
          destruct (declared_inductive_inj dg dg') as [-> ->].
-         pose proof (ind_movable_no_eta _ _ _ (PCUICChainCollapse.ind_var_movable _ _ _ _ hv).1) as noeta.
+         pose proof (ind_movable_no_eta _ _ _ (PCUICChainCollapse.ind_type_variance_movable _ _ _ _ hv).1) as noeta.
          congruence. }
      subst R.
      destruct (eta_record_inv record) as [cd [ctors [indices fields]]].
@@ -625,8 +625,8 @@ Proof.
          (proj1 (normal_sort_eqb_spec Σ _ _) e)) as relevance end.
      rewrite <- relevance. exact nonproof.
  - apply positiveDone. apply sq.
-   match goal with hv : ind_var _ _ _ = Some _ |- _ =>
-     pose proof (ind_movable_no_eta _ _ _ (PCUICChainCollapse.ind_var_movable _ _ _ _ hv).1) as record end.
+   match goal with hv : PCUICNormalSyntax.ind_type_variance _ _ _ = Some _ |- _ =>
+     pose proof (ind_movable_no_eta _ _ _ (PCUICChainCollapse.ind_type_variance_movable _ _ _ _ hv).1) as record end.
    eapply dpt_ind; [eassumption|exact record|].
    apply relevance_of_nonproof.
      match goal with e : normal_sort_eqb _ _ _ = true |- _ =>

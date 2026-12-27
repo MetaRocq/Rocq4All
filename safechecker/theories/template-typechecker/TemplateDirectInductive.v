@@ -1073,19 +1073,25 @@ Definition direct_prepared_finish_constructor_checks prepared i body raw datas :
   p_bind (direct_block_positivity (staged_completed_view ds) kn ninds #|params| u arities i datas)
     (direct_prepared_finish_constructor_metadata prepared i body raw datas).
 
-Definition direct_prepared_inductive_body prepared i body raw :=
-  direct_bind (staged_prepared_block_constructors ds levels prepared retro valid_sort guard kn ninds i u
+Definition direct_prepared_inductive_body_with_cumulativity cumulative prepared i body raw :=
+  direct_bind (staged_prepared_block_constructors_with_cumulativity cumulative ds levels prepared retro valid_sort guard kn ninds i u
     params body.(signature_indices) raw.(Ast.Env.ind_ctors))
     (fun datas => direct_prepared_finish_constructor_checks prepared i body
       (direct_staged_projection_metadata ds (direct_prepared_instanceb levels prepared) kn signature i body raw datas) datas).
 
-Fixpoint direct_prepared_inductive_bodies prepared i bodies raws : partial (option (list Ast.Env.one_inductive_body)) :=
+Fixpoint direct_prepared_inductive_bodies_with_cumulativity cumulative prepared i bodies raws : partial (option (list Ast.Env.one_inductive_body)) :=
   match bodies, raws with
   | [], [] => p_ret (Some [])
-  | body :: rest, raw :: raws => direct_bind (direct_prepared_inductive_body prepared i body raw) (fun checked =>
-      direct_bind (direct_prepared_inductive_bodies prepared (S i) rest raws) (fun tail => p_ret (Some (checked :: tail))))
+  | body :: rest, raw :: raws => direct_bind (direct_prepared_inductive_body_with_cumulativity cumulative prepared i body raw) (fun checked =>
+      direct_bind (direct_prepared_inductive_bodies_with_cumulativity cumulative prepared (S i) rest raws) (fun tail => p_ret (Some (checked :: tail))))
   | _, _ => p_ret None
   end.
+
+Definition direct_prepared_inductive_body :=
+  direct_prepared_inductive_body_with_cumulativity true.
+
+Definition direct_prepared_inductive_bodies :=
+  direct_prepared_inductive_bodies_with_cumulativity true.
 
 Definition direct_finish_constructor_metadata :=
   direct_prepared_finish_constructor_metadata (prepare_universes constraints).
@@ -1101,7 +1107,15 @@ End Bodies.
 Definition direct_inductive_bodies ds levels constraints retro valid_sort guard kn signature :=
   direct_prepared_inductive_bodies ds levels retro valid_sort guard kn signature (prepare_universes constraints).
 
-Definition direct_inductive (sprop : bool) (guard : direct_staged_guard)
+Definition direct_inductive_body_with_cumulativity ds levels constraints retro valid_sort guard kn signature cumulative :=
+  direct_prepared_inductive_body_with_cumulativity ds levels retro valid_sort guard kn signature
+    cumulative (prepare_universes constraints).
+
+Definition direct_inductive_bodies_with_cumulativity ds levels constraints retro valid_sort guard kn signature cumulative :=
+  direct_prepared_inductive_bodies_with_cumulativity ds levels retro valid_sort guard kn signature
+    cumulative (prepare_universes constraints).
+
+Definition direct_inductive_with_flags (flags : checker_flags) (guard : direct_staged_guard)
     (env : Ast.Env.global_env_ext) kn (raw : Ast.Env.mutual_inductive_body) :
     partial (option Ast.Env.mutual_inductive_body) :=
   let declarations := env.1.(Ast.Env.declarations) in
@@ -1109,19 +1123,22 @@ Definition direct_inductive (sprop : bool) (guard : direct_staged_guard)
   let udecl := raw.(Ast.Env.ind_universes) in
   let levels := direct_ext_levels univs udecl in
   let constraints := direct_ext_constraints univs udecl in
-  let valid_sort := direct_sortb sprop levels in
+  let valid_sort := direct_sortb (@use_sprop flags) levels in
   let prepared := prepare_universes constraints in
   let prefix := stage_completed declarations in
   let guarded := guard univs udecl env.1.(Ast.Env.retroknowledge) in
-  direct_bind (direct_prepared_arities_worker declarations univs prepared env.1.(Ast.Env.retroknowledge) valid_sort (guarded prefix) kn raw)
+  direct_bind (direct_prepared_arities_worker_with_cumulativity (@use_cumulativity flags) declarations univs prepared env.1.(Ast.Env.retroknowledge) valid_sort (guarded prefix) kn raw)
     (fun signature =>
       let pending := stage_arities declarations kn signature in
-      direct_bind (direct_prepared_inductive_bodies pending levels env.1.(Ast.Env.retroknowledge) valid_sort (guarded pending)
-        kn signature prepared 0 signature.(signature_bodies) raw.(Ast.Env.ind_bodies))
+      direct_bind (direct_prepared_inductive_bodies_with_cumulativity pending levels env.1.(Ast.Env.retroknowledge) valid_sort (guarded pending)
+        kn signature (@use_cumulativity flags) prepared 0 signature.(signature_bodies) raw.(Ast.Env.ind_bodies))
         (fun bodies =>
           (* Check the completed block's variance, independence, and recursive instances. *)
           if template_inductive_formation_okb kn (direct_finished_block signature bodies)
           then p_ret (Some (direct_finished_block signature bodies)) else p_ret None)).
+
+Definition direct_inductive sprop :=
+  direct_inductive_with_flags (TemplateDirectEnvCheck.cumulative_checker_flags sprop).
 
 Definition direct_completed_guard (guard : direct_staged_guard) : direct_environment_guard :=
   fun env => guard env.1.(Ast.Env.universes) env.2 env.1.(Ast.Env.retroknowledge)
@@ -1582,8 +1599,8 @@ Lemma direct_inductive_body_correct i body raw
     (wfparams : wf_local (arities_env Σ kn md) md.(ind_params))
     (wfindices : wf_local (arities_env Σ kn md) (md.(ind_params) ,,, body.(ind_indices))) :
   exists result,
-    direct_inductive_body ds (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md) (arities_env Σ kn md).1.(retroknowledge)
-      valid_sort guard kn (trans_mutual_signature md) i (trans_inductive_signature body) raw ↦ result /\
+    direct_inductive_body_with_cumulativity ds (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md) (arities_env Σ kn md).1.(retroknowledge)
+      valid_sort guard kn (trans_mutual_signature md) use_cumulativity i (trans_inductive_signature body) raw ↦ result /\
     match result with
     | None => True
     | Some checked => ∥ ∑ completed,
@@ -1616,17 +1633,17 @@ Proof.
       (@direct_environment_view _ _ _ _ contract) formed i body repaired datas bodyValid evidence')
       as [result [finished accepted]].
     rw samectors in accepted.
-    exists result. split; [|exact accepted]. unfold direct_inductive_body.
+    exists result. split; [|exact accepted]. unfold direct_inductive_body_with_cumulativity.
     eapply direct_bind_some; [|exact finished].
     cbv beta iota zeta delta [TemplateDirectInductive.ninds TemplateDirectInductive.u
       TemplateDirectInductive.params trans_mutual_signature trans_inductive_signature
       signature_bodies signature_params signature_universes signature_indices].
-    try unfold staged_prepared_block_constructors. try rw (staged_summary_translated _ _ translated). rw length_map. exact computed.
-  - exists None. split; [|exact I]. unfold direct_inductive_body. apply direct_bind_none.
+    try unfold staged_prepared_block_constructors_with_cumulativity. try rw (staged_summary_translated _ _ translated). rw length_map. exact computed.
+  - exists None. split; [|exact I]. unfold direct_inductive_body_with_cumulativity. apply direct_bind_none.
     cbv beta iota zeta delta [TemplateDirectInductive.ninds TemplateDirectInductive.u
       TemplateDirectInductive.params trans_mutual_signature trans_inductive_signature
       signature_bodies signature_params signature_universes signature_indices].
-    try unfold staged_prepared_block_constructors. try rw (staged_summary_translated _ _ translated). rw length_map. exact computed.
+    try unfold staged_prepared_block_constructors_with_cumulativity. try rw (staged_summary_translated _ _ translated). rw length_map. exact computed.
 Qed.
 End Body.
 
@@ -1645,8 +1662,8 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
 Lemma direct_inductive_bodies_correct i bodies raws
     (selected : Alli (fun j body => nth_error md.(ind_bodies) j = Some body) i bodies) :
   exists result,
-    direct_inductive_bodies ds (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md) (arities_env Σ kn md).1.(retroknowledge)
-      valid_sort guard kn (trans_mutual_signature md) i (map trans_inductive_signature bodies) raws ↦ result /\
+    direct_inductive_bodies_with_cumulativity ds (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md) (arities_env Σ kn md).1.(retroknowledge)
+      valid_sort guard kn (trans_mutual_signature md) use_cumulativity i (map trans_inductive_signature bodies) raws ↦ result /\
     match result with
     | None => True
     | Some checked => ∥ ∑ completed,
@@ -1660,7 +1677,7 @@ Lemma direct_inductive_bodies_correct i bodies raws
     end.
 Proof.
   induction selected as [i|i body bodies found selected ih] in raws |- *; destruct raws as [|raw raws];
-    cbn [map direct_inductive_bodies].
+    cbn [map direct_inductive_bodies_with_cumulativity direct_prepared_inductive_bodies_with_cumulativity].
   - exists (Some []). split; [apply hasdef_ret|apply sq; exists []; repeat split; constructor].
   - exists None. split; [apply hasdef_ret|exact I].
   - exists None. split; [apply hasdef_ret|exact I].

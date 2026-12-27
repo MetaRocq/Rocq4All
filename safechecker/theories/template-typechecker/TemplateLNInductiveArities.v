@@ -536,15 +536,17 @@ Qed.
 End ArityCompleteness.
 
 
-Definition check_ln_prepared_arities declarations univs prepared retro
+Definition check_ln_prepared_arities_with_cumulativity cumulative declarations univs prepared retro
     valid_sort guard kn raw :=
   let valid_instance := direct_prepared_instanceb (direct_ext_levels univs raw.(Ast.Env.ind_universes)) prepared in
-  let universes := template_prepared_universes prepared retro (template_summary_of declarations) in
+  let universes := template_prepared_universes_with cumulative prepared retro (template_summary_of declarations) in
   check_arities_with_universe_check declarations valid_sort valid_instance
     (check_context_cached declarations universes (TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.ln_only guard)
       valid_sort valid_instance guard)
     (fun _ => on_full_prepared_udeclb univs raw.(Ast.Env.ind_universes) prepared)
     kn raw.
+
+Definition check_ln_prepared_arities := check_ln_prepared_arities_with_cumulativity true.
 
 Section LNArityCompletion.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
@@ -647,7 +649,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   (guard_sound : direct_recursive_guard_spec (Σ := Σ) guard).
 
 Local Abbreviation run_arities kn raw :=
-  (check_ln_prepared_arities declarations Σ.1.(PCUICEnvironment.universes)
+  (check_ln_prepared_arities_with_cumulativity use_cumulativity declarations Σ.1.(PCUICEnvironment.universes)
     (prepare_universes (direct_ext_constraints Σ.1.(PCUICEnvironment.universes) raw.(Ast.Env.ind_universes)))
     Σ.1.(PCUICEnvironment.retroknowledge) valid_sort guard kn raw).
 
@@ -661,7 +663,7 @@ Local Lemma check_ln_prepared_arities_computation kn raw
     (fun _ => match on_udecl_dec Σ.1.(PCUICEnvironment.universes) raw.(Ast.Env.ind_universes) with left _ => true | right _ => false end)
     kn raw.
 Proof.
-  unfold check_ln_prepared_arities, direct_ext_constraints.
+  unfold check_ln_prepared_arities_with_cumulativity, direct_ext_constraints.
   rw on_full_prepared_udeclb_prepare own.
   try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_summary_translated _ _ translated).
   destruct (on_udecl_dec Σ.1.(PCUICEnvironment.universes) Σ.2); reflexivity.
@@ -718,7 +720,7 @@ Proof.
   - apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in continued. discriminate.
 Qed.
 
-Definition check_ln_staged_inductive (sprop : bool) (guard : direct_staged_guard)
+Definition check_ln_staged_inductive_with_flags (flags : checker_flags) (guard : direct_staged_guard)
     (env : Ast.Env.global_env_ext) kn (raw : Ast.Env.mutual_inductive_body) :
     partial (option Ast.Env.mutual_inductive_body) :=
   let declarations := env.1.(Ast.Env.declarations) in
@@ -726,26 +728,29 @@ Definition check_ln_staged_inductive (sprop : bool) (guard : direct_staged_guard
   let udecl := raw.(Ast.Env.ind_universes) in
   let levels := direct_ext_levels univs udecl in
   let constraints := direct_ext_constraints univs udecl in
-  let valid_sort := direct_sortb sprop levels in
+  let valid_sort := direct_sortb (@use_sprop flags) levels in
   let prepared := prepare_universes constraints in
   let prefix := stage_completed declarations in
   let guarded := guard univs udecl env.1.(Ast.Env.retroknowledge) in
-  direct_bind (check_ln_prepared_arities declarations univs prepared env.1.(Ast.Env.retroknowledge) valid_sort (guarded prefix) kn raw)
+  direct_bind (check_ln_prepared_arities_with_cumulativity (@use_cumulativity flags) declarations univs prepared env.1.(Ast.Env.retroknowledge) valid_sort (guarded prefix) kn raw)
     (fun signature =>
       let pending := stage_arities declarations kn signature in
-      direct_bind (direct_prepared_inductive_bodies pending levels env.1.(Ast.Env.retroknowledge) valid_sort (guarded pending)
-        kn signature prepared 0 signature.(signature_bodies) raw.(Ast.Env.ind_bodies))
+      direct_bind (direct_prepared_inductive_bodies_with_cumulativity pending levels env.1.(Ast.Env.retroknowledge) valid_sort (guarded pending)
+        kn signature (@use_cumulativity flags) prepared 0 signature.(signature_bodies) raw.(Ast.Env.ind_bodies))
         (fun bodies =>
           (* The variance condition of [on_inductive] ([onVariance]). *)
           if template_inductive_formation_okb kn (direct_finished_block signature bodies)
           then p_ret (Some (direct_finished_block signature bodies)) else p_ret None)).
+
+Definition check_ln_staged_inductive sprop :=
+  check_ln_staged_inductive_with_flags (cumulative_checker_flags sprop).
 
 Theorem check_ln_staged_inductive_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
     (resources : direct_inductive_resources guard) (Σ : global_env_ext) decls
     (wfΣ : wf Σ) (translated : trans_global_decls Σ.1.(declarations) = Some decls)
     kn raw (own : raw.(Ast.Env.ind_universes) = Σ.2) {hretroW : RetroknowledgeWellformed Σ} :
   forall checked,
-    check_ln_staged_inductive use_sprop guard (direct_raw_ext Σ decls) kn raw ↦ Some checked ->
+    check_ln_staged_inductive_with_flags cf guard (direct_raw_ext Σ decls) kn raw ↦ Some checked ->
     ∥ ∑ completed,
         on_inductive (lift_typing typing) Σ kn completed *
         (trans_minductive_body kn completed = Some checked) * (completed.(ind_universes) = Σ.2) *
@@ -759,7 +764,7 @@ Proof.
   pose proof (prefix := staged_translation_completed _ _ translated).
   pose proof (guarded Σ _ wfΣ prefix) as guardPrefix.
 
-  unfold check_ln_staged_inductive, direct_raw_ext, direct_prefix in observation.
+  unfold check_ln_staged_inductive_with_flags, direct_raw_ext, direct_prefix in observation.
   cbn in observation.
   destruct (direct_bind_observed _ _ _ observation) as [signature [arity remaining]].
   destruct (check_ln_prepared_arities_sound wfΣ hInj hHeads hNorm hComparison translated
@@ -816,7 +821,7 @@ Theorem check_ln_staged_inductive_complete {cf : checker_flags} {gc : GuardCheck
     (valid : on_inductive (lift_typing typing) Σ kn md)
     (ordinary : direct_ordinary_positivity Σ kn md)
     (erased : trans_minductive_body kn md = Some raw) :
-  check_ln_staged_inductive use_sprop guard (direct_raw_ext Σ decls) kn raw ↦ Some raw.
+  check_ln_staged_inductive_with_flags cf guard (direct_raw_ext Σ decls) kn raw ↦ Some raw.
 Proof.
   assert (wfAr : wf (arities_env Σ kn md)).
   { destruct Σ as [[univs source retro] udecl]. cbn in *. subst udecl.
@@ -847,7 +852,7 @@ Proof.
     _ guardPending completePending 0 md.(ind_bodies) raw.(Ast.Env.ind_bodies)
     (direct_all_bodies_selected md.(ind_bodies)) (onInductives valid) ordinary (direct_translated_bodies kn md raw erased)).
 
-  unfold check_ln_staged_inductive, direct_raw_ext, direct_prefix. cbn.
+  unfold check_ln_staged_inductive_with_flags, direct_raw_ext, direct_prefix. cbn.
   rewrite rawown in arity |- *.
   eapply direct_bind_some; [exact arity|]. eapply direct_bind_some; [exact bodies|].
   cbv beta. rw -signature.
@@ -857,12 +862,15 @@ Proof.
   apply hasdef_ret.
 Qed.
 
-Definition check_ln_uniform_inductive sprop guard : direct_inductive_worker :=
+Definition check_ln_uniform_inductive_with_flags (flags : checker_flags) guard : direct_inductive_worker :=
   fun env kn raw =>
-    direct_bind (check_ln_staged_inductive sprop guard env kn raw) (fun checked =>
+    direct_bind (check_ln_staged_inductive_with_flags flags guard env kn raw) (fun checked =>
       p_bind (declaration_uniform_block env.1.(Ast.Env.declarations)
-        (direct_uniform_environment env.1) kn checked)
+        (direct_uniform_environment_with_cumulativity (@use_cumulativity flags) env.1) kn checked)
         (fun uniform => p_ret (if uniform then Some checked else None))).
+
+Definition check_ln_uniform_inductive sprop :=
+  check_ln_uniform_inductive_with_flags (cumulative_checker_flags sprop).
 
 Section Correctness.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
@@ -900,7 +908,7 @@ Theorem check_ln_uniform_inductive_sound kn raw checked
     (fresh : fresh_global kn Σ.1.(declarations))
     (valid_universes : on_udecl Σ.1.(universes) raw.(Ast.Env.ind_universes))
     (own : raw.(Ast.Env.ind_universes) = Σ.2) :
-  check_ln_uniform_inductive use_sprop guard (direct_raw_ext Σ decls) kn raw ↦ Some checked ->
+  check_ln_uniform_inductive_with_flags cf guard (direct_raw_ext Σ decls) kn raw ↦ Some checked ->
   ∥ ∑ md,
     on_inductive (lift_typing typing) Σ kn md *
     (trans_minductive_body kn md = Some checked) * (md.(ind_universes) = Σ.2) *
@@ -909,7 +917,7 @@ Theorem check_ln_uniform_inductive_sound kn raw checked
       forall cd, In cd body.(ind_ctors) ->
       ∥ constructor_uniform (convSpec0 typing) (Σ.1, md.(ind_universes)) kn md cd.(cstr_type) ∥) ∥.
 Proof.
-  unfold check_ln_uniform_inductive.
+  unfold check_ln_uniform_inductive_with_flags.
   intros observed.
   destruct (direct_bind_observed _ _ _ observed)
     as [out [checked_block continued]].
@@ -939,13 +947,13 @@ Theorem check_ln_uniform_inductive_complete kn md raw
     (uniform : forall i body, nth_error md.(ind_bodies) i = Some body ->
       forall cd, In cd body.(ind_ctors) ->
       ∥ constructor_uniform (convSpec0 typing) (Σ.1, md.(ind_universes)) kn md cd.(cstr_type) ∥) :
-  check_ln_uniform_inductive use_sprop guard (direct_raw_ext Σ decls) kn raw ↦ Some raw.
+  check_ln_uniform_inductive_with_flags cf guard (direct_raw_ext Σ decls) kn raw ↦ Some raw.
 Proof.
   pose proof (checked := check_ln_staged_inductive_complete guard resources complete Σ decls
     formed translated certificates kn md raw own fresh valid_universes typed ordinary translated_block).
   destruct (uniform_inductive_resources kn md typed fresh valid_universes own)
     as [[typed' [pending [[[pending_retro injective] normal] comparable]]]].
-  unfold check_ln_uniform_inductive.
+  unfold check_ln_uniform_inductive_with_flags.
   eapply direct_bind_some; [exact checked|].
   eapply hasdef_bind.
   - exact (declaration_checked_block_complete Σ.1 decls kn md raw translated translated_block

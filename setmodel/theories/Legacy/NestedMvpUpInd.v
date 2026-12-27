@@ -189,6 +189,7 @@ Context (Σ : global_env_ext) (wfΣ : wf Σ)
   (hlk : forall k d, lk k = Some d -> lookup_env Σ.1 k = Some d).
 
 Lemma mvp_upsort_args Γ S0 U' u u' ls args :
+  use_cumulativity = true ->
   wf_universe Σ U' ->
   (forall v, satisfies v (global_ext_constraints Σ) -> val v S0 <= val v U') ->
   forallb (fun l => mvp_upsortb S0 U' (subst_instance u l) (subst_instance u' l)) ls ->
@@ -196,7 +197,7 @@ Lemma mvp_upsort_args Γ S0 U' u u' ls args :
   All2 (fun a l => Σ ;;; Γ |- a : tSort l) (map2 (mvp_upsort u u') ls args) (map (subst_instance u') ls)
   × All2 up_shape args (map2 (mvp_upsort u u') ls args).
 Proof.
-  intros hwU hle. induction ls as [|l ls IH] in args |- *; intros hb ha; depelim ha.
+  intros cumulative hwU hle. induction ls as [|l ls IH] in args |- *; intros hb ha; depelim ha.
   - split; constructor.
   - cbn in hb. move/andP: hb => [hb hbs]. destruct (IH _ hbs ha) as [h1 h2]. cbn.
     rw /mvp_upsort. destruct (subst_instance u l == subst_instance u' l) eqn:he.
@@ -207,7 +208,7 @@ Proof.
       move/andP: hb => [/andP [hs1 hs2] hc].
       have hwA : wf_universe Σ A := typing_wf_sort (positivity_stable := pst) (gcc := gcc) wfΣ t.
       split; constructor; try assumption; [|constructor].
-      refine (type_Up _ _ _ (sType A) (sType A') t _ _).
+      refine (type_Up _ _ _ (sType A) (sType A') cumulative t _ _).
       { exact (mvp_ucov_wf _ _ _ _ hc hwU hwA). }
       cbn. intros val hv.
       pose proof (mvp_usub_val val _ _ hs1). pose proof (mvp_usub_val val _ _ hs2). pose proof (hle val hv). lia.
@@ -254,7 +255,7 @@ Proof.
   destruct (PCUICGlobalEnv.declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) hd) (declared_inductive_to_gen (wfΣ := wfΣ) hd0)) as [<- <-].
   have hle' : forall w, satisfies w (global_ext_constraints Σ) -> val w S0 <= val w U' := hle.
   have hall := mvp_tsorts_ctx_inst Σ Γ _ _ _ (mvp_tsorts_inst _ _ u hts) (eq_rect _ _ hinst _ (mvp_rev_tel mdecl idecl u)).
-  destruct (mvp_upsort_args Γ S0 U' u u' ls args hs' hle' hups hall) as [h1 h2].
+  destruct (mvp_upsort_args Γ S0 U' u u' ls args (typing_tUp_cumulative ht) hs' hle' hups hall) as [h1 h2].
   have hinst' : ctx_inst (typing Σ) Γ (map2 (mvp_upsort u u') ls args) (List.rev (ind_telescope mdecl idecl u')).
   { rw mvp_rev_tel. exact (mvp_ctx_inst_tsorts Σ Γ _ _ _ (mvp_tsorts_inst _ _ u' hts) h1). }
   have hc' : consistent_instance_ext Σ (ind_universes mdecl) u'.
@@ -269,7 +270,7 @@ Proof.
     pose proof (mvp_usub_val val _ _ hX1). pose proof (mvp_ucov_val val _ _ _ hX2). pose proof (hle' val hval). lia. }
   rw hs0 in ht hle |- *.
   pose proof (conv_up_Ind typing Σ Γ i u u' args (map2 (mvp_upsort u u') ls args) mdecl idecl v (sType U')
-    hw hd hv hmov hc hc' hcmp hinst hinst' h2 hs' hle heq) as cc.
+    (typing_tUp_cumulative ht) hw hd hv hmov hc hc' hcmp hinst hinst' h2 hs' hle heq) as cc.
   exact (PCUICNormalSound.conversion_retype wfΣ cc ht).
 Qed.
 End Sound.
@@ -405,6 +406,7 @@ Proof.
 Qed.
 
 Lemma mvp_upent_sound Γ S0 U' known T T' a a' :
+  use_cumulativity = true ->
   wf_local Σ Γ ->
   wf_universe Σ U' ->
   (forall v, satisfies v (global_ext_constraints Σ) -> val v S0 <= val v U') ->
@@ -413,7 +415,7 @@ Lemma mvp_upent_sound Γ S0 U' known T T' a a' :
   mvp_upent S0 U' known T T' a = Some a' ->
   (Σ ;;; Γ |- a' : T') × up_shape a a'.
 Proof.
-  intros hw hwU hle hk ha. rw /mvp_upent.
+  intros cumulative hw hwU hle hk ha. rw /mvp_upent.
   destruct (T == T') eqn:eT.
   { apply eqb_eq in eT. subst T'. intros [= <-]. split; [exact ha|constructor]. }
   destruct T as [| | |l| |na sA sB A B| | | | | | | | | | | | | | ]; try discriminate.
@@ -424,7 +426,7 @@ Proof.
     destruct (mvp_upsortb_neq _ _ _ _ hne hb) as (X & X' & -> & -> & hs1 & hs2 & hc).
     have hwA : wf_universe Σ X := typing_wf_sort (positivity_stable := pst) (gcc := gcc) wfΣ ha.
     split; [|constructor].
-    refine (type_Up _ _ _ (sType X) (sType X') ha _ _).
+    refine (type_Up _ _ _ (sType X) (sType X') cumulative ha _ _).
     { exact (mvp_ucov_wf _ _ _ _ hc hwU hwA). }
     cbn. intros val hv.
     pose proof (mvp_usub_val val _ _ hs1). pose proof (mvp_usub_val val _ _ hs2). pose proof (hle val hv). lia.
@@ -453,10 +455,11 @@ Proof.
     { intros Y hY. refine (type_Prod _ _ _ _ _ _ _ lA _). exact (type_Sort _ _ (sType Y) hw' hY). }
     split; [|constructor].
     exact (type_UpA Σ Γ na sA (Sort.super (sType X)) A (tSort (sType X)) (sType X) (sType X') _ _ a
-      ha (tP X hwA) eq_refl eq_refl hwX' hleq (tP X' hwX')).
+      cumulative ha (tP X hwA) eq_refl eq_refl hwX' hleq (tP X' hwX')).
 Qed.
 
 Lemma mvp_uptel_sound Γ S0 U' :
+  use_cumulativity = true ->
   wf_local Σ Γ ->
   wf_universe Σ U' ->
   (forall v, satisfies v (global_ext_constraints Σ) -> val v S0 <= val v U') ->
@@ -466,7 +469,7 @@ Lemma mvp_uptel_sound Γ S0 U' :
   ctx_inst (typing Σ) Γ args Δ ->
   ctx_inst (typing Σ) Γ args' Δ' × All2 up_shape args args'.
 Proof.
-  intros hw hwU hle. induction args as [|a args IH]; intros known Δ Δ' args' hk; cbn [mvp_uptel].
+  intros cumulative hw hwU hle. induction args as [|a args IH]; intros known Δ Δ' args' hk; cbn [mvp_uptel].
   - destruct Δ; [|discriminate]. destruct Δ'; [|discriminate]. intros [= <-] _. split; constructor.
   - destruct Δ as [|[na b T sd] Δ]; [discriminate|].
     destruct Δ' as [|[na' b' T' sd'] Δ']; [discriminate|].
@@ -474,7 +477,7 @@ Proof.
     destruct (mvp_upent S0 U' known T T' a) as [a'|] eqn:he; [|discriminate].
     destruct (mvp_uptel _ _ _ _ _ args) as [r|] eqn:hr; [|discriminate].
     intros [= <-] hi. depelim hi.
-    destruct (mvp_upent_sound Γ S0 U' known T T' a a' hw hwU hle hk t0 he) as [h1 h2].
+    destruct (mvp_upent_sound Γ S0 U' known T T' a a' cumulative hw hwU hle hk t0 he) as [h1 h2].
     destruct (IH ((a, T) :: known) _ _ r (All_cons (P := fun x => Σ ;;; Γ |- x.1 : x.2) (x := (a, T)) t0 hk) hr hi) as [h3 h4].
     split; [|constructor; assumption].
     exact (ctx_inst_ass (typing Σ) Γ na' sd' T' a' r Δ' h1 h3).
@@ -505,7 +508,7 @@ Proof.
     pose proof (hlk i.(inductive_mind) _ hl) as e. rw /lookup_env in e. exact e. }
   destruct (PCUICGlobalEnv.declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) hd) (declared_inductive_to_gen (wfΣ := wfΣ) hd0)) as [<- <-].
   have hle' : forall w, satisfies w (global_ext_constraints Σ) -> val w S0 <= val w U' := hle.
-  destruct (mvp_uptel_sound Γ S0 U' hw hs' hle' args [] _ _ args' All_nil hup
+  destruct (mvp_uptel_sound Γ S0 U' (typing_tUp_cumulative ht) hw hs' hle' args [] _ _ args' All_nil hup
     (eq_rect _ _ hinst _ (mvp_rev_tel mdecl idecl u))) as [h1 h2].
   have hinst' : ctx_inst (typing Σ) Γ args' (List.rev (ind_telescope mdecl idecl u')).
   { rw mvp_rev_tel. exact h1. }
@@ -521,11 +524,11 @@ Proof.
     pose proof (mvp_usub_val val _ _ hX1). pose proof (mvp_ucov_val val _ _ _ hX2). pose proof (hle' val hval). lia. }
   rw hs0 in ht hle |- *.
   pose proof (conv_up_Ind typing Σ Γ i u u' args args' mdecl idecl v (sType U')
-    hw hd hv hmov hc hc' hcmp hinst hinst' h2 hs' hle heq) as cc.
+    (typing_tUp_cumulative ht) hw hd hv hmov hc hc' hcmp hinst hinst' h2 hs' hle heq) as cc.
   destruct keep; [|exact (PCUICNormalSound.conversion_retype wfΣ cc ht)].
   have tI : Σ ;;; Γ |- tInd i u' args' : tSort (subst_instance u' (ind_sort idecl))
     := type_Ind Σ Γ i u' args' mdecl idecl hw hd hc' hinst'.
-  have cr := conv_up_refl (gc := gc) typing Σ Γ (tInd i u' args') _ (sType U') tI hs' heq.
+  have cr := conv_up_refl (gc := gc) typing Σ Γ (tInd i u' args') _ (sType U') (typing_tUp_cumulative ht) tI hs' heq.
   rw -eX. refine (PCUICNormalSound.conversion_retype wfΣ _ ht).
   exact (conv_Trans typing Σ Γ _ _ _ _ (PCUICClosedTyp.wf_local_closed_context hw) cc (conv_Sym typing Σ Γ _ _ _ cr)).
 Qed.

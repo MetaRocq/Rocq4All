@@ -3315,6 +3315,9 @@ Definition branch_body_moved_raised {Γ} {ci : case_info}
           i cdecl).2 ∥.
 Proof.
   pose proof wfΣ as [w]. destruct hd as [hdc].
+  destruct returns as [compared].
+  pose proof (typing_tUp_cumulative (conv_typing w _ _ _ _ compared).1) as cumulative.
+  pose proof (returns := sq compared).
   destruct (case_node_data (proj1 hdc) ht) as [[hret [hc [hside hbr]]]].
   destruct (case_node_data (proj1 hdc) hu) as [[hret' [hc' [hside' hbr']]]].
   destruct common as [[s0 [l0 l0']]].
@@ -3324,14 +3327,14 @@ Proof.
   pose proof hside as hsL. destruct hsL as [_ _ _ _ _ alL _ _ _ _ _ _].
   pose proof hside' as hsR. destruct hsR as [_ _ _ _ _ alR _ _ _ _ _ _].
   pose proof (hallowed := is_allowed_ind_elimination_sup _ _ _ alL alR).
-  pose proof (hTL := raised_case_typing Σ w (proj1 hdc) hret hc hside hbr hV hleL hallowed).
-  pose proof (hTR := raised_case_typing Σ w (proj1 hdc) hret' hc' hside' hbr' hV hleR hallowed).
+  pose proof (hTL := raised_case_typing Σ w cumulative (proj1 hdc) hret hc hside hbr hV hleL hallowed).
+  pose proof (hTR := raised_case_typing Σ w cumulative (proj1 hdc) hret' hc' hside' hbr' hV hleR hallowed).
   destruct judgeL as [[alphaL [wfL [bodyL sortedL]]]].
   destruct judgeR as [[alphaR [wfR [bodyR sortedR]]]].
   destruct h as [hbody].
-  destruct (raised_branch_type Σ w (proj1 hdc) (proj2 hdc) hside alphaL wfL sortedL hret hV hleL)
+  destruct (raised_branch_type Σ w cumulative (proj1 hdc) (proj2 hdc) hside alphaL wfL sortedL hret hV hleL)
     as [_ convL].
-  destruct (raised_branch_type Σ w (proj1 hdc) (proj2 hdc) hside' alphaR wfR sortedR hret' hV hleR)
+  destruct (raised_branch_type Σ w cumulative (proj1 hdc) (proj2 hdc) hside' alphaR wfR sortedR hret' hV hleR)
     as [_ convR].
   pose proof (sortedNewL := fst (conv_typing w _  _ _ _ convL)).
   pose proof (sortedNewR := fst (conv_typing w _  _ _ _ convR)).
@@ -3341,19 +3344,19 @@ Proof.
     i cdecl br ∥).
   { apply sq. refine (alphaL, (wfL, (_, sortedNewL))).
     eapply type_Conv; [|exact sortedNewL|apply conv_Sym; exact convL].
-    exact (type_Raise Σ _ _ _ _ V bodyL sortedL hV hleL). }
+    exact (type_Raise Σ _ _ _ _ V cumulative bodyL sortedL hV hleL). }
   assert (judgeRV : ∥ branch_judgement Γ ci md id (lift_predicate p' V) V
     (case_motive (case_predicate_context ci.(ci_ind) md id (lift_predicate p' V)) (lift_predicate p' V))
     i cdecl br' ∥).
   { apply sq. refine (alphaR, (wfR, (_, sortedNewR))).
     eapply type_Conv; [|exact sortedNewR|apply conv_Sym; exact convR].
-    exact (type_Raise Σ _ _ _ _ V bodyR sortedR hV hleR). }
+    exact (type_Raise Σ _ _ _ _ V cumulative bodyR sortedR hV hleR). }
   pose proof (hV' := judgeRV). destruct hV' as [[_ [_ [bodyRV _]]]].
   destruct (branch_body_moved_dep (p := lift_predicate p V) (p' := lift_predicate p' V)
     einst eV (sq hdc) (sq hTL) (sq hTR) indices returns judgeLV judgeRV (sq bodyRV)) as [moved].
   apply sq.
-  pose proof (hup := type_Up Σ _ _ _ V sortedL hV hleL).
-  eapply type_Lower; [|exact sortedL|exact hV|exact hleL].
+  pose proof (hup := type_Up Σ _ _ _ V cumulative sortedL hV hleL).
+  eapply type_Lower; [exact cumulative| |exact sortedL|exact hV|exact hleL].
   eapply type_Conv; [exact moved|exact hup|exact convL].
 Qed.
 
@@ -3431,14 +3434,17 @@ Proof.
   destruct (case_node_data hd hu) as [[hret' [hc' [hside' hbr']]]].
   destruct common as [[s0 [l0 l0']]].
   pose proof wfΣ as [w]. pose proof ht as [h].
+  destruct returns as [compared].
+  pose proof (typing_tUp_cumulative (conv_typing w _ _ _ _ compared).1) as cumulative.
+  pose proof (returns := sq compared).
   set (U := Sort.sup p.(psort) p'.(psort)) in *.
   destruct (leq_sort_sup_of_common _ s0 _ _ l0 l0') as [hleL hleR].
   pose proof (hU := wf_sort_sup (typing_wf_sort w hret) (typing_wf_sort w hret')).
   pose proof hside as hsL. destruct hsL as [_ _ _ _ _ alL _ _ _ _ _ _].
   pose proof hside' as hsR. destruct hsR as [_ _ _ _ _ alR _ _ _ _ _ _].
   pose proof (hallowed := is_allowed_ind_elimination_sup _ _ _ alL alR).
-  pose proof (hTL := raised_case_typing Σ w hd hret hc hside hbr hU hleL hallowed).
-  pose proof (hTR := raised_case_typing Σ w hd hret' hc' hside' hbr' hU hleR hallowed).
+  pose proof (hTL := raised_case_typing Σ w cumulative hd hret hc hside hbr hU hleL hallowed).
+  pose proof (hTR := raised_case_typing Σ w cumulative hd hret' hc' hside' hbr' hU hleR hallowed).
   assert (eU : compare_sort Σ Conv U U) by (cbn; reflexivity).
   destruct (case_frame_conversion (p := lift_predicate p U) (p' := lift_predicate p' U)
     einst eU hd (sq hTL) (sq hTR) indices scrutinees returns branches) as [cstep].
@@ -3446,16 +3452,111 @@ Proof.
     (case_type_sorting (wfΣ := w) hd hret hside hc)).
   pose proof (hcaseR := type_Case Σ Γ _ p' c' brs' _ _ md id hd hret' hc' (case_side_conditions_c_of hside') (case_branch_typing_c_of hbr')
     (case_type_sorting (wfΣ := w) hd hret' hside' hc')).
-  pose proof (c1 := conv_case_up typing Σ Γ  _ p c brs U _ hU hleL hTL hcaseL).
+  pose proof (c1 := conv_case_up typing Σ Γ  _ p c brs U _ cumulative hU hleL hTL hcaseL).
   pose proof (c2' := conversion_retype w cstep hTL).
   pose proof (hTR2 := snd (conv_typing w _  _ _ _ c2')).
-  pose proof (c3 := conv_case_up typing Σ Γ  _ p' c' brs' U _ hU hleR hTR hcaseR).
+  pose proof (c3 := conv_case_up typing Σ Γ  _ p' c' brs' U _ cumulative hU hleR hTR hcaseR).
   pose proof (c3' := conversion_retype w c3 hTR2).
   pose proof (hcl := typing_closed_context hcaseL).
   pose proof (cAll := conv_Trans typing Σ Γ  _ _ _ _ hcl
     (conv_Sym typing Σ Γ  _ _ _ c1)
     (conv_Trans typing Σ Γ  _ _ _ _ hcl c2' c3')).
   exact (sq (conversion_retype w cAll h)).
+Qed.
+
+
+(** In cumulative mode a motive comparison can be used at the supremum of
+    the two motive sorts. *)
+Lemma case_comparison_upper {Γ ci p p' c c' brs brs' md id T U}
+    (hd : declared_inductive Σ ci.(ci_ind) md id)
+    (ht : ∥ Σ ⨾ Γ ⊢ tCase ci p c brs : T ∥)
+    (hu : ∥ Σ ⨾ Γ ⊢ tCase ci p' c' brs' : U ∥)
+    (cumulative : use_cumulativity = true)
+    (returns : ∥ type_comparison_result Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+        p.(preturn) p'.(preturn) p.(psort) p'.(psort) ∥) :
+    ∥ Σ ⨾ Γ ,,, case_predicate_context ci.(ci_ind) md id p ⊢
+        tUp p.(psort) (Sort.sup p.(psort) p'.(psort)) p.(preturn) ≡
+        tUp p'.(psort) (Sort.sup p.(psort) p'.(psort)) p'.(preturn) :
+        tSort (Sort.sup p.(psort) p'.(psort)) ∥ *
+    ∥ ∑ lower, leq_sort (global_ext_constraints Σ) lower p.(psort) ×
+        leq_sort (global_ext_constraints Σ) lower p'.(psort) ∥.
+Proof.
+  destruct returns as [compared].
+  unfold type_comparison_result in compared. rewrite cumulative in compared.
+  destruct compared as [[lower [leL leR]] upper].
+  split; [|exact (sq (lower; (leL, leR)))].
+  destruct wfΣ as [w].
+  destruct (case_node_data hd ht) as [[hL _]].
+  destruct (case_node_data hd hu) as [[hR _]].
+  destruct (leq_sort_sup_of_common _ lower _ _ leL leR) as [leL' leR'].
+  exact (sq (upper _ (wf_sort_sup (typing_wf_sort w hL) (typing_wf_sort w hR)) leL' leR')).
+Qed.
+
+Definition case_branch_body_moved {Γ} {ci : case_info}
+    {md id p p' c c' brs brs' T U i cdecl br br'}
+    (einst : cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst))
+    (hd : ∥ declared_constructor Σ (ci.(ci_ind), i) md id cdecl ∥)
+    (ht : ∥ Σ ⨾ Γ ⊢ tCase ci p c brs : T ∥)
+    (hu : ∥ Σ ⨾ Γ ⊢ tCase ci p' c' brs' : U ∥)
+    (indices : ∥ conv_ctx_inst (typed_conv (Σ := Σ)) Γ
+        (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+        (List.rev (ind_telescope md id p.(puinst))) ∥)
+    (returns : ∥ type_comparison_result Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+        p.(preturn) p'.(preturn) p.(psort) p'.(psort) ∥)
+    (judgeL : ∥ branch_judgement Γ ci md id p p.(psort)
+      (case_motive (case_predicate_context ci.(ci_ind) md id p) p)
+      i cdecl br ∥)
+    (judgeR : ∥ branch_judgement Γ ci md id p' p'.(psort)
+      (case_motive (case_predicate_context ci.(ci_ind) md id p') p')
+      i cdecl br' ∥)
+    (h : ∥ Σ ⨾ Γ ,,, (case_branch_type ci.(ci_ind) md id p' br'
+          (case_motive (case_predicate_context ci.(ci_ind) md id p') p')
+          i cdecl).1 ⊢
+        br'.(bbody) :
+        (case_branch_type ci.(ci_ind) md id p' br'
+          (case_motive (case_predicate_context ci.(ci_ind) md id p') p')
+          i cdecl).2 ∥) :
+    ∥ Σ ⨾ Γ ,,, (case_branch_type ci.(ci_ind) md id p br
+          (case_motive (case_predicate_context ci.(ci_ind) md id p) p)
+          i cdecl).1 ⊢
+        br'.(bbody) :
+        (case_branch_type ci.(ci_ind) md id p br
+          (case_motive (case_predicate_context ci.(ci_ind) md id p) p)
+          i cdecl).2 ∥.
+Proof.
+  destruct use_cumulativity eqn:mode.
+  - destruct hd as [declared].
+    destruct (case_comparison_upper (proj1 declared) ht hu mode returns) as [raised common].
+    exact (branch_body_moved_raised einst (sq declared) ht hu indices raised common judgeL judgeR h).
+  - destruct returns as [compared].
+    unfold type_comparison_result in compared. rewrite mode in compared.
+    destruct compared as [same converted].
+    exact (branch_body_moved_dep einst same hd ht hu indices (sq converted) judgeL judgeR h).
+Qed.
+
+Definition case_conversion_from_comparison {Γ ci p p' c c' brs brs' md id T T'}
+    (einst : cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst))
+    (hd : declared_inductive Σ ci.(ci_ind) md id)
+    (ht : ∥ Σ ⨾ Γ ⊢ tCase ci p c brs : T ∥)
+    (hu : ∥ Σ ⨾ Γ ⊢ tCase ci p' c' brs' : T' ∥)
+    (indices : ∥ conv_ctx_inst (typed_conv (Σ := Σ)) Γ
+        (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+        (List.rev (ind_telescope md id p.(puinst))) ∥)
+    (scrutinees : ∥ Σ ⨾ Γ ⊢ c ≡ c' :
+        tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)) ∥)
+    (returns : ∥ type_comparison_result Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+        p.(preturn) p'.(preturn) p.(psort) p'.(psort) ∥)
+    (branches : ∥ ∑ typs, conv_branches
+        (fun Ξ x y B => Σ ⨾ Ξ ⊢ x ≡ y : B) Γ p brs brs' typs ∥) :
+    ∥ Σ ⨾ Γ ⊢ tCase ci p c brs ≡ tCase ci p' c' brs' : T ∥.
+Proof.
+  destruct use_cumulativity eqn:mode.
+  - destruct (case_comparison_upper hd ht hu mode returns) as [raised common].
+    exact (case_raised_conversion einst hd ht hu indices scrutinees raised common branches).
+  - destruct returns as [compared].
+    unfold type_comparison_result in compared. rewrite mode in compared.
+    destruct compared as [same converted].
+    exact (case_frame_conversion einst same hd ht hu indices scrutinees (sq converted) branches).
 Qed.
 
 Definition case_frame_node_conversion {Γ ci ci' p p' c c' brs brs' md id T}

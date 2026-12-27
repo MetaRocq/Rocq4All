@@ -282,7 +282,8 @@ Proof. quot_step. Qed.
     The kernel environment checker returns the environment unchanged. *)
 
 Ltac quot_environment :=
-  unfold direct_base_kernel_environment, direct_global_environment, direct_prefix;
+  unfold direct_base_kernel_environment, direct_base_kernel_environment_with_flags,
+    direct_global_environment_with_flags, direct_prefix;
   cbn [Ast.Env.universes Ast.Env.declarations Ast.Env.retroknowledge];
   fold quot_test_guard; fold quot_test_worker;
   lazymatch goal with
@@ -290,7 +291,7 @@ Ltac quot_environment :=
       let r := eval vm_compute in b in change b with r; lazy beta iota
   end;
   eapply direct_bind_some; [| apply hasdef_ret];
-  unfold direct_global_declarations, quot_test_declarations, quot_test_inductives;
+  unfold direct_global_declarations_with_flags, quot_test_declarations, quot_test_inductives;
   cbn [app]; lazy beta iota zeta.
 
 (** One declaration of the environment: the rest first, then the declaration
@@ -349,7 +350,8 @@ Example quot_environment_wrong_codomain_rejected :
   direct_base_kernel_environment true inductive_test_guard
     (direct_prefix declaration_test_univs quot_test_retro quot_test_bad_declarations) ↦ None.
 Proof.
-  unfold direct_base_kernel_environment, direct_global_environment, direct_prefix.
+  unfold direct_base_kernel_environment, direct_base_kernel_environment_with_flags,
+    direct_global_environment_with_flags, direct_prefix.
   cbn [Ast.Env.universes Ast.Env.declarations Ast.Env.retroknowledge].
   fold quot_test_guard; fold quot_test_worker.
   lazymatch goal with
@@ -357,7 +359,7 @@ Proof.
       let r := eval vm_compute in b in change b with r; lazy beta iota
   end.
   apply direct_bind_none.
-  unfold direct_global_declarations, quot_test_bad_declarations, quot_test_declarations, quot_test_inductives.
+  unfold direct_global_declarations_with_flags, quot_test_bad_declarations, quot_test_declarations, quot_test_inductives.
   cbn [app skipn]; lazy beta iota zeta.
   apply direct_bind_none.
   eapply direct_bind_some; [| apply direct_bind_none; exact quot_lift_wrong_codomain_rejected].

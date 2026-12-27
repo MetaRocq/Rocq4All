@@ -2130,12 +2130,45 @@ Proof.
   unfold lookup_inductive. now rewrite found.
 Qed.
 
+(** Inductive type heads use the variance permitted in the current mode. *)
+Definition type_instance_eqb (i : inductive) md id (u u' : Instance.t) : bool :=
+  match PCUICNormalSyntax.ind_type_variance i md id with
+  | Some v => normal_form_eqb Σ (masked_instance v u) (masked_instance v u')
+  | None => normal_form_eqb Σ (normal_instance u) (normal_instance u')
+  end.
+
+Definition type_node_instance_eqb (i : inductive) (u u' : Instance.t) : bool :=
+  match lookup_inductive Σ i with
+  | Some (md, id) => type_instance_eqb i md id u u'
+  | None => normal_form_eqb Σ (normal_instance u) (normal_instance u')
+  end.
+
+Lemma type_node_instance_eqb_of_normal i u u' :
+  normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
+  type_node_instance_eqb i u u' = true.
+Proof.
+  intro equal. unfold type_node_instance_eqb.
+  destruct (lookup_inductive Σ i) as [[md id]|]; [|exact equal].
+  unfold type_instance_eqb.
+  destruct PCUICNormalSyntax.ind_type_variance; [now apply masked_instance_eqb_of_normal|exact equal].
+Qed.
+
+Lemma type_node_instance_eqb_declared {i md id} u u' :
+  declared_inductive Σ i md id ->
+  type_node_instance_eqb i u u' = type_instance_eqb i md id u u'.
+Proof.
+  intro declared. unfold type_node_instance_eqb. destruct wfΣ as [w].
+  unshelve eapply declared_inductive_to_gen in declared; tea.
+  pose proof (declared_inductive_lookup_gen declared) as found.
+  unfold lookup_inductive. now rewrite found.
+Qed.
+
 (** Two nodes of one movable block are recognized before any comparison of
     their sorts or of their instances (TO_REVIEW notes 140.2 and 143). *)
 Definition var_pair (X Y : term) : Type :=
   ∑ i u u' args args' md id v,
     (X = tInd i u args) × (Y = tInd i u' args') ×
-    declared_inductive Σ i md id × (ind_var i md id = Some v).
+    declared_inductive Σ i md id × (PCUICNormalSyntax.ind_type_variance i md id = Some v).
 
 Definition var_pair_test (X Y : term) :
   var_pair X Y + (var_pair X Y -> False).
@@ -2157,7 +2190,7 @@ Proof.
        unfold lookup_inductive in found. rewrite found' in found. discriminate found. }
   assert (declared : declared_inductive Σ i md id).
   { apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen. }
-  destruct (ind_var i md id) as [v|] eqn:hv.
+  destruct (PCUICNormalSyntax.ind_type_variance i md id) as [v|] eqn:hv.
   - left. exists i, u, u', args, args', md, id, v. split; [reflexivity|]. split; [reflexivity|]. split; assumption.
   - right. intros (?&?&?&?&?&md0&id0&v0&eL&eR&declared'&hv').
     injection eL as -> _ _. destruct wfΣ as [w].
@@ -2488,12 +2521,12 @@ Proof.
    + injection e as <- <-. apply node_instance_eqb_of_normal.
      apply normal_instance_eqb_spec. exact cmp.
    + injection e as <- <-. rewrite (node_instance_eqb_declared _ _ hd0).
-     unfold iota_instance_eqb. rewrite hv0. eapply PCUICNormalComparisonSteps.masked_instance_cmp_eqb; exact cmp.
+     unfold iota_instance_eqb. rewrite (PCUICNormalSyntax.ind_type_variance_some _ _ _ _ hv0).2. eapply PCUICNormalComparisonSteps.masked_instance_cmp_eqb; exact cmp.
    + discriminate e.
  - destruct hv as (i0 & u0 & u0' & a0 & a0' & md0 & id0 & v0 & eL & eR & hd0 & hv0 & cmp & _).
    cbn [lift_core] in eL, eR. injection eL as -> -> _. injection eR as -> _.
    rewrite (node_instance_eqb_declared _ _ hd0).
-   unfold iota_instance_eqb. rewrite hv0. eapply PCUICNormalComparisonSteps.masked_instance_cmp_eqb; exact cmp.
+   unfold iota_instance_eqb. rewrite (PCUICNormalSyntax.ind_type_variance_some _ _ _ _ hv0).2. eapply PCUICNormalComparisonSteps.masked_instance_cmp_eqb; exact cmp.
 Qed.
 
 Definition view_head_step {Γ A} (t : term) (typed : ∥ Σ ⨾ Γ ⊢ t : A ∥) :
@@ -4928,7 +4961,7 @@ Definition type_formers_disagree (A B : term) : bool :=
       negb (eqb na.(binder_relevance) na'.(binder_relevance)
         && eqb (relevance_of_sort sA) (relevance_of_sort sA'))
   | tInd i inst _, tInd j inst' _ =>
-      negb (eqb i j && node_instance_eqb i inst inst')
+      negb (eqb i j && type_node_instance_eqb i inst inst')
   | tSort _, tProd _ _ _ _ _ | tSort _, tInd _ _ _
   | tProd _ _ _ _ _, tSort _ | tProd _ _ _ _ _, tInd _ _ _
   | tInd _ _ _, tSort _ | tInd _ _ _, tProd _ _ _ _ _ => true
@@ -4974,7 +5007,7 @@ Proof.
     match goal with h : relevance_of_sort _ = relevance_of_sort _ |- _ => rewrite h in different end.
     rewrite !eqb_refl in different. discriminate different.
   - unfold type_formers_disagree in different. rewrite eqb_refl in different.
-    rewrite node_instance_eqb_of_normal in different; [discriminate different|].
+    rewrite type_node_instance_eqb_of_normal in different; [discriminate different|].
     apply normal_instance_eqb_spec; assumption.
   - match goal with h : C.whne Σ Γ A |- _ =>
       pose proof (PCUICNormalComplete.whne_not_value_former _ _ h) as invalid end.
@@ -4987,9 +5020,9 @@ Proof.
       cbn in different; try discriminate different.
     rewrite eqb_refl in different.
     match goal with d : declared_inductive _ _ _ _ |- _ =>
-      rewrite (node_instance_eqb_declared _ _ d) in different end.
-    unfold iota_instance_eqb in different.
-    match goal with h : ind_var _ _ _ = Some _ |- _ => rewrite h in different end.
+      rewrite (type_node_instance_eqb_declared _ _ d) in different end.
+    unfold type_instance_eqb in different.
+    match goal with h : PCUICNormalSyntax.ind_type_variance _ _ _ = Some _ |- _ => rewrite h in different end.
     destruct wfΣ as [w].
     erewrite PCUICNormalComparisonSteps.masked_instance_cmp_eqb in different; [discriminate different|eassumption].
 Qed.
@@ -5727,14 +5760,12 @@ Lemma recursive_chain_types {Γ ds ds'}
     (compare_sort Σ Conv) Γ ds ds' ∥.
 Proof. exact (recursive_chain_types_at frames htypes htypes' chain). Qed.
 
-(** Blocks whose types are only chain related (TO_REVIEW note 37) are
-    compared through their raised copies: the chains give the conversions of
-    the types lifted to a common upper sort ([conv_fix_up]). *)
-Lemma chain_mfix_types_up {Γ ds ds'}
+(** Compare the stored types along their chains and retain the body conversions. *)
+Lemma chain_mfix_comparison {Γ ds ds'}
     (htypes : All (fun d => Σ ⨾ Γ ⊢ d.(dtype) : tSort d.(dsort)) ds)
     (htypes' : All (fun d => Σ ⨾ Γ ⊢ d.(dtype) : tSort d.(dsort)) ds')
     (chain : chain_mfixpoint Σ Γ ds ds') :
-  ∥ All2 (mfix_types_up Σ Γ) ds ds' ×
+  ∥ All2 (mfix_type_comparison Σ Γ) ds ds' ×
     All2 (fun d d' => Σ ⨾ Γ ,,, fix_context ds ⊢ d.(dbody) ≡ d'.(dbody) :
       (lift0 #|fix_context ds| d.(dtype))) ds ds' ∥.
 Proof.
@@ -5748,31 +5779,19 @@ Proof.
     destruct (IH htypes htypes') as [[r rb]].
     pose proof wfΣ as [w]. pose proof hNorm as [normalizes].
     pose proof hInj as [injective]. pose proof hComparison as [heads].
-    rename t into hA, t0 into hB.
-    destruct (EC.chain_upper_conversion w normalizes injective heads link hA hB)
-      as [[c [lc lc']] hU].
-    pose proof (ws := wf_sort_sup (typing_wf_sort w hA) (typing_wf_sort w hB)).
-    destruct (leq_sort_sup_of_common _ c _ _ lc lc') as [l l'].
-    apply sq. split.
-    + exact (All2_cons (ws, (l, (l', (hU _ ws l l', (annot, rarg))))) r).
-    + exact (All2_cons body rb).
+    pose proof (EC.chain_comparison_result w normalizes injective heads link t t0) as compared.
+    exact (sq (All2_cons (compared, (annot, rarg)) r, All2_cons body rb)).
 Qed.
 
-(** Two chain related types, raised to the supremum of their sorts, are
-    convertible there, and their sorts have a common lower bound. *)
-Lemma case_raised_returns_of_chain {Ξ A B s s'}
-    (chain : ∥ Chain Σ Ξ A B ∥) (hA : ∥ Σ ⨾ Ξ ⊢ A : tSort s ∥) (hB : ∥ Σ ⨾ Ξ ⊢ B : tSort s' ∥) :
-  ∥ Σ ⨾ Ξ ⊢ tUp s (Sort.sup s s') A ≡ tUp s' (Sort.sup s s') B :
-      tSort (Sort.sup s s') ∥ *
-  ∥ ∑ c, leq_sort (global_ext_constraints Σ) c s × leq_sort (global_ext_constraints Σ) c s' ∥.
+Lemma case_return_comparison {Ξ A B s s'}
+    (chain : ∥ Chain Σ Ξ A B ∥)
+    (hA : ∥ Σ ⨾ Ξ ⊢ A : tSort s ∥)
+    (hB : ∥ Σ ⨾ Ξ ⊢ B : tSort s' ∥) :
+  ∥ type_comparison_result Σ Ξ A B s s' ∥.
 Proof.
-  pose proof wfΣ as [w]. pose proof hNorm as [normalizes].
-  pose proof hInj as [injective]. pose proof hComparison as [heads].
+  destruct wfΣ as [w], hNorm as [normalizes], hInj as [injective], hComparison as [heads].
   destruct chain as [link], hA as [hA], hB as [hB].
-  destruct (EC.chain_upper_conversion w normalizes injective heads link hA hB) as [[c0 [lc lc']] hU].
-  pose proof (ws := wf_sort_sup (typing_wf_sort w hA) (typing_wf_sort w hB)).
-  destruct (leq_sort_sup_of_common _ c0 _ _ lc lc') as [l l'].
-  split; apply sq; [exact (hU _ ws l l')|exact (c0; (lc, lc'))].
+  exact (sq (EC.chain_comparison_result w normalizes injective heads link hA hB)).
 Qed.
 
 (** Context moves along the fix contexts of two blocks whose types are
@@ -5879,11 +5898,11 @@ Proof.
     as [decl [wfΓ [guard [nth [types [bodies [wff obs]]]]]]].
   destruct (inversion_tFix (wfΣ := w) h')
     as [decl' [_ [guard' [_ [types' [bodies' [wff' obs']]]]]]].
-  destruct (chain_mfix_types_up (on_def_types_sorted types) (on_def_types_sorted types') chain)
-    as [[ups convs]].
+  destruct (chain_mfix_comparison (on_def_types_sorted types) (on_def_types_sorted types') chain)
+    as [[compared convs]].
   apply sq. eapply (conv_retarget (wfΣ := w)); [|exact h].
-  exact (fix_up_assembly Σ w Γ mfix mfix' idx decl nth wfΓ guard guard' types bodies
-    types' bodies' wff wff' obs obs' ups convs).
+  exact (fix_comparison_assembly w Γ mfix mfix' idx decl nth wfΓ guard guard' types bodies
+    types' bodies' wff wff' obs obs' compared convs).
 Qed.
 
 Definition cofix_chain_conversion {Γ mfix mfix' idx idx' T T'}
@@ -5899,11 +5918,11 @@ Proof.
     as [decl [wfΓ [guard [nth [types [bodies wff]]]]]].
   destruct (inversion_tCoFix (wfΣ := w) h')
     as [decl' [_ [guard' [_ [types' [bodies' wff']]]]]].
-  destruct (chain_mfix_types_up (on_def_types_sorted types) (on_def_types_sorted types') chain)
-    as [[ups convs]].
+  destruct (chain_mfix_comparison (on_def_types_sorted types) (on_def_types_sorted types') chain)
+    as [[compared convs]].
   apply sq. eapply (conv_retarget (wfΣ := w)); [|exact h].
-  exact (cofix_up_assembly Σ w Γ mfix mfix' idx decl nth wfΓ guard guard' types bodies
-    types' bodies' wff wff' ups convs).
+  exact (cofix_comparison_assembly w Γ mfix mfix' idx decl nth wfΓ guard guard' types bodies
+    types' bodies' wff wff' compared convs).
 Qed.
 
 Lemma recursive_fix_chain_agreement {Γ ds ds' idx idx'} (eidx : idx' = idx)
@@ -7555,7 +7574,8 @@ Proof.
     - destruct wfΣ as [w], typed as [typed], judgement as [[hX' converted]]. apply sq.
       destruct (PCUICConversionBoundary.inversion_tUp typed) as [hX [ws' leq]].
       assert (conv : convSpec0 typing Σ Γ (tUp c c' X) (tUp c c' X') (tSort c')).
-      { pose proof (typing_wf_sort w hX) as wsc. apply conv_Up; first [assumption|reflexivity]. }
+      { pose proof (typing_tUp_cumulative typed) as cumulative.
+        pose proof (typing_wf_sort w hX) as wsc. apply conv_Up; first [assumption|reflexivity]. }
       pose proof (conversion_retype w conv typed) as conv'.
       exact ((conv_typing w _ _ _ _ conv').2, conv'). }
   all: lazymatch type of typed with
@@ -9154,7 +9174,7 @@ Proof.
     all: cbv beta iota zeta delta [certified_derivation_size C.certified_derivation_rec]; lia. }
   destruct wY as [wY wYsize].
   assert (ch : Chain Σ Γ (tUp s s' Y) Y).
-  { apply chain_lower; [exact hY|exact ws'|exact leq|apply chain_nil]. }
+  { apply chain_lower; [exact (typing_tUp_cumulative t2)|exact hY|exact ws'|exact leq|apply chain_nil]. }
   assert (tY : typing Σ Γ t Y).
   { exact (type_chain_with_sortings ch (chain_target_sortings_of wellformed ch) _ t3). }
   pose proof (conv_retarget (wfΣ := wellformed) c0 tY) as cY.
@@ -14506,15 +14526,15 @@ Proof.
    request_origin := @Build_view_problem_origin parent.(origin_request)
      parent.(request_origin).(origin_context) Y s _ _ parent.(request_origin).(origin_contexts) _ |}.
  - pose proof parent.(request_origin).(origin_right_typed) as typed. rewrite own_shape in typed.
-   destruct typed as [typed], parts as [[hY [ws' leq]]], wfΣ as [w]. apply sq.
-   exact (type_chain_with_sortings (chain_lower hY ws' leq (chain_nil Σ _ Y))
+   destruct typed as [typed], parts as [[hY [ws' leq]]], wfΣ as [w], sorted as [sorted]. apply sq.
+   exact (type_chain_with_sortings (chain_lower (typing_tUp_cumulative sorted) hY ws' leq (chain_nil Σ _ Y))
      (chain_target_sortings_of w _) _ typed).
  - destruct parts as [[hY _]]. exact (sq hY).
  - pose proof parent.(request_origin).(origin_sorts) as sorts.
    destruct parts as [[hY [ws' leq]]].
    destruct wfΣ as [w], hNorm as [normalizes], hInj as [injective].
    destruct sorted as [sorted].
-   pose proof (sort_of_type_compare w normalizes injective sorted (type_Up _ _ _ _ _ hY ws' leq)) as up.
+   pose proof (sort_of_type_compare w normalizes injective sorted (type_Up _ _ _ _ _ (typing_tUp_cumulative sorted) hY ws' leq)) as up.
    rewrite sorts. rewrite (PCUICConversionBoundary.compare_sort_relevance up  ). symmetry. exact (leq_relevance_eq leq).
 Defined.
 
@@ -14571,8 +14591,8 @@ Proof.
  assert (retype : forall v, ∥ typing Σ parent.(origin_request).(problem_context) v parent.(origin_request).(problem_type) ∥ ->
    ∥ typing Σ parent.(origin_request).(problem_context) v X ∥).
  { intros v typed. rewrite type_shape in typed.
-   destruct typed as [typed], parts as [[hX [ws' leq]]], wfΣ as [w]. apply sq.
-   exact (type_chain_with_sortings (chain_lower hX ws' leq (chain_nil Σ _ X))
+   destruct typed as [typed], parts as [[hX [ws' leq]]], wfΣ as [w], sorted as [sorted]. apply sq.
+   exact (type_chain_with_sortings (chain_lower (typing_tUp_cumulative sorted) hX ws' leq (chain_nil Σ _ X))
      (chain_target_sortings_of w _) _ typed). }
  pose (q := {| problem_context := parent.(origin_request).(problem_context);
    problem_left := parent.(origin_request).(problem_left);
@@ -14590,7 +14610,7 @@ Proof.
  destruct parts as [[hX [ws' leq]]].
  destruct wfΣ as [w], hNorm as [normalizes], hInj as [injective].
  destruct sorted as [sorted].
- pose proof (sort_of_type_compare w normalizes injective sorted (type_Up _ _ _ _ _ hX ws' leq)) as up.
+ pose proof (sort_of_type_compare w normalizes injective sorted (type_Up _ _ _ _ _ (typing_tUp_cumulative sorted) hX ws' leq)) as up.
  rewrite (PCUICConversionBoundary.compare_sort_relevance up  ). exact (leq_relevance_eq leq).
 Defined.
 
@@ -14841,7 +14861,7 @@ Proof.
      positive as [positive].
    destruct (inversion_tUpA typed)
      as (na & sA & sB & A0 & B0 & s0 & sT & sU & -> & g & hT & hc & hws & hle & hU).
-   pose proof (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ g hT hc (PCUICTyping.typing_tUpA_relevant typed) hws hle hU) as up.
+   pose proof (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (typing_tUpA_cumulative typed) g hT hc (PCUICTyping.typing_tUpA_relevant typed) hws hle hU) as up.
    cbn [arity_up] in up.
    exact (positive_type_not_product w inj norm positive typed up).
 Qed.
@@ -15734,7 +15754,7 @@ Defined.
 (** Two nodes of one movable block: the masks of the instances, then the
     walk of the arguments. *)
 Definition vw_nodes {i args args' md id v s s'} (declared : declared_inductive Σ i md id)
-    (hv : ind_var i md id = Some v)
+    (hv : PCUICNormalSyntax.ind_type_variance i md id = Some v)
     (hl : ∥ Σ ⨾ Γ ⊢ tInd i u args : tSort s ∥)
     (hr : ∥ Σ ⨾ Γ ⊢ tInd i u' args' : tSort s' ∥)
     (cover : NW.args_cover (Σ := Σ) Γ Δ u u' B [] [] (ind_declared_telescope md id) args args') :
@@ -15749,7 +15769,7 @@ Proof.
        rewrite (PCUICNormalComparisonSteps.masked_instance_cmp_eqb _ _ _ cmp) in masks.
        discriminate masks. }
   assert (mov : movable_tel [] (ind_declared_telescope md id) = true).
-  { apply (ind_movable_tel i). exact (ind_var_movable _ _ _ _ hv).1. }
+  { apply (ind_movable_tel i). exact (ind_type_variance_movable _ _ _ _ hv).1. }
   assert (inv : NW.walk_inv (Σ := Σ) Γ [] [] []).
   { intros j l e. destruct j; discriminate e. }
   destruct (NW.walk wfΣ hNorm hInj Γ Δ u u' moves B vw_inhab
@@ -15762,7 +15782,7 @@ Proof.
     eapply (EC.ind_nodes_goal_chain w norm inj comp declared hv hl0 hr0); [|exact yes].
     unshelve eapply PCUICNormalSound.masked_instance_eqb_cmp; try exact w; [|exact masks].
     unshelve eapply PCUICIndMovable.declared_variance_length; try exact w;
-      try exact declared; try exact (ind_var_movable _ _ _ _ hv).2.
+      try exact declared; try exact (ind_type_variance_movable _ _ _ _ hv).2.
     exact (PCUICNormalSound.ind_typing_consistent w _ _ _ _ _ _ _ declared hl0).
   - apply Some, (ConvError e). intros [chain]. apply no.
     destruct hl as [hl0], hr as [hr0].
@@ -16211,10 +16231,9 @@ Proof.
    as [[chain|error no]|]; [| |exact None].
  2: { refine (Some (inr (error, _))). intro agreement. rewrite shape, right_shape in agreement.
       exact (no (case_return_chain_of_agreement eq_refl declared ht agreement)). }
- pose (raised := case_raised_returns_of_chain chain (case_return wfΣ declared ht) (el_right_common st)).
- pose (returns := fst raised). pose (common := snd raised).
+ pose (returns := case_return_comparison chain (case_return wfΣ declared ht) (el_right_common st)).
  destruct (try_origin_case_branches parent ci md id p p' c c' brs brs' instances relevances ht hu indices
-   (fun i cd br br' d jL jR h => branch_body_moved_raised wfΣ hInj hNorm hComparison instances d ht hu indices returns common jL jR h)
+   (fun i cd br br' d jL jR h => case_branch_body_moved wfΣ hInj hNorm hComparison instances d ht hu indices returns jL jR h)
    supported later 0 id.(ind_ctors) brs brs' lengths
    (case_branches_declared declared (case_right_branches wfΣ eq_refl declared ht))
    (case_right_branches wfΣ eq_refl declared hu) (case_right_branches wfΣ eq_refl declared own)
@@ -16222,7 +16241,7 @@ Proof.
  2: { refine (Some (inr (error, _))). intro agreement. rewrite shape, right_shape in agreement.
       exact (no (case_branches_of_agreement eq_refl agreement)). }
  refine (Some (inl _)). rewrite shape, right_shape.
- exact (case_raised_conversion wfΣ instances declared ht hu indices scrutinees returns common branches).
+ exact (case_conversion_from_comparison wfΣ instances declared ht hu indices scrutinees returns branches).
 Defined.
 
 Definition try_origin_case_optional (guards : typed_view_attempt) (parent : origin_view_problem)
@@ -17210,7 +17229,7 @@ Qed.
 
 Definition var_core (i : inductive) (t : term) : Prop :=
   exists u args md id v, strip_lifts t = tInd i u args /\
-    declared_inductive Σ i md id /\ ind_var i md id = Some v.
+    declared_inductive Σ i md id /\ PCUICNormalSyntax.ind_type_variance i md id = Some v.
 
 Definition var_core_property (j : normalization_judgment) : Prop :=
   match j with
@@ -17636,6 +17655,7 @@ Proof.
    destruct (PCUICConversionBoundary.inversion_tUp tr) as [tY [wt' lt]].
    assert (sorts' : compare_sort Σ Conv s' t') by (apply (normal_sort_eqb_spec Σ); exact eS').
    apply sq. eapply (conversion_retype w); [|exact tl].
+   pose proof (typing_tUp_cumulative tl) as cumulative.
    eapply conv_Up; try eassumption; exact (typing_wf_sort w tY).
  - refine (Some (ConvError (original_error (tUp s s' X) (tUp t t' Y) e) _)).
    intro converted. apply no. rewrite left_shape, right_shape, type_shape in converted.

@@ -116,7 +116,8 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
 Context (Σ : global_env_ext) (wfΣ : wf Σ)
   (hlk : forall k, lk k = lookup_env Σ.1 k)
   (hoki : forall ud u, oki ud u -> forallb (wf_universeb Σ) u -> consistent_instance_ext Σ ud u)
-  {hup : mvp_up_sound (global_constraints Σ.1)}.
+  {hup : mvp_up_sound (global_constraints Σ.1)}
+  {cumulative : use_cumulativity = true}.
 
 Lemma mvp_cv_dlu_sound Γ s T B : mvp_cv_dlu Γ s T B -> wf_local Σ Γ ->
   forall t sT, Σ ;;; Γ |- t : T -> Σ ;;; Γ |- T : tSort sT -> Σ ;;; Γ |- B : tSort s -> Σ ;;; Γ |- t : B.
@@ -128,7 +129,7 @@ Proof.
   { intros k d ek. rw -(hlk k). exact ek. }
   have c := mvp_nred2_sound (pst := pst) (gcc := gcc) lk Σ wfΣ hlk' (hs := mvp_up_sound_ext Σ hup) _ Γ T T' _ tT e.
   have tT' := snd (conv_typing (positivity_stable := pst) (gcc := gcc) wfΣ Γ T T' _ c).
-  exact (mvp_cv_upn_sound lk oki Σ wfΣ hlk hoki Γ s T' B h hw t (type_Conv _ _ _ _ _ _ t0 tT' c) tB).
+  exact (mvp_cv_upn_sound (cumulative := cumulative) lk oki Σ wfΣ hlk hoki Γ s T' B h hw t (type_Conv _ _ _ _ _ _ t0 tT' c) tB).
 Qed.
 
 Lemma mvp_cv_dl_sound : mvp_cv_sound Σ mvp_cv_dl.
@@ -139,25 +140,25 @@ Proof.
     + intros _ hw t t0 tB.
       destruct Ty as [| | |sT| | | | | | | | | | | | | | | | ]; try discriminate.
       pose proof (andb_prop _ _ (typing_wf_universes wfΣ t0)) as [_ huT].
-      have tTs := mvp_infer_app_sound lk oki Σ hlk hoki (hup := hup) T Γ _ hi hw huT.
+      have tTs := mvp_infer_app_sound lk oki Σ hlk hoki (hup := hup) cumulative T Γ _ hi hw huT.
       exact (mvp_cv_dlu_sound Γ s T B h0 hw t sT t0 tTs tB).
     + destruct (mvp_dbn lk oki Γ T) as [[T1 Ty1]|] eqn:hd; [|discriminate].
       destruct Ty1 as [| | |s0| | | | | | | | | | | | | | | | ]; try discriminate.
       intros h hw t t0 tB.
       pose proof (andb_prop _ _ (typing_wf_universes wfΣ t0)) as [_ hu0].
-      destruct (mvp_dbn_sound lk oki Σ wfΣ hlk hoki T Γ _ _ hd hw hu0) as [c1 t1].
+      destruct (mvp_dbn_sound (cumulative := cumulative) lk oki Σ wfΣ hlk hoki T Γ _ _ hd hw hu0) as [c1 t1].
       exact (mvp_cv_dlu_sound Γ s T1 B h hw t s0 (type_Conv _ _ _ _ _ _ t0 t1 c1) t1 tB).
   - destruct (mvp_dbn lk oki Γ T) as [[T1 Ty1]|] eqn:hd; [|discriminate].
     destruct Ty1 as [| | |s0| | | | | | | | | | | | | | | | ]; try discriminate.
     intros h hw t t0 tB.
     pose proof (andb_prop _ _ (typing_wf_universes wfΣ t0)) as [_ hu0].
-    destruct (mvp_dbn_sound lk oki Σ wfΣ hlk hoki T Γ _ _ hd hw hu0) as [c1 t1].
+    destruct (mvp_dbn_sound (cumulative := cumulative) lk oki Σ wfΣ hlk hoki T Γ _ _ hd hw hu0) as [c1 t1].
     exact (mvp_cv_dlu_sound Γ s T1 B h hw t s0 (type_Conv _ _ _ _ _ _ t0 t1 c1) t1 tB).
 Qed.
 
 Lemma mvp_cv_dru_sound decls : mvp_cv_sound Σ (mvp_cv_dru decls).
 Proof.
-  pose proof (@mvp_cv_d9_sound lk oki orc cf gc pc pst gcc Σ wfΣ hlk hoki hup decls) as h9.
+  pose proof (@mvp_cv_d9_sound lk oki orc cf gc pc pst gcc Σ wfΣ hlk hoki hup cumulative decls) as h9.
   intros Γ s T B. rw /mvp_cv_dru.
   destruct (mvp_nred2 lk (mvp_dl_cert B T) B) as [B'|] eqn:e; [|discriminate].
   intros h hw t t0 tB.
@@ -179,13 +180,13 @@ Proof.
     apply eqb_eq in es. subst s1.
     intros h hw t t0 tB.
     pose proof (andb_prop _ _ (typing_wf_universes wfΣ tB)) as [huB _].
-    destruct (mvp_dbn_sound lk oki Σ wfΣ hlk hoki B Γ _ _ hd hw huB) as [c1 t1].
+    destruct (mvp_dbn_sound (cumulative := cumulative) lk oki Σ wfΣ hlk hoki B Γ _ _ hd hw huB) as [c1 t1].
     exact (type_Conv _ _ _ _ _ _ (mvp_cv_dru_sound decls Γ s T B1 h hw t t0 t1) tB (conv_Sym _ _ _ _ _ _ c1)).
 Qed.
 
 Theorem mvp_cv_d10_sound decls : mvp_cv_sound Σ (mvp_cv_d10 decls).
 Proof.
-  pose proof (@mvp_cv_d9_sound lk oki orc cf gc pc pst gcc Σ wfΣ hlk hoki hup decls) as h9.
+  pose proof (@mvp_cv_d9_sound lk oki orc cf gc pc pst gcc Σ wfΣ hlk hoki hup cumulative decls) as h9.
   intros Γ s T B. rw /mvp_cv_d10.
   destruct (mvp_cv_d9 lk oki decls Γ s T B) eqn:h.
   - intros _. exact (h9 Γ s T B h).

@@ -184,7 +184,8 @@ Let cps := mvp_copies_T_bixk_n2 sb D target md ik keys T.
 Let mt := nested_declaration_block target univs (mvp_params md) (mvp_originals D kn target md) cps.
 Let Σt := arities_env Σ target mt.
 Let uabs := abstract_ind_instance mt.
-Context {hup : mvp_up_sound (global_constraints Σ0)} {hpxs : mvp_px_sound hxf}.
+Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true} {hpxs : mvp_px_sound hxf}.
 Context {cvx : context -> Sort.t -> term -> term -> bool} {hcvx : mvp_cvx_sound Σ0 cvx}.
 Context {lic : context -> list term -> context -> bool} {hlic : mvp_lic_sound Σ0 lic}
   {hlic_of : mvp_lic_le D lic}.
@@ -255,9 +256,9 @@ Proof.
   rw /mvp_copy_constructor_bixk_n2 /=.
   rw hF.
   rw mvp_cap_sort_u_t.
-  exact (copy_ncc_typed_genlx_f_ag (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 ue hue
+  exact (copy_ncc_typed_genlx_f_ag (cumulative := cumulative) (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 ue hue
     k cmd hcm hcons (kcT k) mt (mvp_cap_tel_wb_below ue ua D mvp_wx (kcT k) hua (mvp_args_capb_n15_telescope ua D kn target md mt (kcT k) k cmd hargs))
-    (mvp_agbx (copy_subslet_tgt_n15 (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 ua (mvp_ue_ok_below ue ua _ hua hue)
+    (mvp_agbx (copy_subslet_tgt_n15 (cumulative := cumulative) (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 ua (mvp_ue_ok_below ue ua _ hua hue)
        k cmd hico hcm hcons (kcT k) mt (fun i b h => existT _ b (h, eq_refl)) hargs)) (cso:=cso)
     (mvp_base_in D (mvp_bkeys T) k) vc
     hvc
@@ -270,7 +271,7 @@ Proof.
     (copy_fix_ok_n2 Σ0 kn target md cps ftg k (kcT k) sb wfΣt _ g L G fb hfix0 hn2)
     _ (mvp_copy_ctxf_step Σ0 kn target md cps k cmd (kcT k) cso (mvp_base_in D (mvp_bkeys T) k) vc fxt fxs fb)
     eq_refl
-    (copy_born_ok_tyck Σ0 kn target md cps k cmd (kcT k) cso (mvp_base_in D (mvp_bkeys T) k) vc fxt fxs (lookup_env Σt.1) cv wfΣt (fun _ => eq_refl) hcv
+    (copy_born_ok_tyck (cumulative := cumulative) Σ0 kn target md cps k cmd (kcT k) cso (mvp_base_in D (mvp_bkeys T) k) vc fxt fxs (lookup_env Σt.1) cv wfΣt (fun _ => eq_refl) hcv
        _ fb (fun _ => True) hty)).
 Qed.
 
@@ -428,9 +429,9 @@ Theorem born_ctor_idx_n15_g (wfΣt : wf Σt.1)
        (nested_binders_context (kcT k ++ mvp_copy_indices k bc)))).
 Proof.
   move: hnct. rw /mvp_copy_constructor_bixk_n2 /= !hF mvp_cap_sort_u_t => hnct.
-  exact (copy_ncc_indices_gen_f_ag (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 ue hue
+  exact (copy_ncc_indices_gen_f_ag (cumulative := cumulative) (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 ue hue
     k cmd hcm hcons (kcT k) mt (mvp_cap_tel_wb_below ue ua D mvp_wx (kcT k) hua (mvp_args_capb_n15_telescope ua D kn target md mt (kcT k) k cmd hargs))
-    (mvp_agbx (copy_subslet_tgt_n15 (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 ua (mvp_ue_ok_below ue ua _ hua hue)
+    (mvp_agbx (copy_subslet_tgt_n15 (cumulative := cumulative) (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 ua (mvp_ue_ok_below ue ua _ hua hue)
        k cmd hico hcm hcons (kcT k) mt (fun i b h => existT _ b (h, eq_refl)) hargs)) (cso:=cso)
     (mvp_base_in D (mvp_bkeys T) k) vc hvc
     (fxt:=fxt) (fxs:=fxs) (csf:=mvp_copy_sorts_sh_n2 sb D target k.1.1 cmd k (kcT k))

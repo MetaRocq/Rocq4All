@@ -17,7 +17,7 @@ From MetaRocq.SafeChecker Require Import TemplateNestedKernelTests TemplateDirec
 (** The (typed) generic policy checks F before substituting its chosen actual value. *)
 Definition nested_nonuniform_generic :=
   template_nested_typed_generic nested_nonuniform_prefix
-    {| positivity_global_constraints := UnivConstraintSet.empty;
+    {| positivity_use_cumulativity := true; positivity_global_constraints := UnivConstraintSet.empty;
        positivity_retroknowledge := MetaRocq.Common.Environment.Retroknowledge.empty |}
     nested_nonuniform_bad_kn [] [0]
     (nt_argument [] None [] 0

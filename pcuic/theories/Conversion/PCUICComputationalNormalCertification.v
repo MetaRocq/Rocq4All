@@ -341,9 +341,10 @@ Proof.
     exact (typing_retype_sort_eqb wfΣ ws hel ht).
   - rw normal_type_el_eqb_up_r in hel.
     match goal with H : typing Σ Γ (tUp _ _ _) (tSort _) |- _ =>
+      pose proof (typing_tUp_cumulative H) as cumulative;
       destruct (inversion_tUp H) as [hX [wb lab]] end.
     eapply IHn; [eassumption| |exact ws|exact hel].
-    exact (type_Lower _ _ _ _ _ _ ht hX wb lab).
+    exact (type_Lower _ _ _ _ _ _ cumulative ht hX wb lab).
 Qed.
 
 Lemma certification_type_sort_el {Γ A n S} :
@@ -853,7 +854,7 @@ Proof.
     intros T ht.
     destruct (IHh _ ht) as [htU [hU hn]].
     destruct (inversion_tUp hU) as [hI [hw hl]].
-    refine (type_Lower _ _ _ _ _ _ htU hI hw hl, (hI, _)).
+    refine (type_Lower _ _ _ _ _ _ (typing_tUp_cumulative hU) htU hI hw hl, (hI, _)).
     eapply C.dn_neutral_lower; eassumption. }
   1:{ intros T ht.
     destruct (IHh1 _ ht) as [htA [hA hn]].
@@ -940,7 +941,7 @@ Proof.
     eapply C.dn_whnf_up_ne; [eassumption|exact (IHh _ hA)]. }
   1:{ intros s0 ht. destruct (inversion_tUp ht) as [hA [ws' hl]].
     destruct (IHh _ hA) as [hAs hcert].
-    pose proof (type_Up Σ Γ A s s' hAs ws' hl) as hU.
+    pose proof (type_Up Σ Γ A s s' (typing_tUp_cumulative ht) hAs ws' hl) as hU.
     assert (hS : typing Σ Γ (tUp s s' A) (tSort S))
       by (eapply (typing_retype_sort_eqb wfΣ); eassumption).
     split; [exact hS|]. eapply C.dn_type_up; eassumption. }
@@ -948,7 +949,8 @@ Proof.
     eapply C.dn_normal_up; [exact hU|exact (IHh1 _ hSU).2|eassumption|eassumption
       |eassumption|exact (IHh2 _ hU)|exact (IHh3 _ hA).2]. }
   1:{ intros hU ht. destruct (inversion_tUp hU) as [hA [ws' hl]].
-    assert (ht' : typing Σ Γ t A) by (eapply type_Lower; eassumption).
+    assert (ht' : typing Σ Γ t A)
+      by (exact (type_Lower _ _ _ _ _ _ (typing_tUp_cumulative hU) ht hA ws' hl)).
     eapply C.dn_normal_at_up; [exact ht|exact hU|eassumption|eassumption|eassumption
       |eassumption|exact (IHh1 _ hU)|exact (IHh2 hA ht')]. }
   (* arity lifts *)

@@ -93,7 +93,8 @@ Let cps := mvp_copies_T D target md ik keys T.
 Let mt := nested_declaration_block target univs (mvp_params md) (mvp_originals D kn target md) cps.
 Let Σt := arities_env Σ target mt.
 Let uabs := abstract_ind_instance mt.
-Context {hup : mvp_up_sound (global_constraints Σ0)} {hpxs : mvp_px_sound hxf}.
+Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true} {hpxs : mvp_px_sound hxf}.
 (* Run 117 (T3 / D116-3): the conversion oracle of the index test is a
    parameter, with its soundness [mvp_cvx_sound] (NestedMvpCtorTyping.v);
    both implicit, the instance [mvp_copy_cv D] being found by a hint. *)
@@ -228,7 +229,7 @@ Proof.
   { intros q t. rw /fb /mvp_born_fb. destruct mvp_born_at as [[[[? ?] ?] ?]|]; split; intros h; try discriminate; reflexivity. }
   set (gs := mvp_slead target mvp_ssw k 0 A) in *.
   set (gb := mvp_born_first D target md T k.1.1 cmd k (kcT k) A 0 A) in *.
-  refine (copy_ncc_typed_genlx (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 ue hue
+  refine (copy_ncc_typed_genlx (cumulative := cumulative) (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 ue hue
     k cmd hico hcm hcons (kcT k) mt (fun i b h => existT _ b (h, (eq_refl, eq_refl))) hargs
     mtb hmtb (mvp_base_in D (mvp_bkeys T) k) (mvp_view_ccK D md (mvp_bkeys T))
     (mvp_view_ccK_target Σ0 kn target md (mvp_bkeys T))
@@ -275,7 +276,7 @@ Proof.
     destruct (mvp_born_at _ _ _ _ _ _ _ _ _ _ _) as [[[[T' ind'] k'] idx]|] eqn:hat; [|discriminate].
     intros [= <-].
     have hfd := mvp_born_fields_okb_nth _ _ _ _ _ _ _ _ _ 0 A #|Ξ1| d _ hfo hn hat.
-    exact (born_field_typed Σ0 kn target md ik keys T wfΣ0 hud onI hpa ue hue hkey k cmd bc c #|Ξ1| d T' ind' k' idx
+    exact (born_field_typed (cumulative := cumulative) Σ0 kn target md ik keys T wfΣ0 hud onI hpa ue hue hkey k cmd bc c #|Ξ1| d T' ind' k' idx
       hcl hk hcm hbI hcI hn hat hfd fb (fun _ => True) Ξ1 Ξc eq_refl hl
       (fun j0 hj0 => ltac:(change (nth_error A j0 = nth_error Ξ1 j0); rw eA nth_error_app1 //)) (fun _ _ => I)
       (fun j0 dj _ hN => proj2 (hfbN _ _) hN) hw hinv).
@@ -285,7 +286,7 @@ Qed.
     runs 121 and before. *)
 Definition born_ctor_typed_gb_mtl (wfΣt : wf Σt.1) mtb hmtb ue (hue : mvp_ue_ok ue (global_ext_levels Σ)) :=
   born_ctor_typed_gb_mtlx (xo := mvp_xoko D ue)
-    (mvp_xoko_sound (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 ue hue) wfΣt mtb hmtb ue hue.
+    (mvp_xoko_sound (cumulative := cumulative) (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 ue hue) wfΣt mtb hmtb ue hue.
 
 
 Theorem born_ctor_typed_gb_mt (wfΣt : wf Σt.1)

@@ -61,6 +61,7 @@ Section KKBornFinal.
 (* [orc0] first: instance resolution must pick [orc] for the checks. *)
 Context (orc0 : mvp_orc).
 Context {orc : mvp_orc} {ft : mvp_ftab} {ft2 : mvp_ftab2} {hxf : mvp_hxf} {cf : checker_flags}.
+Context {cumulative : use_cumulativity = true}.
 (** [orc0]: the oracle under which the born table is built (data); [orc]:
     the one under which the acceptance is checked (NestedMvpBornFinalStep.v). *)
 Context (sb : bool) (Lf : mvp_btab -> LevelSet.t).
@@ -124,13 +125,13 @@ Proof.
     := fun k hk => mvp_k_repl_app cs [(kn, InductiveDecl md)] (pre ++ base) k hk.
   move: hb; cbn [mvp_kk_envb]; move=> /andP [hst hb].
   have [haf' hax] := mvp_kk_axf_tail univs retro (kn, InductiveDecl md) (pre ++ base) haf.
-  have [w [e [g Rg]]] := mvp_kk_env_plain cs univs retro base g0 _ wfb extb Rb pre inc hpl
+  have [w [e [g Rg]]] := mvp_kk_env_plain (cumulative := cumulative) cs univs retro base g0 _ wfb extb Rb pre inc hpl
     (mvp_kk_wf_tail univs retro _ _ wfs) haf' hb.
   move: hst; rw /mvp_kk_stepb; cbn [fst snd]; rw hn.
   move=> /andP [/mvp_kk_freshb_spec fkn /andP [/andP [/andP [/andP [hs2 clo] htbl] hck] /andP [/negbTE hr hk]]].
   have wfs' : wf (positivity_criterion := pcuic_positivity_criterion) (mk_global_env univs ((kn, InductiveDecl md) :: pre ++ base) retro) := wfs.
   destruct wfs' as [hu hd]. depelim hd. destruct o as [_ ud hud on].
-  have wT := mvp_kk_wf_kept_chk (hup := hup) cs univs retro (pre ++ base) kn md hr w fkn hud on hk.
+  have wT := mvp_kk_wf_kept_chk (cumulative := cumulative) (hup := hup) cs univs retro (pre ++ base) kn md hr w fkn hud on hk.
   have wT' : wf (positivity_criterion := mvp_true_pc)
       (mk_global_env univs ((kn, InductiveDecl md') :: d') retro)
     by move: wT; rw /= (mvp_kk_step_kept cs _ _ kn md hr).

@@ -270,12 +270,12 @@ Proof.
 Qed.
 End Constructors.
 
-Lemma kernel_staged_constructors_inv ds levels constraints retro valid_sort guard kn ninds i u params indices raws datas :
-  staged_block_constructors ds levels constraints retro valid_sort guard kn ninds i u params indices raws ↦ Some datas ->
+Lemma kernel_staged_constructors_inv cumulative ds levels constraints retro valid_sort guard kn ninds i u params indices raws datas :
+  staged_block_constructors_with_cumulativity cumulative ds levels constraints retro valid_sort guard kn ninds i u params indices raws ↦ Some datas ->
   map direct_constructor_checked datas =
     map (kernel_constructor_view ds (direct_instanceb levels constraints) kn ninds #|params| u) raws.
 Proof.
-  unfold staged_block_constructors, staged_prepared_block_constructors. intros h.
+  unfold staged_block_constructors_with_cumulativity, staged_prepared_block_constructors_with_cumulativity. intros h.
   eapply kernel_block_constructors_inv in h. exact h.
 Qed.
 
@@ -288,20 +288,20 @@ Lemma kernel_inductive_bodies_inv ds levels constraints retro valid_sort guard k
     signature.(signature_params) signature.(signature_npars) signature.(signature_finite) i bodies raws.
 Proof.
   induction bodies as [|body bodies ih] in i, raws, checked |- *; destruct raws as [|raw raws];
-    unfold direct_inductive_bodies in *; cbn [direct_prepared_inductive_bodies kernel_bodies_view]; intros h;
+    unfold direct_inductive_bodies in *; cbn [direct_prepared_inductive_bodies direct_prepared_inductive_bodies_with_cumulativity kernel_bodies_view]; intros h;
     try kernel_none.
   - apply kernel_ret_inv in h. now injection h as <-.
   - apply kernel_direct_bind_inv in h as [one [hone h]].
     apply kernel_direct_bind_inv in h as [rest [hrest h]].
     apply kernel_ret_inv in h. injection h as <-. f_equal; [|exact (ih _ _ _ hrest)].
-    unfold direct_prepared_inductive_body in hone.
+    unfold direct_prepared_inductive_body, direct_prepared_inductive_body_with_cumulativity in hone.
     apply kernel_direct_bind_inv in hone as [datas [hdatas hone]].
     unfold direct_prepared_finish_constructor_checks in hone.
     apply kernel_bind_inv in hone as [positive [_ hone]].
     unfold direct_prepared_finish_constructor_metadata in hone.
     destruct (_ && _ && _); [|kernel_none].
     apply kernel_ret_inv in hone. injection hone as <-.
-    pose proof (samectors := kernel_staged_constructors_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ hdatas).
+    pose proof (samectors := kernel_staged_constructors_inv true _ _ _ _ _ _ _ _ _ _ _ _ _ _ hdatas).
     unfold direct_finished_body, kernel_body_view, direct_staged_projection_metadata.
     rw samectors.
     unfold TemplateDirectInductive.ninds, TemplateDirectInductive.params, TemplateDirectInductive.u.
@@ -355,7 +355,7 @@ Lemma kernel_inductive_inv sprop guard (env : Ast.Env.global_env_ext) kn raw che
   checked = kernel_inductive_view env.1.(Ast.Env.universes) env.1.(Ast.Env.declarations) kn raw /\
   kernel_decl_ok (Ast.Env.InductiveDecl raw).
 Proof.
-  unfold direct_inductive, direct_prepared_arities_worker. rw direct_arities_with_prepared_universes. intros h.
+  unfold direct_inductive, direct_inductive_with_flags, direct_prepared_arities_worker_with_cumulativity. rw direct_arities_with_prepared_universes. intros h.
   apply kernel_direct_bind_inv in h as [signature [hsignature h]].
   apply kernel_arities_inv in hsignature as [-> hok].
   apply kernel_direct_bind_inv in h as [bodies [hbodies h]].
@@ -369,7 +369,7 @@ Lemma kernel_uniform_inductive_inv sprop guard (env : Ast.Env.global_env_ext) kn
   checked = kernel_inductive_view env.1.(Ast.Env.universes) env.1.(Ast.Env.declarations) kn raw /\
   kernel_decl_ok (Ast.Env.InductiveDecl raw).
 Proof.
-  unfold direct_uniform_inductive. intros h.
+  unfold direct_uniform_inductive, direct_uniform_inductive_with_flags. intros h.
   apply kernel_direct_bind_inv in h as [out [hout h]].
   apply uniform_bind_observation in h as [accepted [_ h]].
   apply kernel_ret_inv in h. destruct accepted; [injection h as <-|discriminate].
@@ -380,7 +380,7 @@ Lemma kernel_global_declaration_inv sprop guard iguard univs retro decls kn raw 
   direct_global_declaration sprop guard (direct_uniform_inductive sprop iguard) univs retro decls kn raw ↦ Some d ->
   d = kernel_decl_view univs retro decls kn raw /\ kernel_decl_ok raw.
 Proof.
-  unfold direct_global_declaration. try rw direct_declaration_universes_prepare. fold (on_udecl_dec univs). intros h.
+  unfold direct_global_declaration, direct_global_declaration_with_flags. try rw direct_declaration_universes_prepare. fold (on_udecl_dec univs). intros h.
   destruct (direct_freshb _ _); [|kernel_none].
   destruct (on_udecl_dec _ _); [|kernel_none].
   destruct raw as [c|m].
@@ -398,7 +398,7 @@ Lemma kernel_global_declarations_inv sprop guard iguard univs retro raws ds :
   direct_global_declarations sprop guard (direct_uniform_inductive sprop iguard) univs retro raws ↦ Some ds ->
   ds = kernel_decls_view univs retro raws /\ Forall (fun kd => kernel_decl_ok kd.2) raws.
 Proof.
-  induction raws as [|[kn raw] rest ih] in ds |- *; cbn [direct_global_declarations kernel_decls_view].
+  induction raws as [|[kn raw] rest ih] in ds |- *; cbn [direct_global_declarations direct_global_declarations_with_flags kernel_decls_view].
   - intros h. apply kernel_ret_inv in h. injection h as <-. split; [reflexivity|constructor].
   - intros h. apply kernel_direct_bind_inv in h as [decls [hdecls h]].
     apply ih in hdecls as [-> hok].
@@ -410,7 +410,8 @@ Qed.
 Lemma kernel_environment_inv sprop guard raw Σt :
   direct_kernel_environment sprop guard raw ↦ Some Σt -> Σt = kernel_env_view raw /\ kernel_env_ok raw.
 Proof.
-  unfold direct_kernel_environment, direct_global_environment. intros h.
+  unfold direct_kernel_environment, direct_kernel_environment_with_flags,
+    direct_global_environment_with_flags. intros h.
   destruct (on_global_univs_dec _); [|kernel_none].
   apply kernel_direct_bind_inv in h as [ds [hds h]].
   apply kernel_ret_inv in h. injection h as <-.

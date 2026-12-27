@@ -152,20 +152,32 @@ Proof.
  assert (returnsConv : untyped_convertible (Σ := Σ) (Γ ,,, case_predicate_context ci.(ci_ind) md id p0)
    p0.(preturn) p1.(preturn)).
  { refine (returns eq_refl _ _ _ _ eq_refl eq_refl). unfold trans_local, app_context. symmetry. apply map_app. }
- (* the returns are chain related, hence convertible once raised to the
-    supremum of their sorts (as in [PCUICComputationalNormalComparison]) *)
  destruct (returnsConv _ _ hret hretL (inl (inr (_; _; (eq_refl, eq_refl))))) as [chRet].
- destruct (PCUICSafeConversionElChains.chain_upper_conversion wfΣ hNorm hInj hComparison chRet hret hretL)
+ destruct use_cumulativity eqn:cumulative.
+ 2: { pose proof (comparison := PCUICSafeConversionElChains.chain_comparison_result
+        wfΣ hNorm hInj hComparison chRet hret hretL).
+      unfold type_comparison_result in comparison. rewrite cumulative in comparison.
+      destruct comparison as [same converted].
+      destruct (co.(obligation_branches) Γ ci md id p0 p1 c0 c1 brs0 brs1 _ _ rmd rid
+        declared left right same block one side side' hbr hbr' hret hret' instance walk converted branches)
+        as [[typs cases]].
+      pose proof (assembled := case_comparison_assembled wfΣ
+        hwΓ declared hret side hbr hc hret' side' hbr' hc' same ltac:(now symmetry)
+        instance walk scrutinees cases converted normal_ctx_data_eq_refl wfpctx'
+        (conv_ctx_sym (wfΣ := wfΣ) wfpctx wfpctx' contexts) contexts).
+      exact (sq (conversion_retype wfΣ assembled left)). }
+ (* In cumulative mode the returned types are compared at a common upper sort. *)
+ destruct (PCUICSafeConversionElChains.chain_upper_conversion wfΣ hNorm hInj hComparison cumulative chRet hret hretL)
    as [[cmin [lcL lcR]] hupper].
  set (U := Sort.sup p0.(psort) p1.(psort)).
  pose proof (hU := wf_sort_sup (typing_wf_sort wfΣ hret) (typing_wf_sort wfΣ hret')).
  destruct (leq_sort_sup_of_common _ cmin _ _ lcL lcR) as [hleL hleR].
  pose proof (hallowed := is_allowed_ind_elimination_sup _ _ _ allowedL allowedR).
  pose proof (cret := hupper U hU hleL hleR).
- destruct (raised_case_parts Σ wfΣ declared hret hc side hbr hU hleL hallowed) as [hretUL [sideUL hbrUL]].
- destruct (raised_case_parts Σ wfΣ declared hret' hc' side' hbr' hU hleR hallowed) as [hretUR [sideUR hbrUR]].
- pose proof (hTL := raised_case_typing Σ wfΣ declared hret hc side hbr hU hleL hallowed).
- pose proof (hTR := raised_case_typing Σ wfΣ declared hret' hc' side' hbr' hU hleR hallowed).
+ destruct (raised_case_parts Σ wfΣ cumulative declared hret hc side hbr hU hleL hallowed) as [hretUL [sideUL hbrUL]].
+ destruct (raised_case_parts Σ wfΣ cumulative declared hret' hc' side' hbr' hU hleR hallowed) as [hretUR [sideUR hbrUR]].
+ pose proof (hTL := raised_case_typing Σ wfΣ cumulative declared hret hc side hbr hU hleL hallowed).
+ pose proof (hTR := raised_case_typing Σ wfΣ cumulative declared hret' hc' side' hbr' hU hleR hallowed).
  assert (eU : compare_sort Σ Conv U U) by (cbn; reflexivity).
  (* the branches, under the raised predicates *)
  destruct (co.(obligation_branches) Γ ci md id (lift_predicate p0 U) (lift_predicate p1 U) c0 c1 brs0 brs1 _ _ rmd rid
@@ -180,10 +192,10 @@ Proof.
    (PCUICAnnotatedSpine.case_type_sorting (wfΣ := wfΣ) declared hret side hc)).
  pose proof (hcaseR := type_Case Σ Γ _ p1 c1 brs1 _ _ md id declared hret' hc' (case_side_conditions_c_of side') (case_branch_typing_c_of hbr')
    (PCUICAnnotatedSpine.case_type_sorting (wfΣ := wfΣ) declared hret' side' hc')).
- pose proof (up0 := conv_case_up typing Σ Γ  _ p0 c0 brs0 U _ hU hleL hTL hcaseL).
+ pose proof (up0 := conv_case_up typing Σ Γ  _ p0 c0 brs0 U _ cumulative hU hleL hTL hcaseL).
  pose proof (mid := conversion_retype wfΣ assembled hTL).
  pose proof (hTR2 := snd (conv_typing wfΣ _  _ _ _ mid)).
- pose proof (up1 := conv_case_up typing Σ Γ  _ p1 c1 brs1 U _ hU hleR hTR hcaseR).
+ pose proof (up1 := conv_case_up typing Σ Γ  _ p1 c1 brs1 U _ cumulative hU hleR hTR hcaseR).
  pose proof (up1' := conversion_retype wfΣ up1 hTR2).
  pose proof (hcl := typing_closed_context hcaseL).
  pose proof (all := conv_Trans typing Σ Γ  _ _ _ _ hcl (conv_Sym typing Σ Γ  _ _ _ up0)

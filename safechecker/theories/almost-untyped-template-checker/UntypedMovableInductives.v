@@ -10,7 +10,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormal
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import PCUICSafeConversionElChains PCUICSafeConversionNodeWalk
   TemplateConversion TemplateConversionPartial TemplateConversionTwoContexts.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCoreSize.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCoreSize PCUICNormalSyntax.
 From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedConversionGraph
   UntypedSource UntypedCompleteness UntypedMovableCompleteness UntypedMovableEntries.
 From Partial Require Import Util Partial PFix.
@@ -40,7 +40,7 @@ Lemma movable_ind_arguments_complete bound
  (ih : forall child, task_size child < bound -> @task_progress cf gc pc pst Σ declarations backend engine child)
  Γ ind u u' args args' md id v s s' n n'
  (declared : declared_inductive Σ ind md id)
- (variance : ind_var ind md id = Some v)
+ (variance : ind_type_variance ind md id = Some v)
  (typedL : Σ ⨾ Γ ⊢ tInd ind u args : tSort s)
  (typedR : Σ ⨾ Γ ⊢ tInd ind u' args' : tSort s')
  (left : C.deep_args Σ Γ args (List.rev (ind_telescope md id u)) n)
@@ -51,6 +51,7 @@ Lemma movable_ind_arguments_complete bound
    orec_returns body (Untyped.all_conv (trans_local Γ) (map trans args) (map trans args')) (Some answer) /\
    (∥ Chain Σ Γ (tInd ind u args) (tInd ind u' args') ∥ -> answer = true).
 Proof.
+ destruct (ind_type_variance_some _ _ _ _ variance) as [cumulative _].
  assert (telescope : forall w, List.rev (ind_telescope md id w) =
    subst_telescope [] 0 (ind_declared_telescope md id)@[w]).
  { intro w. rw PCUICCtxInst.subst_telescope_empty.
@@ -58,12 +59,12 @@ Proof.
  destruct (NW.deep_args_transport _ _ _ _ _ (telescope u) left) as [left' _].
  destruct (NW.deep_args_transport _ _ _ _ _ (telescope u') right) as [right' _].
  assert (mov : movable_tel [] (ind_declared_telescope md id) = true).
- { apply (ind_movable_tel ind). exact (PCUICChainCollapse.ind_var_movable _ _ _ _ variance).1. }
+ { apply (ind_movable_tel ind). exact (PCUICChainCollapse.ind_type_variance_movable _ _ _ _ variance).1. }
  assert (inv : NW.walk_inv (Σ := Σ) Γ [] [] []).
  { intros j l e. destruct j; discriminate e. }
  destruct (movable_arguments_walk wfΣ hInj hNorm hComparison bound Γ u u'
    (fun pre σ σ' d tel f g nf nA nf' nA' normalL normalR hm movable invariant lower =>
-     untyped_movable_entry wfΣ hInj hHeads hNorm hComparison bound ih
+     untyped_movable_entry wfΣ hInj hHeads hNorm hComparison cumulative bound ih
        Γ pre σ σ' u u' d tel f g nf nA nf' nA' hm movable invariant normalL normalR lower)
    (ind_declared_telescope md id) [] [] [] args args' n n' mov inv left' right' bounds)
    as [answer [run complete]].

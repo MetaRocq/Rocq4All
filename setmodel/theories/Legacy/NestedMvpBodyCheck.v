@@ -489,7 +489,8 @@ Let Σ : global_env_ext := (Σ0, md.(ind_universes)).
 Let mt := mvp_compile D kn target md.
 Let o := #|mvp_originals D kn target md|.
 
-Context {hup : mvp_up_sound (global_constraints Σ0)}.
+Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true}.
 Context {hpxs : mvp_px_sound hxf}.
 Context (wfp : wf (positivity_criterion := pcuic_positivity_criterion) Σ0)
   (acc : accepts_production_positivity pc).
@@ -540,7 +541,7 @@ Lemma mvp_copy_arity_wf k cmd b0 bc : In k (mvp_keys D kn target md) -> mvp_cont
   wf_local Σ (nested_binders_context (mvp_params md ++ mvp_key_caps D kn target md k ++ mvp_copy_indices k bc)).
 Proof.
   intros hk hcm hb hc.
-  exact (@mvp_copy_arity_wf_caps _ ft _ cf gc _ mvp_pst gcc Σ0 kn target md hup hpxs wfΣ0 hud fkn onI hsrc hpa hord hcopy hs2 k cmd b0 bc hk hcm hb hc).
+  exact (@mvp_copy_arity_wf_caps _ ft _ cf gc _ mvp_pst gcc Σ0 kn target md hup cumulative hpxs wfΣ0 hud fkn onI hsrc hpa hord hcopy hs2 k cmd b0 bc hk hcm hb hc).
 Qed.
 
 Lemma mvp_copy_arity_check k cmd b0 bc : In k (mvp_keys D kn target md) -> mvp_container D k = Some cmd ->
@@ -552,7 +553,7 @@ Proof.
   have hmono := mvp_key_consistent Σ0 kn target md wfΣ0 onI hsrc k cmd hk hcm.
   have ob := Alli_nth_error _ _ _ _ _ _ (onInductives (@copy_onI cf gc _ mvp_pst gcc Σ0 wfΣ0 k cmd hcm)) hb.
   split.
-  - apply (nested_declaration_arity_typed Σ wfp); [|exact (@mvp_copy_sort_wf _ ft _ cf gc _ mvp_pst gcc Σ0 kn target md hup hpxs wfΣ0 hud fkn onI hsrc hord hcopy hs2 k cmd b0 bc hk hcm hb)].
+  - apply (nested_declaration_arity_typed Σ wfp); [|exact (@mvp_copy_sort_wf _ ft _ cf gc _ mvp_pst gcc Σ0 kn target md hup cumulative hpxs wfΣ0 hud fkn onI hsrc hord hcopy hs2 k cmd b0 bc hk hcm hb)].
     cbn. apply (mvp_copy_arity_wf k cmd b0 bc hk hcm hb).
     exact (mvp_copy_indices_wb_spec _ _ _ D k cmd (proj1 (proj2 (proj2 (proj2 (proj2 (proj2 (proj1 (mvp_copy_capb_spec D kn target md hcopy) k cmd hk hcm))))))) b0 bc hb).
   - have hr' := ind_relevance_compat ob. cbn [mvp_copy_body nbv_sort nbv_relevance].
@@ -621,7 +622,7 @@ Proof.
   - exact (All_nth_error _ _ _ _ _ (mvp_compile_parameters D kn target md) hr).
   - apply forall_nth_error_All. intros j c hj. cbn in hj. rw nth_error_map in hj.
     destruct (nth_error b.(ind_ctors) j) as [c'|] eqn:hc; [|discriminate]. injection hj as <-.
-    exact (mvp_original_ncc_typed (guard_transport_all := guard_transport_all) Σ0 kn target md wfΣ0 hud fkn ftg ne onI hsrc hblk hpa hidxc mvp_target_arities_wf_pc hord hsorts
+    exact (mvp_original_ncc_typed (cumulative := cumulative) (guard_transport_all := guard_transport_all) Σ0 kn target md wfΣ0 hud fkn ftg ne onI hsrc hblk hpa hidxc mvp_target_arities_wf_pc hord hsorts
       hcopy (proj1 (andb_prop _ _ hcv)) hdeps i b j c' hb hc).
   - cbn [mvp_original_body nbv_constructors nbv_sort nbv_elimination].
     apply (mvp_check_ind_sorts_gen Σ Σ _ _ _ _ _ _ _ _ _ hnp hnp (ind_sorts ob)).
@@ -638,7 +639,7 @@ Proof.
     destruct (nth_error b.(ind_ctors) j) as [c'|] eqn:hc; [|discriminate]. injection hj as <-.
     have hpl : #|mvp_params md| = #|md.(ind_params)| by rw /mvp_params List.length_rev length_map.
     rw (mvp_original_indices_eq i b hb) mvp_params_context // hpl.
-    exact (mvp_original_ncc_indices (guard_transport_all := guard_transport_all) Σ0 kn target md wfΣ0 hud fkn ftg ne onI hsrc hblk hpa hidxc mvp_target_arities_wf_pc hord hsorts
+    exact (mvp_original_ncc_indices (cumulative := cumulative) (guard_transport_all := guard_transport_all) Σ0 kn target md wfΣ0 hud fkn ftg ne onI hsrc hblk hpa hidxc mvp_target_arities_wf_pc hord hsorts
       hcopy (proj1 (andb_prop _ _ hcv)) hdeps i b j c' hb hc).
 Qed.
 Lemma mvp_copy_body_check k cmd b0 bc : In k (mvp_keys D kn target md) -> mvp_container D k = Some cmd ->
@@ -660,14 +661,14 @@ Proof.
     exact (proj1 (forallb_forall _ _) h d (proj2 (in_rev _ _) hd)). }
   have ob := Alli_nth_error _ _ _ _ _ _ (onInductives (@copy_onI cf gc _ mvp_pst gcc Σ0 wfΣ0 k cmd hcm)) hb.
   apply (nested_mvp_body_check_of Σ kn target md.(ind_universes) (mvp_params md) _ _ r _ hr).
-  - apply (nested_declaration_arity_typed Σ wfp); [|exact (@mvp_copy_sort_wf _ ft _ cf gc _ mvp_pst gcc Σ0 kn target md hup hpxs wfΣ0 hud fkn onI hsrc hord hcopy hs2 k cmd b0 bc hk hcm hb)].
+  - apply (nested_declaration_arity_typed Σ wfp); [|exact (@mvp_copy_sort_wf _ ft _ cf gc _ mvp_pst gcc Σ0 kn target md hup cumulative hpxs wfΣ0 hud fkn onI hsrc hord hcopy hs2 k cmd b0 bc hk hcm hb)].
     cbn. apply (mvp_copy_arity_wf k cmd b0 bc hk hcm hb).
     exact (mvp_copy_indices_wb_spec _ _ _ D k cmd (proj1 (proj2 (proj2 (proj2 (proj2 (proj2 (proj1 (mvp_copy_capb_spec D kn target md hcopy) k cmd hk hcm))))))) b0 bc hb).
   - exact (All_nth_error _ _ _ _ _ (mvp_compile_valid D kn target md ne hsrc hfo hcv hidxc) hr).
   - exact (All_nth_error _ _ _ _ _ (mvp_compile_parameters D kn target md) hr).
   - apply forall_nth_error_All. intros j c hj. cbn in hj. rw nth_error_map in hj.
     destruct (nth_error bc.(ind_ctors) j) as [c'|] eqn:hc; [|discriminate]. injection hj as <-.
-    exact (mvp_copy_ncc_typed (guard_transport_all := guard_transport_all) Σ0 kn target md wfΣ0 hud fkn ftg onI hsrc hblk hpa hidxc mvp_target_arities_wf_pc hord
+    exact (mvp_copy_ncc_typed (cumulative := cumulative) (guard_transport_all := guard_transport_all) Σ0 kn target md wfΣ0 hud fkn ftg onI hsrc hblk hpa hidxc mvp_target_arities_wf_pc hord
       hcopy hs2 k cmd b0 bc j c' hk hcm hb hc).
   - cbn [mvp_copy_body nbv_constructors nbv_sort nbv_elimination].
     have wk : wf_ext_wk (positivity_criterion := pcuic_positivity_criterion) (Σ0, cmd.(ind_universes)).
@@ -727,7 +728,7 @@ Proof.
     move: hr'. now destruct (ind_sort bc).
   - apply forall_nth_error_All. intros j c hj. cbn in hj. rw nth_error_map in hj.
     destruct (nth_error bc.(ind_ctors) j) as [c'|] eqn:hc; [|discriminate]. injection hj as <-.
-    exact (mvp_copy_ncc_indices (guard_transport_all := guard_transport_all) Σ0 kn target md wfΣ0 hud fkn ftg onI hsrc hblk hpa hidxc mvp_target_arities_wf_pc hord
+    exact (mvp_copy_ncc_indices (cumulative := cumulative) (guard_transport_all := guard_transport_all) Σ0 kn target md wfΣ0 hud fkn ftg onI hsrc hblk hpa hidxc mvp_target_arities_wf_pc hord
       hcopy hs2 k cmd b0 bc j c' hk hcm hb hc).
 Qed.
 Lemma mvp_bodies_check : Alli (nested_body_check Σ kn target mt o (mvp_params md)) 0
@@ -786,7 +787,8 @@ Theorem mvp_compiled_target_environment_gen {cf : checker_flags} {gc : GuardChec
     PCUICInductiveRenaming.rename_inductives_agree F source target ->
     NestedInductiveRenamingTyping.guard_rename_stable F source target}
   {pc : PositivityCriterion} {pst : PositivityStable} {wd : bool}
-  univs retro rest kn target md {hup : mvp_up_sound univs.2} {hpxs : mvp_px_sound hxf} :
+  univs retro rest kn target md {hup : mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true} {hpxs : mvp_px_sound hxf} :
   let Σ0 := mk_global_env univs rest retro in
   let mt := mvp_compile rest kn target md in
   wf (positivity_criterion := pcuic_positivity_criterion) Σ0 -> accepts_production_positivity pc ->
@@ -817,7 +819,8 @@ Theorem mvp_compiled_target_environment {cf : checker_flags} {gc : GuardChecker}
   {guard_transport_all : forall F source target,
     PCUICInductiveRenaming.rename_inductives_agree F source target ->
     NestedInductiveRenamingTyping.guard_rename_stable F source target} {wd : bool}
-  univs retro rest kn target md {hup : mvp_up_sound univs.2} {hpxs : mvp_px_sound hxf} :
+  univs retro rest kn target md {hup : mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true} {hpxs : mvp_px_sound hxf} :
   let Σ0 := mk_global_env univs rest retro in
   let mt := mvp_compile rest kn target md in
   wf Σ0 -> on_udecl univs md.(ind_universes) ->
@@ -834,7 +837,7 @@ Theorem mvp_compiled_target_environment {cf : checker_flags} {gc : GuardChecker}
    forall sel, iblock_shape mt sel).
 Proof.
   intros Σ0 mt wfΣ0 hud fkn ftg ne onI hsrc hblk hpa hidx hfo hcv hord hsorts hcopy hdeps hs2.
-  exact (mvp_compiled_target_environment_gen (guard_transport_all := guard_transport_all) (pst := PCUICWeakeningEnvTyp.comparison_positivity_stable (gcc := gcc))
+  exact (mvp_compiled_target_environment_gen (cumulative := cumulative) (guard_transport_all := guard_transport_all) (pst := PCUICWeakeningEnvTyp.comparison_positivity_stable (gcc := gcc))
     univs retro rest kn target md wfΣ0 (fun _ _ _ h => h) hud fkn ftg ne onI hsrc hblk hpa hidx hfo hcv hord hsorts hcopy hdeps hs2).
 Qed.
 
@@ -846,7 +849,7 @@ Module MvpCompiledTargetModel (Import Z : IZFU) (Import C : ChoiceOp Z).
 Module Import T := NestedSupportedTarget.NestedSupportedTargetModel Z C.
 
 Theorem mvp_compiled_target_model {cf : checker_flags} {orc : mvp_orc} {wd : bool} univs retro rest kn target md
-  {hup : mvp_up_sound univs.2} :
+  {hup : mvp_up_sound univs.2} {cumulative : use_cumulativity = true} :
   let Σ0 := mk_global_env univs rest retro in
   let mt := mvp_compile rest kn target md in
   wf Σ0 -> env_model Σ0 -> on_udecl univs md.(ind_universes) ->
@@ -868,7 +871,7 @@ Proof.
     (mvp_originals (hxf:=mvp_hx_off) rest kn target md) (mvp_copies (hxf:=mvp_hx_off) rest kn target md)); [exact wfΣ0|exact model|exact ftg|exact hud|..].
   - eapply (mvp_params_valid (hxf:=mvp_hx_off) (pc := pcuic_positivity_criterion) Σ0 kn target md wfΣ0 (fun _ _ _ h => h)); eassumption.
   - eapply mvp_params_typed; eassumption.
-  - eapply (mvp_bodies_check (guard_transport_all := NestedInductiveRenamingTyping.structural_guard_rename_stable) (hxf:=mvp_hx_off) (gcc := structural_guard_checker_correct)
+  - eapply (mvp_bodies_check (cumulative := cumulative) (guard_transport_all := NestedInductiveRenamingTyping.structural_guard_rename_stable) (hxf:=mvp_hx_off) (gcc := structural_guard_checker_correct)
       (mvp_pst := PCUICWeakeningEnvTyp.comparison_positivity_stable (gcc := structural_guard_checker_correct))
       Σ0 kn target md wfΣ0 (fun _ _ _ h => h)); eassumption.
   - exact (mvp_compile_itargetb rest kn target md hsrc hdeps hfo hcopy).

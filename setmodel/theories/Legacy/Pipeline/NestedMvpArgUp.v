@@ -133,7 +133,8 @@ Let Σ : global_env_ext := (Σ0, univs).
 Context (cps : list nested_body_view).
 Let mt := nested_declaration_block target univs (mvp_params md) (mvp_originals Σ0.(declarations) kn target md) cps.
 Let Σt := arities_env Σ target mt.
-Context {hup : mvp_up_sound (global_constraints Σ0)}.
+Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true}.
 Context {hpxs : mvp_px_sound hxf}.
 Context (wfΣ0 : wf Σ0) (hud : on_udecl Σ0.(universes) univs)
   (fkn : fresh_global kn Σ0.(declarations)) (ftg : fresh_global target Σ0.(declarations))
@@ -173,7 +174,7 @@ Lemma copy_arg_tgt_mt_n4 (wfΣt : wf Σt.1) a p : copy_ptype_ok Σ0 kn target md
   mvp_arg_capb_mt ue D target md mt0 kc ui a p = true ->
   closedn 0 (p.(decl_type)@[ui]) × Σt ;;; md.(ind_params) ,,, Γc |- a : p.(decl_type)@[ui].
 Proof.
-  exact (copy_arg_tgt_g (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ue hue k' cmd' kc mt0 hmt0
+  exact (copy_arg_tgt_g (cumulative := cumulative) (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ue hue k' cmd' kc mt0 hmt0
     copy_n4_twin_args wfΣt a p).
 Qed.
 
@@ -187,7 +188,7 @@ Lemma copy_arg_tgt_upg (wfΣt : wf Σt.1) a p : copy_ptype_ok Σ0 kn target md (
   closedn 0 (p.(decl_type)@[ui]) × Σt ;;; md.(ind_params) ,,, Γc |- a : p.(decl_type)@[ui].
 Proof.
   intros hp h. destruct (mvp_upg_arg_mb_inv _ _ _ _ _ _ _ _ _ h) as (s' & s0 & x & hT & hu & hc0 & hx).
-  destruct (copy_upc_typed Σ0 kn target md cps ue hue (md.(ind_params) ,,, Γc) a s' s0 x hu (hp.2.1 _ hT)) as [hw0 hty].
+  destruct (copy_upc_typed (cumulative := cumulative) Σ0 kn target md cps ue hue (md.(ind_params) ,,, Γc) a s' s0 x hu (hp.2.1 _ hT)) as [hw0 hty].
   rw hT. split; [reflexivity|]. apply hty.
   have hp0 : copy_ptype_ok Σ0 kn target md ((vass p.(decl_name) p.(decl_sort) (tSort s0)).(decl_type)@[ui]).
   { cbn [decl_type vass]. rw (PCUICUnivSubst.closedu_subst_instance ui _ hc0).
@@ -217,7 +218,7 @@ Proof.
   induction args as [|a args IH]; intros [|p ps] prev safe Δ hs h; cbn in h; try discriminate.
   - exact hs.
   - move/andP: h => [/andP [/andP [/andP [hass hT] _] ha] hrest].
-    destruct (copy_dtype_ok Σ0 kn target md wfΣ0 fkn ftg ue hue _ _ hT) as [hcu hpt].
+    destruct (copy_dtype_ok (cumulative := cumulative) Σ0 kn target md wfΣ0 fkn ftg ue hue _ _ hT) as [hcu hpt].
     have hpt' : copy_ptype_ok Σ0 kn target md ((mvp_inst_decl ui prev p).(decl_type)@[ui])
       by rw (PCUICUnivSubst.closedu_subst_instance ui _ hcu); exact hpt.
     destruct (copy_arg_tgt_n4_g wfΣt a _ hpt' ha) as [_ hta].

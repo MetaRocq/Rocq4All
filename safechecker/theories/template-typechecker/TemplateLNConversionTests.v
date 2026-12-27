@@ -1737,6 +1737,8 @@ Ltac ln_case_fixture :=
         unfold direct_check_let; ln_case_fixture
     | |- direct_check_lambda _ _ _ _ _ _ _ _ _ ↦ _ =>
         unfold direct_check_lambda; ln_case_fixture
+    | |- infer_template_backend_types_conversion _ _ _ _ _ ↦ _ =>
+        unfold infer_template_backend_types_conversion; ln_case_fixture
     | |- @infer_template_backend_conversion ?ds ?universes ?backend ?ctx ?left ?right ↦ ?result =>
         change (@UntypedNativeBytes.native_opaque_conversion ds universes backend ctx left right ↦ result);
         test_opaque_delta_step
@@ -1755,13 +1757,18 @@ Ltac ln_case_fixture :=
           rewrite equation; clear equation
         end;
         unfold template_cumul_policy_with;
+        lazymatch goal with
+        | |- (if ?use_lifts then _ else _) ↦ _ =>
+          let mode := eval vm_compute in use_lifts in
+          change use_lifts with mode; cbv iota
+        end;
         first [apply hasdef_ret
         | refine (proj1 (computational_pfix_graph_iff _ _ _) _);
           unfold graph; apply orec_returns_graph;
           cbn [template_cumul_policy_step];
           eapply orec_returns_bind;
           [ refine (TemplateConversionTwoContextsInferredTotal.o_lift_returns _ _ _ _);
-            unfold template_cumul_conv, direct_cumul_run; ln_case_fixture
+            unfold template_cumul_conv; cbn [direct_cumul_run]; ln_case_fixture
           | cbv beta iota; constructor ]]
     | |- context [template_inductive ?ds ?ind] =>
         let found := eval vm_compute in (template_inductive ds ind) in

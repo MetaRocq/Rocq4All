@@ -381,16 +381,17 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   {gcc : GuardCheckerCorrect} {orc : mvp_orc}.
 Context (Σ : global_env_ext) (wfΣ : wf Σ) (D : global_declarations)
   (hlk : forall k, lookup_global D k = lookup_env Σ.1 k)
-  {hup : mvp_up_sound (global_constraints Σ.1)}.
+  {hup : mvp_up_sound (global_constraints Σ.1)}
+  {cumulative : use_cumulativity = true}.
 
 Lemma mvp_xo_cvy_sound : mvp_cv_sound Σ (mvp_xo_cvy D).
-Proof. exact (NestedMvpConvD.mvp_cv_d2_sound (hup := hup) (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) D). Qed.
+Proof. exact (NestedMvpConvD.mvp_cv_d2_sound (cumulative := cumulative) (hup := hup) (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) D). Qed.
 
 Lemma mvp_xo_cvu_sound : mvp_cv_sound Σ (mvp_xo_cvu D).
 Proof.
   intros Γ s T B h. rw /mvp_xo_cvu in h. destruct (mvp_cv_d2 _ _ D Γ s T B) eqn:e.
-  - exact (NestedMvpConvD.mvp_cv_d2_sound (hup := hup) (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) D Γ s T B e).
-  - exact (NestedMvpConvD.mvp_cv_d2u_sound (hup := hup) (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) D Γ s T B h).
+  - exact (NestedMvpConvD.mvp_cv_d2_sound (cumulative := cumulative) (hup := hup) (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) D Γ s T B e).
+  - exact (NestedMvpConvD.mvp_cv_d2u_sound (cumulative := cumulative) (hup := hup) (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) D Γ s T B h).
 Qed.
 
 Lemma mvp_xoko_c_typed cvy (hcvy : mvp_cv_sound Σ cvy) ue (hue : mvp_ue_ok ue (global_ext_levels Σ)) doms x A : mvp_xoko_c D cvy ue doms x A = true ->
@@ -410,22 +411,22 @@ Proof.
   have hcvs : mvp_cv_sound Σ cv.
   { rw /cv. destruct b.
     - exact hcvy.
-    - exact (mvp_cv_ext_sound (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) D). }
+    - exact (mvp_cv_ext_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) D). }
   have hw : wf_local Σ Γ0.
-  { rw -(app_context_nil_l Γ0). refine (mvp_ctx_check_cv_sound (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) _ hcvs [] Γ0 hctx localenv_nil _).
+  { rw -(app_context_nil_l Γ0). refine (mvp_ctx_check_cv_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) _ hcvs [] Γ0 hctx localenv_nil _).
     apply forallb_forall. intros d hd.
     apply (mvp_levels_xb_wf Σ L _ hL).
     have hin : In d.(decl_type) (skipn n doms) by rw -em; exact (in_map decl_type _ _ hd).
     exact (proj1 (forallb_forall _ _) hlv _ hin). }
   have tA : Σ ;;; Γ0 |- A : tSort s.
-  { exact (mvp_infer_cv_sound (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) _ hcvs
+  { exact (mvp_infer_cv_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) _ hcvs
       A Γ0 _ hinf hw (mvp_levels_xb_wf Σ L _ hL hlvA)). }
   have tx : Σ ;;; Γ0 |- x0 : A.
   { move: hck. rw /mvp_check_cvi.
     destruct (mvp_infer_cv (lookup_global D) mvp_poly_inst cv Γ0 x0) as [T0|] eqn:ha; [|discriminate].
     intros hc.
     have ta : Σ ;;; Γ0 |- x0 : T0.
-    { exact (mvp_infer_cv_sound (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) _ hcvs
+    { exact (mvp_infer_cv_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) _ hcvs
         x0 _ _ ha hw (mvp_levels_xb_wf Σ L _ hL hlvx)). }
     exact (mvp_cmp_cv_sound Σ _ hcvs _ s x0 T0 A hc hw ta tA). }
   have tl : forall B, In B (skipn n doms) -> { s : sort & Σ ;;; [] |- B : tSort s }.
@@ -435,8 +436,8 @@ Proof.
       [|exfalso; destruct hex as [? es]; discriminate es].
     destruct T; try (exfalso; destruct hex as [? es]; discriminate es).
     eexists.
-    exact (mvp_infer_cv_sound (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) _
-      (mvp_cv_ext_sound (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) D)
+    exact (mvp_infer_cv_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) _
+      (mvp_cv_ext_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) D)
       B [] _ eB localenv_nil (mvp_levels_xb_wf Σ L _ hL (proj1 (forallb_forall _ _) hlv _ hB))). }
   repeat split; try assumption. exists s. exact tA.
 Qed.
@@ -469,22 +470,22 @@ Proof.
   have hcvs : mvp_cv_sound Σ cv.
   { rw /cv. destruct b.
     - exact hcvy.
-    - exact (mvp_cv_ext_sound (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) D). }
+    - exact (mvp_cv_ext_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) D). }
   have hw : wf_local Σ Γ0.
-  { rw -(app_context_nil_l Γ0). refine (mvp_ctx_check_cv_sound (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) _ hcvs [] Γ0 hctx localenv_nil _).
+  { rw -(app_context_nil_l Γ0). refine (mvp_ctx_check_cv_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) _ hcvs [] Γ0 hctx localenv_nil _).
     apply forallb_forall. intros d hd.
     apply (mvp_levels_wbx_wf Σ p L _ hp hL).
     have hin : In d.(decl_type) (skipn n doms) by rw -em; exact (in_map decl_type _ _ hd).
     exact (proj1 (forallb_forall _ _) hlv _ hin). }
   have tA : Σ ;;; Γ0 |- A : tSort s.
-  { exact (mvp_infer_cv_sound (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) _ hcvs
+  { exact (mvp_infer_cv_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) _ hcvs
       A Γ0 _ hinf hw (mvp_levels_wbx_wf Σ p L _ hp hL hlvA)). }
   have tx : Σ ;;; Γ0 |- x0 : A.
   { move: hck. rw /mvp_check_cvi.
     destruct (mvp_infer_cv (lookup_global D) mvp_poly_inst cv Γ0 x0) as [T0|] eqn:ha; [|discriminate].
     intros hc.
     have ta : Σ ;;; Γ0 |- x0 : T0.
-    { exact (mvp_infer_cv_sound (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) _ hcvs
+    { exact (mvp_infer_cv_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) _ hcvs
         x0 _ _ ha hw (mvp_levels_wbx_wf Σ p L _ hp hL hlvx)). }
     exact (mvp_cmp_cv_sound Σ _ hcvs _ s x0 T0 A hc hw ta tA). }
   have tl : forall B, In B (skipn n doms) -> { s : sort & Σ ;;; [] |- B : tSort s }.
@@ -494,8 +495,8 @@ Proof.
       [|exfalso; destruct hex as [? es]; discriminate es].
     destruct T; try (exfalso; destruct hex as [? es]; discriminate es).
     eexists.
-    exact (mvp_infer_cv_sound (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) _
-      (mvp_cv_ext_sound (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) D)
+    exact (mvp_infer_cv_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) _
+      (mvp_cv_ext_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) D)
       B [] _ eB localenv_nil (mvp_levels_wbx_wf Σ p L _ hp hL (proj1 (forallb_forall _ _) hlv _ hB))). }
   repeat split; try assumption. exists s. exact tA.
 Qed.

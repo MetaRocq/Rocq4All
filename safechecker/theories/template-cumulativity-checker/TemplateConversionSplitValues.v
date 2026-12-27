@@ -436,12 +436,12 @@ Proof.
    pose proof (case_return (sq wfΣ) declared typedL) as [returnL].
    pose proof (case_return (sq wfΣ) declared typedR) as [returnR].
    exact (sq (context_conversion_typing (wfΣ := wfΣ) predicates (typing_wf_local returnL) returnR)). }
- pose (raised := case_raised_returns_of_chain (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) chained (case_return (sq wfΣ) declared typedL) returnRmoved).
- pose (returns := fst raised). pose (raised_common := snd raised).
+ pose (returns := case_return_comparison (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
+   chained (case_return (sq wfΣ) declared typedL) returnRmoved).
  assert (branchesBound : csize branchesL + csize branchesR <= comparison_forest_size evidence.1).
  { change (csize branchesL < csize left) in sizeBranchesL. change (csize branchesR < csize right) in sizeBranchesR. lia. }
  destruct (template_split_case_branches_agreement wfΣ hInj hNorm hComparison declarations Γ Δ contexts ci md id
-   p p' c c' brs brs' A B instances typedL typedR own declared typedIndices returns raised_common rawmd rawid block one
+   p p' c c' brs brs' A B instances typedL typedR own declared typedIndices returns rawmd rawid block one
    evidence earlier_values brs brs' 0 id.(ind_ctors) nbranches mbranches branchesL branchesR
    (case_branches_declared declared (case_right_branches (sq wfΣ) eq_refl declared typedL))
    (case_right_branches (sq wfΣ) eq_refl declared typedR)
@@ -450,8 +450,8 @@ Proof.
  exists answer. split.
  - apply prefix. apply template_backend_and_true; [apply template_backend_compare; exact retGraph|exact branchesGraph].
  - split.
-   + intro yes. pose proof (converted := case_raised_conversion (sq wfΣ) instances declared typedL typedR
-       typedIndices scrutinees returns raised_common (proj1 branchesCorrect yes)).
+   + intro yes. pose proof (converted := case_conversion_from_comparison (sq wfΣ) instances declared typedL typedR
+       typedIndices scrutinees returns (proj1 branchesCorrect yes)).
      exact (template_split_conversion_heterogeneous wfΣ _ _ _ A converted).
    + intros no agreement.
      pose proof (case_branches_of_agreement eq_refl agreement) as converted.
@@ -2591,8 +2591,9 @@ Proof.
  - exfalso. cbn [PCUICChainCollapse.lift_core] in core.
    apply (f_equal PCUICSize.size) in core. cbn [PCUICSize.size] in core. lia.
  - (* two nodes of a movable block: a movable block is never an eta record *)
-   match goal with h : ind_var _ _ _ = Some _ |- _ =>
-     destruct (PCUICChainCollapse.ind_var_movable _ _ _ _ h) as [movable _] end.
+   match goal with h : PCUICNormalSyntax.ind_type_variance _ _ _ = Some _ |- _ =>
+     destruct (PCUICChainCollapse.ind_var_movable _ _ _ _
+       (PCUICNormalSyntax.ind_type_variance_some _ _ _ _ h).2) as [movable _] end.
    assert (record : eta_record idecl = false).
    { unfold ind_movable in movable. destruct (eta_record idecl); [discriminate movable|reflexivity]. }
    match goal with l : PCUICNormalInjectivity.lift_pair _ _ _ _ |- _ => depelim l end.

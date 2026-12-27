@@ -40,7 +40,8 @@ Proof.
 Qed.
 
 Theorem mvp_mutualize_wf_nested {pc : PositivityCriterion} {pst : PositivityStable}
-  univs retro rest kn md {hup : mvp_up_sound univs.2} {hpxs : mvp_px_sound hxf} :
+  univs retro rest kn md {hup : mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true} {hpxs : mvp_px_sound hxf} :
   let d' := mvp_env' rest in
   let md' := mvp_rename_mib (mvp_rho_of rest) md in
   let tg := mvp_target_name d' kn in
@@ -68,7 +69,7 @@ Proof.
   have ne : kn <> tg by (intros e; exact (mvp_target_name_neq d' kn (eq_sym e))).
   rw /mvp_mu_block /mvp_rho_of /mvp_env' /= (mvp_mu_step_nested _ _ kn md hnp) /= mvp_rho_hit.
   split; [reflexivity|].
-  exact (mvp_compiled_target_environment_gen (guard_transport_all := NestedInductiveRenamingTyping.structural_guard_rename_stable) (gcc := structural_guard_checker_correct) (pst := pst) (wd := true)
+  exact (mvp_compiled_target_environment_gen (cumulative := cumulative) (guard_transport_all := NestedInductiveRenamingTyping.structural_guard_rename_stable) (gcc := structural_guard_checker_correct) (pst := pst) (wd := true)
     univs retro d' kn tg md' wfr acc hud fkn ftg ne onI hsrc hblk hpa hidx hfo hcv hord hsorts hcopy hdeps hs2).
 Qed.
 
@@ -116,7 +117,8 @@ Qed.
 Section Wf.
 Context {orc : mvp_orc} {ft : mvp_ftab} {hxf : mvp_hxf} {cf : checker_flags}.
 
-Theorem mvp_mutualize_wf_nested_tp univs retro rest kn md {hup : mvp_up_sound univs.2} {hpxs : mvp_px_sound hxf} :
+Theorem mvp_mutualize_wf_nested_tp univs retro rest kn md {hup : mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true} {hpxs : mvp_px_sound hxf} :
   let d' := mvp_env' rest in
   let md' := mvp_rename_mib (mvp_rho_of rest) md in
   let tg := mvp_target_name d' kn in
@@ -140,7 +142,7 @@ Theorem mvp_mutualize_wf_nested_tp univs retro rest kn md {hup : mvp_up_sound un
    (forall sel, iblock_shape (mvp_mu_block rest kn md) sel)).
 Proof.
   intros d' md' tg Σ0 hnp wfr hud fkn onI.
-  exact (mvp_mutualize_wf_nested (pc := mvp_true_pc) (pst := mvp_true_pc_stable) univs retro rest kn md
+  exact (mvp_mutualize_wf_nested (cumulative := cumulative) (pc := mvp_true_pc) (pst := mvp_true_pc_stable) univs retro rest kn md
     hnp wfr mvp_true_pc_accepts hud fkn onI).
 Qed.
 

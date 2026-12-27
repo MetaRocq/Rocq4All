@@ -457,7 +457,7 @@ Import TemplateConversionArgumentTypes TemplateConversionPositive TemplateConver
 Definition template_global_head_agree {cf : checker_flags} (Σ : global_env_ext) h g : Prop :=
  match h,g with
  | Ast.tInd i u, Ast.tInd j v =>
-     i = j /\ template_masked_compare (template_universes Σ) i u v = Some true
+     i = j /\ template_inductive_compare (template_universes Σ) i u v = Some true
  | Ast.tConstruct i k u, Ast.tConstruct j l v =>
      i = j /\ k = l /\ template_masked_compare (template_universes Σ) i u v = Some true
  | _,_ => False
@@ -496,11 +496,30 @@ Proof.
    apply normal_instance_eqb_spec, cmp_universe_instance_refl; intro z; reflexivity.
 Qed.
 
+Lemma template_inductive_compare_some ind u v :
+ exists answer, template_inductive_compare (template_universes Σ) ind u v = Some answer.
+Proof.
+ unfold template_inductive_compare.
+ change (template_use_cumulativity (template_universes Σ)) with (@use_cumulativity cf).
+ destruct use_cumulativity; [apply template_masked_compare_some|].
+ rw template_universes_instance_eqb. eexists. reflexivity.
+Qed.
+
+Lemma template_inductive_compare_refl ind u :
+ template_inductive_compare (template_universes Σ) ind u u = Some true.
+Proof.
+ unfold template_inductive_compare.
+ change (template_use_cumulativity (template_universes Σ)) with (@use_cumulativity cf).
+ destruct use_cumulativity; [apply template_masked_compare_refl|].
+ rw template_universes_instance_eqb. f_equal.
+ apply normal_instance_eqb_spec, cmp_universe_instance_refl. intro z. reflexivity.
+Qed.
+
 Lemma template_global_head_agree_refl h (global : template_global_head h = true) :
  template_global_head_agree Σ h h.
 Proof.
  destruct h; try discriminate global; cbn [template_global_head_agree];
-   repeat split; try reflexivity; apply template_masked_compare_refl.
+   repeat split; try reflexivity; [apply template_inductive_compare_refl|apply template_masked_compare_refl].
 Qed.
 
 End GlobalMetadata.

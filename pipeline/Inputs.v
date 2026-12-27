@@ -23,7 +23,7 @@ From MetaRocq.Export Require ExportJsonEnv ExportTests SortMonomorphisationTests
 From MetaRocq.Pipeline Require Import Driver.
 From MetaRocq.SafeChecker Require Import TemplateNestedKernelTests TemplateNatArithmeticSchedulingTests.
 From MetaRocq.UntypedSafeChecker Require UntypedOpaqueTests.
-From MetaRocq.SafeChecker Require TemplateConversionDeltaPreferenceTests.
+From MetaRocq.SafeChecker Require TemplateConversionDeltaPreferenceTests TemplateLNSealedKernel.
 Import ListNotations.
 Local Open Scope bs_scope.
 
@@ -607,6 +607,8 @@ Separate Extraction DeclarationIndexExtract.indexed_positivity_rank
   TemplateStaged.signature_no_variance TemplateStaged.staged_mask_completed
   streamed_main incremental_main incremental_verdict incremental_ln_verdict template_first_translate template_first_translation_program TemplateNestedExportPipeline.run_unified_main executable_template_guard executable_guard_for
   template_first_check template_first_check_with_guard
+  TemplateLNSealedKernel.run_template_ln_sealed_kernel_environment_with_flags
+  sprop_noncumulative_checker_flags prop_noncumulative_checker_flags
   ImportUnified.reprint ImportUnified.detect_dialect
   bisect explain back_of plain_report lean_report export_tests
   TemplateSyntaxSummary.syntax_summary TemplateSyntaxSummary.summary_check.

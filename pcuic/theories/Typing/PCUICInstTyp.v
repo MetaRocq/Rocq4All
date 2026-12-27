@@ -999,20 +999,20 @@ Proof.
     + exact (icum _ _ hΔ hσ (wf_local_closed_context (typing_wf_local ht))).
 
   (* T15-T17. the lift rules *)
-  - intros Γ A s s' hA ihA hws hle Δ σ hΔ hσ.
-    cbn. eapply type_Up; [exact (ihA _ _ hΔ hσ)|exact hws|exact hle].
-  - intros Γ t A s s' ht iht hA ihA hws hle Δ σ hΔ hσ.
-    cbn. eapply type_Raise; [exact (iht _ _ hΔ hσ)|exact (ihA _ _ hΔ hσ)|exact hws|exact hle].
-  - intros Γ t A s s' ht iht hA ihA hws hle Δ σ hΔ hσ.
-    eapply type_Lower; [exact (iht _ _ hΔ hσ)|exact (ihA _ _ hΔ hσ)|exact hws|exact hle].
+  - intros Γ A s s' cumulative hA ihA hws hle Δ σ hΔ hσ.
+    cbn. eapply type_Up; [exact cumulative|exact (ihA _ _ hΔ hσ)|exact hws|exact hle].
+  - intros Γ t A s s' cumulative ht iht hA ihA hws hle Δ σ hΔ hσ.
+    cbn. eapply type_Raise; [exact cumulative|exact (iht _ _ hΔ hσ)|exact (ihA _ _ hΔ hσ)|exact hws|exact hle].
+  - intros Γ t A s s' cumulative ht iht hA ihA hws hle Δ σ hΔ hσ.
+    eapply type_Lower; [exact cumulative|exact (iht _ _ hΔ hσ)|exact (ihA _ _ hΔ hσ)|exact hws|exact hle].
   (* T18. type_UpA *)
-  - intros Γ na sA sB A B s s' sT sU g wfΓ hg ihg hT ihT hc hrel hws hle hU ihU Δ σ hΔ hσ.
+  - intros Γ na sA sB A B s s' sT sU g cumulative wfΓ hg ihg hT ihT hc hrel hws hle hU ihU Δ σ hΔ hσ.
     have ihT' := ihT _ _ hΔ hσ. cbn [inst] in ihT'.
     have hc' : arity_concl (tProd na sA sB A B) = Some s := hc.
     have ihU' := ihU _ _ hΔ hσ. rw (inst_arity_up σ _ _ s' hc') in ihU'. cbn [inst] in ihU'.
     have ihg' := ihg _ _ hΔ hσ. cbn [inst] in ihg'.
     rw (inst_arity_up σ _ _ s' hc'). cbn [inst].
-    eapply type_UpA; [exact ihg'|exact ihT'|now apply inst_arity_concl
+    eapply type_UpA; [exact cumulative|exact ihg'|exact ihT'|now apply inst_arity_concl
       |exact (inst_arity_relevant σ (tProd na sA sB A B) hrel)|exact hws|exact hle|exact ihU'].
 
   (* ---------------------------------------------------------------- *)
@@ -1655,47 +1655,47 @@ Proof.
       rw !inst_record_eta in ic. exact ic.
 
   (* C31-C36. the lift rules *)
-  - intros Γ  t u A s s' c ic hA ihA hws hle Δ σ hΔ hσ hΓ.
-    cbn. eapply conv_Raise; [exact (ic _ _ hΔ hσ hΓ)|exact (ihA _ _ hΔ hσ)|exact hws|exact hle].
-  - intros Γ  t u A s s' c ic hA ihA hws hle Δ σ hΔ hσ hΓ.
-    eapply conv_Lower; [exact (ic _ _ hΔ hσ hΓ)|exact (ihA _ _ hΔ hσ)|exact hws|exact hle].
-  - intros Γ  A A' s s' t t' w1 w2 w3 w4 e1 e2 l1 l2 c ic Δ σ hΔ hσ hΓ.
+  - intros Γ  t u A s s' cumulative c ic hA ihA hws hle Δ σ hΔ hσ hΓ.
+    cbn. eapply conv_Raise; [exact cumulative|exact (ic _ _ hΔ hσ hΓ)|exact (ihA _ _ hΔ hσ)|exact hws|exact hle].
+  - intros Γ  t u A s s' cumulative c ic hA ihA hws hle Δ σ hΔ hσ hΓ.
+    eapply conv_Lower; [exact cumulative|exact (ic _ _ hΔ hσ hΓ)|exact (ihA _ _ hΔ hσ)|exact hws|exact hle].
+  - intros Γ  A A' s s' t t' cumulative w1 w2 w3 w4 e1 e2 l1 l2 c ic Δ σ hΔ hσ hΓ.
     cbn. eapply conv_Up; tea. exact (ic _ _ hΔ hσ hΓ).
-  - intros Γ  A s s' hA ihA hws hc Δ σ hΔ hσ hΓ.
+  - intros Γ  A s s' cumulative hA ihA hws hc Δ σ hΔ hσ hΓ.
     cbn. eapply conv_up_refl; tea. exact (ihA _ _ hΔ hσ).
-  - intros Γ  A s s' s'' hA ihA w1 w2 l1 l2 Δ σ hΔ hσ hΓ.
+  - intros Γ  A s s' s'' cumulative hA ihA w1 w2 l1 l2 Δ σ hΔ hσ hΓ.
     cbn. eapply conv_up_up; tea. exact (ihA _ _ hΔ hσ).
-  - intros Γ  na A B sA sB s' X hB ihB hws hle Δ σ hΔ hσ hΓ.
+  - intros Γ  na A B sA sB s' cumulative X hB ihB hws hle Δ σ hΔ hσ hΓ.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na A.[σ] sA))
       by exact (lt_inst (j := j_vass_s na A sA) X hΔ hσ).
     assert (wfext : wf_local Σ (Δ ,, vass na sA A.[σ]))
       by (constructor; [exact hΔ|exact HA]).
     cbn. rw !inst_up_Up. eapply conv_up_Prod; tea.
     eapply ihB; [exact wfext|now eapply well_subst_Up].
-  - intros Γ  na A B s1 s1' s2 X hB ihB hB' ihB' w1 w2 l Δ σ hΔ hσ hΓ.
+  - intros Γ  na A B s1 s1' s2 cumulative X hB ihB hB' ihB' w1 w2 l Δ σ hΔ hσ hΓ.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na A.[σ] s1))
       by exact (lt_inst (j := j_vass_s na A s1) X hΔ hσ).
-    pose proof (lift_typing_vass_up (Σ := Σ) HA w1 l) as HA'.
+    pose proof (lift_typing_vass_up (Σ := Σ) cumulative HA w1 l) as HA'.
     assert (wfext : wf_local Σ (Δ ,, vass na s1 A.[σ]))
       by (constructor; [exact hΔ|exact HA]).
     assert (wfext' : wf_local Σ (Δ ,, vass na s1' (tUp s1 s1' A.[σ])))
       by (constructor; [exact hΔ|exact HA']).
-    cbn. rw !inst_up_Up. eapply conv_up_dom; [exact HA| | |exact w1|exact w2|exact l].
+    cbn. rw !inst_up_Up. eapply conv_up_dom; [exact cumulative|exact HA| | |exact w1|exact w2|exact l].
     + eapply ihB; [exact wfext|now eapply well_subst_Up].
     + eapply ihB'; [exact wfext'|].
       change (tUp s1 s1' A.[σ]) with (tUp s1 s1' A).[σ].
       change (tUp s1 s1' A.[σ]) with (tUp s1 s1' A).[σ] in wfext'.
       now eapply well_subst_Up.
   (* C38. conv_case_up: instantiation commutes with [lift_predicate]. *)
-  - intros Γ  ci p c brs s' T hw hl ht iht hu ihu Δ σ hΔ hσ hΓ.
+  - intros Γ  ci p c brs s' T cumulative hw hl ht iht hu ihu Δ σ hΔ hσ hΓ.
     specialize (iht _ _ hΔ hσ). specialize (ihu _ _ hΔ hσ). cbn in iht, ihu |- *.
     change (inst_predicate σ (lift_predicate p s')) with (lift_predicate (inst_predicate σ p) s') in iht |- *.
-    eapply conv_case_up; [exact hw|exact hl|exact iht|exact ihu].
+    eapply conv_case_up; [exact cumulative|exact hw|exact hl|exact iht|exact ihu].
 
   (* C39-C40. the block type lift rules *)
-  - intros Γ  mfix mfix' idx T ht iht hu ihu hm Δ σ hΔ hσ hΓ.
+  - intros Γ  mfix mfix' idx T cumulative ht iht hu ihu hm Δ σ hΔ hσ hΓ.
     assert (hlen : #|mfix'| = #|mfix|) by (symmetry; exact (All2_length hm)).
-    cbn. eapply conv_fix_up; [exact (iht _ _ hΔ hσ)|exact (ihu _ _ hΔ hσ)|].
+    cbn. eapply conv_fix_up; [exact cumulative|exact (iht _ _ hΔ hσ)|exact (ihu _ _ hΔ hσ)|].
     unfold conv_mfixpoint_up in *. apply All2_map.
     eapply All2_impl; [exact hm|].
     cbn. intros d d' [[cty icty] [hbod [hrarg [hname hsort]]]].
@@ -1705,9 +1705,9 @@ Proof.
     * exact (unbox hrarg).
     * exact (unbox hname).
     * exact (unbox hsort).
-  - intros Γ  mfix mfix' idx T ht iht hu ihu hm Δ σ hΔ hσ hΓ.
+  - intros Γ  mfix mfix' idx T cumulative ht iht hu ihu hm Δ σ hΔ hσ hΓ.
     assert (hlen : #|mfix'| = #|mfix|) by (symmetry; exact (All2_length hm)).
-    cbn. eapply conv_cofix_up; [exact (iht _ _ hΔ hσ)|exact (ihu _ _ hΔ hσ)|].
+    cbn. eapply conv_cofix_up; [exact cumulative|exact (iht _ _ hΔ hσ)|exact (ihu _ _ hΔ hσ)|].
     unfold conv_mfixpoint_up in *. apply All2_map.
     eapply All2_impl; [exact hm|].
     cbn. intros d d' [[cty icty] [hbod [hrarg [hname hsort]]]].
@@ -1719,16 +1719,16 @@ Proof.
     * exact (unbox hsort).
 
   (* C41. conv_UpA *)
-  - intros Γ T T' s' t' g g' sU ht iht hu ihu cT icT hs cg icg Δ σ hΔ hσ hΓ.
+  - intros Γ T T' s' t' g g' sU cumulative ht iht hu ihu cT icT hs cg icg Δ σ hΔ hσ hΓ.
     destruct (typing_tUpA_arity ht) as [s hc].
     have iht' := iht _ _ hΔ hσ. rw (inst_arity_up σ _ _ s' hc) in iht'. cbn [inst] in iht'.
     have ihu' := ihu _ _ hΔ hσ. rw (inst_arity_up σ _ _ s' hc) in ihu'. cbn [inst] in ihu'.
     have icT' := icT _ _ hΔ hσ hΓ. cbn [inst] in icT'.
     have icg' := icg _ _ hΔ hσ hΓ.
     rw (inst_arity_up σ _ _ s' hc). cbn [inst].
-    eapply conv_UpA; [exact iht'|exact ihu'|exact icT'|exact hs|exact icg'].
+    eapply conv_UpA; [exact cumulative|exact iht'|exact ihu'|exact icT'|exact hs|exact icg'].
   (* C42. conv_upA_beta *)
-  - intros Γ na sA sB A B na' sA' sB' A' B' s s' g a X hB ihB ha iha hc hh ihh hr ihr Δ σ hΔ hσ hΓ.
+  - intros Γ na sA sB A B na' sA' sB' A' B' s s' g a cumulative X hB ihB ha iha hc hh ihh hr ihr Δ σ hΔ hσ hΓ.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na A.[σ] sA))
       by exact (lt_inst (j := j_vass_s na A sA) X hΔ hσ).
     assert (wfext : wf_local Σ (Δ ,, vass na sA A.[σ]))
@@ -1739,6 +1739,7 @@ Proof.
     have ihh' := ihh _ _ hΔ hσ. cbn [inst] in ihh'. rw ?inst_up_Up in ihh'.
     rw (inst_up_at σ _ _ s' _ hc0) !subst10_inst. cbn [inst]. rw !inst_up_Up.
     eapply conv_upA_beta.
+    + exact cumulative.
     + exact HA.
     + eapply ihB; [exact wfext|now eapply well_subst_Up].
     + exact (iha _ _ hΔ hσ).
@@ -1748,7 +1749,7 @@ Proof.
   (* C43. conv_up_Ind.  Both nodes are saturated, so the two walks are
      instantiated as in [type_Ind]; a substitution commutes with the lifts of
      [up_shape]. *)
-  - intros Γ i u u' args args' mdecl idecl v s' wfΓ hdecl hv hm cu cu' hcmp ha ha'
+  - intros Γ i u u' args args' mdecl idecl v s' cumulative wfΓ hdecl hv hm cu cu' hcmp ha ha'
       hsh hws hle heq Δ σ hΔ hσ hΓ.
     cbn. eapply conv_up_Ind; tea.
     + revert ha. rw /ind_telescope.

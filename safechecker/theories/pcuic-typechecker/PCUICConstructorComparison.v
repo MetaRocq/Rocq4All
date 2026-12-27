@@ -15,6 +15,8 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalComparisonSteps PCUICNormalComparisonInduction PCUICComputationalNormalSound
   PCUICConstructorObserver.
 From MetaRocq.SafeChecker Require Import PCUICConversionCongruence.
+From MetaRocq.PCUIC Require Import PCUICConversionChain PCUICAnnotatedCumulTyping.
+From MetaRocq.PCUIC.Conversion Require Import PCUICChainCollapse PCUICNormalSyntax PCUICNormalValueInjectivity.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 Local Transparent relevance_of_family.
@@ -24,6 +26,56 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   (wfΣ : ∥ wf Σ ∥) (hInj : ∥ DeepTypeCtorInjStatement Σ ∥) (hHeads : ∥ DeclarativeNeutralInjectivity Σ ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥).
+
+(** In strict mode a common assigned type also forces exact agreement of
+    the constructors' universe instances.  The shared comparison can then
+    walk the two argument spines at the same constructor telescope. *)
+Lemma constructor_common_parameters_noncumulative
+    {Γ ind k u v args args' A md id cd}
+    (declared : declared_constructor Σ (ind, k) md id cd)
+    (disabled : use_cumulativity = false)
+    (left : Σ ⨾ Γ ⊢ tConstruct ind k u args : A)
+    (right : Σ ⨾ Γ ⊢ tConstruct ind k v args' : A) :
+    ∥ PCUICEquality.cmp_universe_instance (eq_universe Σ) u v ×
+    All2 (fun t w => ∑ T, Σ ⨾ Γ ⊢ t ≡ w : T)
+      (firstn md.(ind_npars) args) (firstn md.(ind_npars) args') ∥.
+Proof.
+  destruct wfΣ as [wellformed], hInj as [injective], hNorm as [normalizes].
+  apply sq.
+  destruct (constructor_principal_type left)
+    as (mdL & idL & cdL & declaredL & principalL & chainL).
+  destruct (constructor_principal_type right)
+    as (md' & id' & cd' & declared' & principalR & chainR).
+  destruct (declared_constructor_inj (declared_constructor_to_gen (wfΣ := wellformed) declaredL)
+    (declared_constructor_to_gen (wfΣ := wellformed) declared)) as [sameMD [sameID sameCD]].
+  subst mdL idL cdL.
+  destruct (declared_constructor_inj (declared_constructor_to_gen (wfΣ := wellformed) declared')
+    (declared_constructor_to_gen (wfΣ := wellformed) declared)) as [sameMD [sameID sameCD]].
+  subst md' id' cd'.
+  destruct (annotated_typing_boundary principalL) as [s sortedL].
+  pose proof (chain := chain_trans chainL (chain_sym chainR)).
+  unfold cstr_node_type in sortedL, chain.
+  destruct (chain_ind_collapse wellformed normalizes injective sortedL chain) as [converted|varied].
+  2: { destruct varied as (i & iL & iR & pL & pR & m & d & variance & _ & _ & _ & mask & _).
+       destruct (ind_type_variance_some _ _ _ _ mask) as [enabled _]. congruence. }
+  destruct (conv_typing wellformed _ _ _ _ converted) as [checkedL checkedR].
+  destruct (type_ctor_inj_ind_left injective _ _ _ _ _ _ _ _
+    ltac:(apply TypingCertificates.dn_whnf_ind) ltac:(apply TypingCertificates.dn_whnf_ind) checkedL checkedR converted)
+    as [same|varied].
+  - destruct same as (inst & p & m & d & shape & _ & _ & _ & agreement & arguments).
+    injection shape as <- <-. split; [exact agreement|].
+    destruct (constructor_at_parameterized_family (wfΣ := wellformed) declared left)
+      as [_ [count _]].
+    destruct (constructor_at_parameterized_family (wfΣ := wellformed) declared right)
+      as [_ [count' _]].
+    pose proof (params := All2_firstn _ _ _ _ _ md.(ind_npars) (conv_ctx_inst_All2 arguments)).
+    pose proof (npars := declared_minductive_ind_npars (wfΣ := wellformed) (proj1 (proj1 declared))).
+    rewrite <- npars in params.
+    now rewrite (firstn_app_left _ _ _ (eq_sym count)),
+      (firstn_app_left _ _ _ (eq_sym count')) in params.
+  - destruct varied as (inst & p & m & d & variance & _ & mask & _).
+    destruct (ind_type_variance_some _ _ _ _ mask) as [enabled _]. congruence.
+Qed.
 
 Lemma construct_arguments_conversion_inverse
     {Γ ind ind' k k' inst inst' args args' md id cd A s}

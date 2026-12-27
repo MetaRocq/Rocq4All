@@ -48,7 +48,10 @@ Definition direct_test_type_context : context :=
   [vass direct_test_name (Sort.super Sort.type0) direct_test_type].
 
 Section Executions.
-Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
+Context (sprop_for_test : bool).
+Local Instance cumulative_test_flags : checker_flags :=
+  {| use_sprop := sprop_for_test; use_cumulativity := true |}.
+Context {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
     (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hfree : PrimitiveFree Σ)
     (hNorm : TypingCertificates.DeepNormalizationIn Σ)
     (hComparison : DeclarativeComparisonInjectivity Σ)
@@ -99,6 +102,8 @@ Ltac direct_test_exec :=
   | |- p_bind _ _ ↦ _ => eapply hasdef_bind; [direct_test_exec|direct_test_exec]
   | |- infer_template_backend_conversion _ _ _ _ _ ↦ _ =>
       unfold infer_template_backend_conversion; cbn [template_backend_prefer_split template_backend_completed template_backend_driver template_reference_backend template_completed_backend TemplateStaged.staged_split_backend]; direct_test_exec
+  | |- infer_template_backend_types_conversion _ _ _ _ _ ↦ _ =>
+      unfold infer_template_backend_types_conversion; direct_test_exec
   | |- infer_template_backend_argument_conversion _ _ _ _ _ ↦ _ =>
       unfold infer_template_backend_argument_conversion; direct_test_exec
   | |- infer_template_backend_conversion_frontend _ _ _ _ _ ↦ _ =>
@@ -113,7 +118,7 @@ Ltac direct_test_exec :=
       | refine (proj1 (PartialFixpoint.computational_pfix_graph_iff _ _ _) _);
         unfold graph; apply orec_returns_graph; direct_test_exec]
   | |- template_backend_cumul _ _ _ _ _ ↦ _ =>
-      unfold template_backend_cumul, template_cumul_with; refine (proj1 (PartialFixpoint.computational_pfix_graph_iff _ _ _) _);
+      unfold template_backend_cumul, template_cumul_with, template_cumul_policy_with; refine (proj1 (PartialFixpoint.computational_pfix_graph_iff _ _ _) _);
       unfold graph; apply orec_returns_graph; direct_test_exec
   | |- orec_returns _ (o_ret _) _ => apply returns_ret
   | |- orec_returns _ (orec_bind (o_lift _) _) _ =>
@@ -719,6 +724,8 @@ Ltac heads_step :=
   | |- p_bind _ _ ↦ _ => eapply hasdef_bind; [heads_step|heads_step]
   | |- infer_template_backend_conversion _ _ _ _ _ ↦ _ =>
       unfold infer_template_backend_conversion; cbn [template_backend_prefer_split template_backend_completed template_backend_driver template_reference_backend template_completed_backend TemplateStaged.staged_split_backend]; heads_step
+  | |- infer_template_backend_types_conversion _ _ _ _ _ ↦ _ =>
+      unfold infer_template_backend_types_conversion; heads_step
   | |- infer_template_backend_argument_conversion _ _ _ _ _ ↦ _ =>
       unfold infer_template_backend_argument_conversion; heads_step
   | |- infer_template_backend_conversion_frontend _ _ _ _ _ ↦ _ =>
@@ -733,7 +740,7 @@ Ltac heads_step :=
       | refine (proj1 (PartialFixpoint.computational_pfix_graph_iff _ _ _) _);
         unfold graph; apply orec_returns_graph; heads_step]
   | |- template_backend_cumul _ _ _ _ _ ↦ _ =>
-      unfold template_backend_cumul, template_cumul_with; refine (proj1 (PartialFixpoint.computational_pfix_graph_iff _ _ _) _);
+      unfold template_backend_cumul, template_cumul_with, template_cumul_policy_with; refine (proj1 (PartialFixpoint.computational_pfix_graph_iff _ _ _) _);
       unfold graph; apply orec_returns_graph; heads_step
   | |- orec_returns _ (o_ret _) _ => apply returns_ret
   | |- orec_returns _ (orec_bind (o_lift _) _) _ =>
@@ -1042,6 +1049,8 @@ Ltac cases_step :=
   | |- p_bind _ _ ↦ _ => eapply hasdef_bind; [cases_step|cases_step]
   | |- infer_template_backend_conversion _ _ _ _ _ ↦ _ =>
       unfold infer_template_backend_conversion; cbn [template_backend_prefer_split template_backend_completed template_backend_driver template_reference_backend template_completed_backend TemplateStaged.staged_split_backend]; cases_step
+  | |- infer_template_backend_types_conversion _ _ _ _ _ ↦ _ =>
+      unfold infer_template_backend_types_conversion; cases_step
   | |- infer_template_backend_argument_conversion _ _ _ _ _ ↦ _ =>
       unfold infer_template_backend_argument_conversion; cases_step
   | |- infer_template_backend_conversion_frontend _ _ _ _ _ ↦ _ =>
@@ -1056,7 +1065,7 @@ Ltac cases_step :=
       | refine (proj1 (PartialFixpoint.computational_pfix_graph_iff _ _ _) _);
         unfold graph; apply orec_returns_graph; cases_step]
   | |- template_backend_cumul _ _ _ _ _ ↦ _ =>
-      unfold template_backend_cumul, template_cumul_with; refine (proj1 (PartialFixpoint.computational_pfix_graph_iff _ _ _) _);
+      unfold template_backend_cumul, template_cumul_with, template_cumul_policy_with; refine (proj1 (PartialFixpoint.computational_pfix_graph_iff _ _ _) _);
       unfold graph; apply orec_returns_graph; cases_step
   | |- orec_returns _ (o_ret _) _ => apply returns_ret
   | |- orec_returns _ (orec_bind (o_lift _) _) _ =>
@@ -1398,7 +1407,7 @@ Local Lemma direct_lambda_product_exec declarations universes
   direct_head declarations universes Γ A ↦ Some (Ast.tProd nb E B) ->
   direct_sort declarations universes Γ domain ↦ Some s ->
   eqb (relevance_of_sort s) na.(binder_relevance) = true ->
-  infer_template_backend_conversion declarations universes Γ D E ↦ Some true ->
+  infer_template_backend_types_conversion declarations universes Γ D E ↦ Some true ->
   body (Ast.Env.vass na D :: Γ) B ↦ result ->
   direct_check_lambda declarations universes Γ na D domain body fallback A ↦ result.
 Proof.
@@ -1455,6 +1464,8 @@ Ltac hs :=
   | |- p_bind _ _ ↦ _ => pbind; [hs|hs]
   | |- infer_template_backend_conversion _ _ _ _ _ ↦ _ =>
       unfold infer_template_backend_conversion; cbn [template_backend_prefer_split template_backend_completed template_backend_driver template_reference_backend template_completed_backend TemplateStaged.staged_split_backend]; hs
+  | |- infer_template_backend_types_conversion _ _ _ _ _ ↦ _ =>
+      unfold infer_template_backend_types_conversion; hs
   | |- infer_template_backend_argument_conversion _ _ _ _ _ ↦ _ =>
       unfold infer_template_backend_argument_conversion; hs
   | |- infer_template_backend_conversion_frontend _ _ _ _ _ ↦ _ =>
@@ -1469,7 +1480,7 @@ Ltac hs :=
       | refine (proj1 (PartialFixpoint.computational_pfix_graph_iff _ _ _) _);
         unfold graph; apply orec_returns_graph; hs]
   | |- template_backend_cumul _ _ _ _ _ ↦ _ =>
-      unfold template_backend_cumul, template_cumul_with; refine (proj1 (PartialFixpoint.computational_pfix_graph_iff _ _ _) _);
+      unfold template_backend_cumul, template_cumul_with, template_cumul_policy_with; refine (proj1 (PartialFixpoint.computational_pfix_graph_iff _ _ _) _);
       unfold graph; apply orec_returns_graph; hs
   | |- orec_returns _ (o_ret _) _ => apply returns_ret
   | |- orec_returns _ (orec_bind (o_lift _) _) _ =>

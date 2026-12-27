@@ -128,7 +128,8 @@ Context (lk : kername -> option global_decl) (oki : universes_decl -> Instance.t
 Context (Σ : global_env_ext) (wfΣ : wf Σ)
   (hlk : forall k, lk k = lookup_env Σ.1 k)
   (hoki : forall ud u, oki ud u -> forallb (wf_universeb Σ) u -> consistent_instance_ext Σ ud u)
-  {hup : mvp_up_sound (global_constraints Σ.1)}.
+  {hup : mvp_up_sound (global_constraints Σ.1)}
+  {cumulative : use_cumulativity = true}.
 
 Lemma mvp_tsrc_wf a U : mvp_tsrc a = Some U -> wf_universes Σ a -> wf_universeb Σ U.
 Proof.
@@ -197,9 +198,9 @@ Proof.
   have hwM : wf_universes Σ (tInd i w m).
   { cbn in huT, huB |- *. move/andP: huT => [hu ha]. move/andP: huB => [hu' ha'].
     rw (mvp_tinst_wf _ _ _ ha ha' u 0 hu) (mvp_tstrip_wf _ ha). reflexivity. }
-  have tM := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) Γ _ _ hcM hw hwM.
-  have tTT := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) Γ _ _ hcT hw huT.
-  have tBB := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) Γ _ _ hcB hw huB.
+  have tM := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) cumulative Γ _ _ hcM hw hwM.
+  have tTT := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) cumulative Γ _ _ hcT hw huT.
+  have tBB := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) cumulative Γ _ _ hcB hw huB.
   destruct (PCUICAlphaAdmissible.inversion_tInd tM) as [m0 [i0 [_ [hd0 [hc0 hinst0]]]]].
   destruct (PCUICGlobalEnv.declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) hd0) (declared_inductive_to_gen (wfΣ := wfΣ) decl)) as [<- <-].
   destruct (PCUICAlphaAdmissible.inversion_tInd tTT) as [m1 [i1 [_ [hd1 [hc1 hinst1]]]]].
@@ -210,13 +211,13 @@ Proof.
   pose proof (typing_wf_sort wfΣ tBB) as hwsu'.
   pose proof (mvp_upw_sound _ (mvp_up_sound_ext Σ hup) _ _ _ hle1) as l1.
   pose proof (mvp_upw_sound _ (mvp_up_sound_ext Σ hup) _ _ _ hle2) as l2.
-  have c1 := conv_up_Ind typing Σ Γ i w u m args mdecl idecl v _ hw decl ev hmov hc0 hc1
+  have c1 := conv_up_Ind typing Σ Γ i w u m args mdecl idecl v _ cumulative hw decl ev hmov hc0 hc1
     (mvp_varb_sound Σ v w u hv1) hinst0 hinst1 (mvp_up_shapeb_sound m args hs1) hwsu l1 ltac:(reflexivity).
-  have tUpM := type_Up _ _ _ _ _ tM hwsu l1.
+  have tUpM := type_Up _ _ _ _ _ cumulative tM hwsu l1.
   have t1 := type_Conv _ _ _ _ _ _ tT tUpM (conv_Sym _ _ _ _ _ _ c1).
-  have t2 := type_Lower _ _ _ _ _ _ t1 tM hwsu l1.
-  have t3 := type_Raise _ _ _ _ _ _ t2 tM hwsu' l2.
-  have c2 := conv_up_Ind typing Σ Γ i w u' m args' mdecl idecl v _ hw decl ev hmov hc0 hc2
+  have t2 := type_Lower _ _ _ _ _ _ cumulative t1 tM hwsu l1.
+  have t3 := type_Raise _ _ _ _ _ _ cumulative t2 tM hwsu' l2.
+  have c2 := conv_up_Ind typing Σ Γ i w u' m args' mdecl idecl v _ cumulative hw decl ev hmov hc0 hc2
     (mvp_varb_sound Σ v w u' hv2) hinst0 hinst2 (mvp_up_shapeb_sound m args' hs2) hwsu' l2 ltac:(reflexivity).
   exact (type_Conv _ _ _ _ _ _ t3 tBB c2).
 Qed.
@@ -224,13 +225,13 @@ Qed.
 Theorem mvp_cv_d5_sound decls : mvp_cv_sound Σ (mvp_cv_d5 lk oki decls).
 Proof.
   intros Γ s T B. rw /mvp_cv_d5.
-  destruct (mvp_cv_d4 lk oki decls Γ s T B) eqn:h1; [intros _; exact (mvp_cv_d4_sound lk oki Σ wfΣ hlk hoki (hup := hup) decls Γ s T B h1)|].
+  destruct (mvp_cv_d4 lk oki decls Γ s T B) eqn:h1; [intros _; exact (mvp_cv_d4_sound (cumulative := cumulative) lk oki Σ wfΣ hlk hoki (hup := hup) decls Γ s T B h1)|].
   destruct (mvp_cv_tmpl lk oki Γ s T B) eqn:h2; [intros _; exact (mvp_cv_tmpl_sound Γ s T B h2)|].
   destruct (mvp_isup T); [|discriminate].
   destruct (mvp_infer_app lk oki Γ T) as [S|] eqn:hT; [|discriminate]. cbn [isSome].
   intros h hw t t0 tB.
   pose proof (proj2 (andb_prop _ _ (typing_wf_universes wfΣ t0))) as hu0.
-  have tT : Σ ;;; Γ |- T : S := mvp_infer_app_sound lk oki Σ hlk hoki (hup := hup) T Γ _ hT hw hu0.
+  have tT : Σ ;;; Γ |- T : S := mvp_infer_app_sound lk oki Σ hlk hoki (hup := hup) cumulative T Γ _ hT hw hu0.
   exact (mvp_cv_tmpl_sound Γ s _ B h hw t (mvp_up_lower Σ Γ t T _ tT t0) tB).
 Qed.
 End TSound.

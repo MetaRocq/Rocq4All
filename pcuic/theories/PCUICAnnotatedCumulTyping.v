@@ -89,51 +89,57 @@ Proof.
 Qed.
 
 Lemma conv_boundary_Raise {Γ t u A s s'} :
+  use_cumulativity = true ->
   conv_boundary (Σ := Σ) Γ t u A -> Σ ⨾ Γ ⊢ A : tSort s -> wf_sort Σ s' ->
   leq_sort (global_ext_constraints Σ) s s' ->
   conv_boundary (Σ := Σ) Γ t u (tUp s s' A).
-Proof. intros [ht hu] hA ws l. split; eapply type_Raise; eassumption. Qed.
+Proof. intros cumulative [ht hu] hA ws l. split; eapply type_Raise; eassumption. Qed.
 
 Lemma conv_boundary_Lower {Γ t u A s s'} :
+  use_cumulativity = true ->
   conv_boundary (Σ := Σ) Γ t u (tUp s s' A) -> Σ ⨾ Γ ⊢ A : tSort s -> wf_sort Σ s' ->
   leq_sort (global_ext_constraints Σ) s s' ->
   conv_boundary (Σ := Σ) Γ t u A.
-Proof. intros [ht hu] hA ws l. split; eapply type_Lower; eassumption. Qed.
+Proof. intros cumulative [ht hu] hA ws l. split; eapply type_Lower; eassumption. Qed.
 
 Lemma conv_boundary_Up {Γ A A' s s' t t'} :
+  use_cumulativity = true ->
   wf_sort Σ s -> wf_sort Σ s' -> wf_sort Σ t -> wf_sort Σ t' ->
   eq_sort Σ  s t -> eq_sort Σ  s' t' ->
   leq_sort (global_ext_constraints Σ) s s' -> leq_sort (global_ext_constraints Σ) t t' ->
   conv_boundary (Σ := Σ) Γ A A' (tSort s) ->
   conv_boundary (Σ := Σ) Γ (tUp s s' A) (tUp t t' A') (tSort s').
 Proof.
-  intros ws ws' wt wt' cst cs't' l lt [hA hA'].
+  intros cumulative ws ws' wt wt' cst cs't' l lt [hA hA'].
   split.
   - apply type_Up; assumption.
   - apply (conv_boundary_sort_retype (a := t')); [|exact ws'|exact (compare_sort_sym' cs't')].
-    apply type_Up; [exact (conv_boundary_sort_retype hA' wt cst)|exact wt'|exact lt].
+    apply type_Up; [exact cumulative|exact (conv_boundary_sort_retype hA' wt cst)|exact wt'|exact lt].
 Qed.
 
 Lemma conv_boundary_up_refl {Γ A s s'} :
+  use_cumulativity = true ->
   Σ ⨾ Γ ⊢ A : tSort s -> wf_sort Σ s' -> eq_sort Σ  s s' ->
   conv_boundary (Σ := Σ) Γ (tUp s s' A) A (tSort s').
 Proof.
-  intros hA ws' e. split.
-  - apply type_Up; [exact hA|exact ws'|now apply eq_leq_sort].
+  intros cumulative hA ws' e. split.
+  - apply type_Up; [exact cumulative|exact hA|exact ws'|now apply eq_leq_sort].
   - exact (conv_boundary_sort_retype hA ws' e).
 Qed.
 
 Lemma conv_boundary_up_up {Γ A s s' s''} :
+  use_cumulativity = true ->
   Σ ⨾ Γ ⊢ A : tSort s -> wf_sort Σ s' -> wf_sort Σ s'' ->
   leq_sort (global_ext_constraints Σ) s s' -> leq_sort (global_ext_constraints Σ) s' s'' ->
   conv_boundary (Σ := Σ) Γ (tUp s' s'' (tUp s s' A)) (tUp s s'' A) (tSort s'').
 Proof.
-  intros hA ws' ws'' l1 l2. split.
-  - apply type_Up; [apply type_Up; assumption|exact ws''|exact l2].
-  - apply type_Up; [exact hA|exact ws''|etransitivity; eassumption].
+  intros cumulative hA ws' ws'' l1 l2. split.
+  - apply type_Up; [exact cumulative|apply type_Up; assumption|exact ws''|exact l2].
+  - apply type_Up; [exact cumulative|exact hA|exact ws''|etransitivity; eassumption].
 Qed.
 
 Lemma conv_boundary_up_Prod {Γ na A B sA sB s'} :
+  use_cumulativity = true ->
   lift_typing typing Σ Γ (j_vass_s na A sA) ->
   Σ ⨾ Γ ,, vass na sA A ⊢ B : tSort sB ->
   wf_sort Σ s' ->
@@ -141,10 +147,10 @@ Lemma conv_boundary_up_Prod {Γ na A B sA sB s'} :
   conv_boundary (Σ := Σ) Γ (tUp (Sort.sort_of_product sA sB) s' (tProd na sA sB A B))
     (tProd na sA s' A (tUp sB s' B)) (tSort s').
 Proof.
-  intros hj hB ws' l.
+  intros cumulative hj hB ws' l.
   destruct (sort_of_product_up _ _ _ _ l) as [lB e].
   split.
-  - apply type_Up; [apply type_Prod; assumption|exact ws'|exact l].
+  - apply type_Up; [exact cumulative|apply type_Prod; assumption|exact ws'|exact l].
   - apply (conv_boundary_sort_retype (a := Sort.sort_of_product sA s')); [|exact ws'|exact e].
     apply type_Prod; [exact hj|apply type_Up; assumption].
 Qed.
@@ -160,6 +166,7 @@ Proof.
 Qed.
 
 Lemma conv_boundary_up_dom {Γ na A B s1 s1' s2} :
+  use_cumulativity = true ->
   lift_typing typing Σ Γ (j_vass_s na A s1) ->
   Σ ⨾ Γ ,, vass na s1 A ⊢ B : tSort s2 ->
   Σ ⨾ Γ ,, vass na s1' (tUp s1 s1' A) ⊢ B : tSort s2 ->
@@ -169,12 +176,13 @@ Lemma conv_boundary_up_dom {Γ na A B s1 s1' s2} :
     (tUp (Sort.sort_of_product s1 s2) (Sort.sort_of_product s1' s2) (tProd na s1 s2 A B))
     (tSort (Sort.sort_of_product s1' s2)).
 Proof.
-  intros hj hB hB' w1 w2 l. split.
-  - apply type_Prod; [exact (lift_typing_vass_up hj w1 l)|exact hB'].
-  - apply type_Up; [apply type_Prod; assumption|exact w2|exact (sort_of_product_mono_dom _ _ _ _ l)].
+  intros cumulative hj hB hB' w1 w2 l. split.
+  - apply type_Prod; [exact (lift_typing_vass_up cumulative hj w1 l)|exact hB'].
+  - apply type_Up; [exact cumulative|apply type_Prod; assumption|exact w2|exact (sort_of_product_mono_dom _ _ _ _ l)].
 Qed.
 
 Lemma conv_boundary_up_Ind {Γ i u u' args args' mdecl idecl s'} :
+  use_cumulativity = true ->
   wf_local Σ Γ ->
   declared_inductive Σ i mdecl idecl ->
   consistent_instance_ext Σ mdecl.(ind_universes) u ->
@@ -186,8 +194,8 @@ Lemma conv_boundary_up_Ind {Γ i u u' args args' mdecl idecl s'} :
   eq_sort Σ (idecl.(ind_sort)@[u']) s' ->
   conv_boundary (Σ := Σ) Γ (tUp (idecl.(ind_sort)@[u]) s' (tInd i u args)) (tInd i u' args') (tSort s').
 Proof.
-  intros wfΓ hd hu hu' ha ha' ws' l e. split.
-  - apply type_Up; [eapply type_Ind; eauto|exact ws'|exact l].
+  intros cumulative wfΓ hd hu hu' ha ha' ws' l e. split.
+  - apply type_Up; [exact cumulative|eapply type_Ind; eauto|exact ws'|exact l].
   - apply (conv_boundary_sort_retype (a := idecl.(ind_sort)@[u'])); [|exact ws'|exact e].
     eapply type_Ind; eauto.
 Qed.

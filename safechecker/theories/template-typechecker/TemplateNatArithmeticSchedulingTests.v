@@ -20,7 +20,20 @@ Example tiny_comparison_declines_before_context_validation declarations universe
  valid_sort valid_instance context :
  (arithmetic_worker_driver declarations universes valid_sort valid_instance).(template_backend_conversion_probe)
  context scheduling_small (scheduling_literal 3%N) = p_ret None.
-Proof. reflexivity. Qed.
+Proof.
+ destruct universes as [[] sort_compare sort_leq instance_compare mask retro quots]; reflexivity.
+Qed.
+
+Example noncumulative_arithmetic_probe_declines declarations universes
+ valid_sort valid_instance context left right :
+ universes.(template_use_cumulativity) = false ->
+ (arithmetic_worker_driver declarations universes valid_sort valid_instance).(template_backend_conversion_probe)
+ context left right = p_ret None.
+Proof.
+ destruct universes as [mode sort_compare sort_leq instance_compare mask retro quots].
+ cbn. intros disabled. subst mode. reflexivity.
+Qed.
+
 Example tiny_head_keeps_retained_execution declarations context :
  arithmetic_all_selected declarations (split_local (request_whnf context scheduling_small)) = false.
 Proof. reflexivity. Qed.
@@ -106,7 +119,9 @@ Example exposed_record_comparison_keeps_retained_execution declarations universe
  valid_sort valid_instance context :
  (arithmetic_worker_driver declarations universes valid_sort valid_instance).(template_backend_conversion_probe)
  context scheduling_large_record (scheduling_literal 1000000%N) = p_ret None.
-Proof. reflexivity. Qed.
+Proof.
+ destruct universes as [[] sort_compare sort_leq instance_compare mask retro quots]; reflexivity.
+Qed.
 Example byte_sized_exposed_record_keeps_acceleration declarations context :
  arithmetic_all_selected declarations
   (split_local (request_whnf context (scheduling_exposed_record (scheduling_literal 256%N)))) = true.

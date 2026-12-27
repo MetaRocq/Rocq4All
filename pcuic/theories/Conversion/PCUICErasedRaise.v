@@ -47,7 +47,7 @@ Lemma along_lower ty : forall Γ s k u S t,
 Proof.
   induction ty; intros Γ0 s0 k0 u0 S0 t0 h ht; try exact ht.
   cbn in h, ht |- *. destruct (inversion_tUp h) as [hA [w l]].
-  exact (IHty _ _ _ _ _ _ hA (type_Lower _ _ _ _ _ _ ht hA w l)).
+  exact (IHty _ _ _ _ _ _ hA (type_Lower _ _ _ _ _ _ (typing_tUp_cumulative h) ht hA w l)).
 Qed.
 
 Lemma along_raise ty : forall Γ s k u S t,
@@ -56,7 +56,7 @@ Lemma along_raise ty : forall Γ s k u S t,
 Proof.
   induction ty; intros Γ0 s0 k0 u0 S0 t0 h ht; try exact ht.
   cbn in h, ht |- *. destruct (inversion_tUp h) as [hA [w l]].
-  exact (type_Raise _ _ _ _ _ _ (IHty _ _ _ _ _ _ hA ht) hA w l).
+  exact (type_Raise _ _ _ _ _ _ (typing_tUp_cumulative h) (IHty _ _ _ _ _ _ hA ht) hA w l).
 Qed.
 
 Lemma along_chain_to ty : forall Γ s k u S,
@@ -65,7 +65,7 @@ Lemma along_chain_to ty : forall Γ s k u S,
 Proof.
   induction ty; intros Γ0 s0 k0 u0 S0 h; try apply chain_nil.
   cbn in h |- *. destruct (inversion_tUp h) as [hA [w l]].
-  exact (chain_lower hA w l (IHty _ _ _ _ _ hA)).
+  exact (chain_lower (typing_tUp_cumulative h) hA w l (IHty _ _ _ _ _ hA)).
 Qed.
 
 Lemma along_chain_from ty : forall Γ s k u S,
@@ -182,6 +182,7 @@ Proof.
 Qed.
 
 Section Raise.
+Context (cumulative : use_cumulativity = true).
 Context (u uJ : Instance.t).
 Context (hleq : forall l : sort,
   leq_sort (global_ext_constraints Σ) (subst_instance_sort u l) (subst_instance_sort uJ l)).
@@ -259,7 +260,7 @@ Proof.
       apply (fin (tUp (subst_instance_sort u l) (subst_instance_sort uJ l) i)).
       * exact (raise_arg_sort _ _ _ _ _ _ ec).
       * apply (along_raise ty _ _ _ _ _ _ hTJ). rw ec subst_inst_sort.
-        eapply type_Up; [exact hi0|exact wl|apply hleq].
+        eapply type_Up; [exact cumulative|exact hi0|exact wl|apply hleq].
       * constructor; [exact hs|]. intros l0 e0. rw e in e0. injection e0 as <-.
         split; [exact hi0|split; [exact wl|reflexivity]].
     + (* an earlier variable *)
@@ -273,7 +274,7 @@ Proof.
       * apply (along_raise ty _ _ _ _ _ _ hTJ). rw ec.
         change (Σ ;;; Γ |- i : subst0 sJ (tRel j)).
         rw (subst0_rel_nth _ _ _ hy).
-        exact (type_Raise _ _ _ _ _ _ hi0 tx wA (hleq lA)).
+        exact (type_Raise _ _ _ _ _ _ cumulative hi0 tx wA (hleq lA)).
       * constructor; [exact hs|]. intros l0 e0. rw e in e0. discriminate e0.
     + (* an arity over an earlier sort entry *)
       destruct (shape_prod hTu _ _ _ _ _ e) as [na0 [sA [sB [D [C [ec [eD eC]]]]]]].
@@ -310,7 +311,7 @@ Proof.
       { pose proof (along_chain_from D _ _ _ _ _ (vass_s_sorted hjDJ)) as c.
         rw cD in c. change (subst sJ 0 (tRel j)@[uJ]) with (subst0 sJ (tRel j)) in c.
         rw (subst0_rel_nth _ _ _ hy) in c. exact c. }
-      pose proof (chain_trans c1 (chain_raise tx wA (hleq lA) c2)) as chD.
+      pose proof (chain_trans c1 (chain_raise cumulative tx wA (hleq lA) c2)) as chD.
       pose proof (prod_dom_chain_of wfΣ hNorm hInj wlu chD _ _ hjDu (vass_s_sorted hjDJ)) as ch2.
       pose proof (chain_retype wfΣ (chain_trans ch1 ch2) hi0) as hi1.
       pose proof (type_Prod Σ Γ na0 _ _ _ _ hjDJ (type_Sort Σ _ lu wfJ wlu)) as hT1.
@@ -319,7 +320,7 @@ Proof.
       assert (hy' : Σ ;;; Γ |- y : tProd na0 (subst_instance_sort uJ sA) (Sort.super lJ)
                                      (subst0 sJ D@[uJ]) (tSort lJ)).
       { refine (type_UpA Σ Γ na0 _ (Sort.super lu) _ (tSort lu) lu lJ _ _ i
-          hi1 hT1 eq_refl _ wlJ (hleq l) _).
+          cumulative hi1 hT1 eq_refl _ wlJ (hleq l) _).
         - cbn. now rw is_propositional_super.
         - cbn. exact (type_Prod Σ Γ na0 _ _ _ _ hjDJ (type_Sort Σ _ lJ wfJ wlJ)). }
       pose proof (along_chain_from C _ _ _ _ _ hCJ) as chCJ.
@@ -346,6 +347,7 @@ End Raise.
 
 Lemma raise_args_ind_to Γ i u uJ args mdecl idecl :
   let tel := List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)) in
+  use_cumulativity = true ->
   wf_local Σ Γ ->
   declared_inductive Σ i mdecl idecl ->
   ind_movable i mdecl idecl = true ->
@@ -354,7 +356,7 @@ Lemma raise_args_ind_to Γ i u uJ args mdecl idecl :
   ctx_inst (typing Σ) Γ args (List.rev (ind_telescope mdecl idecl u)) ->
   ctx_inst (typing Σ) Γ (raise_args u uJ tel args) (List.rev (ind_telescope mdecl idecl uJ)).
 Proof.
-  intros tel wfΓ hd hm hleq huJ ha.
+  intros tel cumulative wfΓ hd hm hleq huJ ha.
   pose proof (conv_boundary_ind_telescope wfΓ hd huJ).1 as hwf.
   unfold ind_telescope in *.
   rw rev_subst_instance in ha. rw rev_subst_instance.
@@ -363,13 +365,14 @@ Proof.
   rw -(subst_telescope_empty 0 (subst_instance u _)) in ha.
   rw -(subst_telescope_empty 0 (subst_instance uJ _)).
   rw -(subst_telescope_empty 0 (subst_instance uJ _)) in hwf.
-  exact (movable_ctx_inst u uJ hleq Γ tel [] [] [] args (ind_movable_tel _ _ _ hm) hwf
+  exact (movable_ctx_inst cumulative u uJ hleq Γ tel [] [] [] args (ind_movable_tel _ _ _ hm) hwf
     (raise_inv_nil u uJ Γ) ha).
 Qed.
 
 Lemma raise_args_ind Γ i u u' args mdecl idecl :
   let tel := List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)) in
   let uJ := join_instance u u' in
+  use_cumulativity = true ->
   wf_local Σ Γ ->
   declared_inductive Σ i mdecl idecl ->
   ind_movable i mdecl idecl = true ->
@@ -378,8 +381,8 @@ Lemma raise_args_ind Γ i u u' args mdecl idecl :
   ctx_inst (typing Σ) Γ args (List.rev (ind_telescope mdecl idecl u)) ->
   ctx_inst (typing Σ) Γ (raise_args u uJ tel args) (List.rev (ind_telescope mdecl idecl uJ)).
 Proof.
-  intros tel uJ wfΓ hd hm hlen huJ ha.
-  exact (raise_args_ind_to Γ i u uJ args mdecl idecl wfΓ hd hm
+  intros tel uJ cumulative wfΓ hd hm hlen huJ ha.
+  exact (raise_args_ind_to Γ i u uJ args mdecl idecl cumulative wfΓ hd hm
     (fun l => leq_sort_join_l _ l u u' hlen) huJ ha).
 Qed.
 
@@ -390,6 +393,7 @@ Qed.
 Lemma conv_Ind_irr_upper Γ i u u' args args' mdecl idecl v U :
   let tel := List.rev (mdecl.(ind_params) ,,, idecl.(ind_indices)) in
   let uJ := join_instance u u' in
+  use_cumulativity = true ->
   wf_local Σ Γ ->
   declared_inductive Σ i mdecl idecl ->
   mdecl.(ind_variance) = Some v ->
@@ -408,13 +412,13 @@ Lemma conv_Ind_irr_upper Γ i u u' args args' mdecl idecl v U :
   Σ ⨾ Γ ⊢ tUp idecl.(ind_sort)@[u] U (tInd i u args) ≡
       tUp idecl.(ind_sort)@[u'] U (tInd i u' args') : tSort U.
 Proof.
-  intros tel uJ wfΓ hd hv hm hu hu' hc ha ha' hconv wU lU lU'.
+  intros tel uJ cumulative wfΓ hd hv hm hu hu' hc ha ha' hconv wU lU lU'.
   pose proof (cmp_variance_length _ _ _ _ hc) as hlen.
   assert (huJ : consistent_instance_ext Σ mdecl.(ind_universes) uJ)
     by now apply consistent_instance_ext_join.
-  pose proof (raise_args_ind_to Γ i u uJ args mdecl idecl wfΓ hd hm
+  pose proof (raise_args_ind_to Γ i u uJ args mdecl idecl cumulative wfΓ hd hm
     (fun l => leq_sort_join_l _ l u u' hlen) huJ ha) as haJ.
-  pose proof (raise_args_ind_to Γ i u' uJ args' mdecl idecl wfΓ hd hm
+  pose proof (raise_args_ind_to Γ i u' uJ args' mdecl idecl cumulative wfΓ hd hm
     (fun l => leq_sort_join_r _ l u u' hlen) huJ ha') as haJ'.
   fold tel in haJ, haJ'.
   pose proof (conv_boundary_ind_telescope wfΓ hd huJ).2 as wJ.
@@ -442,13 +446,13 @@ Proof.
     exact (movable_tel_assumptions _ _ (ind_movable_tel _ _ _ hm)). }
   assert (c1 : convSpec0 typing Σ Γ (tUp idecl.(ind_sort)@[u] sJ (tInd i u args))
       (tInd i uJ (raise_args u uJ tel args)) (tSort sJ)).
-  { exact (conv_up_Ind _ _ _ _ _ _ _ _ _ _ _ _ wfΓ hd hv hm hu huJ
+  { exact (conv_up_Ind _ _ _ _ _ _ _ _ _ _ _ _ cumulative wfΓ hd hv hm hu huJ
              (cmp_variance_join_l _ _ _ _ hc) ha haJ
              (raise_args_up_shape u uJ tel args hlenA) wJ
              (leq_sort_join_l _ _ _ _ hlen) ltac:(reflexivity)). }
   assert (c3 : convSpec0 typing Σ Γ (tUp idecl.(ind_sort)@[u'] sJ (tInd i u' args'))
       (tInd i uJ (raise_args u' uJ tel args')) (tSort sJ)).
-  { exact (conv_up_Ind _ _ _ _ _ _ _ _ _ _ _ _ wfΓ hd hv hm hu' huJ
+  { exact (conv_up_Ind _ _ _ _ _ _ _ _ _ _ _ _ cumulative wfΓ hd hv hm hu' huJ
              (cmp_variance_join_r _ _ _ _ hc) ha' haJ'
              (raise_args_up_shape u' uJ tel args' hlenA') wJ
              (leq_sort_join_r _ _ _ _ hlen) ltac:(reflexivity)). }
@@ -461,11 +465,11 @@ Proof.
     eapply conv_Trans; [exact hcl|exact c2|]. apply conv_Sym. exact c3. }
   eapply conv_Trans; [exact hcl| |].
   - apply conv_Sym.
-    exact (conv_up_up _ _ _ _ _ _ _ hty wJ wU (leq_sort_join_l _ _ _ _ hlen) lJ).
+    exact (conv_up_up _ _ _ _ _ _ _ cumulative hty wJ wU (leq_sort_join_l _ _ _ _ hlen) lJ).
   - eapply conv_Trans; [exact hcl| |].
-    + exact (conv_Up typing Σ Γ _ _ sJ U sJ U wJ wU wJ wU ltac:(reflexivity)
+    + exact (conv_Up typing Σ Γ _ _ sJ U sJ U cumulative wJ wU wJ wU ltac:(reflexivity)
         ltac:(reflexivity) lJ lJ c).
-    + exact (conv_up_up _ _ _ _ _ _ _ hty' wJ wU (leq_sort_join_r _ _ _ _ hlen) lJ).
+    + exact (conv_up_up _ _ _ _ _ _ _ cumulative hty' wJ wU (leq_sort_join_r _ _ _ _ hlen) lJ).
 Qed.
 
 End ErasedRaise.

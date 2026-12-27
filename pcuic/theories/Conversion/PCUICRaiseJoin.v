@@ -29,11 +29,11 @@ Lemma chain_transport {Δ Γ} (tr : normal_ctx_transport Σ Δ Γ) Θ {X Y} :
   Chain Σ (Γ ,,, Θ) X Y -> Chain Σ (Δ ,,, Θ) X Y.
 Proof.
   destruct tr as [_ [ht hc]].
-  induction 1 as [X|X Y Z [s st] ch IH|X s s' Z h w l ch IH|X s s' Z h w l ch IH].
+  induction 1 as [X|X Y Z [s st] ch IH|X s s' Z cumulative h w l ch IH|X s s' Z cumulative h w l ch IH].
   - apply chain_nil.
   - exact (chain_cons (s; hc _ _ _ _ st) IH).
-  - exact (chain_raise (ht _ _ _ h) w l IH).
-  - exact (chain_lower (ht _ _ _ h) w l IH).
+  - exact (chain_raise cumulative (ht _ _ _ h) w l IH).
+  - exact (chain_lower cumulative (ht _ _ _ h) w l IH).
 Qed.
 
 Lemma raise_transport {Δ Γ} (tr : normal_ctx_transport Σ Δ Γ) Θ {X A} :
@@ -42,10 +42,10 @@ Proof.
   enough (H : forall Ξ X A, Raise Σ Ξ X A -> forall Θ, Ξ = Γ ,,, Θ -> Raise Σ (Δ ,,, Θ) X A)
     by (intro r; exact (H _ _ _ r Θ eq_refl)).
   clear X A Θ. intros Ξ X A r.
-  induction r as [Ξ X A c|Ξ X A a b c c' w l|Ξ X A na sD sX D X' na' sD' sA D' A' c cd c' r IH];
+  induction r as [Ξ X A c|Ξ X A a b cumulative c c' w l|Ξ X A na sD sX D X' na' sD' sA D' A' c cd c' r IH];
     intros Θ ->.
   - apply raise_chain. exact (chain_transport tr Θ c).
-  - exact (raise_sort _ _ _ _ a b (chain_transport tr Θ c) (chain_transport tr Θ c') w l).
+  - exact (raise_sort _ _ _ _ a b cumulative (chain_transport tr Θ c) (chain_transport tr Θ c') w l).
   - exact (raise_prod _ _ _ _ _ _ _ _ _ _ _ _ _ _ (chain_transport tr Θ c)
       (chain_transport tr Θ cd) (chain_transport tr Θ c') (IH (Θ ,, vass na' sD' D') eq_refl)).
 Qed.
@@ -63,7 +63,7 @@ Lemma lift_core_chain {Γ H s} : Σ ⨾ Γ ⊢ H : tSort s -> Chain Σ Γ H (lif
 Proof.
   intros h. destruct H; cbn [lift_core]; try apply chain_nil.
   destruct (inversion_tUp h) as [hR [w l]].
-  apply chain_sym. exact (chain_raise hR w l (chain_nil _ _ _)).
+  apply chain_sym. exact (chain_raise (typing_tUp_cumulative h) hR w l (chain_nil _ _ _)).
 Qed.
 
 Lemma lift_core_typing {Γ H s} : Σ ⨾ Γ ⊢ H : tSort s ->
@@ -134,7 +134,7 @@ Lemma raise_core_chain {Γ H s A} :
   Raise Σ Γ H A -> Chain Σ Γ H A.
 Proof.
   intros h hw nu cls r.
-  destruct r as [X A c|X A a b c c' w l|X A na sD sX D X' na' sD' sA D' A' c cd c' r].
+  destruct r as [X A c|X A a b cumulative c c' w l|X A na sD sX D X' na' sD' sA D' A' c cd c' r].
   - exact c.
   - rw (chain_to_sort_head h hw nu c) in cls. discriminate.
   - destruct (raise_prod_target wfΣ hNorm hInj h hw (raise_chain _ _ _ _ c))
@@ -197,6 +197,29 @@ Proof.
   exact (wf_sort_sup (u := sType t) (u' := sType t0) wa wb).
 Qed.
 
+(** A non-cumulative raise starting at a sort is a conversion chain. *)
+Lemma noncumulative_raise_sort_chain {Γ a A} :
+  use_cumulativity = false ->
+  wf_local Σ Γ -> wf_sort Σ a ->
+  Raise Σ Γ (tSort a) A -> Chain Σ Γ (tSort a) A.
+Proof.
+  intros disabled wΓ wa r. remember (tSort a) as start eqn:shape.
+  destruct r as [X A c|X A b d enabled c c' w l|
+    X A na sD sX D X' na' sD' sA D' A' c cd c' r]; subst X.
+  - exact c.
+  - congruence.
+  - exfalso. exact (chain_prod_sort_absurd wfΣ hNorm hInj wΓ wa (chain_sym c)).
+Qed.
+
+Lemma equal_sorts_chain {Γ a b} :
+  wf_local Σ Γ -> wf_sort Σ a -> wf_sort Σ b -> eq_sort Σ a b ->
+  Chain Σ Γ (tSort a) (tSort b).
+Proof.
+  intros wΓ wa wb same.
+  eapply chain_snoc; [apply chain_nil|].
+  exists (Sort.super b). now apply conv_Sort.
+Qed.
+
 (** Two sorts raised into one type join below it. *)
 Lemma raise_join_sorts {Γ a b A} : wf_local Σ Γ -> wf_sort Σ a -> wf_sort Σ b ->
   Raise Σ Γ (tSort a) A -> Raise Σ Γ (tSort b) A ->
@@ -207,10 +230,27 @@ Proof.
   destruct (raise_sorts_bound wfΣ hNorm hInj wΓ wa wb ra rb) as [c [ch [wc [la lb]]]].
   destruct (sort_join_lub _ b a c la lb) as [j [e [laj [lbj ljc]]]].
   pose proof (sort_join_wf wa wb e) as wj.
-  exists j. split; [exact e|split; [exact wj|split; [|split]]].
-  - exact (raise_sort Σ Γ _ _ a j (chain_nil _ _ _) (chain_nil _ _ _) wj laj).
-  - exact (raise_sort Σ Γ _ _ b j (chain_nil _ _ _) (chain_nil _ _ _) wj lbj).
-  - exact (raise_sort Σ Γ _ _ j c (chain_nil _ _ _) ch wc ljc).
+  destruct use_cumulativity eqn:mode.
+  - exists j. split; [exact e|split; [exact wj|split; [|split]]].
+    + exact (raise_sort Σ Γ _ _ a j mode (chain_nil _ _ _) (chain_nil _ _ _) wj laj).
+    + exact (raise_sort Σ Γ _ _ b j mode (chain_nil _ _ _) (chain_nil _ _ _) wj lbj).
+    + exact (raise_sort Σ Γ _ _ j c mode (chain_nil _ _ _) ch wc ljc).
+  - pose proof (noncumulative_raise_sort_chain mode wΓ wa ra) as chainA.
+    pose proof (noncumulative_raise_sort_chain mode wΓ wb rb) as chainB.
+    assert (join_from_chain : forall x, wf_sort Σ x ->
+      Chain Σ Γ (tSort x) A -> leq_sort Σ x j -> Chain Σ Γ (tSort x) (tSort j)).
+    { intros x wx chainX below.
+      pose proof (chain_sorts wfΣ hNorm hInj wΓ wx
+        (chain_trans chainX (chain_sym ch))) as same.
+      apply (equal_sorts_chain wΓ wx wj).
+      apply leq_sort_antisym; [exact below|].
+      transitivity c; [exact ljc|]. now apply eq_leq_sort; symmetry. }
+    pose proof (join_from_chain a wa chainA laj) as joinA.
+    pose proof (join_from_chain b wb chainB lbj) as joinB.
+    exists j. split; [exact e|split; [exact wj|split; [|split]]].
+    + exact (raise_chain Σ Γ _ _ joinA).
+    + exact (raise_chain Σ Γ _ _ joinB).
+    + exact (raise_chain Σ Γ _ _ (chain_trans (chain_sym joinA) chainA)).
 Qed.
 
 (** Two products raised into one product: their domains are related, and

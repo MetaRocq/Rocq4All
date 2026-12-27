@@ -1771,7 +1771,7 @@ Proof.
       * exact (chain_cons (_; conv_Sym _ _ _ _ _ _ zeta) chain).
     + destruct (inversion_tUp left) as [code [ws cmp]].
       eapply IH; [exact inner|exact observed|exact code|exact right|].
-      exact (chain_raise code ws cmp chain).
+      exact (chain_raise (typing_tUp_cumulative left) code ws cmp chain).
 Qed.
 
 End ArityConversion.
@@ -1817,7 +1817,7 @@ Proof.
     exact (IH _ _ _ _ (motive_arity_subst _ _ _ _ [value] 0 inner) next applied).
   - pose proof (annotated_typing_boundary (wfΣ := wfΣ) head) as [r sorted].
     destruct (inversion_tUp sorted) as [code [ws cmp]].
-    eapply IH; [exact inner|eapply type_Lower; eassumption|exact applied].
+    eapply IH; [exact inner|eapply type_Lower; [exact (typing_tUp_cumulative sorted)|eassumption..]|exact applied].
 Qed.
 
 (** Infer the residual arity of an application of an actual local motive.
@@ -1856,7 +1856,7 @@ Proof.
       arityR eq_refl sorted sortTyping chain) as [[m final] resultSource].
     inversion final; subst rest.
     exists (tSort s'), 0, s'. split; [constructor|].
-    split; [exact (type_Up _ _ _ _ _ source ws le)|].
+    split; [exact (type_Up _ _ _ _ _ (typing_tUp_cumulative typed) source ws le)|].
     exact (eq_trans family (eq_trans resultSource (sort_family_leq _ _ _ le))).
   - destruct (ComputationalSoundness.inversion_tUpA_parts typed)
       as (na & sa & sb & A & B & source & sT & sU & -> & head & sorted & final & ws & le & raised).
@@ -1870,7 +1870,8 @@ Proof.
     exists (PCUICAst.arity_up (tProd na sa sb A B) s'), m, s'.
     split; [exact arityRaised|].
     split.
-    + exact (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ head sorted final (typing_tUpA_relevant typed) ws le raised).
+    + exact (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (typing_tUpA_cumulative typed)
+        head sorted final (typing_tUpA_relevant typed) ws le raised).
     + exact (eq_trans family (eq_trans resultSource (sort_family_leq _ _ _ le))).
 Qed.
 
@@ -2967,19 +2968,19 @@ Lemma chain_prop_flag {Γ A B s s'} :
   Chain Σ Γ A B -> Σ ⨾ Γ ⊢ A : tSort s -> Σ ⨾ Γ ⊢ B : tSort s' ->
   Sort.is_propositional s = Sort.is_propositional s'.
 Proof.
-  intro ch. induction ch as [A|A X B [r st] ch IH|A s0 s1 B h w l ch IH
-    |A s0 s1 B h w l ch IH] in s, s' |- *; intros hA hB.
+  intro ch. induction ch as [A|A X B [r st] ch IH|A s0 s1 B cumulative h w l ch IH
+    |A s0 s1 B cumulative h w l ch IH] in s, s' |- *; intros hA hB.
   - exact (direct_eq_sort_propositional _ _ _
       (sort_of_type_compare wfΣ hNorm hInj hA hB)).
   - destruct (conv_typing wfΣ Γ A X (tSort r) st) as [hAr hXr].
     rw (direct_eq_sort_propositional _ _ _
         (sort_of_type_compare wfΣ hNorm hInj hA hAr)).
     exact (IH _ _ hXr hB).
-  - pose proof (type_Up _ _ _ _ _ h w l) as hU.
+  - pose proof (type_Up _ _ _ _ _ cumulative h w l) as hU.
     rw (direct_eq_sort_propositional _ _ _
         (sort_of_type_compare wfΣ hNorm hInj hA h)).
     destruct s0, s1; try contradiction; exact (IH _ _ hU hB).
-  - pose proof (type_Up _ _ _ _ _ h w l) as hU.
+  - pose proof (type_Up _ _ _ _ _ cumulative h w l) as hU.
     rw (direct_eq_sort_propositional _ _ _
         (sort_of_type_compare wfΣ hNorm hInj hA hU)).
     destruct s0, s1; try contradiction; exact (IH _ _ h hB).
@@ -3214,7 +3215,7 @@ Proof.
   have e' : Sort.is_propositional sx =
       Sort.is_propositional (Sort.sort_of_product sa (arity_up_sort B s')).
   { pose proof (canonical := type_UpA _ _ _ _ _ _ _ _ _ _ _ _
-      head tTy last rel well le upTy).
+      (typing_tUpA_cumulative lifted) head tTy last rel well le upTy).
     pose proof (flag := assigned_prop_flag lifted canonical sorted upTy).
     cbn [arity_up] in upTy.
     destruct (inversion_tProd upTy) as [dom codom].
@@ -3639,7 +3640,7 @@ Local Lemma universe_lift_prop_flag Γ s s' A T r :
 Proof.
   intros ty sortT.
   destruct (inversion_tUp ty) as [tyA [well le]].
-  have canonical := type_Up _ _ _ _ _ tyA well le.
+  have canonical := type_Up _ _ _ _ _ (typing_tUp_cumulative ty) tyA well le.
   have sortL : Σ ⨾ Γ ⊢ tSort s : tSort (Sort.super s).
   { apply type_Sort; [exact (typing_wf_local tyA)|exact (typing_wf_sort wfΣ tyA)]. }
   have sortR : Σ ⨾ Γ ⊢ tSort s' : tSort (Sort.super s').
@@ -4546,7 +4547,8 @@ Proof.
   pose proof (source := typing_wf_sort wfΣ inner).
   eapply conversion_retype; [exact wfΣ| |exact typed].
   exact (conv_Up typing Σ Γ t (align_binder_names t) s s' s s'
-    source sorted source sorted (eq_sort_refl _) (eq_sort_refl _) order order (ih _ _ inner)).
+    (typing_tUp_cumulative typed) source sorted source sorted
+    (eq_sort_refl _) (eq_sort_refl _) order order (ih _ _ inner)).
 Qed.
 
 (** The structural induction uses the local rebuilding lemmas for the

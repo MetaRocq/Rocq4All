@@ -20,7 +20,7 @@ From Stdlib Require ssreflect Logic.Eqdep_dec.
 From MetaRocq.PCUIC.Conversion Require PCUICRaiseJoin PCUICErasureNormalDeterminism PCUICNormalStructuralComplete PCUICChainCollapse PCUICArityRaise.
 From MetaRocq.PCUIC Require PCUICConversionChain.
 From MetaRocq.Utils Require PartialFixpoint.
-From MetaRocq.SafeChecker Require TemplateConversionCumulSound PCUICRaiseConversion PCUICSafeConversionElChains.
+From MetaRocq.SafeChecker Require TemplateConversionCumulSound PCUICRaiseLift PCUICRaiseConversion PCUICSafeConversionElChains.
 From MetaRocq.PCUIC.Typing Require PCUICContextConversionTyp.
 Module TemplateConversionTwoContextsInferredTotal.
 Arguments existT {A P}.
@@ -566,13 +566,20 @@ Theorem template_cumul_certified_complete Γ X A sX sA :
   exists plan, TemplateConversionCumul.template_cumul_policy_with universes cumul_run cumul_probe (trans_local Γ) (trans X) (trans A)
     ↦ Some (Some plan).
 Proof.
- intros hX hA r.
- destruct (comparison_type_normalization wfΣ hNorm hA) as [n cert].
- destruct (template_cumul_complete n Γ Γ X A A sX sA sA
-   (normal_ctx_move_refl (typing_wf_local hX)) hX hA hA cert (PCUICConversionChain.chain_nil Σ Γ A) r)
-   as [plan [g _]].
- exists plan. unfold TemplateConversionCumul.template_cumul_with.
- exact (proj1 (PartialFixpoint.computational_pfix_graph_iff _ _ _) g).
+ intros hX hA r. unfold TemplateConversionCumul.template_cumul_policy_with.
+ change (template_use_cumulativity universes) with (@use_cumulativity cf).
+ destruct use_cumulativity eqn:mode.
+ - destruct (comparison_type_normalization wfΣ hNorm hA) as [n cert].
+   destruct (template_cumul_complete n Γ Γ X A A sX sA sA
+     (normal_ctx_move_refl (typing_wf_local hX)) hX hA hA cert (PCUICConversionChain.chain_nil Σ Γ A) r)
+     as [plan [g _]].
+   exists plan. exact (proj1 (PartialFixpoint.computational_pfix_graph_iff _ _ _) g).
+ - pose proof (PCUICRaiseLift.raise_noncumulative_chain wfΣ hNorm hInj hComparison mode hX hA r) as chain.
+   exists TemplateConversionCumul.cumul_conv.
+   unfold TemplateConversionCumul.template_cumul_conversion_only.
+   eapply hasdef_bind with (w := Some true).
+   + exact (cumul_types_conv Γ X A sX sA hX hA chain).
+   + apply hasdef_ret.
 Qed.
 
 Theorem template_cumul_certified_total Γ X A sX sA :
@@ -580,13 +587,18 @@ Theorem template_cumul_certified_total Γ X A sX sA :
   exists r, TemplateConversionCumul.template_cumul_policy_with universes cumul_run cumul_probe (trans_local Γ) (trans X) (trans A)
     ↦ Some r.
 Proof.
- intros hX hA.
- destruct (comparison_type_normalization wfΣ hNorm hA) as [n cert].
- destruct (template_cumul_total n Γ Γ X A A sX sA sA
-   (normal_ctx_move_refl (typing_wf_local hX)) hX hA hA cert (PCUICConversionChain.chain_nil Σ Γ A))
-   as [r g].
- exists r. unfold TemplateConversionCumul.template_cumul_with.
- exact (proj1 (PartialFixpoint.computational_pfix_graph_iff _ _ _) g).
+ intros hX hA. unfold TemplateConversionCumul.template_cumul_policy_with.
+ change (template_use_cumulativity universes) with (@use_cumulativity cf).
+ destruct use_cumulativity eqn:mode.
+ - destruct (comparison_type_normalization wfΣ hNorm hA) as [n cert].
+   destruct (template_cumul_total n Γ Γ X A A sX sA sA
+     (normal_ctx_move_refl (typing_wf_local hX)) hX hA hA cert (PCUICConversionChain.chain_nil Σ Γ A))
+     as [r g].
+   exists r. exact (proj1 (PartialFixpoint.computational_pfix_graph_iff _ _ _) g).
+ - destruct (cumul_compare_total Γ X A sX sA hX hA) as [answer [computed _]].
+   destruct answer; [exists (Some TemplateConversionCumul.cumul_conv)|exists None];
+     unfold TemplateConversionCumul.template_cumul_conversion_only;
+     (eapply hasdef_bind; [exact computed|apply hasdef_ret]).
 Qed.
 
 End CertifiedCumul.
@@ -683,12 +695,9 @@ Qed.
 
 End Homogeneous.
 
-(** Two types of possibly different sorts. When the sorts have a join, both
-    types are lifted to it and compared there; otherwise the inferred sorts
-    belong to different families, the join of the inferred types fails, and the
-    comparison answers false. Only soundness is claimed: this is the interim
-    comparison of an inferred type with an expected one, before the Cumul
-    check of note 46. *)
+(** In cumulative mode the inferred-type comparison can lift both types
+    to the join of their sorts in the correctness proof. If the sorts are
+    in different families, the comparison answers false. *)
 Section Types.
 Import PCUICConversionChain PCUICArityRaise PCUICRaiseJoin PCUICChainCollapse PCUICConversionBoundary PartialFixpoint.
 
@@ -735,24 +744,25 @@ Proof.
 Qed.
 
 Theorem infer_template_conversion_backend_types {Γ X Y a b}
+ (cumulative : use_cumulativity = true)
  (hX : Σ ⨾ Γ ⊢ X : tSort a) (hY : Σ ⨾ Γ ⊢ Y : tSort b) :
  exists answer,
  infer_template_conversion_with run (trans_local Γ) (trans X) (trans Y) ↦ Some answer /\
  (answer = true <-> ∥ Chain Σ Γ X Y ∥).
 Proof.
  pose proof (wΓ := typing_wf_local hX).
- pose proof (upper := fun chain => PCUICSafeConversionElChains.chain_upper_conversion wfΣ hNorm hInj hComparison chain hX hY).
+ pose proof (upper := fun chain => PCUICSafeConversionElChains.chain_upper_conversion wfΣ hNorm hInj hComparison cumulative chain hX hY).
  destruct (sort_join a b) as [j|] eqn:ej.
  - destruct (sort_join_upper (global_ext_constraints Σ) _ _ _ ej) as [la lb].
    pose proof (wj := sort_join_wf (PCUICWfUniverses.typing_wf_sort wfΣ hX) (PCUICWfUniverses.typing_wf_sort wfΣ hY) ej).
-   pose proof (hx := type_Up Σ Γ X a j hX wj la).
-   pose proof (hy := type_Up Σ Γ Y b j hY wj lb).
+   pose proof (hx := type_Up Σ Γ X a j cumulative hX wj la).
+   pose proof (hy := type_Up Σ Γ Y b j cumulative hY wj lb).
    destruct (infer_template_conversion_backend_total (sq hx) (sq hy) (sq (type_Sort Σ Γ j wΓ wj)))
      as [answer [computed agrees]].
    exists answer. split; [exact computed|]. split.
    + intros e. destruct (proj1 agrees e) as [converted]. apply sq.
-     exact (chain_raise hX wj la (chain_cons (j; converted)
-       (chain_lower hY wj lb (chain_nil Σ Γ Y)))).
+     exact (chain_raise cumulative hX wj la (chain_cons (j; converted)
+       (chain_lower cumulative hY wj lb (chain_nil Σ Γ Y)))).
    + intros [chain]. apply (proj2 agrees). apply sq.
      exact ((upper chain).2 j wj la lb).
  - destruct (template_type_sort_head hX) as [SX [h [readX [runX fX]]]].
@@ -811,6 +821,19 @@ Proof.
  now injection same.
 Qed.
 
+Theorem infer_template_types_conversion_backend {Γ X Y a b}
+ (hX : Σ ⨾ Γ ⊢ X : tSort a) (hY : Σ ⨾ Γ ⊢ Y : tSort b) :
+ exists answer,
+ infer_template_types_conversion_with universes run (trans_local Γ) (trans X) (trans Y) ↦ Some answer /\
+ (answer = true <-> ∥ PCUICConversionChain.Chain Σ Γ X Y ∥).
+Proof.
+ unfold infer_template_types_conversion_with.
+ change (template_use_cumulativity universes) with (@use_cumulativity cf).
+ destruct use_cumulativity eqn:mode.
+ - exact (infer_template_conversion_backend_types mode hX hY).
+ - exact (template_reference_types_total Γ X Y a b hX hY).
+Qed.
+
 Theorem template_backend_conv_sound {Γ B A sB sA plan} :
   Σ ⨾ Γ ⊢ B : tSort sB -> Σ ⨾ Γ ⊢ A : tSort sA ->
   TemplateConversionCumul.template_cumul_with universes run (trans_local Γ) (trans B) (trans A)
@@ -860,12 +883,25 @@ Proof.
  exact terminates.
 Qed.
 Theorem infer_template_conversion_split_types {Γ X Y a b}
+ (cumulative : use_cumulativity = true)
  (hX : Σ ⨾ Γ ⊢ X : tSort a) (hY : Σ ⨾ Γ ⊢ Y : tSort b) :
  exists answer,
  infer_template_conversion_split declarations universes (trans_local Γ) (trans X) (trans Y) ↦ Some answer /\
  (answer = true <-> ∥ PCUICConversionChain.Chain Σ Γ X Y ∥).
 Proof.
  exact (infer_template_conversion_backend_types wfΣ hInj hHeads hNorm hComparison completed_view completed_head_rule
+   (template_split_completed_leaves wfΣ translated)
+   (fun Γ t u A s left right sorted => isconv_template_split_total wfΣ hInj hHeads hNorm hComparison translated left right sorted)
+   cumulative hX hY).
+Qed.
+
+Theorem infer_template_types_conversion_split_total {Γ X Y a b}
+ (hX : Σ ⨾ Γ ⊢ X : tSort a) (hY : Σ ⨾ Γ ⊢ Y : tSort b) :
+ exists answer,
+ infer_template_types_conversion_split declarations universes (trans_local Γ) (trans X) (trans Y) ↦ Some answer /\
+ (answer = true <-> ∥ PCUICConversionChain.Chain Σ Γ X Y ∥).
+Proof.
+ exact (infer_template_types_conversion_backend wfΣ hInj hHeads hNorm hComparison completed_view completed_head_rule
    (template_split_completed_leaves wfΣ translated)
    (fun Γ t u A s left right sorted => isconv_template_split_total wfΣ hInj hHeads hNorm hComparison translated left right sorted)
    hX hY).

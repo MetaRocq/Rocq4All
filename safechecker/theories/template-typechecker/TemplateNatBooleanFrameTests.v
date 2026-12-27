@@ -3,7 +3,7 @@
     that the fixture environment has been checked by the environment checker.
     The proof argument is an axiom; discovering it grants no data equation. *)
 From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes.
+From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.Template Require Import TemplateSyntaxSharing.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICNatRegistrationTests PCUICNatArithmetic.
 From MetaRocq.TemplatePCUIC Require Import PCUICNatRegistrationBridgeTests.
@@ -29,7 +29,8 @@ Definition frame_constant ty relevance : FE.constant_body :=
 Definition frame_declarations :=
  (frame_proof_key, FE.ConstantDecl (frame_constant frame_proposition Irrelevant)) ::
  (frame_proposition_key, FE.ConstantDecl (frame_constant (Ast.tSort sSProp) Relevant)) :: tr_declarations.
-Definition frame_universes := template_universes (nr_after_bool, Monomorphic_ctx).
+Definition frame_universes :=
+  template_universes (cf := sprop_checker_flags) (nr_after_bool, Monomorphic_ctx).
 Definition frame_sort_valid (_ : sort) := true.
 Definition frame_instance_valid (_ : universes_decl) (_ : Instance.t) := true.
 Definition frame_negate := Ast.tLambda arithmetic_binder (Ast.tSort sSProp) (Ast.tRel 0).

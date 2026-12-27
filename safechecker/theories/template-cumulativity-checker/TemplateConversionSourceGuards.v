@@ -39,15 +39,9 @@ Lemma source_chain_at_common_sort Γ X Y s
  (left : Σ ⨾ Γ ⊢ X : tSort s) (right : Σ ⨾ Γ ⊢ Y : tSort s) :
  ∥ Chain Σ Γ X Y ∥ -> ∥ Σ ⨾ Γ ⊢ X ≡ Y : tSort s ∥.
 Proof.
- intro related.
- have sorted : typing Σ Γ (tSort s) (tSort (Sort.super s)).
- { constructor; [exact (typing_wf_local left)|exact (typing_wf_sort wfΣ left)]. }
- destruct (source_types_total Σ declarations backend source Γ X Y s s left right) as [a [runA types]].
- destruct (source_common_total Σ declarations backend source Γ X Y (tSort s) (Sort.super s) left right sorted)
-   as [b [runB values]].
- have equal : Some a = Some b by (eapply TemplateLazyDeltaCorrectness.hasdef_unique; eassumption).
- injection equal as <-.
- exact (proj1 values (proj2 types related)).
+ intros [related]. apply sq.
+ exact (chain_conversion_at_sort wfΣ hNorm hInj hComparison related left right
+   ltac:(apply PCUICNormalForms.normal_sort_eqb_spec; destruct s; reflexivity)).
 Qed.
 
 Theorem source_singleton_guard Γ X Y s

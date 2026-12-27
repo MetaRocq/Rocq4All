@@ -58,6 +58,7 @@ Context {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   (hlk : forall k, lk k = lookup_env Σ.1 k)
   (hoki : forall ud u, oki ud u -> forallb (wf_universeb Σ) u -> consistent_instance_ext Σ ud u)
   {hup : mvp_up_sound (global_constraints Σ.1)}
+  {cumulative : use_cumulativity = true}
   (hcv : mvp_cv_sound Σ cv).
 
 Theorem mvp_born_ixcvb_a_sound ue (hue : mvp_ue_ok ue (global_ext_levels Σ)) Γ T k' bc idx :
@@ -72,7 +73,7 @@ Proof.
   { apply forallb_forall. intros d hd. move/forallb_forall: hΔ => /(_ d hd).
     exact (mvp_ufreeb_all_wf Σ ue _ hue). }
   eapply ctx_inst_impl;
-    [exact (mvp_inst_check_cvi_sound lk oki Σ wfΣ hlk hoki cv hcv Γ _ _ hc hw hu1 hu2)|].
+    [exact (mvp_inst_check_cvi_sound (cumulative := cumulative) lk oki Σ wfΣ hlk hoki cv hcv Γ _ _ hc hw hu1 hu2)|].
   intros t U [ht _]. exact ht.
 Qed.
 

@@ -434,7 +434,7 @@ Proof.
   intros typed.
   destruct (ComputationalSoundness.inversion_tUpA_parts typed)
     as (na & sA & sB & A & B & s1 & sT & sU & -> & hf & hT & hc & hws & hle & hU).
-  pose proof (principal := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hf hT hc (PCUICTyping.typing_tUpA_relevant typed) hws hle hU).
+  pose proof (principal := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (typing_tUpA_cumulative typed) hf hT hc (PCUICTyping.typing_tUpA_relevant typed) hws hle hU).
   pose proof (chain := PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _ principal typed).
   cbn [arity_up] in chain, hU.
   pose proof (PCUICChainCollapse.chain_lagree wfΣ hNorm hInj hU
@@ -468,7 +468,7 @@ Lemma surface_up_not_function {Γ s s' g na sA sB A B sP} :
 Proof.
   intros typed product.
   destruct (PCUICConversionBoundary.inversion_tUp typed) as [inner [ws' l]].
-  pose proof (principal := type_Up _ _ _ _ _ inner ws' l).
+  pose proof (principal := type_Up _ _ _ _ _ (typing_tUp_cumulative typed) inner ws' l).
   pose proof (chain := PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _ typed principal).
   pose proof (PCUICChainCollapse.chain_lagree wfΣ hNorm hInj product
     ltac:(apply PCUICNormalCertificate.TypingCertificates.dn_whnf_prod)
@@ -487,7 +487,7 @@ Proof.
   cbn [up_at] in *.
   destruct (PCUICConversionBoundary.inversion_tUp typed) as [inner [ws' l]].
   pose proof (ws := PCUICWfUniverses.typing_wf_sort wfΣ inner).
-  exact (PCUICNormalSound.conversion_retype wfΣ (conv_Up typing Σ Γ t t' _ s' _ s' ws ws' ws ws'
+  exact (PCUICNormalSound.conversion_retype wfΣ (conv_Up typing Σ Γ t t' _ s' _ s' (typing_tUp_cumulative typed) ws ws' ws ws'
     (Universes.compare_sort_refl _ Conv _) (Universes.compare_sort_refl _ Conv _) l l
     (ih _ inner)) typed).
 Qed.
@@ -537,7 +537,7 @@ Proof.
     injection computed as <-.
     destruct (PCUICConversionBoundary.inversion_tUp typed) as [inner [ws' l]].
     pose proof (ws := PCUICWfUniverses.typing_wf_sort wfΣ inner).
-    exact (PCUICNormalSound.conversion_retype wfΣ (conv_Up typing Σ Γ  t u s s' s s' ws ws' ws ws'
+    exact (PCUICNormalSound.conversion_retype wfΣ (conv_Up typing Σ Γ  t u s s' s s' (typing_tUp_cumulative typed) ws ws' ws ws'
       (Universes.eq_sort_refl _) (Universes.eq_sort_refl _) l l
       (IHt Γ _ inner u eq_refl)) typed).
   - cbn [template_source_surface_step] in computed.
@@ -749,7 +749,7 @@ Proof.
   destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [s product].
   destruct f; try exact I.
   all: try (destruct (PCUICConversionBoundary.inversion_tUp typed) as [inner [ws' l]];
-    pose proof (lifted := type_Up _ _ _ _ _ inner ws' l);
+    pose proof (lifted := type_Up _ _ _ _ _ (typing_tUp_cumulative typed) inner ws' l);
     pose proof (chain := PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _ lifted typed);
     pose proof (sorted := type_Sort _ _ _ (typing_wf_local typed) ws');
     pose proof (PCUICChainCollapse.chain_lagree wfΣ hNorm hInj sorted
@@ -1822,7 +1822,7 @@ Proof.
   revert t S. induction X; intros t S typed sorted; try exact typed.
   - destruct (PCUICConversionBoundary.inversion_tUp sorted) as [inner [w l]].
     match goal with IH : forall _ _, typing _ _ _ _ -> _ |- _ =>
-      exact (IH _ _ (type_Lower _ _ _ _ _ _ typed inner w l) inner) end.
+      exact (IH _ _ (type_Lower _ _ _ _ _ _ (typing_tUp_cumulative sorted) typed inner w l) inner) end.
   - exfalso. destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [s0 hs].
     exact (arity_lift_not_sorted wfΣ hInj hNorm hs).
 Qed.
@@ -1860,7 +1860,7 @@ Lemma typed_lift_not_inductive {Γ s s' A T i u args} :
 Proof.
   intros typed ch.
   destruct (PCUICConversionBoundary.inversion_tUp typed) as [inner [w l]].
-  pose proof (type_Up _ _ _ _ _ inner w l) as up.
+  pose proof (type_Up _ _ _ _ _ (typing_tUp_cumulative typed) inner w l) as up.
   exact (chain_sort_inductive_absurd (typing_wf_local typed) w
     (chain_trans (typing_unique wfΣ _ _ _ _ up typed) ch)).
 Qed.
@@ -1870,7 +1870,7 @@ Lemma typed_lift_not_product {Γ s s' A na sa sb B C} :
 Proof.
   intros typed.
   destruct (PCUICConversionBoundary.inversion_tUp typed) as [inner [w l]].
-  pose proof (type_Up _ _ _ _ _ inner w l) as up.
+  pose proof (type_Up _ _ _ _ _ (typing_tUp_cumulative typed) inner w l) as up.
   exact (chain_sort_product_absurd (typing_wf_local typed) w
     (typing_unique wfΣ _ _ _ _ up typed)).
 Qed.
@@ -1954,7 +1954,7 @@ Proof.
   destruct (annotated_mkApps_head typed) as [U head].
   destruct (ComputationalSoundness.inversion_tUpA_parts head)
     as (na & sA & sB & A & B & s1 & sT & sU & -> & hf & hT & hc & hws & hle & hU).
-  pose proof (principal := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hf hT hc (PCUICTyping.typing_tUpA_relevant head) hws hle hU).
+  pose proof (principal := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (typing_tUpA_cumulative head) hf hT hc (PCUICTyping.typing_tUpA_relevant head) hws hle hU).
   destruct (arity_spine_type _ _ _ _ _ _ principal hU (arity_concl_arity_up _ _) typed)
     as (Y & sY & s2 & hY & hcY & chY).
   exact (arity_not_inductive hY hcY (chain_trans chY ch)).

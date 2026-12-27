@@ -239,7 +239,7 @@ Section CapsSound.
 Context {orc : mvp_orc} {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : GuardCheckerCorrect}.
 Context (Σ : global_env_ext) (wfΣ : wf Σ) (lk : kername -> option global_decl)
-  (hlk : forall k, lk k = lookup_env Σ.1 k) {hup : mvp_up_sound (global_constraints Σ.1)}
+  (hlk : forall k, lk k = lookup_env Σ.1 k) {hup : mvp_up_sound (global_constraints Σ.1)} {cumulative : use_cumulativity = true}
   (wfu : term -> bool) (hwfu : forall t, wfu t -> wf_universes Σ t)
   (Σt0 : global_env) (wft : wf Σt0) (hext : extends Σ.1 Σt0).
 
@@ -255,14 +255,14 @@ Proof.
   destruct t1; try discriminate. rename u into so.
   destruct (mvp_infer_app lk mvp_poly_inst [] b.(nb_type)) as [t2|] eqn:e2; [|discriminate].
   destruct t2; try discriminate. rename u into sb.
-  have tT := mvp_infer_app_sound (gc := gc) lk mvp_poly_inst Σ hlk (@mvp_poly_inst_sound _ Σ) (hup := hup) _ [] _ e1 localenv_nil (hwfu _ uT).
-  have tB := mvp_infer_app_sound (gc := gc) lk mvp_poly_inst Σ hlk (@mvp_poly_inst_sound _ Σ) (hup := hup) _ [] _ e2 localenv_nil (hwfu _ uB).
+  have tT := mvp_infer_app_sound (gc := gc) lk mvp_poly_inst Σ hlk (@mvp_poly_inst_sound _ Σ) (hup := hup) cumulative _ [] _ e1 localenv_nil (hwfu _ uT).
+  have tB := mvp_infer_app_sound (gc := gc) lk mvp_poly_inst Σ hlk (@mvp_poly_inst_sound _ Σ) (hup := hup) cumulative _ [] _ e2 localenv_nil (hwfu _ uB).
   have wfv : wf_local Σ [vass (mvp_bixk_an so) so bo.(nb_type)].
   { apply (localenv_cons_abs (na := mvp_bixk_an so) localenv_nil). split; [exact tt|]. exists so. split; [exact tT|]. constructor. cbn. split; [reflexivity|]. reflexivity. }
   have tR : Σ ;;; [vass (mvp_bixk_an so) so bo.(nb_type)] |- tRel 0 : bo.(nb_type).
   { have := type_Rel _ _ 0 _ wfv eq_refl. cbn. by rw lift_closed. }
   have tB' := PCUICWeakeningTyp.weaken_ctx (gcc := gcc) (wfΣ := wfΣ) (Γ := []) _ wfv tB.
-  have hc := mvp_cv_d2_sound (pst := pst) (gcc := gcc) lk mvp_poly_inst Σ wfΣ hlk (@mvp_poly_inst_sound _ Σ) (hup := hup) decls _ _ _ _ hm wfv _ tR tB'.
+  have hc := mvp_cv_d2_sound (cumulative := cumulative) (pst := pst) (gcc := gcc) lk mvp_poly_inst Σ wfΣ hlk (@mvp_poly_inst_sound _ Σ) (hup := hup) decls _ _ _ _ hm wfv _ tR tB'.
   have hev := PCUICWeakeningEnvTyp.weakening_env_typing (gcc := gcc) Σ _ _ _ hc Σt0 wft hext.
   have hw := PCUICWeakeningTyp.weaken_ctx (gcc := gcc) (Σ := (Σt0, Σ.2)) (wfΣ := wft) Γ wfΓ hev.
   have hs := PCUICSubstitution.substitution0 (positivity_stable := pst) (gcc := gcc) (Σ := (Σt0, Σ.2)) (wfΣ := wft) hw ha.

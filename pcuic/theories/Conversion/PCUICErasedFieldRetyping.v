@@ -80,7 +80,8 @@ Proof.
   destruct t; try solve [cbn in hfo |- *; first [discriminate hfo | reflexivity]].
   all: try solve [cbn in hfo |- *; destruct args; [reflexivity|discriminate hfo]].
   - exfalso. destruct (inversion_tUp h) as [hA [ws hle]].
-    assert (h' : typing Σ Γ (tUp s s' t) (tSort s')) by (constructor; assumption).
+    assert (h' : typing Σ Γ (tUp s s' t) (tSort s'))
+      by (apply type_Up; [exact (typing_tUp_cumulative h)|assumption..]).
     pose proof (typing_unique wfΣ _ _ _ _ h' h) as ch0.
     refine (chain_former_atom_absurd (W := tSort s') I _ hX wX (chain_trans ch0 ch)).
     constructor; [exact (typing_wf_local h)|exact ws].
@@ -88,7 +89,7 @@ Proof.
     destruct (PCUICAlphaAdmissible.inversion_tUpA h)
       as (na & sA & sB & A & B & s1 & sT & sU & e & hg & hT & hc & hws & hle & hU).
     subst t1.
-    pose proof (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hg hT hc (PCUICTyping.typing_tUpA_relevant h) hws hle hU) as h2.
+    pose proof (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (typing_tUpA_cumulative h) hg hT hc (PCUICTyping.typing_tUpA_relevant h) hws hle hU) as h2.
     pose proof (typing_unique wfΣ _ _ _ _ h2 h) as ch0. cbn [PCUICAst.arity_up] in ch0, hU.
     exact (chain_former_atom_absurd (W := tProd _ _ _ _ _) I hU hX wX (chain_trans ch0 ch)).
 Qed.
@@ -115,7 +116,7 @@ Proof.
   destruct (PCUICAlphaAdmissible.inversion_tUpA hf)
     as (na1 & sA1 & sB1 & A1 & B1 & s1 & sT & sU & e & hg & hT & hc & hws & hle & hU).
   rw e in h, hf, hg, hT, hU |- *.
-  pose proof (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hg hT hc (PCUICTyping.typing_tUpA_relevant hf) hws hle hU) as h2.
+  pose proof (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (typing_tUpA_cumulative hf) hg hT hc (PCUICTyping.typing_tUpA_relevant hf) hws hle hU) as h2.
   pose proof (typing_unique wfΣ _ _ _ _ h2 hf) as ch0. cbn [PCUICAst.arity_up] in ch0, hU.
   destruct (chain_product_collapse wfΣ hNorm hInj hU ch0) as [chA chB].
   pose proof (chain_retype wfΣ (chain_sym chA) hx) as hx1.
@@ -126,15 +127,15 @@ Proof.
   destruct B1; cbn in hc; try discriminate hc.
   - injection hc as hc. subst s1. cbn in chBx.
     pose proof (type_App _ _ _ _ _ _ _ _ _ hjA1 hB1 hg hx1) as happ1. cbn in happ1.
-    pose proof (type_Up _ _ _ _ _ happ1 hws hle) as hup.
+    pose proof (type_Up _ _ _ _ _ (typing_tUpA_cumulative hf) happ1 hws hle) as hup.
     pose proof (chain_retype wfΣ chBx hup) as hup'.
     pose proof (conv_upA_beta typing Σ Γ na0 a0 b0 A0 B0 na1 sA1 sB1 A1 (tSort u) u _ _ x
-      hjA hB hx eq_refl hf hup') as c.
+      (typing_tUpA_cumulative hf) hjA hB hx eq_refl hf hup') as c.
     cbn [up_at subst1 subst] in c.
     pose proof (conversion_retype wfΣ c h) as c'.
     destruct (IHf2 Γ σ k0 w _ _ _ _ _ x _ happ1) as (nb & ab & bb & Ab & Bb & Sb & hty & chg).
     exists nb, ab, bb, Ab, Bb, Sb. split; [exact hty|].
-    exact (chain_trans (chain_of_conv c') (chain_lower happ1 hws hle chg)).
+    exact (chain_trans (chain_of_conv c') (chain_lower (typing_tUpA_cumulative hf) happ1 hws hle chg)).
   - exfalso.
     destruct (annotated_typing_boundary happ) as [sx hsx].
     destruct (chain_target_sorted wfΣ (chain_sym chBx) _ hsx) as [sp hsp].
@@ -269,7 +270,7 @@ Lemma app_head_not_up {Γ na a b A B s s' g x T} :
 Proof.
   intro h. destruct (inversion_App_parts h) as [hjA [hB [hf hx]]].
   destruct (inversion_tUp hf) as [hg [w l]].
-  pose proof (type_Up _ _ _ _ _ hg w l) as h2.
+  pose proof (type_Up _ _ _ _ _ (typing_tUp_cumulative hf) hg w l) as h2.
   pose proof (typing_unique wfΣ _ _ _ _ hf h2) as ch.
   destruct (annotated_typing_boundary hf) as [sp hsp].
   exact (chain_prod_sort_absurd wfΣ hNorm hInj hsp ch).
@@ -361,7 +362,7 @@ Proof.
   induction t; intros Γ σ k0 w j s0 r e h hX; cbn in e; try discriminate e.
   - injection e as ->. apply eq_leq_sort. exact (sort_of_type_compare wfΣ hNorm hInj hX h).
   - cbn in h. destruct (inversion_tUp h) as [hA [wf l]].
-    pose proof (type_Up _ _ _ _ _ hA wf l) as h2.
+    pose proof (type_Up _ _ _ _ _ (typing_tUp_cumulative h) hA wf l) as h2.
     pose proof (sort_of_type_compare wfΣ hNorm hInj h2 h) as e2.
     pose proof (IHt _ _ _ _ _ _ _ e hA hX) as l1.
     etransitivity; [exact l1|]. etransitivity; [exact l|]. apply eq_leq_sort. exact e2.
@@ -379,7 +380,7 @@ Proof.
   induction t; intros Γ σ k0 w j s0 r e h hX ers; cbn in e; try discriminate e.
   - injection e as ->. exact (conv_Refl typing Σ Γ _ _ h).
   - cbn in h |- *. destruct (inversion_tUp h) as [hA [wf l]].
-    pose proof (type_Up _ _ _ _ _ hA wf l) as h2.
+    pose proof (type_Up _ _ _ _ _ (typing_tUp_cumulative h) hA wf l) as h2.
     pose proof (sort_of_type_compare wfΣ hNorm hInj h2 h) as e2.
     pose proof (tower_var_leq t _ _ _ _ _ _ _ e hA hX) as l1.
     assert (e1 : eq_sort Σ r (subst_instance_sort w s)).
@@ -388,7 +389,7 @@ Proof.
     pose proof (IHt _ _ _ _ _ _ _ e hA hX e1) as c2.
     assert (e12 : eq_sort Σ (subst_instance_sort w s) (subst_instance_sort w s')).
     { etransitivity; [symmetry; exact e1|]. etransitivity; [exact ers|]. symmetry. exact e2. }
-    pose proof (conv_up_refl typing Σ Γ _ _ _ hA wf e12) as c1.
+    pose proof (conv_up_refl typing Σ Γ _ _ _ (typing_tUp_cumulative h) hA wf e12) as c1.
     pose proof (conversion_retype wfΣ c1 h) as c1'.
     pose proof (conversion_retype wfΣ c2 (conv_typing wfΣ _ _ _ _ c1').2) as c2'.
     exact (conv_Trans typing Σ Γ _ _ _ _ (typing_closed_context h) c1' c2').
@@ -405,7 +406,7 @@ Proof.
   destruct t; intros Γ σ k0 w j T X e h ch hX wX; cbn in e; try discriminate e.
   - injection e as ->. reflexivity.
   - exfalso. cbn in h. destruct (inversion_tUp h) as [hA [wf l]].
-    pose proof (type_Up _ _ _ _ _ hA wf l) as h2.
+    pose proof (type_Up _ _ _ _ _ (typing_tUp_cumulative h) hA wf l) as h2.
     destruct (annotated_typing_boundary h2) as [s0 hs].
     exact (chain_former_atom_absurd (W := tSort _) I hs hX wX
       (chain_trans (typing_unique wfΣ _ _ _ _ h2 h) ch)).
@@ -413,7 +414,7 @@ Proof.
     destruct (PCUICAlphaAdmissible.inversion_tUpA h)
       as (na1 & sA1 & sB1 & A1 & B1 & s1 & sT & sU & e0 & hg & hT & hc & hws & hle & hU).
     rw e0 in h, hg, hT, hU.
-    pose proof (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hg hT hc (PCUICTyping.typing_tUpA_relevant h) hws hle hU) as h2.
+    pose proof (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (typing_tUpA_cumulative h) hg hT hc (PCUICTyping.typing_tUpA_relevant h) hws hle hU) as h2.
     cbn [PCUICAst.arity_up] in h2, hU.
     exact (chain_former_atom_absurd (W := tProd _ _ _ _ _) I hU hX wX
       (chain_trans (typing_unique wfΣ _ _ _ _ h2 h) ch)).

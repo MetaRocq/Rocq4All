@@ -955,21 +955,21 @@ Proof using All.
                (wf_local_closed_context (typing_wf_local ht)) cum).
 
   (* T15-T17. the lift rules *)
-  - intros Γ A s s' hA ihA hws hle Γ' Δ Δ' σ σ' h.
+  - intros Γ A s s' cumulative hA ihA hws hle Γ' Δ Δ' σ σ' h.
     cbn. pose proof (hws0 := typing_wf_sort wfΣ hA).
-    eapply conv_Up; [..|exact (ihA _ _ _ _ _ h)].
+    eapply conv_Up; [exact cumulative|..|exact (ihA _ _ _ _ _ h)].
     all: first [exact hws0|exact hws|exact hle|reflexivity].
-  - intros Γ t A s s' ht iht hA ihA hws hle Γ' Δ Δ' σ σ' h.
-    cbn. eapply conv_Raise; [exact (iht _ _ _ _ _ h)| |exact hws|exact hle].
+  - intros Γ t A s s' cumulative ht iht hA ihA hws hle Γ' Δ Δ' σ σ' h.
+    cbn. eapply conv_Raise; [exact cumulative|exact (iht _ _ _ _ _ h)| |exact hws|exact hle].
     exact (type_inst (wfΣ := wfΣ) (cs_wf h) (cs_left h) hA).
-  - intros Γ t A s s' ht iht hA ihA hws hle Γ' Δ Δ' σ σ' h.
-    eapply conv_Lower; [exact (iht _ _ _ _ _ h)| |exact hws|exact hle].
+  - intros Γ t A s s' cumulative ht iht hA ihA hws hle Γ' Δ Δ' σ σ' h.
+    eapply conv_Lower; [exact cumulative|exact (iht _ _ _ _ _ h)| |exact hws|exact hle].
     exact (type_inst (wfΣ := wfΣ) (cs_wf h) (cs_left h) hA).
   (* T18. type_UpA: the congruence, with the right side moved to the left
      side's type by the hypothesis on the raised arity. *)
-  - intros Γ na sA sB A B s s' sT sU g wfΓ hg ihg hT ihT hc hrel hws hle hU ihU Γ' Δ Δ' σ σ' h.
+  - intros Γ na sA sB A B s s' sT sU g cumulative wfΓ hg ihg hT ihT hc hrel hws hle hU ihU Γ' Δ Δ' σ σ' h.
     have hc' : arity_concl (tProd na sA sB A B) = Some s := hc.
-    have d := type_UpA Σ Γ na sA sB A B s s' sT sU g hg hT hc hrel hws hle hU.
+    have d := type_UpA Σ Γ na sA sB A B s s' sT sU g cumulative hg hT hc hrel hws hle hU.
     pose proof (dL := type_inst (wfΣ := wfΣ) (cs_wf h) (cs_left h) d).
     have dR := cs_prime h d.
     pose proof (hUL := type_inst (wfΣ := wfΣ) (cs_wf h) (cs_left h) hU).
@@ -980,7 +980,7 @@ Proof using All.
     rw (inst_arity_up σ _ _ s' hc') in dL. rw (inst_arity_up σ _ _ s' hc') in dR'.
     rw (inst_arity_up σ _ _ s' hc').
     cbn [inst] in dL, dR', ihT', ihg' |- *.
-    eapply conv_UpA; [exact dL|exact dR'|exact ihT'|apply eq_sort_refl|exact ihg'].
+    eapply conv_UpA; [exact cumulative|exact dL|exact dR'|exact ihT'|apply eq_sort_refl|exact ihg'].
 
   (* T18. type_Nat: both substitutions produce the same closed literal. *)
   - intros Γ key value md view wfΓ found Γ' Δ Δ' σ σ' h.

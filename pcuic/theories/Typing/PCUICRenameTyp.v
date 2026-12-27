@@ -1326,19 +1326,19 @@ Proof.
     + exact (icum _ _ _ hf (wf_local_closed_context (typing_wf_local ht))).
 
   (* T15-T17. the lift rules *)
-  - intros Γ A s s' hA ihA hws hle P Δ f hf.
-    cbn. eapply type_Up; [exact (ihA _ _ _ hf)|exact hws|exact hle].
-  - intros Γ t A s s' ht iht hA ihA hws hle P Δ f hf.
-    cbn. eapply type_Raise; [exact (iht _ _ _ hf)|exact (ihA _ _ _ hf)|exact hws|exact hle].
-  - intros Γ t A s s' ht iht hA ihA hws hle P Δ f hf.
-    eapply type_Lower; [exact (iht _ _ _ hf)|exact (ihA _ _ _ hf)|exact hws|exact hle].
+  - intros Γ A s s' cumulative hA ihA hws hle P Δ f hf.
+    cbn. eapply type_Up; [exact cumulative|exact (ihA _ _ _ hf)|exact hws|exact hle].
+  - intros Γ t A s s' cumulative ht iht hA ihA hws hle P Δ f hf.
+    cbn. eapply type_Raise; [exact cumulative|exact (iht _ _ _ hf)|exact (ihA _ _ _ hf)|exact hws|exact hle].
+  - intros Γ t A s s' cumulative ht iht hA ihA hws hle P Δ f hf.
+    eapply type_Lower; [exact cumulative|exact (iht _ _ _ hf)|exact (ihA _ _ _ hf)|exact hws|exact hle].
   (* T18. type_UpA *)
-  - intros Γ na sA sB A B s s' sT sU g wfΓ hg ihg hT ihT hc hrel hws hle hU ihU P Δ f hf.
+  - intros Γ na sA sB A B s s' sT sU g cumulative wfΓ hg ihg hT ihT hc hrel hws hle hU ihU P Δ f hf.
     have ihU' := ihU _ _ _ hf. rw rename_arity_up in ihU'.
     have ihg' := ihg _ _ _ hf. cbn in ihg'.
     have ihT' := ihT _ _ _ hf. cbn in ihT'.
     rw rename_arity_up. cbn. cbn in ihU'.
-    eapply type_UpA; [exact ihg'|exact ihT'|now rw rename_arity_concl
+    eapply type_UpA; [exact cumulative|exact ihg'|exact ihT'|now rw rename_arity_concl
       |change (is_true (arity_relevant (rename f (tProd na sA sB A B)))); now rw rename_arity_relevant|exact hws|exact hle|exact ihU'].
 
   (* ---------------------------------------------------------------- *)
@@ -2025,17 +2025,17 @@ Proof.
       rw !rename_record_eta in ic. exact ic.
 
   (* C31-C36. the lift rules *)
-  - intros Γ  t u A s s' c ic hA ihA hws hle P Δ f hf hΓ.
-    cbn. eapply conv_Raise; [exact (ic _ _ _ hf hΓ)|exact (ihA _ _ _ hf)|exact hws|exact hle].
-  - intros Γ  t u A s s' c ic hA ihA hws hle P Δ f hf hΓ.
-    eapply conv_Lower; [exact (ic _ _ _ hf hΓ)|exact (ihA _ _ _ hf)|exact hws|exact hle].
-  - intros Γ  A A' s s' t t' w1 w2 w3 w4 e1 e2 l1 l2 c ic P Δ f hf hΓ.
+  - intros Γ  t u A s s' cumulative c ic hA ihA hws hle P Δ f hf hΓ.
+    cbn. eapply conv_Raise; [exact cumulative|exact (ic _ _ _ hf hΓ)|exact (ihA _ _ _ hf)|exact hws|exact hle].
+  - intros Γ  t u A s s' cumulative c ic hA ihA hws hle P Δ f hf hΓ.
+    eapply conv_Lower; [exact cumulative|exact (ic _ _ _ hf hΓ)|exact (ihA _ _ _ hf)|exact hws|exact hle].
+  - intros Γ  A A' s s' t t' cumulative w1 w2 w3 w4 e1 e2 l1 l2 c ic P Δ f hf hΓ.
     cbn. eapply conv_Up; tea. exact (ic _ _ _ hf hΓ).
-  - intros Γ  A s s' hA ihA hws hc P Δ f hf hΓ.
+  - intros Γ  A s s' cumulative hA ihA hws hc P Δ f hf hΓ.
     cbn. eapply conv_up_refl; tea. exact (ihA _ _ _ hf).
-  - intros Γ  A s s' s'' hA ihA w1 w2 l1 l2 P Δ f hf hΓ.
+  - intros Γ  A s s' s'' cumulative hA ihA w1 w2 l1 l2 P Δ f hf hΓ.
     cbn. eapply conv_up_up; tea. exact (ihA _ _ _ hf).
-  - intros Γ  na A B sA sB s' X hB ihB hws hle P Δ f hf hΓ.
+  - intros Γ  na A B sA sB s' cumulative X hB ihB hws hle P Δ f hf hΓ.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na (rename f A) sA))
       by exact (lt_rename (j := j_vass_s na A sA) X hf).
     cbn. eapply conv_up_Prod; tea.
@@ -2043,11 +2043,11 @@ Proof.
     eapply renaming_extP. { now rw -(shiftnP_add 1). }
     eapply renaming_vass. 2: exact hf.
     constructor; [apply hf|exact HA].
-  - intros Γ  na A B s1 s1' s2 X hB ihB hB' ihB' w1 w2 l P Δ f hf hΓ.
+  - intros Γ  na A B s1 s1' s2 cumulative X hB ihB hB' ihB' w1 w2 l P Δ f hf hΓ.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na (rename f A) s1))
       by exact (lt_rename (j := j_vass_s na A s1) X hf).
-    pose proof (lift_typing_vass_up (Σ := Σ) HA w1 l) as HA'.
-    cbn. eapply conv_up_dom; [exact HA| | |exact w1|exact w2|exact l].
+    pose proof (lift_typing_vass_up (Σ := Σ) cumulative HA w1 l) as HA'.
+    cbn. eapply conv_up_dom; [exact cumulative|exact HA| | |exact w1|exact w2|exact l].
     + eapply ihB.
       eapply renaming_extP. { now rw -(shiftnP_add 1). }
       eapply renaming_vass. 2: exact hf.
@@ -2059,15 +2059,15 @@ Proof.
       eapply renaming_vass. 2: exact hf.
       constructor; [apply hf|exact HA'].
   (* C38. conv_case_up: renaming commutes with [lift_predicate]. *)
-  - intros Γ  ci p c brs s' T hw hl ht iht hu ihu P Δ f hf hΓ.
+  - intros Γ  ci p c brs s' T cumulative hw hl ht iht hu ihu P Δ f hf hΓ.
     specialize (iht _ _ _ hf). specialize (ihu _ _ _ hf). cbn in iht, ihu |- *.
     change (rename_predicate f (lift_predicate p s')) with (lift_predicate (rename_predicate f p) s').
-    eapply conv_case_up; [exact hw|exact hl|exact iht|exact ihu].
+    eapply conv_case_up; [exact cumulative|exact hw|exact hl|exact iht|exact ihu].
 
   (* C39-C40. the block type lift rules *)
-  - intros Γ  mfix mfix' idx T ht iht hu ihu hm P Δ f hf hΓ.
+  - intros Γ  mfix mfix' idx T cumulative ht iht hu ihu hm P Δ f hf hΓ.
     assert (hlen : #|mfix'| = #|mfix|) by (symmetry; exact (All2_length hm)).
-    cbn. eapply conv_fix_up; [exact (iht _ _ _ hf)|exact (ihu _ _ _ hf)|].
+    cbn. eapply conv_fix_up; [exact cumulative|exact (iht _ _ _ hf)|exact (ihu _ _ _ hf)|].
     unfold conv_mfixpoint_up in *. apply All2_map.
     eapply All2_impl; [exact hm|].
     cbn. intros d d' [[cty icty] [hbod [hrarg [hname hsort]]]].
@@ -2077,9 +2077,9 @@ Proof.
     * exact (unbox hrarg).
     * exact (unbox hname).
     * exact (unbox hsort).
-  - intros Γ  mfix mfix' idx T ht iht hu ihu hm P Δ f hf hΓ.
+  - intros Γ  mfix mfix' idx T cumulative ht iht hu ihu hm P Δ f hf hΓ.
     assert (hlen : #|mfix'| = #|mfix|) by (symmetry; exact (All2_length hm)).
-    cbn. eapply conv_cofix_up; [exact (iht _ _ _ hf)|exact (ihu _ _ _ hf)|].
+    cbn. eapply conv_cofix_up; [exact cumulative|exact (iht _ _ _ hf)|exact (ihu _ _ _ hf)|].
     unfold conv_mfixpoint_up in *. apply All2_map.
     eapply All2_impl; [exact hm|].
     cbn. intros d d' [[cty icty] [hbod [hrarg [hname hsort]]]].
@@ -2090,14 +2090,14 @@ Proof.
     * exact (unbox hname).
     * exact (unbox hsort).
   (* C41. conv_UpA *)
-  - intros Γ T T' s' t' g g' sU ht iht hu ihu cT icT hs cg icg P Δ f hf hΓ.
+  - intros Γ T T' s' t' g g' sU cumulative ht iht hu ihu cT icT hs cg icg P Δ f hf hΓ.
     have iht' := iht _ _ _ hf. have ihu' := ihu _ _ _ hf.
     have icT' := icT _ _ _ hf hΓ. have icg' := icg _ _ _ hf hΓ.
     rw rename_arity_up in iht'. rw rename_arity_up in ihu'. cbn [rename] in iht'. cbn [rename] in ihu'. cbn [rename] in icT'.
     rw rename_arity_up. cbn [rename].
-    eapply conv_UpA; [exact iht'|exact ihu'|exact icT'|exact hs|exact icg'].
+    eapply conv_UpA; [exact cumulative|exact iht'|exact ihu'|exact icT'|exact hs|exact icg'].
   (* C42. conv_upA_beta *)
-  - intros Γ na sA sB A B na' sA' sB' A' B' s s' g a X hB ihB ha iha hc hh ihh hr ihr P Δ f hf hΓ.
+  - intros Γ na sA sB A B na' sA' sB' A' B' s s' g a cumulative X hB ihB ha iha hc hh ihh hr ihr P Δ f hf hΓ.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na (rename f A) sA))
       by exact (lt_rename (j := j_vass_s na A sA) X hf).
     assert (hren : renaming (shiftnP 1 (shiftnP #|Γ| P)) Σ (Γ ,, vass na sA A)
@@ -2108,6 +2108,7 @@ Proof.
     have ihh' := ihh _ _ _ hf. cbn [rename] in ihh'.
     rw rename_up_at !rename_subst10. cbn [rename].
     eapply conv_upA_beta.
+    + exact cumulative.
     + exact HA.
     + eapply ihB. eapply renaming_extP. { now rw -(shiftnP_add 1). } exact hren.
     + exact (iha _ _ _ hf).
@@ -2116,7 +2117,7 @@ Proof.
     + exact ihr'.
   (* C43. conv_up_Ind.  Both nodes are saturated, so the two walks are renamed
      as in [type_Ind]; a renaming commutes with the lifts of [up_shape]. *)
-  - intros Γ i u u' args args' mdecl idecl v s' wfΓ hdecl hv hm cu cu' hcmp ha ha'
+  - intros Γ i u u' args args' mdecl idecl v s' cumulative wfΓ hdecl hv hm cu cu' hcmp ha ha'
       hsh hws hle heq P Δ f hf hΓ.
     cbn. eapply conv_up_Ind; tea.
     + apply hf.

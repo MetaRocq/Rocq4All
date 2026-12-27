@@ -56,7 +56,8 @@ Let univs := md.(ind_universes).
 Let Σ : global_env_ext := (Σ0, univs).
 Local Abbreviation D := Σ0.(declarations).
 Context {hpxs : mvp_px_sound hxf}.
-Context {hup : mvp_up_sound (global_constraints Σ0)} (wfΣ0 : wf Σ0)
+Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true} (wfΣ0 : wf Σ0)
   (wfp : wf (positivity_criterion := pcuic_positivity_criterion) Σ0)
   (onI : on_inductive (lift_typing typing) Σ kn md) (hpa : forallb is_assumption md.(ind_params)).
 Context (sb : bool) (Lf : mvp_btab -> LevelSet.t).
@@ -93,7 +94,7 @@ Proof.
   { rw nth_error_app_ge; [rw mvp_originals_length /r; lia|].
     rw mvp_originals_length /r. replace (_ + _ - _) with (mvp_base_in D (mvp_bkeys T) k + b0) by lia.
     exact (mvp_copies_T_bixk_n2_nth sb D target md ik keys T k cmd b0 bc hk hcm hb). }
-  have har := mvp_born_final_arity_check (pst := pst) (gcc := gcc) Σ0 kn target md (hup := hup) (hpxs := hpxs) wfΣ0 onI hpa sb Lf b hue hok ik keys wfp mt o r
+  have har := mvp_born_final_arity_check (pst := pst) (gcc := gcc) Σ0 kn target md (hup := hup) (cumulative := cumulative) (hpxs := hpxs) wfΣ0 onI hpa sb Lf b hue hok ik keys wfp mt o r
     k cmd hk hcm hcons b0 bc hb.
   have hnp : Sort.is_propositional bc.(ind_sort) = false.
   { move: (proj1 hico). rw /mvp_icontainer => /andP [_ /forallb_forall /(_ bc hbI)] /andP [hp _].
@@ -455,7 +456,8 @@ Let mt := nested_declaration_block target univs (mvp_params md) (mvp_originals D
 Let o := #|mvp_originals D kn target md|.
 Let Σt := arities_env Σ target mt.
 Context {hpxs : mvp_px_sound hxf}.
-Context {hup : mvp_up_sound (global_constraints Σ0)}.
+Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true}.
 Context (wfp : wf (positivity_criterion := pcuic_positivity_criterion) Σ0)
   (acc : accepts_production_positivity pc).
 Let wfΣ0 : wf Σ0 := wf_production_transfer acc Σ0 wfp.
@@ -502,7 +504,7 @@ Proof.
     subst view.
     have -> : r = #|md.(ind_bodies)| + (mvp_base_in D (mvp_bkeys T) k + b0).
     { rw -er. move: ge. rw /o mvp_originals_length. lia. }
-    exact (mvp_born_final_arity_check Σ0 kn target md wfΣ0 onI hpa sb Lf b hue hok ik keys wfp mt o _ k cmd hin hc
+    exact (mvp_born_final_arity_check (cumulative := cumulative) Σ0 kn target md wfΣ0 onI hpa sb Lf b hue hok ik keys wfp mt o _ k cmd hin hc
       (mvp_bixk_final_key_consistent k cmd hin hc) b0 bc hb).
 Qed.
 
@@ -572,7 +574,7 @@ Proof.
   - apply forall_nth_error_All. intros j c hj. cbn in hj. rw nth_error_map in hj.
     destruct (nth_error bo.(ind_ctors) j) as [c'|] eqn:hc; [|discriminate]. injection hj as <-.
     exact (mvp_original_ncc_typed_bx (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) sb Σ0 kn target md ik keys T
-      (hup := hup) (hcvx := mvp_cvx_sound_cv10 Σ0 wfΣ0) wfΣ0 hud fkn ftg ne onI hsrc hblk hpa hidx hcps0
+      (hup := hup) (cumulative := cumulative) (hcvx := mvp_cvx_sound_cv10 (cumulative := cumulative) Σ0 wfΣ0) wfΣ0 hud fkn ftg ne onI hsrc hblk hpa hidx hcps0
       wfΣt hord hsorts hccl mvp_born_final_hkx hcaps hdeps i bo j c' hb hc).
   - cbn [mvp_original_body nbv_constructors nbv_sort nbv_elimination].
     apply (mvp_check_ind_sorts_gen Σ Σ _ _ _ _ _ _ _ _ _ hnp hnp (ind_sorts ob)).
@@ -590,7 +592,7 @@ Proof.
     have hpl : #|mvp_params md| = #|md.(ind_params)| by rw /mvp_params List.length_rev length_map.
     rw (mvp_original_body_indices Σ0 kn target md wfΣ0 fkn onI (mvp_indexed_capb_asmb _ _ _ _ hidx) i bo hb) (mvp_params_context md hpa) hpl.
     exact (mvp_original_ncc_indices_bx (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) sb Σ0 kn target md ik keys T
-      (hup := hup) (hcvx := mvp_cvx_sound_cv10 Σ0 wfΣ0) wfΣ0 hud fkn ftg ne onI hsrc hblk hpa hidx hcps0
+      (hup := hup) (cumulative := cumulative) (hcvx := mvp_cvx_sound_cv10 (cumulative := cumulative) Σ0 wfΣ0) wfΣ0 hud fkn ftg ne onI hsrc hblk hpa hidx hcps0
       wfΣt hord hsorts hccl mvp_born_final_hkx hcaps hdeps i bo j c' hb hc).
 Qed.
 End Originals.
@@ -668,20 +670,20 @@ Proof.
   have hty := mvp_born_tyck_allb_at sb D target md _ b k cmd bc c htyall hk hcm hbI hcI.
   cbv zeta in hty. rw emt eo in hty.
   pose proof (born_ctor_typed_n15_x (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) sb Σ0 kn target md ik keys T
-    (hup := hup) (hpxs := hpxs) (cvx := mvp_copy_cv10 D) (hcvx := mvp_cvx_sound_cv10 Σ0 wfΣ0)
-    (lic := lic10) (hlic := mvp_lic_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy10 Σ0 wfΣ0))
+    (hup := hup) (cumulative := cumulative) (hpxs := hpxs) (cvx := mvp_copy_cv10 D) (hcvx := mvp_cvx_sound_cv10 (cumulative := cumulative) Σ0 wfΣ0)
+    (lic := lic10) (hlic := mvp_lic_sound_p (cumulative := cumulative) Σ0 wfΣ0 _ (mvp_cvx_sound_cvy10 (cumulative := cumulative) Σ0 wfΣ0))
     (hlic_of := mvp_lic_le_p _ _ (mvp_cvy_le_cvy10 D))
-    (lsc := lsc10) (hlsc := mvp_lsc_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy10 Σ0 wfΣ0)) (hlsc_of := mvp_lsc_le_p _ _)
+    (lsc := lsc10) (hlsc := mvp_lsc_sound_p (cumulative := cumulative) Σ0 wfΣ0 _ (mvp_cvx_sound_cvy10 (cumulative := cumulative) Σ0 wfΣ0)) (hlsc_of := mvp_lsc_le_p _ _)
     wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 wfΣt
-    (cv := mvp_copy_dv10 Σt.1.(declarations)) (mvp_copy_dv10_sound (pst := pst) (gcc := gcc) (hup := hup) Σt.1 wfΣt Σt.2)
+    (cv := mvp_copy_dv10 Σt.1.(declarations)) (mvp_copy_dv10_sound (pst := pst) (gcc := gcc) (hup := hup) (cumulative := cumulative) Σt.1 wfΣt Σt.2)
     ua hueA k cmd hico hcm hcons ua (or_intror eq_refl) hargs hk vc hvc hrs hro
     (mvp_lead_xb_inv D _ (mvp_lic_le_p _ _ (mvp_cvy_le_cvy10 D)) _ _ hlx)
     (mvp_copy_indices_xb_or D _ ua k cmd hix) hs2k hassum hrec hbk b0 bc j c hb hj hF hlg hn2
     (fun Ξ1 d Ξ2 v eA hfb => mvp_born_tyck_c_spec Σ0 kn target md cps k cmd _ _ _ _ _ _ _ _ _ hL _ _ hty Ξ1 d Ξ2 v eA hfb)) as hct.
   split; [exact hct|].
   exact (born_ctor_idx_n15_l (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) sb Σ0 kn target md ik keys T
-    (hup := hup) (hpxs := hpxs) (cvx := mvp_copy_cv10 D) (hcvx := mvp_cvx_sound_cv10 Σ0 wfΣ0)
-    (lic := lic10) (hlic := mvp_lic_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy10 Σ0 wfΣ0))
+    (hup := hup) (cumulative := cumulative) (hpxs := hpxs) (cvx := mvp_copy_cv10 D) (hcvx := mvp_cvx_sound_cv10 (cumulative := cumulative) Σ0 wfΣ0)
+    (lic := lic10) (hlic := mvp_lic_sound_p (cumulative := cumulative) Σ0 wfΣ0 _ (mvp_cvx_sound_cvy10 (cumulative := cumulative) Σ0 wfΣ0))
     (lsc := lsc10)
     wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 wfΣt
     ua hueA k cmd hico hcm hcons ua (or_intror eq_refl) hargs vc hvc
@@ -708,7 +710,7 @@ Proof.
   have hico : mvp_ico cmd k := conj (mvp_icontainer_npr_full _ hic) hnp.
   have hcons := mvp_bixk_final_key_consistent k cmd hk hcm.
   have hcc := mvp_born_final_copy_ctor hcps0b hkeys htyall k cmd b0 bc _ _ hk hcm hb.
-  apply (mvp_born_final_copy_body_check (pst := pst) (gcc := gcc) Σ0 kn target md (hup := hup) wfΣ0 wfp onI hpa sb Lf hue hok
+  apply (mvp_born_final_copy_body_check (pst := pst) (gcc := gcc) Σ0 kn target md (hup := hup) (cumulative := cumulative) wfΣ0 wfp onI hpa sb Lf hue hok
     k cmd b0 bc hk hcm hico hcons hb hcor).
   - intros c hc i d hd.
     move: (hctors) => /forallb_forall /(_ bc (nth_error_In _ _ hb)) /forallb_forall /(_ c hc).

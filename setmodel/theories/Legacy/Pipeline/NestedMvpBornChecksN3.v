@@ -504,7 +504,7 @@ Proof.
   induction X; intros T t hX ht; try exact ht.
   cbn [mvp_strip_up] in ht.
   destruct (PCUICConversionBoundary.inversion_tUp hX) as [hA [hwf hle]].
-  eapply type_Raise; [exact (IHX _ _ hA ht)|exact hA|exact hwf|exact hle].
+  eapply type_Raise; [exact (typing_tUp_cumulative hX)|exact (IHX _ _ hA ht)|exact hA|exact hwf|exact hle].
 Qed.
 
 (** The strip step over a typed [mvp_ored_b2]: same shape as

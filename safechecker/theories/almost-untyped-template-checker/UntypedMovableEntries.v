@@ -87,7 +87,7 @@ Proof.
 Qed.
 (** The declaration determines the comparison used for an entry. Only
     sort entries extend the invariant with a new chain of argument types. *)
-Lemma untyped_movable_entry bound
+Lemma untyped_movable_entry (cumulative : use_cumulativity = true) bound
  (ih : forall child, task_size child < bound -> @task_progress cf gc pc pst Σ declarations backend engine child)
  Γ pre s s' u u' (d : context_decl) tel f g n nT n' nT'
  (hm : entry_movable pre (decl_type d) = true)
@@ -156,7 +156,7 @@ Proof.
    pose proof (nonproof := tower_arity_not_sprop wfΣ hNorm hInj
      _ _ _ _ _ _ _ _ _ sortedP eq_refl eq_refl).
    destruct (movable_final_raised_compare wfΣ hInj hHeads hNorm hComparison
-     bound ih Γ f g _ _ _ _ _ _ _ K m nP sP concrete nonproof concreteR domains
+     cumulative bound ih Γ f g _ _ _ _ _ _ _ K m nP sP concrete nonproof concreteR domains
      upper belowL belowR ltac:(lia)) as [answer [run complete]].
    exists answer. split; [exact run|]. split.
    + intro accepted. apply NW.walk_inv_other; [|exact inv].
@@ -169,7 +169,7 @@ Proof.
        _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ typedL sortedL typedR sortedR
        productL codomainL productR codomainR domains old).
      exact (movable_final_arity_raise_join wfΣ hInj hNorm hComparison
-       _ _ _ _ _ _ _ _ _ _ K concreteL concreteR domains upper belowL belowR bodies).
+       cumulative _ _ _ _ _ _ _ _ _ _ K concreteL concreteR domains upper belowL belowR bodies).
  - destruct (NW.other_retype (sq wfΣ) (sq hNorm) (sq hInj) Γ Γ u u' contexts
      hm other inv (sq sortedL) (sq sortedR) (sq typedR)) as [common].
    destruct (movable_other_entry_compare bound ih Γ f g _ _ _ _ normalL common lower)

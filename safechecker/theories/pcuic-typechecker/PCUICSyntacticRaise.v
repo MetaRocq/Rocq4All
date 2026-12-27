@@ -19,7 +19,7 @@ Local Open Scope type_scope.
 Inductive SynRaise {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (Γ : context) :
   term -> term -> Type :=
 | syn_chain X A : Chain Σ Γ X A -> SynRaise Σ Γ X A
-| syn_sort X A a b : Chain Σ Γ X (tSort a) -> Chain Σ Γ (tSort b) A ->
+| syn_sort X A a b : use_cumulativity = true -> Chain Σ Γ X (tSort a) -> Chain Σ Γ (tSort b) A ->
     wf_sort Σ b -> leq_sort (global_ext_constraints Σ) a b -> SynRaise Σ Γ X A
 | syn_prod A na sD sX D X' na' sD' sA D' A' :
     Chain Σ Γ D' D -> Chain Σ Γ (tProd na' sD' sA D' A') A ->
@@ -32,17 +32,17 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
 
 Lemma syn_raise_raise {Γ X A} : SynRaise Σ Γ X A -> Raise Σ Γ X A.
 Proof.
-  induction 1 as [Γ X A c|Γ X A a b c c' w l|Γ A na sD sX D X' na' sD' sA D' A' cd c' r IH].
+  induction 1 as [Γ X A c|Γ X A a b cumulative c c' w l|Γ A na sD sX D X' na' sD' sA D' A' cd c' r IH].
   - exact (raise_chain _ _ _ _ c).
-  - exact (raise_sort _ _ _ _ a b c c' w l).
+  - exact (raise_sort _ _ _ _ a b cumulative c c' w l).
   - exact (raise_prod _ _ _ _ _ _ _ _ _ _ _ _ _ _ (chain_nil _ _ _) cd c' IH).
 Qed.
 
 Lemma syn_chain_right {Γ X A B} : SynRaise Σ Γ X A -> Chain Σ Γ A B -> SynRaise Σ Γ X B.
 Proof.
-  intros r ch. destruct r as [X A c|X A a b c c' w l|A na sD sX D X' na' sD' sA D' A' cd c' r].
+  intros r ch. destruct r as [X A c|X A a b cumulative c c' w l|A na sD sX D X' na' sD' sA D' A' cd c' r].
   - exact (syn_chain _ _ _ _ (chain_trans c ch)).
-  - exact (syn_sort _ _ _ _ a b c (chain_trans c' ch) w l).
+  - exact (syn_sort _ _ _ _ a b cumulative c (chain_trans c' ch) w l).
   - exact (syn_prod _ _ _ _ _ _ _ _ _ _ _ _ _ cd (chain_trans c' ch) r).
 Qed.
 
@@ -55,11 +55,11 @@ Lemma syn_substitution {Γ Γ' Δ s X A} :
   SynRaise Σ (Γ ,,, subst_context s 0 Δ) (subst s #|Δ| X) (subst s #|Δ| A).
 Proof.
   intros hs r. remember (Γ ,,, Γ' ,,, Δ) as G eqn:eG. revert Δ eG.
-  induction r as [G X A c|G X A a b c c' w l|G A na sD sX D X' na' sD' sA D' A' cd c' r IH];
+  induction r as [G X A c|G X A a b cumulative c c' w l|G A na sD sX D X' na' sD' sA D' A' cd c' r IH];
     intros Δ eG; subst G.
   - exact (syn_chain _ _ _ _ (chain_substitution wfΣ hs c)).
   - pose proof (chain_substitution wfΣ hs c) as c1. pose proof (chain_substitution wfΣ hs c') as c2.
-    cbn in c1, c2. exact (syn_sort _ _ _ _ a b c1 c2 w l).
+    cbn in c1, c2. exact (syn_sort _ _ _ _ a b cumulative c1 c2 w l).
   - pose proof (chain_substitution wfΣ hs cd) as c2.
     pose proof (chain_substitution wfΣ hs c') as c3. cbn in c3.
     pose proof (IH (Δ ,, vass na' sD' D') eq_refl) as r'.
@@ -84,10 +84,10 @@ Proof.
   enough (H : forall Ξ X A, SynRaise Σ Ξ X A -> forall Θ, Ξ = Γ ,,, Θ -> SynRaise Σ (Δ ,,, Θ) X A)
     by (intro r; exact (H _ _ _ r Θ eq_refl)).
   clear X A Θ. intros Ξ X A r.
-  induction r as [Ξ X A c|Ξ X A a b c c' w l|Ξ A na sD sX D X' na' sD' sA D' A' cd c' r IH];
+  induction r as [Ξ X A c|Ξ X A a b cumulative c c' w l|Ξ A na sD sX D X' na' sD' sA D' A' cd c' r IH];
     intros Θ ->.
   - apply syn_chain. exact (chain_transport tr Θ c).
-  - exact (syn_sort _ _ _ _ a b (chain_transport tr Θ c) (chain_transport tr Θ c') w l).
+  - exact (syn_sort _ _ _ _ a b cumulative (chain_transport tr Θ c) (chain_transport tr Θ c') w l).
   - exact (syn_prod _ _ _ _ _ _ _ _ _ _ _ _ _ (chain_transport tr Θ cd)
       (chain_transport tr Θ c') (IH (Θ ,, vass na' sD' D') eq_refl)).
 Qed.
@@ -104,12 +104,12 @@ Context (hNorm : TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtor
 
 (** A syntactic raise into a sort reaches every larger sort. *)
 Lemma syn_up {Γ X s s'} : wf_local Σ Γ -> wf_sort Σ s -> wf_sort Σ s' ->
-  leq_sort (global_ext_constraints Σ) s s' ->
+  use_cumulativity = true -> leq_sort (global_ext_constraints Σ) s s' ->
   SynRaise Σ Γ X (tSort s) -> SynRaise Σ Γ X (tSort s').
 Proof.
-  intros wΓ ws ws' l r.
+  intros wΓ ws ws' cumulative l r.
   destruct (raise_to_sort wfΣ hNorm hInj wΓ ws (syn_raise_raise r)) as [a [c la]].
-  exact (syn_sort _ _ _ _ a s' c (chain_nil _ _ _) ws' ltac:(etransitivity; [exact la|exact l])).
+  exact (syn_sort _ _ _ _ a s' cumulative c (chain_nil _ _ _) ws' ltac:(etransitivity; [exact la|exact l])).
 Qed.
 
 End Syntactic.

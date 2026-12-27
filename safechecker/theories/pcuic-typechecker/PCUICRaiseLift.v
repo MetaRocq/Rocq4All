@@ -32,7 +32,7 @@ Context (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
 
 (** A raise is a chain, or factors through the lift of a syntactic arity. *)
 Definition raise_factor Γ X A :=
-  ∑ P a b sP, (arity_concl P = Some a) × wf_sort Σ b ×
+  ∑ P a b sP, (use_cumulativity = true) × (arity_concl P = Some a) × wf_sort Σ b ×
     leq_sort (global_ext_constraints Σ) a b ×
     typing Σ Γ P (tSort sP) ×
     typing Σ Γ (arity_up P b) (tSort (arity_up_sort P b)) ×
@@ -43,7 +43,7 @@ Lemma raise_lift_form {Γ X A} : Raise Σ Γ X A ->
   Chain Σ Γ X A + raise_factor Γ X A.
 Proof.
   intro r.
-  induction r as [Γ X A c|Γ X A a b c c' w l|Γ X A na sD sX D X' na' sD' sA D' A' c cd c' r IH];
+  induction r as [Γ X A c|Γ X A a b cumulative c c' w l|Γ X A na sD sX D X' na' sD' sA D' A' c cd c' r IH];
     intros sX0 sA0 hX hA.
   - left. exact c.
   - right. pose proof (typing_wf_local hX) as wΓ.
@@ -51,6 +51,7 @@ Proof.
     pose proof (conv_boundary_Sort_wf ha) as wa.
     exists (tSort a), a, b, (Sort.super a). cbn [arity_concl arity_up arity_up_sort].
     repeat split.
+    + exact cumulative.
     + exact w.
     + exact l.
     + exact (type_Sort Σ Γ a wΓ wa).
@@ -63,7 +64,7 @@ Proof.
     destruct (inversion_tProd h2) as [ltD' hA'].
     pose proof (normal_ctx_transport_vass_chain (na' := na) (s' := sD) wfΣ (typing_wf_local hA') cd) as trX.
     pose proof (fst (snd trX) [] _ _ hX'0) as hX'.
-    destruct (IH _ _ hX' hA') as [cod|(P1 & a & b & sP1 & hc & wb & l & hP1 & hU1 & c1 & c2)].
+    destruct (IH _ _ hX' hA') as [cod|(P1 & a & b & sP1 & cumulative & hc & wb & l & hP1 & hU1 & c1 & c2)].
     + left.
       pose proof (product_chain_lifted wfΣ hNorm hInj hComparison h2 h1
         (prod_chain_relevance wfΣ hNorm hInj h2 h1 cd) cd hX' (chain_sym cod)) as back.
@@ -74,6 +75,7 @@ Proof.
       exists (tProd na' sD' sP1 D' P1), a, b, (Sort.sort_of_product sD' sP1).
       cbn [arity_concl arity_up arity_up_sort].
       repeat split.
+      * exact cumulative.
       * exact hc.
       * exact wb.
       * exact l.
@@ -121,32 +123,56 @@ Theorem raise_lift {Γ t X A sA} :
 Proof.
   intros ht hA r.
   destruct (annotated_typing_boundary (wfΣ := wfΣ) ht) as [sX hX].
-  destruct (raise_lift_form r _ _ hX hA) as [c|(P & a & b & sP & hc & wb & l & hP & hU & c1 & c2)].
+  destruct (raise_lift_form r _ _ hX hA) as [c|(P & a & b & sP & cumulative & hc & wb & l & hP & hU & c1 & c2)].
   - exists t. split; [exact (chain_retype wfΣ c ht)|left; reflexivity].
   - exists (up_at P b t). split; [|right; exists P, b; reflexivity].
-    exact (chain_retype wfΣ c2 (ComputationalSoundness.type_up_at (chain_retype wfΣ c1 ht) hP hc
+    exact (chain_retype wfΣ c2 (ComputationalSoundness.type_up_at cumulative (chain_retype wfΣ c1 ht) hP hc
       (typed_arity_relevant _ _ _ _ hc hP) wb l hU)).
+Qed.
+
+Lemma raise_noncumulative_chain {Γ X A sX sA} :
+  use_cumulativity = false ->
+  Σ ⨾ Γ ⊢ X : tSort sX -> Σ ⨾ Γ ⊢ A : tSort sA -> Raise Σ Γ X A ->
+  Chain Σ Γ X A.
+Proof.
+  intros disabled hX hA raised.
+  destruct (raise_lift_form raised _ _ hX hA) as [ch|(P & a & b & sP & cumulative & _)]; [exact ch|congruence].
+Qed.
+
+(** A type that chains to a sort and raises to another sort in strict mode
+    has equal universe levels at both ends. *)
+Lemma raise_noncumulative_sort {Γ X a s sX} :
+  use_cumulativity = false ->
+  Σ ⨾ Γ ⊢ X : tSort sX -> wf_sort Σ s ->
+  Chain Σ Γ X (tSort a) -> Raise Σ Γ X (tSort s) -> eq_sort Σ a s.
+Proof.
+  intros disabled hX ws source raised.
+  pose proof (wΓ := typing_wf_local hX).
+  destruct (chain_target_sorted_any wfΣ source sX hX) as [r sortedSource].
+  pose proof (target := type_Sort Σ Γ s wΓ ws).
+  exact (chain_sorts wfΣ hNorm hInj wΓ (conv_boundary_Sort_wf sortedSource)
+    (chain_trans (chain_sym source) (raise_noncumulative_chain disabled hX target raised))).
 Qed.
 
 (** Raises are closed under the lift of their target. *)
 Lemma raise_arity_up P : forall Γ X s s' sX sP,
   Σ ⨾ Γ ⊢ X : tSort sX -> Σ ⨾ Γ ⊢ P : tSort sP -> arity_concl P = Some s ->
-  wf_sort Σ s' -> leq_sort (global_ext_constraints Σ) s s' ->
+  wf_sort Σ s' -> use_cumulativity = true -> leq_sort (global_ext_constraints Σ) s s' ->
   Raise Σ Γ X P -> Raise Σ Γ X (arity_up P s').
 Proof.
-  induction P; intros Γ X cS tS sX0 sP0 hX hP hc wtS lss r; cbn [arity_concl] in hc;
+  induction P; intros Γ X cS tS sX0 sP0 hX hP hc wtS enabled lss r; cbn [arity_concl] in hc;
     try discriminate.
   - injection hc as ->. cbn [arity_up].
-    exact (raise_up wfΣ hNorm hInj (typing_wf_local hX) (conv_boundary_Sort_wf hP) wtS lss
+    exact (raise_up wfΣ hNorm hInj (typing_wf_local hX) (conv_boundary_Sort_wf hP) wtS enabled lss
       (chain_nil Σ Γ _) r).
   - cbn [arity_up].
     destruct (inversion_tProd hP) as [ltA hB].
     pose proof (typing_wf_local hB) as wA.
     remember (tProd na sA sB P1 P2) as Q eqn:eQ.
-    destruct r as [X Q c|X Q a b c c' w l'|X Q nb sE sY E Y nb' sE' sB0 E' B0 c cd c' r]; subst Q.
+    destruct r as [X Q c|X Q a b cumulative c c' w l'|X Q nb sE sY E Y nb' sE' sB0 E' B0 c cd c' r]; subst Q.
     + refine (raise_prod _ _ _ _ na sA sB P1 P2 na sA (arity_up_sort P2 tS) P1 (arity_up P2 tS)
         c (chain_nil Σ Γ _) (chain_nil Σ Γ _) _).
-      exact (IHP2 _ P2 _ tS _ _ hB hB hc wtS lss (raise_refl Σ _ P2)).
+      exact (IHP2 _ P2 _ tS _ _ hB hB hc wtS enabled lss (raise_refl Σ _ P2)).
     + exfalso. exact (chain_prod_sort_absurd wfΣ hNorm hInj (typing_wf_local hX) w (chain_sym c')).
     + destruct (chain_target_sorted_any wfΣ c _ hX) as [s1 h1].
       destruct (inversion_tProd h1) as [ltE hY].
@@ -158,7 +184,7 @@ Proof.
       pose proof (fst (snd tr) [] _ _ hY) as hY'.
       refine (raise_prod _ _ _ _ nb sE sY E Y na sA (arity_up_sort P2 tS) P1 (arity_up P2 tS)
         c cAE (chain_nil Σ Γ _) _).
-      exact (IHP2 _ Y _ tS _ _ hY' hB hc wtS lss rYB').
+      exact (IHP2 _ Y _ tS _ _ hY' hB hc wtS enabled lss rYB').
 Qed.
 
 End RaiseLift.

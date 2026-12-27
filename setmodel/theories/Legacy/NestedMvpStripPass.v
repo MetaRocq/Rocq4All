@@ -187,7 +187,7 @@ Proof.
       * apply mvp_well_subst_ids; [cbn; first [exact hall|rw hd0; exact hall]|].
         intros [|x] decl hx.
         -- cbn in hx. injection hx as <-. cbn.
-           refine (type_Raise _ _ _ _ _ _ (type_Rel _ _ 0 _ hw1 eq_refl) _ hws' hle).
+           refine (type_Raise _ _ _ _ _ _ (typing_tUp_cumulative hA) (type_Rel _ _ 0 _ hw1 eq_refl) _ hws' hle).
            exact (PCUICWeakeningTyp.weakening Σ _ [_] _ _ wfΣ hw1 hX').
         -- exact (later _ hw1 x decl hx).
       * constructor; [|exact hF]. rw e2. cbn. split; [exact hle|rw hp hp'; reflexivity].

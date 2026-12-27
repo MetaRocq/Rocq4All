@@ -55,7 +55,7 @@ Lemma direct_base_kernel_declaration_complete ds decls
     (hinv : forall tag cdecl, direct_primitive_constant retro tag = Some kn -> d = ConstantDecl cdecl ->
       primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None)
     (hprefix : retroknowledge_wellformed_env (mk_global_env univs ds retro)) :
-  direct_global_declaration use_sprop (direct_completed_guard guard) (direct_inductive use_sprop guard)
+  direct_global_declaration_with_flags cf (direct_completed_guard guard) (direct_inductive_with_flags cf guard)
     univs retro decls kn raw ↦ Some raw.
 Proof.
   destruct valid as [fresh own universesValid valid].
@@ -65,7 +65,7 @@ Proof.
     - injection erased as <-. reflexivity.
     - destruct (trans_minductive_body kn md) as [rawmd|] eqn:body; [|discriminate].
       injection erased as <-. exact (f_equal signature_universes (completed_mutual_signature_trans _ _ _ body)). }
-  unfold direct_global_declaration. try rw direct_declaration_universes_prepare. fold (on_udecl_dec univs). rw freshb.
+  unfold direct_global_declaration_with_flags. try rw direct_declaration_universes_prepare. fold (on_udecl_dec univs). rw freshb.
   destruct (on_udecl_dec univs (raw_universes_decl raw)) as [udecl|bad].
   2: { exfalso. apply bad. now rw universes. }
   pose (Σ := (mk_global_env univs ds retro, universes_decl_of_decl d) : global_env_ext).
@@ -113,7 +113,7 @@ Theorem direct_base_kernel_declarations_complete ds raws
     (hretro : forall kn d, In (kn, d) ds -> forall tag cdecl, direct_primitive_constant retro tag = Some kn ->
       d = ConstantDecl cdecl -> primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None)
   :
-  direct_global_declarations use_sprop (direct_completed_guard guard) (direct_inductive use_sprop guard)
+  direct_global_declarations_with_flags cf (direct_completed_guard guard) (direct_inductive_with_flags cf guard)
     univs retro raws ↦ Some raws.
 Proof.
   induction valid as [|ds kn d formed ih valid] in raws, ordinary, erased, hretro |- *.
@@ -123,7 +123,7 @@ Proof.
       Some kd, Some ds => Some (kd :: ds) | _, _ => None end = Some raws) in erased.
     destruct (trans_global_decl kn d) as [raw|] eqn:decl,
       (trans_global_decls ds) as [rest|] eqn:tail; try discriminate.
-    injection erased as <-. cbn [direct_global_declarations].
+    injection erased as <-. cbn [direct_global_declarations_with_flags].
     eapply direct_bind_some; [exact (ih _ ordinaryTail eq_refl (fun kn' d' hin => hretro kn' d' (or_intror hin)))|].
     eapply direct_bind_some; [|apply hasdef_ret].
     eapply direct_base_kernel_declaration_complete; try eassumption.
@@ -136,7 +136,7 @@ Theorem direct_base_kernel_environment_complete {cf : checker_flags} {gc : Guard
     Σ raw (valid : wf Σ) (ordinary : direct_environment_ordinary_positivity Σ)
     (erased : trans_global_env Σ = Some raw)
     (hretro : retroknowledge_wellformed_env Σ) :
-  direct_base_kernel_environment use_sprop guard raw ↦ Some raw.
+  direct_base_kernel_environment_with_flags cf guard raw ↦ Some raw.
 Proof.
   pose proof (hdecls := retroknowledge_wellformed_decls Σ hretro). clear hretro.
   destruct Σ as [univs ds retro]. cbn [declarations retroknowledge] in hdecls.
@@ -144,7 +144,7 @@ Proof.
     Ast.Env.retroknowledge := retro |}) (trans_global_decls ds) = Some raw) in erased.
   destruct (trans_global_decls ds) as [decls|] eqn:translated; [|discriminate].
   cbn in erased. injection erased as <-.
-  unfold direct_base_kernel_environment, direct_global_environment. cbn.
+  unfold direct_base_kernel_environment_with_flags, direct_global_environment_with_flags. cbn.
   destruct (on_global_univs_dec univs) as [universes|bad]; [|exact (False_rect _ (bad (unbox valid.1)))].
   eapply direct_bind_some.
   - exact (direct_base_kernel_declarations_complete guard resources complete univs retro (unbox valid.1) ds decls valid.2 ordinary translated hdecls).
@@ -261,7 +261,7 @@ Lemma direct_kernel_declaration_complete ds decls
       primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None)
     (hprefix : retroknowledge_wellformed_env (mk_global_env univs ds retro))
     (uniform : direct_uniform_certificate univs retro ds kn d) :
-  direct_global_declaration use_sprop (direct_completed_guard guard) (direct_uniform_inductive use_sprop guard)
+  direct_global_declaration_with_flags cf (direct_completed_guard guard) (direct_uniform_inductive_with_flags cf guard)
     univs retro decls kn raw ↦ Some raw.
 Proof.
   destruct valid as [fresh own universesValid valid].
@@ -271,7 +271,7 @@ Proof.
     - injection erased as <-. reflexivity.
     - destruct (trans_minductive_body kn md) as [rawmd|] eqn:body; [|discriminate].
       injection erased as <-. exact (f_equal signature_universes (completed_mutual_signature_trans _ _ _ body)). }
-  unfold direct_global_declaration. try rw direct_declaration_universes_prepare. fold (on_udecl_dec univs). rw freshb.
+  unfold direct_global_declaration_with_flags. try rw direct_declaration_universes_prepare. fold (on_udecl_dec univs). rw freshb.
   destruct (on_udecl_dec univs (raw_universes_decl raw)) as [udecl|bad].
   2: { exfalso. apply bad. now rw universes. }
   pose (Σ := (mk_global_env univs ds retro, universes_decl_of_decl d) : global_env_ext).
@@ -310,7 +310,7 @@ Proof.
     pose proof (checked := TemplateDirectInductiveCorrectness.direct_inductive_complete guard res complete (hretroW := retroknowledge_wellformed_of_env Σ hprefix)
       Σ decls wfΣ translated kn md rawmd eq_refl fresh universesValid valid ordinary body).
     eapply direct_bind_some; [|apply hasdef_ret].
-    unfold direct_uniform_inductive. eapply direct_bind_some; [exact checked|].
+    unfold direct_uniform_inductive_with_flags. eapply direct_bind_some; [exact checked|].
     assert (formed : wf (arities_env (mk_global_env univs ds retro, md.(ind_universes)) kn md))
       by (eapply wf_arities_env; eassumption).
     destruct (injectivity _ formed) as [injective], (normalization _ formed) as [normal],
@@ -328,7 +328,7 @@ Theorem direct_kernel_declarations_complete ds raws
     (hretro : forall kn d, In (kn, d) ds -> forall tag cdecl, direct_primitive_constant retro tag = Some kn ->
       d = ConstantDecl cdecl -> primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None)
   :
-  direct_global_declarations use_sprop (direct_completed_guard guard) (direct_uniform_inductive use_sprop guard)
+  direct_global_declarations_with_flags cf (direct_completed_guard guard) (direct_uniform_inductive_with_flags cf guard)
     univs retro raws ↦ Some raws.
 Proof.
   induction valid as [|ds kn d formed ih valid] in raws, ordinary, certificates, erased, hretro |- *.
@@ -338,7 +338,7 @@ Proof.
       Some kd, Some ds => Some (kd :: ds) | _, _ => None end = Some raws) in erased.
     destruct (trans_global_decl kn d) as [raw|] eqn:decl,
       (trans_global_decls ds) as [rest|] eqn:tail; try discriminate.
-    injection erased as <-. cbn [direct_global_declarations].
+    injection erased as <-. cbn [direct_global_declarations_with_flags].
     eapply direct_bind_some; [exact (ih _ ordinaryTail certificatesTail eq_refl (fun kn' d' hin => hretro kn' d' (or_intror hin)))|].
     eapply direct_bind_some; [|apply hasdef_ret].
     eapply direct_kernel_declaration_complete; try eassumption.
@@ -356,7 +356,7 @@ Theorem direct_kernel_environment_criterion_complete {cf : checker_flags} {gc : 
     (certificates : uniform_declaration_certificates Σ.(universes) Σ.(retroknowledge) Σ.(declarations))
     (erased : trans_global_env Σ = Some raw)
     (hretro : retroknowledge_wellformed_env Σ) :
-  direct_kernel_environment use_sprop guard raw ↦ Some raw.
+  direct_kernel_environment_with_flags cf guard raw ↦ Some raw.
 Proof.
   pose proof (hdecls := retroknowledge_wellformed_decls Σ hretro). clear hretro.
   destruct Σ as [univs ds retro]. cbn [declarations retroknowledge universes] in hdecls, certificates.
@@ -364,7 +364,7 @@ Proof.
     Ast.Env.retroknowledge := retro |}) (trans_global_decls ds) = Some raw) in erased.
   destruct (trans_global_decls ds) as [decls|] eqn:translated; [|discriminate].
   cbn in erased. injection erased as <-.
-  unfold direct_kernel_environment, direct_global_environment. cbn.
+  unfold direct_kernel_environment_with_flags, direct_global_environment_with_flags. cbn.
   destruct (on_global_univs_dec univs) as [universes|bad]; [|exact (False_rect _ (bad (unbox valid.1)))].
   eapply direct_bind_some.
   - exact (direct_kernel_declarations_complete guard resources complete univs retro (unbox valid.1) ds decls valid.2 ordinary certificates translated hdecls).
@@ -377,7 +377,7 @@ Theorem direct_kernel_environment_complete {cf : checker_flags} {gc : GuardCheck
     Σ raw (valid : @wf (uniform_comparison_positivity_criterion (convSpec0 typing)) cf gc Σ) (ordinary : direct_environment_ordinary_positivity Σ)
     (erased : trans_global_env Σ = Some raw)
     (hretro : retroknowledge_wellformed_env Σ) :
-  direct_kernel_environment use_sprop guard raw ↦ Some raw.
+  direct_kernel_environment_with_flags cf guard raw ↦ Some raw.
 Proof.
   pose proof (certificates := direct_uniform_wf_certificates _ _ _ valid.2).
   apply direct_wf_uniform_production in valid.
@@ -391,8 +391,8 @@ Theorem check_template_kernel_environment_criterion_complete {cf : checker_flags
     (ordinary : direct_environment_ordinary_positivity Σ)
     (certificates : uniform_declaration_certificates Σ.(universes) Σ.(retroknowledge) Σ.(declarations))
     (erased : trans_global_env Σ = Some raw)
-    (hretro : retroknowledge_wellformed_env Σ) (certificate : direct_kernel_environment_certificate use_sprop) :
-  check_template_kernel_environment use_sprop raw certificate = Some raw.
+    (hretro : retroknowledge_wellformed_env Σ) (certificate : direct_kernel_environment_certificate_with_flags cf) :
+  check_template_kernel_environment_with_flags cf raw certificate = Some raw.
 Proof.
   apply (proj1 (hasdef_equiv _ _ _)).
   exact (direct_kernel_environment_criterion_complete template_recursive_guard (template_guard_resources assumptions)
@@ -405,8 +405,8 @@ Theorem check_template_kernel_environment_complete {cf : checker_flags} {gc : Gu
     (assumptions : direct_kernel_assumptions) Σ raw
     (valid : @wf (uniform_comparison_positivity_criterion (convSpec0 typing)) cf gc Σ)
     (ordinary : direct_environment_ordinary_positivity Σ) (erased : trans_global_env Σ = Some raw)
-    (hretro : retroknowledge_wellformed_env Σ) (certificate : direct_kernel_environment_certificate use_sprop) :
-  check_template_kernel_environment use_sprop raw certificate = Some raw.
+    (hretro : retroknowledge_wellformed_env Σ) (certificate : direct_kernel_environment_certificate_with_flags cf) :
+  check_template_kernel_environment_with_flags cf raw certificate = Some raw.
 Proof.
   pose proof (certificates := direct_uniform_wf_certificates _ _ _ valid.2).
   apply direct_wf_uniform_production in valid.

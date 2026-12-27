@@ -156,5 +156,5 @@ Fixpoint nested_typed_generic_declarations environment (ds : Ast.Env.global_decl
     primitive registrations of the supplied environment. *)
 Definition nested_typed_generic_environment (env : Ast.Env.global_env) :=
   nested_typed_generic_declarations
-    {| positivity_global_constraints := env.(Ast.Env.universes).2;
+    {| positivity_use_cumulativity := true; positivity_global_constraints := env.(Ast.Env.universes).2;
       positivity_retroknowledge := env.(Ast.Env.retroknowledge) |} env.(Ast.Env.declarations).

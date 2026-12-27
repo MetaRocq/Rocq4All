@@ -273,6 +273,7 @@ Proof.
 Qed.
 Section TypingCandidate.
 Context {cf : checker_flags} {gc : GuardChecker}.
+Context (cumulative : use_cumulativity = true).
 Context (Σ : global_env_ext).
 Context (declared : declared_inductive Σ (mkInd candidate_empty_name 0)
   candidate_empty_block candidate_empty_body).
@@ -304,7 +305,7 @@ Proof. cbn. intros v satisfies. cbn. lia. Qed.
 Lemma candidate_up_typed Γ : wf_local Σ Γ ->
   typing Σ Γ motive_domain (tSort candidate_high).
 Proof.
-  intro local. exact (type_Up Σ Γ candidate_empty candidate_low candidate_high
+  intro local. exact (type_Up Σ Γ candidate_empty candidate_low candidate_high cumulative
     (candidate_empty_typed Γ local) candidate_up_wf candidate_low_high).
 Qed.
 
@@ -332,7 +333,7 @@ Proof.
   have judge := candidate_vass_typed Γ motive_domain candidate_high domain eq_refl.
   have local' := localenv_cons_abs local judge.
   have codomain := type_Sort Σ _ candidate_low local' (wf_sort_type0 Σ).
-  have raised := type_Raise Σ Γ (tRel argument) candidate_empty candidate_low candidate_high
+  have raised := type_Raise Σ Γ (tRel argument) candidate_empty candidate_low candidate_high cumulative
     arg (candidate_empty_typed Γ local) candidate_up_wf candidate_low_high.
   exact (type_App Σ Γ (tRel predicate) candidate_name motive_domain (tSort candidate_low)
     candidate_high candidate_target (tRel argument) judge codomain pred raised).
@@ -505,7 +506,7 @@ Proof. reflexivity. Qed.
 
 (** The lifted representative satisfies the declaration and body typing
     premises that the correspondence theorem receives from SafeChecker. *)
-Lemma lifted_empty_typed_premises {cf : checker_flags} {gc : GuardChecker} :
+Lemma lifted_empty_typed_premises {cf : checker_flags} {gc : GuardChecker} (cumulative : use_cumulativity = true) :
   All (on_def_type (lift_typing1 (typing candidate_declared_env)) []) [lifted_fix_def] ×
   All (on_def_body (lift_typing1 (typing candidate_declared_env))
     (fix_context [lifted_fix_def]) []) [lifted_fix_def].
@@ -514,8 +515,8 @@ Proof.
     (mkInd candidate_empty_name 0) candidate_empty_block candidate_empty_body.
   { split; [left; reflexivity | reflexivity]. }
   split.
-  - exact (candidate_fix_declarations_typed candidate_declared_env declared).
-  - exact (candidate_fix_bodies_typed candidate_declared_env declared).
+  - exact (candidate_fix_declarations_typed cumulative candidate_declared_env declared).
+  - exact (candidate_fix_bodies_typed cumulative candidate_declared_env declared).
 Qed.
 
 End LiftedMotiveCorrespondence.

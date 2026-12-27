@@ -189,7 +189,7 @@ Proof.
     destruct (inversion_tUp ht) as [hA [hs' hle]].
     refine (PCUICAlphaAdmissible.conv_retarget _ ht).
     pose proof (hs0 := mvp_wfs2 hA).
-    refine (conv_Up typing Σ Γ A A' s s' s s' hs0 hs' hs0 hs' _ _ hle hle (IH _ _ _ _ hA hA')); reflexivity.
+    refine (conv_Up typing Σ Γ A A' s s' s s' (typing_tUp_cumulative ht) hs0 hs' hs0 hs' _ _ hle hle (IH _ _ _ _ hA hA')); reflexivity.
   - destruct t as [| | | | | |na s s2 A B b| | | | | | | | | | | | | ]; try discriminate.
     destruct (mvp_nred2 c b) as [b'|] eqn:hb'; [|discriminate]. cbn. intros [= <-].
     destruct (PCUICAlphaAdmissible.inversion_tLambda ht) as [hj [hB hb]].

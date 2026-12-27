@@ -78,7 +78,8 @@ Proof.
 Qed.
 
 Theorem mvp_k_wf_repl {pc : PositivityCriterion} {pst : PositivityStable}
-  univs retro rest kn md {hup : mvp_up_sound univs.2} {hpxs : mvp_px_sound hxf} :
+  univs retro rest kn md {hup : mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true} {hpxs : mvp_px_sound hxf} :
   let d' := (mk rest).1 in
   let md' := mvp_rename_mib (mvp_rho (mk rest).2) md in
   let tg := mvp_target_name d' kn in
@@ -106,7 +107,7 @@ Proof.
   have ne : kn <> tg by (intros e; exact (mvp_target_name_neq d' kn (eq_sym e))).
   rw /mvp_k_block /= (mvp_k_step_repl cs _ _ kn md hr) /= mvp_rho_hit.
   split; [reflexivity|].
-  exact (mvp_compiled_target_environment_gen (guard_transport_all := NestedInductiveRenamingTyping.structural_guard_rename_stable) (gcc := structural_guard_checker_correct) (pst := pst) (wd := true)
+  exact (mvp_compiled_target_environment_gen (cumulative := cumulative) (guard_transport_all := NestedInductiveRenamingTyping.structural_guard_rename_stable) (gcc := structural_guard_checker_correct) (pst := pst) (wd := true)
     univs retro d' kn tg md' wfr acc hud fkn ftg ne onI hsrc hblk hpa hidx hfo hcv hord hsorts hcopy hdeps hs2).
 Qed.
 
@@ -249,7 +250,8 @@ Proof.
     (mvp_on_inductive_true_pc _ _ _ _ onI)).
 Qed.
 
-Theorem mvp_k_wf_repl_tp univs retro rest kn md {hup : mvp_up_sound univs.2} {hpxs : mvp_px_sound hxf} :
+Theorem mvp_k_wf_repl_tp univs retro rest kn md {hup : mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true} {hpxs : mvp_px_sound hxf} :
   let d' := (mk rest).1 in
   let md' := mvp_rename_mib (mvp_rho (mk rest).2) md in
   let tg := mvp_target_name d' kn in
@@ -273,7 +275,7 @@ Theorem mvp_k_wf_repl_tp univs retro rest kn md {hup : mvp_up_sound univs.2} {hp
    (forall sel, iblock_shape (mvp_k_block cs rest kn md) sel)).
 Proof.
   intros d' md' tg Σ0 hr wfr hud fkn onI.
-  exact (mvp_k_wf_repl (pc := mvp_true_pc) (pst := mvp_true_pc_stable) cs univs retro rest kn md hr wfr
+  exact (mvp_k_wf_repl (cumulative := cumulative) (pc := mvp_true_pc) (pst := mvp_true_pc_stable) cs univs retro rest kn md hr wfr
     mvp_true_pc_accepts hud fkn onI).
 Qed.
 

@@ -239,7 +239,7 @@ Proof.
     destruct (instance_dec (Σ := Σ) md.(ind_universes) u) as [instance|bad]; [|exact None].
     refine (when_verified (normal_sort_eqb Σ S id.(ind_sort)@[u]) _). intro sorts.
     destruct (rec (task_args Γ args (List.rev (ind_telescope md id u)))) as [[nargs hargs]|]; [|exact None].
-    destruct (ind_var ind md id) as [v|] eqn:var.
+    destruct (ind_type_variance ind md id) as [v|] eqn:var.
     + exact (Some (existT _ _
         (dn_normal_indV Σ Γ ind u args md id v S U nargs declared var instance hType sorts hargs))).
     + exact (Some (existT _ (nfInd ind (normal_instance u) nargs)

@@ -22,7 +22,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
   (hNorm : TypingCertificates.DeepNormalizationIn Σ)
   (hComparison : DeclarativeComparisonInjectivity Σ).
 
-Lemma movable_final_arity_raise_conversion Γ na a a' k k' D D' f g K
+Lemma movable_final_arity_raise_conversion (cumulative : use_cumulativity = true) Γ na a a' k k' D D' f g K
  (typedL : Σ ⨾ Γ ⊢ f : tProd na a (Sort.super k) D (tSort k))
  (typedR : Σ ⨾ Γ ⊢ g : tProd na a' (Sort.super k') D' (tSort k'))
  (domains : Chain Σ Γ D D')
@@ -49,12 +49,12 @@ Proof.
  assert (raisedL : typing Σ Γ
    (tUpA (tProd na a (Sort.super k) D (tSort k)) K f)
    (tProd na a (Sort.super K) D (tSort K))).
- { eapply type_UpA; [exact typedL|exact sortedL|reflexivity| |exact upper|exact belowL|exact productL].
+ { eapply type_UpA; [exact cumulative|exact typedL|exact sortedL|reflexivity| |exact upper|exact belowL|exact productL].
    cbn [arity_relevant]. destruct k; reflexivity. }
  assert (raisedR : typing Σ Γ
    (tUpA (tProd na a' (Sort.super k') D' (tSort k')) K g)
    (tProd na a' (Sort.super K) D' (tSort K))).
- { eapply type_UpA; [exact typedR|exact sortedR|reflexivity| |exact upper|exact belowR|exact productR].
+ { eapply type_UpA; [exact cumulative|exact typedR|exact sortedR|reflexivity| |exact upper|exact belowR|exact productR].
    cbn [arity_relevant]. destruct k'; reflexivity. }
  (* A chain of domains also relates the final product types. Thus the right
     witness can be used at the left product without adding domain lifts. *)
@@ -65,7 +65,7 @@ Proof.
  pose proof (etaR := normal_eta_body_typing wfΣ Γ na a' (Sort.super k') D' (tSort k') g codomainR typedR).
  pose proof (etaRL := normal_swap_typing wfΣ (Θ := []) wfL domains etaR).
  cbn in etaL, etaRL.
- destruct (EC.chain_upper_conversion wfΣ hNorm hInj hComparison bodies etaL etaRL)
+ destruct (EC.chain_upper_conversion wfΣ hNorm hInj hComparison cumulative bodies etaL etaRL)
    as [_ converted].
  pose proof (body := converted K upper belowL belowR).
  eapply conv_η_fun; [exact domainL|exact sortL|exact raisedL|exact raisedRL|].
@@ -81,19 +81,19 @@ Proof.
  pose proof (domainWeak := (All_local_env_tip (typing_wf_local sortWeak)).2).
  pose proof (betaL := conv_upA_beta typing Σ _ na a (Sort.super K) _ (tSort K)
    na a (Sort.super k) _ (tSort k) k K (lift0 1 f) (tRel 0)
-   domainWeak sortWeak variable eq_refl weakL (conv_typing wfΣ _ _ _ _ body).1).
+   cumulative domainWeak sortWeak variable eq_refl weakL (conv_typing wfΣ _ _ _ _ body).1).
  (* The beta rule keeps the right witness's stored annotations while its
     application is typed at the left product. *)
  pose proof (betaR := conv_upA_beta typing Σ _ na a (Sort.super K) _ (tSort K)
    na a' (Sort.super k') _ (tSort k') k' K (lift0 1 g) (tRel 0)
-   domainWeak sortWeak variable eq_refl weakR (conv_typing wfΣ _ _ _ _ body).2).
+   cumulative domainWeak sortWeak variable eq_refl weakR (conv_typing wfΣ _ _ _ _ body).2).
  cbn in betaL, betaR |- *.
  eapply conv_Trans; [exact closed|exact betaL|].
  eapply conv_Trans; [exact closed|exact body|].
  apply conv_Sym. exact betaR.
 Qed.
 
-Lemma movable_final_arity_raise_join Γ na a a' k k' D D' f g K
+Lemma movable_final_arity_raise_join (cumulative : use_cumulativity = true) Γ na a a' k k' D D' f g K
  (typedL : Σ ⨾ Γ ⊢ f : tProd na a (Sort.super k) D (tSort k))
  (typedR : Σ ⨾ Γ ⊢ g : tProd na a' (Sort.super k') D' (tSort k'))
  (domains : Chain Σ Γ D D')
@@ -106,7 +106,7 @@ Lemma movable_final_arity_raise_join Γ na a a' k k' D D' f g K
    (tUpA (tProd na a (Sort.super k) D (tSort k)) K f)
    (tUpA (tProd na a' (Sort.super k') D' (tSort k')) K g).
 Proof.
- pose proof (converted := movable_final_arity_raise_conversion Γ na a a' k k' D D' f g K
+ pose proof (converted := movable_final_arity_raise_conversion cumulative Γ na a a' k k' D D' f g K
    typedL typedR domains upper belowL belowR bodies).
  intros A B left right. apply sq.
  exists (tUpA (tProd na a' (Sort.super k') D' (tSort k')) K g),

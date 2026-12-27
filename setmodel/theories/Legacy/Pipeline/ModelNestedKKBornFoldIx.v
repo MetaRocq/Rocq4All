@@ -347,6 +347,7 @@ End KKBXBornOk.
 
 Section KKBXFold.
 Context {orc : mvp_orc} {ft : mvp_ftab} {hxf : mvp_hxf} {cf : checker_flags}.
+Context {cumulative : use_cumulativity = true}.
 Context (sb : bool) (wd : bool)
   (ftf : global_declarations -> kername -> kername -> mutual_inductive_body -> mvp_ftab)
   (ft2f : global_declarations -> kername -> kername -> mutual_inductive_body -> mvp_ftab2)
@@ -448,7 +449,7 @@ Proof.
   have wd0 : wf (positivity_criterion := pcd) Σ0.
   { destruct wk as [hu hd]. cbn in hd. depelim hd. split; [exact hu|exact hd]. }
   have onIn := np_on_inductive_b (orc := orc) (cf := cf) (gc := structural_guard_checker) (pc := pcd) (pst := pstd) (hnpos := hnposd) (gcc := structural_guard_checker_correct)
-    Σ0 kn md' hnp (hup := hup) wd0 hud fkn onI hchk hwu hside.
+    Σ0 kn md' hnp (hup := hup) (cumulative := cumulative) wd0 hud fkn onI hchk hwu hside.
   have eun := mvp_np_md_universes md'.
   have wn : wf (positivity_criterion := pcd)
     (mk_global_env univs ((kn, InductiveDecl (mvp_np_md md')) :: d') retro).
@@ -469,7 +470,7 @@ Proof.
     Σ0 kn tg md2 sb (Lff d' kn md' md2) hcs0 w mvp_triv_accepts hud fkn ftg ne onI2 hsrc hblk hpa hidx hue hok hc0 hic hk2 hty
     (wd := wd) hlate hlead hsorts hccl hcaps hdeps hidxi hokk.
   destruct (nested_target_step_born_final_ix (ft := ftf d' kn tg md2) (ft2 := ft2f d' kn tg md2) orc (pc := mvp_triv_pc)
-    sb (Lff d' kn md' md2) univs retro d' kn md2 w mvp_triv_accepts hud fkn onI2 hpa hit hfin (hbod hup hpxs))
+    sb (Lff d' kn md' md2) univs retro d' kn md2 w mvp_triv_accepts hud fkn onI2 hpa hit hfin (hbod hup cumulative hpxs))
     as [wft [onT [[hsup hpl] hsh]]].
   split; [exact wft|].
   exact (htau g Rg (G.realized_cons_block univs retro tg (bsh_mt (mvp_bshare_bixk_n3_ix (ft := ftf d' kn tg md2) (ft2 := ft2f d' kn tg md2) sb d' kn tg md2)) d' g w ftg Rg hud onT hsup hpl)).
@@ -629,7 +630,7 @@ Proof.
       split; [exact wk|]. split; [exact ek|].
       have wk' := wk. destruct wk' as [hu hd]. cbn in hd. depelim hd. destruct o as [_ ud hud onI].
       eexists.
-      exact (nested_tau_cons_checked_gen_c (pc := pcuic_positivity_criterion) (pst := mvp_kkbxd_pst) (hup := hup) (hpxs := hpxs)
+      exact (nested_tau_cons_checked_gen_c (cumulative := cumulative) (pc := pcuic_positivity_criterion) (pst := mvp_kkbxd_pst) (hup := hup) (hpxs := hpxs)
         univs retro (mkb rest).1 kn md g hs2 wf0 (fun _ _ _ h => h) fkn IH hud onI clo htbl hck).
 Qed.
 
@@ -706,7 +707,7 @@ Proof.
   have wfs' : wf (positivity_criterion := pcuic_positivity_criterion) (mk_global_env univs ((kn, InductiveDecl md) :: pre ++ base) retro) := wfs.
   destruct wfs' as [hu hd]. depelim hd. destruct o as [_ ud hud on].
   have wT : wf (positivity_criterion := mvp_true_pc) (mk_global_env univs ((kn, InductiveDecl md') :: d') retro)
-    := mvp_kk_wf_kept_chk_g (hup := hup) univs retro (pre ++ base) d' r.2 kn md w fkn hud on hk.
+    := mvp_kk_wf_kept_chk_g (cumulative := cumulative) (hup := hup) univs retro (pre ++ base) d' r.2 kn md w fkn hud on hk.
   have [wft [g' [Rg' _]]] := mvp_kkbx_born_core (pcd := mvp_true_pc) (pstd := mvp_kkbxd_true_pst) (hnposd := mvp_kkbxd_true_npos) (hpxs := hpxs) (hup := hup)
     univs retro d' kn md' g w wT Rg hok c.
   have ne : kn <> tg by (intros e'; exact (mvp_target_name_neq d' kn (eq_sym e'))).

@@ -379,7 +379,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
       (nfProd na.(binder_relevance) sA sB nA nB) S)
 | dn_type_ind Γ i u args mdecl idecl S nargs :
     declared_inductive Σ i mdecl idecl ->
-    ind_var i mdecl idecl = None ->
+    ind_type_variance i mdecl idecl = None ->
     consistent_instance_ext Σ mdecl.(ind_universes) u -> wf_sort Σ S ->
     normal_sort_eqb Σ S idecl.(ind_sort)@[u] = true ->
     normal_derivation (nj_args Γ args
@@ -391,7 +391,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
    (TO_REVIEW note 127). *)
 | dn_type_indV Γ i u args mdecl idecl v S nargs :
     declared_inductive Σ i mdecl idecl ->
-    ind_var i mdecl idecl = Some v ->
+    ind_type_variance i mdecl idecl = Some v ->
     consistent_instance_ext Σ mdecl.(ind_universes) u -> wf_sort Σ S ->
     normal_sort_eqb Σ S idecl.(ind_sort)@[u] = true ->
     normal_derivation (nj_args Γ args
@@ -447,7 +447,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
       (nfProd na.(binder_relevance) sA sB nA nB) S)
 | dn_normal_ind Γ i u args mdecl idecl S U nargs :
     declared_inductive Σ i mdecl idecl ->
-    ind_var i mdecl idecl = None ->
+    ind_type_variance i mdecl idecl = None ->
     consistent_instance_ext Σ mdecl.(ind_universes) u ->
     normal_derivation (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
     normal_sort_eqb Σ S idecl.(ind_sort)@[u] = true ->
@@ -460,7 +460,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
    (TO_REVIEW note 127). *)
 | dn_normal_indV Γ i u args mdecl idecl v S U nargs :
     declared_inductive Σ i mdecl idecl ->
-    ind_var i mdecl idecl = Some v ->
+    ind_type_variance i mdecl idecl = Some v ->
     consistent_instance_ext Σ mdecl.(ind_universes) u ->
     normal_derivation (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
     normal_sort_eqb Σ S idecl.(ind_sort)@[u] = true ->
@@ -725,6 +725,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
    inductive, as [type_Lower] types it there (TO_REVIEW note 44): this is what
    lets a projection or a match take a scrutinee read at [tUp s s' (tInd ..)]. *)
 | dn_neutral_lower Γ t n s s' i u args :
+    use_cumulativity = true ->
     normal_derivation (nj_neutral Γ t n (tUp s s' (tInd i u args)) s') ->
     normal_derivation (nj_neutral Γ t n (tInd i u args) s)
 | dn_neutral_red Γ t A A' s n :

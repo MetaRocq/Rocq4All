@@ -149,7 +149,7 @@ Proof using wfΣ hInj hNorm gc pc pst gcc.
       destruct (PCUICComputationalNormalSound.ComputationalSoundness.inversion_tUpA_parts typed)
         as (pna & psA & psB & pA & pB & s1 & sT & sU & e & hg & hT & hc & hws & hle & hU).
       subst.
-      pose proof (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hg hT hc (PCUICTyping.typing_tUpA_relevant typed) hws hle hU) as lifted.
+      pose proof (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (typing_tUpA_cumulative typed) hg hT hc (PCUICTyping.typing_tUpA_relevant typed) hws hle hU) as lifted.
       pose proof (typing_unique wfΣ _ _ _ _ lifted typed) as ch. cbn [PCUICAst.arity_up] in ch, hU.
       exact (chain_prod_sort_absurd wfΣ hNorm hInj hU ch). }
     do 6 eexists. split; [exact typed|]. split; [apply chain_nil|].
@@ -159,7 +159,7 @@ Proof using wfΣ hInj hNorm gc pc pst gcc.
       destruct (ih Γ _ _ k na lets code binder)
         as [pna [psA [psB [pA [pB [pS [product [ch shape]]]]]]]].
       exists pna, psA, psB, pA, pB, pS. split; [exact product|]. split; [|exact shape].
-      exact (chain_lower code target order ch). }
+      exact (chain_lower (typing_tUp_cumulative typed) code target order ch). }
     destruct (annotated_let_inversion typed) as [definition [[sA sorted] body]].
     pose proof (zeta := conv_zeta typing Σ Γ  _ _ _ _ _ _ _ definition body sorted).
     pose proof (zeta' := conv_retarget (wfΣ := wfΣ) zeta typed).
@@ -176,11 +176,11 @@ Qed.
 Lemma chain_target_sorted {Γ A B} (ch : Chain Σ Γ A B) :
   forall s, Σ ⨾ Γ ⊢ A : tSort s -> ∑ s', Σ ⨾ Γ ⊢ B : tSort s'.
 Proof using wfΣ gc pc pst gcc.
-  induction ch as [A|A X B [r st] ch IH|A s0 s1 B h w l ch IH|A s0 s1 B h w l ch IH];
+  induction ch as [A|A X B [r st] ch IH|A s0 s1 B cumulative h w l ch IH|A s0 s1 B cumulative h w l ch IH];
     intros s hA.
   - exists s. exact hA.
   - exact (IH r (conv_typing wfΣ _  _ _ _ st).2).
-  - exact (IH s1 (type_Up _ _ _ _ _ h w l)).
+  - exact (IH s1 (type_Up _ _ _ _ _ cumulative h w l)).
   - exact (IH s0 h).
 Qed.
 
@@ -193,7 +193,7 @@ Proof using Type.
   induction D in s |- *; intros sorted; cbn [strip_up]; try (exists s; split; [exact sorted|apply chain_nil]).
   destruct (inversion_tUp sorted) as (code & target & order).
   destruct (IHD _ code) as [s1 [stripped ch]].
-  exists s1. split; [exact stripped|]. exact (chain_lower code target order ch).
+  exists s1. split; [exact stripped|]. exact (chain_lower (typing_tUp_cumulative sorted) code target order ch).
 Qed.
 
 Lemma annotated_prod_inversion {Γ na sA sB A B U} :
@@ -312,7 +312,7 @@ Proof using wfΣ hInj hNorm gc pc pst gcc.
     exact (IH Γ f U S T typed head reduct (chain_snoc chUQ (S; zeta'))).
   - destruct (inversion_tUp sorted) as (code & target & order).
     exact (IH Γ f U s0 T typed head code
-      (chain_trans chUQ (chain_lower code target order (chain_nil _ _ _)))).
+      (chain_trans chUQ (chain_lower (typing_tUp_cumulative sorted) code target order (chain_nil _ _ _)))).
 Qed.
 
 (** The recursive argument of a typed fixpoint application is typed at an

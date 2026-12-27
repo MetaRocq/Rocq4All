@@ -120,11 +120,11 @@ Proof.
   - destruct IHh1 as [A0 [hhead ch]].
     exists A0. split; [exact hhead|].
     eapply chain_trans; [exact ch|].
-    eapply chain_raise; [eassumption|eassumption|eassumption|apply chain_nil].
+    eapply chain_raise; [eassumption|eassumption|eassumption|eassumption|apply chain_nil].
   - destruct IHh1 as [A0 [hhead ch]].
     exists A0. split; [exact hhead|].
     eapply chain_trans; [exact ch|].
-    eapply chain_lower; [eassumption|eassumption|eassumption|apply chain_nil].
+    eapply chain_lower; [eassumption|eassumption|eassumption|eassumption|apply chain_nil].
 Qed.
 
 (** Any two types assigned to the same annotated term are connected by
@@ -146,7 +146,7 @@ Lemma chain_target_sortings_of {cf : checker_flags} {gc : GuardChecker} {gcc : P
     (wfΣ : wf Σ) {Γ A B} (ch : Chain Σ Γ A B) :
   chain_target_sortings ch.
 Proof.
-  induction ch as [A|A B C [s c] ch IH|A s s' C h w l ch IH|A s s' C h w l ch IH];
+  induction ch as [A|A B C [s c] ch IH|A s s' C cumulative h w l ch IH|A s s' C cumulative h w l ch IH];
     cbn; [exact tt| |exact IH|exact IH].
   exact ((conv_typing wfΣ Γ  A B (tSort s) c).2, IH).
 Qed.

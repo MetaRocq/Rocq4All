@@ -60,7 +60,7 @@ Local Abbreviation sw := (mvp_swap kn target).
 Local Abbreviation rn := (nested_map_names sw).
 Local Abbreviation uabs := (abstract_ind_instance mt).
 Local Abbreviation o := #|mvp_originals D kn target md|.
-Context {hup : mvp_up_sound (global_constraints Σ0)} {hpxs : mvp_px_sound hxf}.
+Context {hup : mvp_up_sound (global_constraints Σ0)} {cumulative : use_cumulativity = true} {hpxs : mvp_px_sound hxf}.
 Context {cvx : context -> Sort.t -> term -> term -> bool} {hcvx : mvp_cvx_sound Σ0 cvx}.
 Context (wfΣ0 : wf Σ0) (hud : on_udecl Σ0.(universes) univs)
   (fkn : fresh_global kn Σ0.(declarations)) (ftg : fresh_global target Σ0.(declarations))
@@ -79,7 +79,7 @@ Let copy_nct_wf := @copy_nct_wf hxf cf gc Σ0 kn target md cps.
 Let mvp_body_sort_wf := @mvp_body_sort_wf cf gc pc pst gcc Σ0 kn md wfΣ0 onI.
 Let mvp_cindices_rename := @mvp_cindices_rename hxf cf gc pc pst gcc Σ0 kn target md cps wfΣ0 hud fkn ftg ne onI.
 Let mvp_concl_typed := @mvp_concl_typed hxf cf gc pc pst gcc Σ0 kn target md cps wfΣ0 hud fkn onI.
-Let mvp_fields_typed := @mvp_fields_typed orc hxf cf gc pc pst gcc guard_transport_all Σ0 kn target md cps hup wfΣ0 hud fkn ftg ne onI hblk hpa (mvp_indexed_capb3_asmb _ _ _ _ hidx) hcps0.
+Let mvp_fields_typed := @mvp_fields_typed orc hxf cf gc pc pst gcc guard_transport_all Σ0 kn target md cps hup cumulative wfΣ0 hud fkn ftg ne onI hblk hpa (mvp_indexed_capb3_asmb _ _ _ _ hidx) hcps0.
 Let mvp_indices_closed := @mvp_indices_closed cf gc pc Σ0 kn md wfΣ0 onI.
 Let mvp_indices_fixed := @mvp_indices_fixed cf gc pc Σ0 kn target md wfΣ0 fkn ftg onI.
 Let mvp_indices_inst := @mvp_indices_inst hxf cf gc pc pst gcc Σ0 kn target md cps wfΣ0 hud onI.
@@ -98,7 +98,7 @@ Let mvp_type_iind := @mvp_type_iind hxf cf gc pc pst gcc Σ0 kn target md cps wf
 Let mvp_type_ind := @mvp_type_ind hxf cf gc pc pst gcc Σ0 kn target md cps wfΣ0 hud onI hpa.
 Let mvp_typing_swap := @mvp_typing_swap orc hxf cf gc pc guard_transport_all Σ0 kn target md cps wfΣ0 fkn ftg onI hblk hpa (mvp_indexed_capb3_asmb _ _ _ _ hidx) hcps0.
 Let mvp_wf_source := @mvp_wf_source cf gc pc Σ0 kn md wfΣ0 hud fkn onI.
-Let orig_res_inst := @orig_res_inst_cv orc hxf cf gc pc pst gcc guard_transport_all Σ0 kn target md cps hup wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb3_asmb _ _ _ _ hidx) hcps0 (mvp_late_cv3 D kn md) (@mvp_late_cv3_sound orc hxf cf gc pc pst gcc Σ0 kn md hup wfΣ0 hud fkn onI).
+Let orig_res_inst := @orig_res_inst_cv orc hxf cf gc pc pst gcc guard_transport_all Σ0 kn target md cps hup cumulative wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb3_asmb _ _ _ _ hidx) hcps0 (mvp_late_cv3 D kn md) (@mvp_late_cv3_sound orc hxf cf gc pc pst gcc Σ0 kn md hup cumulative wfΣ0 hud fkn onI).
 
 Local Abbreviation mvp_fix_inv := (@NestedMvpCtorTyping.mvp_fix_inv hxf Σ0 kn target md).
 Local Abbreviation mvp_fix_inv_cons := (@NestedMvpCtorTyping.mvp_fix_inv_cons hxf Σ0 kn target md).
@@ -109,9 +109,9 @@ Local Abbreviation mvp_prefix_firstn := (NestedMvpCtorTyping.mvp_prefix_firstn k
 Let mvp_field_rename := @mvp_field_rename cf gc pc Σ0 kn target md wfΣ0 hud fkn ftg ne onI.
 Let mvp_params_fixed := @mvp_params_fixed cf gc pc Σ0 kn target md wfΣ0 fkn ftg onI.
 Let mvp_params_wf_src := @mvp_params_wf_src cf gc pc gcc Σ0 kn md wfΣ0 hud fkn onI.
-Let mvp_late_cv_sound := @mvp_late_cv_sound orc hxf cf gc pc pst gcc Σ0 kn md hup wfΣ0 hud fkn onI.
-Local Abbreviation mvp_late_cvb_sound_cv := (NestedMvpBornOrigCv.mvp_late_cvb_sound_cv (orc:=orc) (cf:=cf) (gc:=gc) (pc:=pc) (pst:=pst) (gcc:=gcc) Σ0 kn md (hup:=hup) wfΣ0 hud fkn onI) (only parsing).
-Local Abbreviation mvp_late_cv3_sound := (NestedMvpBornOrigCv.mvp_late_cv3_sound (orc:=orc) (hxf:=hxf) (cf:=cf) (gc:=gc) (pc:=pc) (pst:=pst) (gcc:=gcc) Σ0 kn md (hup:=hup) wfΣ0 hud fkn onI) (only parsing).
+Let mvp_late_cv_sound := @mvp_late_cv_sound orc hxf cf gc pc pst gcc Σ0 kn md hup cumulative wfΣ0 hud fkn onI.
+Local Abbreviation mvp_late_cvb_sound_cv := (NestedMvpBornOrigCv.mvp_late_cvb_sound_cv (orc:=orc) (cf:=cf) (gc:=gc) (pc:=pc) (pst:=pst) (gcc:=gcc) Σ0 kn md (hup:=hup) (cumulative:=cumulative) wfΣ0 hud fkn onI) (only parsing).
+Local Abbreviation mvp_late_cv3_sound := (NestedMvpBornOrigCv.mvp_late_cv3_sound (orc:=orc) (hxf:=hxf) (cf:=cf) (gc:=gc) (pc:=pc) (pst:=pst) (gcc:=gcc) Σ0 kn md (hup:=hup) (cumulative:=cumulative) wfΣ0 hud fkn onI) (only parsing).
 
 Context (tbl : mvp_ctab).
 Local Abbreviation OCCX := (mvp_occurrence_k_ix D kn target md ik).
@@ -203,10 +203,10 @@ Proof.
             - intros _. move: hold. rw /mvp_late_fieldb.
               destruct (mvp_late_field0b true D kn md #|Ξ1| d) eqn:hlf0; cbn [orb]; intros hlf; [clear hlf; rename hlf0 into hlf|clear hlf0].
               + destruct (andb_prop _ _ hlf) as [el' hc]. apply eqb_eq in el'. left. split; [exact el'|].
-                exact (mvp_check_app_sound _ _ Σs (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) (hup := hup)
+                exact (mvp_check_app_sound _ _ Σs (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) (hup := hup) cumulative
                   _ _ _ hc mvp_params_wf_src (huq _ el')).
               + destruct (andb_prop _ _ hlf) as [el' hc]. apply eqb_eq in el'. right. split; [exact el'|].
-                exact (mvp_check_app_sound _ _ Σs (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) (hup := hup)
+                exact (mvp_check_app_sound _ _ Σs (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) (hup := hup) cumulative
                   _ _ _ hc hwΓ0 (huq _ el')).
             - case: ifP => _; [|discriminate].
               destruct (mvp_late_field0_cvb cv D kn md #|Ξ1| d) eqn:hlf0; intros hlf; [clear hlf; rename hlf0 into hlf|clear hlf0].
@@ -353,7 +353,7 @@ Proof.
     have hnp1 : Sort.is_propositional bc.(ind_sort)@[k.1.2] = false.
     { move: hnp => /forallb_forall /(_ bc hbcI). by case: Sort.is_propositional. }
     have hws : wf_sort Σ bc.(ind_sort)@[k.1.2] by rw hs; exact (mvp_wf_sort_source _ _ _ hty).
-    have ht := NestedMvpCtorTypingIx.orig_occ_typed_ix (guard_transport_all := guard_transport_all) (pst:=pst) (gcc:=gcc) (hup:=hup) (hpxs:=hpxs) Σ0 kn target md cps wfΣ0 hud fkn ftg ne onI hblk hpa hidx hcps0
+    have ht := NestedMvpCtorTypingIx.orig_occ_typed_ix (guard_transport_all := guard_transport_all) (pst:=pst) (gcc:=gcc) (hup:=hup) (cumulative:=cumulative) (hpxs:=hpxs) Σ0 kn target md cps wfΣ0 hud fkn ftg ne onI hblk hpa hidx hcps0
       ue hue k cmd hcm hcons (mvp_bcaps T k) mt hcapsA (cso:=mvp_cap_sort_okb_u) (cvx:=cvx) (hcvx:=hcvx)
       (mvp_base_in D (mvp_bkeys T) k)
       (fun b0 bc0 h => mvp_block_T_bixk_n2_body sb D kn target md ik keys univs T k cmd b0 bc0 hkb hcm h)
@@ -363,7 +363,7 @@ Proof.
       (hc := mvp_cso_sound_u _ (hup := mvp_up_sound_ext Σt hup)) Σt wfΣt mvp_cap_sort_okb_u _ _
       (mvp_bcaps T k) k.1.2 cmd bc _ hokt hbcI hnp1 _ _ ht).
     + unfold NestedMvpBetaChain.mvp_seqb. apply/orP. left. by apply/eqb_spec.
-    + exact (copy_key_sort_wf_g_ag Σ0 md wfΣ0 ue hue k cmd (mvp_bcaps T k) hcapsA _ hws).
+    + exact (copy_key_sort_wf_g_ag (cumulative := cumulative) Σ0 md wfΣ0 ue hue k cmd (mvp_bcaps T k) hcapsA _ hws).
   - intros Ξ hl hw hinv hpre. have hc := mvp_mt_original_body _ _ hb.
     have hor := mvp_indexed_cvb_ix_spec D kn target md _ hidxi b hbI.
     destruct (ind_indices b) as [|d0 ids] eqn:hi0.

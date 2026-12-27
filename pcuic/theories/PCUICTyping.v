@@ -552,6 +552,7 @@ Inductive typing `{checker_flags} {gc : GuardChecker} : forall (Σ : global_env_
     type's relevance.  The three rules come after [type_Conv] so that proofs
     by induction keep their case order. *)
 | type_Up : forall Σ Γ A s s',
+    use_cumulativity = true ->
     Σ ⨾ Γ ⊢ A : tSort s ->
     wf_sort Σ s' ->
     leq_sort (global_ext_constraints Σ) s s' ->
@@ -561,6 +562,7 @@ Inductive typing `{checker_flags} {gc : GuardChecker} : forall (Σ : global_env_
    between the two types without changing it.  [type_Conv] stays conversion
    only; "types equal up to lifts" is the closure of the three rules. *)
 | type_Raise : forall Σ Γ t A s s',
+    use_cumulativity = true ->
     Σ ⨾ Γ ⊢ t : A ->
     Σ ⨾ Γ ⊢ A : tSort s ->
     wf_sort Σ s' ->
@@ -568,6 +570,7 @@ Inductive typing `{checker_flags} {gc : GuardChecker} : forall (Σ : global_env_
     Σ ⨾ Γ ⊢ t : tUp s s' A
 
 | type_Lower : forall Σ Γ t A s s',
+    use_cumulativity = true ->
     Σ ⨾ Γ ⊢ t : tUp s s' A ->
     Σ ⨾ Γ ⊢ A : tSort s ->
     wf_sort Σ s' ->
@@ -584,6 +587,7 @@ Inductive typing `{checker_flags} {gc : GuardChecker} : forall (Σ : global_env_
     [arity_relevant] compares the stored codomain sorts of the arity with the
     ones [arity_up] recomputes: none is propositional (TO_REVIEW note 112). *)
 | type_UpA : forall Σ Γ na sA sB A B s s' sT sU f,
+    use_cumulativity = true ->
     Σ ⨾ Γ ⊢ f : tProd na sA sB A B ->
     Σ ⨾ Γ ⊢ tProd na sA sB A B : tSort sT ->
     arity_concl B = Some s ->
@@ -1509,6 +1513,7 @@ Lemma typing_ind_env_app_size `{cf : checker_flags} {gc : GuardChecker} :
 
    (* type_Up, type_Raise, type_Lower *)
    (forall Σ (wfΣ : wf Σ.1) (Γ : context) (wfΓ : wf_local Σ Γ) (A : term) (s s' : sort),
+       use_cumulativity = true ->
        PΓ Σ Γ ->
        Σ ⨾ Γ ⊢ A : tSort s ->
        P Σ Γ A (tSort s) ->
@@ -1517,6 +1522,7 @@ Lemma typing_ind_env_app_size `{cf : checker_flags} {gc : GuardChecker} :
        P Σ Γ (tUp s s' A) (tSort s')) ->
 
    (forall Σ (wfΣ : wf Σ.1) (Γ : context) (wfΓ : wf_local Σ Γ) (t A : term) (s s' : sort),
+       use_cumulativity = true ->
        PΓ Σ Γ ->
        Σ ⨾ Γ ⊢ t : A ->
        P Σ Γ t A ->
@@ -1527,6 +1533,7 @@ Lemma typing_ind_env_app_size `{cf : checker_flags} {gc : GuardChecker} :
        P Σ Γ t (tUp s s' A)) ->
 
    (forall Σ (wfΣ : wf Σ.1) (Γ : context) (wfΓ : wf_local Σ Γ) (t A : term) (s s' : sort),
+       use_cumulativity = true ->
        PΓ Σ Γ ->
        Σ ⨾ Γ ⊢ t : tUp s s' A ->
        P Σ Γ t (tUp s s' A) ->
@@ -1538,6 +1545,7 @@ Lemma typing_ind_env_app_size `{cf : checker_flags} {gc : GuardChecker} :
 
    (* type_UpA *)
    (forall Σ (wfΣ : wf Σ.1) (Γ : context) (wfΓ : wf_local Σ Γ) na sA sB A B s s' sT sU f,
+       use_cumulativity = true ->
        PΓ Σ Γ ->
        Σ ⨾ Γ ⊢ f : tProd na sA sB A B ->
        P Σ Γ f (tProd na sA sB A B) ->
@@ -2160,6 +2168,7 @@ Lemma typing_ind_env `{cf : checker_flags} {gc : GuardChecker} :
 
    (* type_Up, type_Raise, type_Lower *)
    (forall Σ (wfΣ : wf Σ.1) (Γ : context) (wfΓ : wf_local Σ Γ) (A : term) (s s' : sort),
+       use_cumulativity = true ->
        PΓ Σ Γ ->
        Σ ⨾ Γ ⊢ A : tSort s ->
        P Σ Γ A (tSort s) ->
@@ -2168,6 +2177,7 @@ Lemma typing_ind_env `{cf : checker_flags} {gc : GuardChecker} :
        P Σ Γ (tUp s s' A) (tSort s')) ->
 
    (forall Σ (wfΣ : wf Σ.1) (Γ : context) (wfΓ : wf_local Σ Γ) (t A : term) (s s' : sort),
+       use_cumulativity = true ->
        PΓ Σ Γ ->
        Σ ⨾ Γ ⊢ t : A ->
        P Σ Γ t A ->
@@ -2178,6 +2188,7 @@ Lemma typing_ind_env `{cf : checker_flags} {gc : GuardChecker} :
        P Σ Γ t (tUp s s' A)) ->
 
    (forall Σ (wfΣ : wf Σ.1) (Γ : context) (wfΓ : wf_local Σ Γ) (t A : term) (s s' : sort),
+       use_cumulativity = true ->
        PΓ Σ Γ ->
        Σ ⨾ Γ ⊢ t : tUp s s' A ->
        P Σ Γ t (tUp s s' A) ->
@@ -2189,6 +2200,7 @@ Lemma typing_ind_env `{cf : checker_flags} {gc : GuardChecker} :
 
    (* type_UpA *)
    (forall Σ (wfΣ : wf Σ.1) (Γ : context) (wfΓ : wf_local Σ Γ) na sA sB A B s s' sT sU f,
+       use_cumulativity = true ->
        PΓ Σ Γ ->
        Σ ⨾ Γ ⊢ f : tProd na sA sB A B ->
        P Σ Γ f (tProd na sA sB A B) ->
@@ -2223,11 +2235,12 @@ Qed.
 (** A binder at a lifted domain is well sorted at the target sort; used by the
     transports of [conv_up_dom]. *)
 Lemma lift_typing_vass_up {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext} {Γ} {na : aname} {A s1 s1'} :
+  use_cumulativity = true ->
   lift_typing typing Σ Γ (j_vass_s na A s1) -> wf_sort Σ s1' ->
   leq_sort (global_ext_constraints Σ) s1 s1' ->
   lift_typing typing Σ Γ (j_vass_s na (tUp s1 s1' A) s1').
 Proof.
-  intros (_ & s & hA & b) w l. destruct b as [[e r]]. cbn in e, r; subst s.
+  intros cumulative (_ & s & hA & b) w l. destruct b as [[e r]]. cbn in e, r; subst s.
   split; [exact tt|]. exists s1'. split; [eapply type_Up; eassumption|].
   constructor. split; [reflexivity|]. cbn. rw -(leq_relevance_eq l). exact r.
 Qed.
@@ -2283,4 +2296,19 @@ Proof.
   intros d. remember (tUpA T s' f) as t eqn:e.
   induction d; try discriminate; eauto.
   injection e; intros; subst. cbn. eauto.
+Qed.
+
+(** A typing derivation for an explicit lift uses the cumulative rules. *)
+Lemma typing_tUp_cumulative `{checker_flags} {gc : GuardChecker} {Σ Γ s s' A T} :
+  Σ ⨾ Γ ⊢ tUp s s' A : T -> use_cumulativity = true.
+Proof.
+  intros typed. remember (tUp s s' A) as lifted eqn:shape.
+  induction typed; try discriminate; eauto.
+Qed.
+
+Lemma typing_tUpA_cumulative `{checker_flags} {gc : GuardChecker} {Σ Γ T s' f A} :
+  Σ ⨾ Γ ⊢ tUpA T s' f : A -> use_cumulativity = true.
+Proof.
+  intros typed. remember (tUpA T s' f) as lifted eqn:shape.
+  induction typed; try discriminate; eauto.
 Qed.

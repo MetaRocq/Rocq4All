@@ -293,7 +293,7 @@ Definition declaration_uniform_constructor declarations environment kn md i cd :
     let nrec := md.(Ast.Env.ind_npars_rec) in
     let staged := stage_arities declarations kn (completed_mutual_signature md) in
     let source_declarations := staged_completed_view staged in
-    let universes := template_environment_universes
+    let universes := template_environment_universes_with environment.(positivity_use_cumulativity)
       (UnivConstraintSet.union (constraints_of_udecl md.(Ast.Env.ind_universes))
         environment.(positivity_global_constraints))
       environment.(positivity_retroknowledge)

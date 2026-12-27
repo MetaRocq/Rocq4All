@@ -40,7 +40,7 @@ Proof.
  unfold direct_backend_cumul.
  assert (different : eqb_template_term production_left production_right = false)
    by (vm_compute; reflexivity).
- rewrite different. unfold template_cumul_policy_with.
+ rewrite different. cbn [template_cumul_policy_with template_exact_universes template_use_cumulativity].
  lazymatch goal with |- computational_pfix ?body ?query ↦ ?result =>
    apply (proj1 (computational_pfix_graph_iff body query result)) end.
  apply orec_returns_graph.
@@ -76,7 +76,7 @@ Example unknown_cumulative_probe_falls_back :
  template_cumul_policy_with template_exact_universes unknown_cumulative_runner true []
  (Ast.tSort Sort.type0) (Ast.tSort Sort.type0) ↦ Some (Some cumul_conv).
 Proof.
- unfold template_cumul_policy_with.
+ cbn [template_cumul_policy_with template_exact_universes template_use_cumulativity].
  lazymatch goal with |- computational_pfix ?body ?query ↦ ?result =>
    apply (proj1 (computational_pfix_graph_iff body query result)) end.
  apply orec_returns_graph.
@@ -88,4 +88,16 @@ Proof.
      change (orec_returns body reduced answer)
    end.
    repeat constructor.
+Qed.
+
+Example unknown_conversion_in_noncumulative_mode :
+ template_cumul_policy_with
+   (template_environment_universes_with false UnivConstraintSet.empty
+     MetaRocq.Common.Environment.Retroknowledge.empty template_empty_summary)
+   unknown_cumulative_runner true [] (Ast.tSort Sort.type0) (Ast.tSort Sort.type0) ↦ None.
+Proof.
+ cbn [template_cumul_policy_with template_environment_universes_with
+   template_prepared_universes_with template_use_cumulativity].
+ unfold template_cumul_conversion_only.
+ eapply hasdef_bind with (w := None); apply hasdef_ret.
 Qed.

@@ -91,7 +91,7 @@ Proof.
   - (* Lift annotations erase, but the source witness retains the lift. *)
     destruct (inversion_tUp typed) as [inside [target_sort ordered]].
     destruct (IHt _ _ inside _ executed) as [next [erased [checked converted]]].
-    pose proof (conv_Up typing Σ Γ t next s s' s s'
+    pose proof (conv_Up typing Σ Γ t next s s' s s' (typing_tUp_cumulative typed)
       (typing_wf_sort wfΣ inside) target_sort (typing_wf_sort wfΣ inside) target_sort
       (eq_sort_refl s) (eq_sort_refl s') ordered ordered converted) as lifted.
     pose proof (conversion_retype wfΣ lifted typed) as whole.
@@ -183,7 +183,7 @@ Proof.
       exists source; split; [reflexivity|split; [exact typed|now apply conv_Refl]] end].
   - destruct (inversion_tUp typed) as [inside [target_sort ordered]].
     destruct (IHt _ _ inside) as [next [erased [checked converted]]].
-    pose proof (conv_Up typing Σ Γ t next s s' s s'
+    pose proof (conv_Up typing Σ Γ t next s s' s s' (typing_tUp_cumulative typed)
       (typing_wf_sort wfΣ inside) target_sort (typing_wf_sort wfΣ inside) target_sort
       (eq_sort_refl s) (eq_sort_refl s') ordered ordered converted) as lifted.
     pose proof (conversion_retype wfΣ lifted typed) as whole.
@@ -262,7 +262,7 @@ Proof.
      exists source; split; [reflexivity|split; [exact typed|now apply conv_Refl]] end].
  - destruct (inversion_tUp typed) as [inside [target_sort ordered]].
    destruct (IHt _ _ inside) as [next [erased [checked converted]]].
-   pose proof (conv_Up typing Σ Γ t next s s' s s'
+   pose proof (conv_Up typing Σ Γ t next s s' s s' (typing_tUp_cumulative typed)
      (typing_wf_sort wfΣ inside) target_sort (typing_wf_sort wfΣ inside) target_sort
      (eq_sort_refl s) (eq_sort_refl s') ordered ordered converted) as lifted.
    pose proof (conversion_retype wfΣ lifted typed) as whole.

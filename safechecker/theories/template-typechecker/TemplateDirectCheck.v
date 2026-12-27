@@ -272,7 +272,7 @@ Definition direct_check_lambda declarations universes
   | T.tProd _ E B =>
       let* s := direct_sort declarations universes Γ domain in
       if eqb (relevance_of_sort s) na.(binder_relevance) then
-        let* same := infer_template_backend_conversion declarations universes Γ D E in
+        let* same := infer_template_backend_types_conversion declarations universes Γ D E in
         if same then body (T.Env.vass na D :: Γ) B else p_ret None
       else p_ret None
   | _ => fallback A
@@ -333,7 +333,9 @@ Fixpoint direct_spine_interpolant declarations universes
       let* HA := direct_head declarations universes Γ A in
       p_ret (match HX, HA with
         | T.tSort x, T.tSort a =>
-            match universes.(template_sort_leq) x a with Some true => Some X | _ => Some A end
+            if universes.(template_use_cumulativity) then
+              match universes.(template_sort_leq) x a with Some true => Some X | _ => Some A end
+            else Some A
         | _, _ => Some A
         end)
   | (a, argument) :: rest =>
@@ -343,7 +345,7 @@ Fixpoint direct_spine_interpolant declarations universes
           let* _ := argument E in
           let* Q := direct_spine_interpolant declarations universes Γ (TemplateSyntaxSharing.shared_subst0 [a] C) rest A in
           let* P := direct_interpolate declarations universes (T.Env.vass na E :: Γ) Γ C Q in
-          let* answer := infer_template_backend_conversion declarations universes Γ
+          let* answer := infer_template_backend_types_conversion declarations universes Γ
             (TemplateSyntaxSharing.shared_subst0 [a] P) Q in
           p_ret (if answer then Some (T.tProd na E P) else None)
       | _ => p_ret None
@@ -958,6 +960,8 @@ Proof using wfΣ hInj hNorm hComparison translated signatures backend conversion
     destruct (trans HX) eqn:eX; try exact target; destruct (trans HA) eqn:eA; try exact target.
     lazymatch goal with
     | eX : trans HX = T.tSort ?x, eA : trans HA = T.tSort ?a |- _ =>
+      change (template_use_cumulativity universes) with (@use_cumulativity cf);
+      destruct use_cumulativity eqn:mode; [|exact target];
       destruct (template_sort_leq _ x a) as [[]|] eqn:leq; try exact target;
       apply TemplateConversionCumulSound.template_sort_leq_sound in leq;
       apply template_trans_sort_inv in eX, eA;
@@ -967,7 +971,7 @@ Proof using wfΣ hInj hNorm hComparison translated signatures backend conversion
         (chain_cons (sX; convX) (chain_nil Σ Γ HX)) typedh) typedHX) as tb;
       rw eX in tb;
       destruct (source_surface_core_typing_sort wfΣ hInj hNorm typedHA) as [sa' ha]; rw eA in ha;
-      pose proof (type_Up Σ Γ h x a tb (typing_sort_wf wfΣ ha) leq) as lifted;
+      pose proof (type_Up Σ Γ h x a mode tb (typing_sort_wf wfΣ ha) leq) as lifted;
       pose proof (chain_trans (chain_cons (sA; convA) (chain_nil Σ Γ HA))
         (direct_chain_surface_core Γ HA sA typedHA)) as cA;
       rw eA in cA;
@@ -1397,7 +1401,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
 
 Definition template_direct_infer_domain raw Γ
     (context_certificate : ∥ ∑ Δ, wf_local Σ Δ * (trans_local Δ = Γ) ∥) :
-    defined (template_direct_infer declarations (template_environment_universes constraints retro (template_summary_of declarations))
+    defined (template_direct_infer declarations (template_environment_universes_with use_cumulativity constraints retro (template_summary_of declarations))
       valid_sort (direct_instanceb levels constraints) raw Γ).
 Proof.
   destruct wfΣ as [wfΣ0], hInj as [hInj0], hHeads as [hQuot0], hretroW as [retro0], hNorm as [hNorm0],
@@ -1414,12 +1418,12 @@ Qed.
 
 End TotalInterface.
 
-(** Packing the logical environment into Prop also removes its unused
-    annotated environment and flag indices from the extracted signature. *)
-Inductive direct_checking_certificate {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} (declarations : E.global_declarations)
+(** The certificate fixes the typing flags and hides the annotated
+    witnesses from extraction. *)
+Inductive direct_checking_certificate {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} (declarations : E.global_declarations)
     (levels : LevelSet.t) (constraints : UnivConstraintSet.t) (retro : MetaRocq.Common.Environment.Retroknowledge.t)
     (valid_sort : sort -> bool) (Γ : E.context) : Prop :=
-| certify_direct_context {cf : checker_flags} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} :
+| certify_direct_context {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} :
     ∥ wf Σ ∥ -> ∥ DeepTypeCtorInjStatement Σ ∥ -> ∥ DeclarativeNeutralInjectivity Σ ∥ -> ∥ RetroknowledgeWellformed Σ ∥ -> ∥ TypingCertificates.DeepNormalizationIn Σ ∥ ->
     ∥ DeclarativeComparisonInjectivity Σ ∥ ->
     ∥ trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations ∥ ->
@@ -1428,31 +1432,31 @@ Inductive direct_checking_certificate {gc : GuardChecker} {pc : PositivityCriter
     ∥ ∑ Δ, wf_local Σ Δ * (trans_local Δ = Γ) ∥ ->
     direct_checking_certificate declarations levels constraints retro valid_sort Γ.
 
-Definition direct_certificate_domain {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} declarations levels constraints retro valid_sort raw Γ
+Definition direct_certificate_domain {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} declarations levels constraints retro valid_sort raw Γ
     (certificate : direct_checking_certificate declarations levels constraints retro valid_sort Γ) :
-    defined (template_direct_infer declarations (template_environment_universes constraints retro (template_summary_of declarations))
+    defined (template_direct_infer declarations (template_environment_universes_with use_cumulativity constraints retro (template_summary_of declarations))
       valid_sort (direct_instanceb levels constraints) raw Γ).
 Proof.
-  destruct certificate as [cf gcc Σ wfΣ hInj hHeads hretroW hNorm hComparison translated lvs agrees retroEq sorts context].
+  destruct certificate as [gcc Σ wfΣ hInj hHeads hretroW hNorm hComparison translated lvs agrees retroEq sorts context].
   exact (template_direct_infer_domain declarations levels constraints retro valid_sort wfΣ hInj hHeads hretroW hNorm
     hComparison translated lvs agrees retroEq sorts raw Γ context).
 Qed.
 
-Definition infer_template_direct {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} declarations levels constraints retro valid_sort raw Γ
+Definition infer_template_direct {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} declarations levels constraints retro valid_sort raw Γ
     (certificate : direct_checking_certificate declarations levels constraints retro valid_sort Γ) : option T.term :=
-  value (template_direct_infer declarations (template_environment_universes constraints retro (template_summary_of declarations))
+  value (template_direct_infer declarations (template_environment_universes_with use_cumulativity constraints retro (template_summary_of declarations))
     valid_sort (direct_instanceb levels constraints) raw Γ)
     (direct_certificate_domain declarations levels constraints retro valid_sort raw Γ certificate).
 
-Theorem infer_template_direct_sound {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} declarations levels constraints retro valid_sort raw Γ certificate A :
+Theorem infer_template_direct_sound {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} declarations levels constraints retro valid_sort raw Γ certificate A :
   infer_template_direct declarations levels constraints retro valid_sort raw Γ certificate = Some A ->
-  ∥ ∑ (cf : checker_flags) (Σ : global_env_ext) Δ t T,
+  ∥ ∑ (Σ : global_env_ext) Δ t T,
       All_local_env (lift_typing1 (@typing cf gc Σ)) Δ * (trans_local Δ = Γ) * @typing cf gc Σ Δ t T *
       (trans t = raw) * (trans T = A) ∥.
 Proof.
   intro accepted.
   pose proof (computed := proj2 (hasdef_equiv _ _ _) accepted). clear accepted.
-  destruct certificate as [cf gcc Σ [wfΣ] [hInj] [hHeads] [hretroW] [hNorm] [hComparison] [translated]
+  destruct certificate as [gcc Σ [wfΣ] [hInj] [hHeads] [hretroW] [hNorm] [hComparison] [translated]
     lvs agrees retroEq sorts [context]].
   destruct context as [Δ [wfΔ erased]]. subst Γ levels constraints retro.
   revert computed. try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_summary_translated _ _ translated). intro computed.
@@ -1461,7 +1465,7 @@ Proof.
     (completed_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison declarations translated)
     valid_sort (direct_instanceb (global_ext_levels Σ) Σ) sorts
     (direct_instanceb_spec _ _) raw Δ A wfΔ computed) as [[t [T [[typed erasedt] erasedT]]]].
-  apply sq. exists cf, Σ, Δ, t, T. repeat split; assumption || reflexivity.
+  apply sq. exists Σ, Δ, t, T. repeat split; assumption || reflexivity.
 Qed.
 
 (** * TemplateDirectCheckHeads *)

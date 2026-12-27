@@ -49,6 +49,7 @@ Context {orc : mvp_orc} {cf : checker_flags} {gc : GuardChecker} {pc : Positivit
 Context (Σ : global_env_ext) (wfΣ : wf Σ) (lk : kername -> option global_decl)
   (hlk : forall k, lk k = lookup_env Σ.1 k)
   {hup : mvp_up_sound (global_constraints Σ.1)}
+  {cumulative : use_cumulativity = true}
   (cv : context -> Sort.t -> term -> term -> bool) (hcv : mvp_cv_sound Σ cv).
 
 Lemma mvp_np_declb2_sound Γ d : mvp_np_declb2 lk cv Γ d -> wf_local Σ Γ -> mvp_np_wfud Σ d ->
@@ -60,10 +61,10 @@ Proof.
   apply eqb_eq in er.
   have tS : Σ ;;; Γ |- tSort d.(decl_sort) : tSort (Sort.super d.(decl_sort)).
   { apply type_Sort; [exact hw|]. cbn in hus. now apply/wf_sort_reflect. }
-  have tT := mvp_check_cviap_sound lk mvp_poly_inst (pst := pst) (gcc := gcc) Σ wfΣ hlk (mvp_poly_inst_sound Σ) (hup := hup) cv hcv Γ _ _ _ hty hw huT tS.
+  have tT := mvp_check_cviap_sound (cumulative := cumulative) lk mvp_poly_inst (pst := pst) (gcc := gcc) Σ wfΣ hlk (mvp_poly_inst_sound Σ) (hup := hup) cv hcv Γ _ _ _ hty hw huT tS.
   split.
   - destruct d as [na [b|] T s]; cbn in *; [|exact tt].
-    exact (mvp_check_cviap_sound lk mvp_poly_inst (pst := pst) (gcc := gcc) Σ wfΣ hlk (mvp_poly_inst_sound Σ) (hup := hup) cv hcv Γ _ _ _ hbd hw hub tT).
+    exact (mvp_check_cviap_sound (cumulative := cumulative) lk mvp_poly_inst (pst := pst) (gcc := gcc) Σ wfΣ hlk (mvp_poly_inst_sound Σ) (hup := hup) cv hcv Γ _ _ _ hbd hw hub tT).
   - exists d.(decl_sort). split; [exact tT|]. constructor. split; [reflexivity|exact er].
 Qed.
 
@@ -104,7 +105,7 @@ Proof.
     have tty : Σ ;;; Γ |- ty : tSort s.
     { inversion hwd0 as [|? ? ? ? hΓ hj|]; subst.
       destruct hj as [_ [s' [hs [[es _]]]]]. cbn in es, hs. subst s'. exact hs. }
-    have ta0 := mvp_infer_cvap_sound lk mvp_poly_inst (pst := pst) (gcc := gcc) Σ wfΣ hlk (mvp_poly_inst_sound Σ)
+    have ta0 := mvp_infer_cvap_sound (cumulative := cumulative) lk mvp_poly_inst (pst := pst) (gcc := gcc) Σ wfΣ hlk (mvp_poly_inst_sound Σ)
       (hup := hup) cv hcv a Γ _ ha' hw hua.
     have ta : Σ ;;; Γ |- a : ty := mvp_cmp_cv_sound Σ cv hcv Γ s a Ta ty hc hw ta0 tty.
     constructor.
@@ -140,6 +141,7 @@ Context {orc : mvp_orc} {cf : checker_flags} {gc : GuardChecker} {pc : Positivit
   {gcc : GuardCheckerCorrect}.
 
 Theorem mvp_np_recheckb2_sound (Σ : global_env_ext) (wfΣ : wf Σ) {hup : mvp_up_sound (global_constraints Σ.1)}
+  {cumulative : use_cumulativity = true}
   D kn m (eD : Σ.1.(declarations) = mvp_src_decls D kn m) :
   mvp_np_recheckb2 D kn m ->
   forall b c, In b m.(ind_bodies) -> In c b.(ind_ctors) ->
@@ -157,18 +159,19 @@ Proof.
   have hcv : mvp_cv_sound Σ (mvp_np_cv2 D kn m).
   { rw /mvp_np_cv2. rw -eD. intros Γ s T B h.
     destruct (mvp_cv_d11 _ _ _ Γ s T B) eqn:hd.
-    - exact (mvp_cv_d11_sound (lookup_global Σ.1.(declarations)) mvp_poly_inst Σ wfΣ (fun _ => eq_refl)
+    - exact (mvp_cv_d11_sound (cumulative := cumulative) (lookup_global Σ.1.(declarations)) mvp_poly_inst Σ wfΣ (fun _ => eq_refl)
         (mvp_poly_inst_sound Σ) (hup := hup) Σ.1.(declarations) Γ s T B hd).
-    - exact (mvp_cv_ptmpl_sound (lookup_global Σ.1.(declarations)) mvp_poly_inst Σ wfΣ (fun _ => eq_refl)
+    - exact (mvp_cv_ptmpl_sound (cumulative := cumulative) (lookup_global Σ.1.(declarations)) mvp_poly_inst Σ wfΣ (fun _ => eq_refl)
         (mvp_poly_inst_sound Σ) (hup := hup) Γ s T B h). }
   rw /mvp_np_recheckb2 in hr.
   have hb' := proj1 (forallb_forall _ _) hr b hb.
   have hc' := proj1 (forallb_forall _ _) hb' c hc.
-  exact (mvp_np_ctorb2_sound Σ wfΣ _ hlk (hup := hup) _ hcv _ b c hw hua hui huc hc').
+  exact (mvp_np_ctorb2_sound (cumulative := cumulative) Σ wfΣ _ hlk (hup := hup) _ hcv _ b c hw hua hui huc hc').
 Qed.
 
 (** A3 for A′: the check of the regrouped block [md' := mvp_np_md md]. *)
 Corollary mvp_np_checkb2_sound (Σ : global_env_ext) (wfΣ : wf Σ) {hup : mvp_up_sound (global_constraints Σ.1)}
+  {cumulative : use_cumulativity = true}
   D kn md (eD : Σ.1.(declarations) = mvp_src_decls D kn (mvp_np_md md)) :
   mvp_np_checkb2 D kn md ->
   forall b c, In b (mvp_np_md md).(ind_bodies) -> In c b.(ind_ctors) ->
@@ -179,5 +182,5 @@ Corollary mvp_np_checkb2_sound (Σ : global_env_ext) (wfΣ : wf Σ) {hup : mvp_u
   sorts_local_ctx (lift_typing typing) Σ (mvp_np_md md).(ind_params) c.(cstr_args) (mvp_np_sorts c.(cstr_args)) ×
   ctx_inst (fun Γ t T => lift_typing typing Σ Γ (TermTyp t T)) ((mvp_np_md md).(ind_params) ,,, c.(cstr_args)) c.(cstr_indices)
     (List.rev (lift_context #|c.(cstr_args)| 0 b.(ind_indices))).
-Proof. exact (mvp_np_recheckb2_sound Σ wfΣ (hup := hup) D kn (mvp_np_md md) eD). Qed.
+Proof. exact (mvp_np_recheckb2_sound (cumulative := cumulative) Σ wfΣ (hup := hup) D kn (mvp_np_md md) eD). Qed.
 End SoundEnv.

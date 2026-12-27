@@ -47,7 +47,7 @@ Lemma tower_lower {Γ t T s} :
 Proof.
   induction T in s |- *; intros h ht; try exact ht.
   cbn. destruct (inversion_tUp h) as [hA [w l]].
-  exact (IHT _ hA (type_Lower _ _ _ _ _ _ ht hA w l)).
+  exact (IHT _ hA (type_Lower _ _ _ _ _ _ (typing_tUp_cumulative h) ht hA w l)).
 Qed.
 
 Lemma tower_raise {Γ t T s} :
@@ -55,21 +55,21 @@ Lemma tower_raise {Γ t T s} :
 Proof.
   induction T in s |- *; intros h ht; try exact ht.
   cbn in ht. destruct (inversion_tUp h) as [hA [w l]].
-  exact (type_Raise _ _ _ _ _ _ (IHT _ hA ht) hA w l).
+  exact (type_Raise _ _ _ _ _ _ (typing_tUp_cumulative h) (IHT _ hA ht) hA w l).
 Qed.
 
 Lemma chain_to_core {Γ T s} : Σ ⨾ Γ ⊢ T : tSort s -> Chain Σ Γ T (up_core T).
 Proof.
   induction T in s |- *; intro h; try apply chain_nil.
   cbn. destruct (inversion_tUp h) as [hA [w l]].
-  exact (chain_lower hA w l (IHT _ hA)).
+  exact (chain_lower (typing_tUp_cumulative h) hA w l (IHT _ hA)).
 Qed.
 
 Lemma chain_from_core {Γ T s} : Σ ⨾ Γ ⊢ T : tSort s -> Chain Σ Γ (up_core T) T.
 Proof.
   induction T in s |- *; intro h; try apply chain_nil.
   cbn. destruct (inversion_tUp h) as [hA [w l]].
-  exact (chain_trans (IHT _ hA) (chain_raise hA w l (chain_nil _ _ _))).
+  exact (chain_trans (IHT _ hA) (chain_raise (typing_tUp_cumulative h) hA w l (chain_nil _ _ _))).
 Qed.
 
 (** Two typed towers over one core are chain related. *)

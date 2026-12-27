@@ -99,7 +99,8 @@ Proof.
   move/existsb_exists => [k0 [hin he]]. apply eqb_eq in he. by subst k0.
 Qed.
 
-Context {hup : mvp_up_sound (global_constraints Σ0)} {hpxs : mvp_px_sound hxf}.
+Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true} {hpxs : mvp_px_sound hxf}.
 (* Run 117 (T3 / D116-3): the conversion oracle of the index test is a
    parameter, with its soundness [mvp_cvx_sound] (NestedMvpCtorTyping.v);
    both implicit, the instance [mvp_copy_cv D] being found by a hint. *)
@@ -161,7 +162,7 @@ Theorem born_ctor_old_typed (wfΣt : wf Σt.1) ue (hue : mvp_ue_ok ue (global_ex
 Proof.
   have hbase : mvp_base_in D keys k = mvp_base_in D (mvp_bkeys T) k.
   { destruct hpre as [E ->]. symmetry. exact (mvp_base_in_app D keys E k (mvp_existsb_key_in k keys hold)). }
-  have hg := born_ctor_typed_gb (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) (hcvx := hcvx) (hlic := hlic) (hlic_of := hlic_of) (hlsc := hlsc) (hlsc_of := hlsc_of) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0
+  have hg := born_ctor_typed_gb (cumulative := cumulative) (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) (hcvx := hcvx) (hlic := hlic) (hlic_of := hlic_of) (hlsc := hlsc) (hlsc_of := hlsc_of) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0
     hcpsa wfΣt ue hue hkey k cmd hico hcm hcons hargs hk hcl hall hctors hrfb hrs hro hlead hcix hbk hs2k hassum b0 bc j c hb hj.
   refine (nct_conv Σt wfΣt _ _ _ _ _ _ _ hg _ _ _ _ _).
   - cbn [snd mvp_copy_constructor_b]. apply ncv_rel_prepend, ncv_rel_mvp_fields. intros q t.
@@ -203,7 +204,7 @@ Proof.
   destruct (existsb (fun k0 => k == k0) keys) eqn:hold.
   - exact (born_ctor_old_typed wfΣt ue hue hkey hpre k cmd hico hcm hcons hargs hk hold hcl hall hctors hrfb hrs hro hlead
       hcix hbk hs2k hassum b0 bc j c hb hj).
-  - exact (born_ctor_typed (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI
+  - exact (born_ctor_typed (cumulative := cumulative) (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI
       hblk hpa hidx hcps0 hcpsa wfΣt ue hue hkey k cmd hico hcm hcons hargs hk hold hcl hall hctors hrfb hrs hro hlead
       hcix hbk hs2k hassum b0 bc j c hb hj).
 Qed.

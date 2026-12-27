@@ -279,7 +279,8 @@ Context {cf : checker_flags} (Σ : global_env) {Σ0 : global_env} (wellformed : 
  (v : valuation) (valid : satisfies v (global_ext_constraints (Σ,φ)))
  (Bs : list ZFSet) (Bs_length : #|Bs| = mt.(ind_npars)) (Bs_fit : pars_fit gt mt (subst_instance_valuation ut v) Bs)
  (blk : tau_block_okb tg mt = true)
- {orc : NestedMvpInfer.mvp_orc} {hup : NestedMvpInfer.mvp_up_sound (global_constraints Σ)}.
+ {orc : NestedMvpInfer.mvp_orc} {hup : NestedMvpInfer.mvp_up_sound (global_constraints Σ)}
+  {cumulative : use_cumulativity = true}.
 Let g' := tau_target_genv_at gt tg mt caps.
 Let wt := subst_instance_valuation ut v.
 Context (K : Set) (kc : K -> kername) (cmd : K -> mutual_inductive_body) (selc : K -> nat -> bool)
@@ -337,7 +338,7 @@ Proof.
     _ (uc k) (closed_uc k) _ _ (cmd k) (key k) (hk_count k) ha).
   - intros a p [h|h]; [exact (proj1 h)|exact (hk_pnb k _ _ _ h)].
   - intros a p γ [h|h].
-    + exact (tau_arg_mem Σ wellformed heq0 gt hgt tg mt caps nopi sht modeled declared_t φ ut instt v valid
+    + exact (tau_arg_mem (cumulative := cumulative) Σ wellformed heq0 gt hgt tg mt caps nopi sht modeled declared_t φ ut instt v valid
         (m k) (capTs k) Bs cs eq_refl hl Bs_length Bs_fit (hk_free k) hf ue hue (uc k) (closed_uc k) a p γ h).
     + exact (hk_pm k cs hl hf (uc k) a p γ h).
 Qed.

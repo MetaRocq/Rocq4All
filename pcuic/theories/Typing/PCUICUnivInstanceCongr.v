@@ -940,8 +940,9 @@ Proof using All.
 
   (* T15-T17. the lift rules: [conv_Up] at the two instances, and the raise
      and lower congruences on the left node's sorts. *)
-  - intros Γ A s s' hA ihA hws hle u u' univs cu cu' hcmp.
+  - intros Γ A s s' cumulative hA ihA hws hle u u' univs cu cu' hcmp.
     cbn. eapply conv_Up.
+    + exact cumulative.
     + exact (wfsort_ui cu hA).
     + eapply (wf_sort_subst_instance Σ); [exact wfΣ1|exact hws|exact cu].
     + exact (wfsort_ui cu' hA).
@@ -951,14 +952,16 @@ Proof using All.
     + refine (leq_sort_subst_instance  _ _ u _ _ _ hle); now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2).
     + refine (leq_sort_subst_instance  _ _ u' _ _ _ hle); now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2).
     + exact (ihA _ _ _ cu cu' hcmp).
-  - intros Γ t A s s' ht iht hA ihA hws hle u u' univs cu cu' hcmp.
+  - intros Γ t A s s' cumulative ht iht hA ihA hws hle u u' univs cu cu' hcmp.
     cbn. eapply conv_Raise.
+    + exact cumulative.
     + exact (iht _ _ _ cu cu' hcmp).
     + exact (typing_subst_instance (wfΣ := wfΣ) cu hA).
     + eapply (wf_sort_subst_instance Σ); [exact wfΣ1|exact hws|exact cu].
     + refine (leq_sort_subst_instance  _ _ u _ _ _ hle); now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2).
-  - intros Γ t A s s' ht iht hA ihA hws hle u u' univs cu cu' hcmp.
+  - intros Γ t A s s' cumulative ht iht hA ihA hws hle u u' univs cu cu' hcmp.
     eapply conv_Lower.
+    + exact cumulative.
     + exact (iht _ _ _ cu cu' hcmp).
     + exact (typing_subst_instance (wfΣ := wfΣ) cu hA).
     + eapply (wf_sort_subst_instance Σ); [exact wfΣ1|exact hws|exact cu].
@@ -966,9 +969,9 @@ Proof using All.
 
   (* T18. type_UpA: the congruence, with the right node moved to the left
      instance's context and type by the hypothesis on the raised arity. *)
-  - intros Γ na sA sB A B s s' sT sU g wfΓ hg ihg hT ihT hc hrel hws hle hU ihU u u' univs cu cu' hcmp.
+  - intros Γ na sA sB A B s s' sT sU g cumulative wfΓ hg ihg hT ihT hc hrel hws hle hU ihU u u' univs cu cu' hcmp.
     destruct (ctx_conv_ui cu cu' hcmp wfΓ) as [w hctx].
-    have d := type_UpA Σ Γ na sA sB A B s s' sT sU g hg hT hc hrel hws hle hU.
+    have d := type_UpA Σ Γ na sA sB A B s s' sT sU g cumulative hg hT hc hrel hws hle hU.
     pose proof (dL := typing_subst_instance (wfΣ := wfΣ) cu d).
     pose proof (dR := context_conversion_typing hctx w (typing_subst_instance (wfΣ := wfΣ) cu' d)).
     pose proof (hUL := typing_subst_instance (wfΣ := wfΣ) cu hU).
@@ -980,7 +983,7 @@ Proof using All.
     rw subst_instance_arity_up in dL. rw subst_instance_arity_up in dR'.
     rw subst_instance_arity_up.
     cbn [subst_instance subst_instance_constr] in dL, dR', ihT', ihg' |- *.
-    eapply conv_UpA; [exact dL|exact dR'|exact ihT'|exact (sort_ui hcmp)|exact ihg'].
+    eapply conv_UpA; [exact cumulative|exact dL|exact dR'|exact ihT'|exact (sort_ui hcmp)|exact ihg'].
   (* T18. type_Nat: both instances leave the same closed literal. *)
   - intros Γ key value md view wfΓ found u u' univs cu cu' hcmp.
     destruct (ctx_conv_ui cu cu' hcmp wfΓ) as [w hctx].

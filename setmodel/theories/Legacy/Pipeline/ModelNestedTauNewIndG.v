@@ -1008,7 +1008,8 @@ Section NewIndInst.
 Context {orc : NestedMvpInfer.mvp_orc} {ft : NestedMvpCompile.mvp_ftab} {hxf : NestedMvpIContainer.mvp_hxf}.
 Context {cf : checker_flags} (univs : ContextSet.t) (retro : Retroknowledge.t)
   (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) (g0 gt : genv) (caps : nat -> nat).
-Context {hup : NestedMvpInfer.mvp_up_sound univs.2}.
+Context {hup : NestedMvpInfer.mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true}.
 Context {hpxs : NestedMvpIContainer.mvp_px_sound hxf}.
 Let tg := mvp_target_name rest kn.
 Let mt := mvp_compile rest kn tg md.
@@ -1055,7 +1056,7 @@ Theorem tau_compile_env_model_cons (clo : mvp_closedb (declared_name Σc) md) :
 Proof.
   have hpars : mt.(ind_params) = nested_binders_context (mvp_params md) by reflexivity.
   have nopi : tau_nopib tg mt xpredT = true by destruct (andb_prop _ _ blk).
-  pose proof (kxr := fun φ v valid => tau_compile_kx_real univs retro rest kn tg md g0 hg0 gt hgt caps tgof modeled wfr modeled0 ftg sht mono
+  pose proof (kxr := fun φ v valid => tau_compile_kx_real (cumulative := cumulative) univs retro rest kn tg md g0 hg0 gt hgt caps tgof modeled wfr modeled0 ftg sht mono
        copy keys_consistent keys_levels φ v valid blk certs caps_copies).
   apply (tau_env_model_cons univs retro rest kn md g0 gt caps mt hpars (TauSource.tau_target_npars rest kn tg md) eq_refl body' ctor')
     with (io := mvp_iocc rest kn) (io_hd := mvp_iocc_ihead rest kn).
@@ -1069,7 +1070,7 @@ Proof.
   - exact (ctor_tgt_assum rest kn md).
   - intros i b c hb hc. exact (ST.ctor_assumptions rest kn tg md src b hb c hc i (ind_sort b)).
   - intros φ v hv i b hb Bs hl fit.
-    exact (tau_sctors_corr univs retro rest kn tg md g0 gt hgt caps mt hpars
+    exact (tau_sctors_corr (cumulative := cumulative) univs retro rest kn tg md g0 gt hgt caps mt hpars
        (TauSource.tau_target_npars rest kn tg md) eq_refl (mvp_compile_original_body rest kn tg md)
        (tau_compile_mt_copy rest kn tg md) tgof modeled wfr modeled0 ftg sht mono φ v nopi
        (tau_compile_orig_okb rest kn tg md blk) (tau_compile_kx_cu rest kn tg md copy)

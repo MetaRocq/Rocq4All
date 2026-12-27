@@ -494,6 +494,7 @@ Proof using wfΣ gc gcc positivity_stable.
   destruct (inversion_tUp hr) as (hA' & wt' & l').
   eapply conv_retarget; [|exact hl].
   eapply conv_Up; try eassumption.
+  - exact (typing_tUp_cumulative hl).
   - exact (typing_wf_sort wfΣ hA).
   - exact (typing_wf_sort wfΣ hA').
   - exact (ihA Γ  (tSort s) (tSort t) hA hA').
@@ -586,13 +587,14 @@ Proof using wfΣ gc gcc positivity_stable.
     as (na & sA & sB & A & B & s & sT & sU & -> & hf & hT & hc & ws & le & hU).
   destruct (inversion_tUpA hr)
     as (na' & sA' & sB' & A' & B' & s2 & sT' & sU' & -> & hf' & hT' & hc' & ws' & le' & hU').
-  pose proof (dL := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hf hT hc (PCUICTyping.typing_tUpA_relevant hl) ws le hU).
-  pose proof (dR := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hf' hT' hc' (PCUICTyping.typing_tUpA_relevant hr) ws' le' hU').
+  pose proof (cumulative := typing_tUpA_cumulative hl).
+  pose proof (dL := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ cumulative hf hT hc (PCUICTyping.typing_tUpA_relevant hl) ws le hU).
+  pose proof (dR := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ cumulative hf' hT' hc' (PCUICTyping.typing_tUpA_relevant hr) ws' le' hU').
   pose proof (cU := alpha_arity_up eT hd es Γ _ _ hU hU').
   pose proof (dR' := type_Conv _ _ _ _ _ _ dR hU (conv_Sym typing Σ Γ _ _ _ cU)).
   eapply conv_retarget; [|exact hl].
   eapply conv_UpA;
-    [exact dL|exact dR'|exact (ihT Γ _ _ hT hT')|exact es
+    [exact cumulative|exact dL|exact dR'|exact (ihT Γ _ _ hT hT')|exact es
     |exact (ihf Γ _ _ hf hf')].
 Qed.
 

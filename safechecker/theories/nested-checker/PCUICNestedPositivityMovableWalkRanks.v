@@ -66,7 +66,7 @@ Qed.
 
 Lemma nested_positive_ind_args_bounds Γ ind u args md id v nargs
  (declared : declared_inductive Σ ind md id)
- (variance : ind_var ind md id = Some v)
+ (variance : PCUICNormalSyntax.ind_type_variance ind md id = Some v)
  (normal : C.deep_args Σ Γ args (List.rev (ind_telescope md id u)) nargs) :
  All (fun arg => ∑ na A nA sa,
    C.deep_normal Σ Γ arg na A nA sa ×
@@ -82,7 +82,7 @@ Proof.
  pose proof (nested_positive_args_transport _ _ _ _ _ telescope normal) as normal'.
  assert (movable : movable_tel [] (ind_declared_telescope md id) = true).
  { apply (ind_movable_tel ind).
-   exact (PCUICChainCollapse.ind_var_movable _ _ _ _ variance).1. }
+   exact (PCUICChainCollapse.ind_type_variance_movable _ _ _ _ variance).1. }
  assert (covered : nested_positive_precover (Σ := Σ) Γ [] [] 0).
  { intros j l e. destruct j; discriminate e. }
  pose proof (bounds := nested_positive_movable_walk Γ u

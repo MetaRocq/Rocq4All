@@ -34,17 +34,17 @@ Local Definition constant_worker :=
   partial (option Ast.Env.constant_body).
 
 Section Algorithm.
-Context (check_constant : constant_worker) (sprop : bool) (guard : direct_environment_guard) (check_ind : direct_inductive_worker)
+Context (check_constant : constant_worker) (flags : checker_flags) (guard : direct_environment_guard) (check_ind : direct_inductive_worker)
   (univs : ContextSet.t)
   (retro : MetaRocq.Common.Environment.Retroknowledge.t).
 
-Local Definition check_declaration_using :
+Local Definition check_declaration_using_with_flags :
     Ast.Env.global_declarations -> kername -> Ast.Env.global_decl ->
     partial (option Ast.Env.global_decl) :=
   let ambient := prepare_ambient_universes univs in
   let check_universes := on_prepared_udecl_dec univs ambient
     (prepare_ambient_universes_constraints univs) in
-  let reference := direct_global_declaration sprop guard check_ind univs retro in
+  let reference := direct_global_declaration_with_flags flags guard check_ind univs retro in
   fun decls kn raw =>
   match raw with
   | Ast.Env.ConstantDecl c =>
@@ -58,8 +58,8 @@ Local Definition check_declaration_using :
           let valid_instance := direct_prepared_instanceb levels prepared in
           let ext := (direct_prefix univs retro decls, udecl) in
           direct_bind (check_constant decls
-            (template_prepared_universes prepared retro (template_summary_of decls))
-            (direct_sortb sprop levels) valid_instance (guard ext) retro kn c)
+            (template_prepared_universes_with (@use_cumulativity flags) prepared retro (template_summary_of decls))
+            (direct_sortb (@use_sprop flags) levels) valid_instance (guard ext) retro kn c)
             (fun checked => p_ret (Some (Ast.Env.ConstantDecl checked)))
         else p_ret None
       else p_ret None
@@ -68,9 +68,9 @@ Local Definition check_declaration_using :
   | Ast.Env.InductiveDecl _ => reference decls kn raw
   end.
 
-Local Definition check_declarations_using : list (kername * Ast.Env.global_decl) ->
+Local Definition check_declarations_using_with_flags : list (kername * Ast.Env.global_decl) ->
     partial (option Ast.Env.global_declarations) :=
-  let check := check_declaration_using in
+  let check := check_declaration_using_with_flags in
   fix walk raws :=
     match raws with
     | [] => p_ret (Some [])
@@ -80,6 +80,12 @@ Local Definition check_declarations_using : list (kername * Ast.Env.global_decl)
     end.
 End Algorithm.
 
+Local Definition check_declaration_using check_constant sprop :=
+  check_declaration_using_with_flags check_constant (cumulative_checker_flags sprop).
+
+Local Definition check_declarations_using check_constant sprop :=
+  check_declarations_using_with_flags check_constant (cumulative_checker_flags sprop).
+
 Local Definition staged_worker complete use_cache fuel : constant_worker :=
   fun ds universes valid_sort valid_instance guard retro kn raw =>
     TemplateLNConstantCheck.check_staged_with_mode complete use_cache ds universes
@@ -88,42 +94,63 @@ Local Definition staged_worker complete use_cache fuel : constant_worker :=
 Local Definition encoded_worker : constant_worker :=
   TemplateLNConstantCheck.check_encoded_view.
 
-Definition check_declaration_with_mode complete use_cache sprop guard check_ind fuel :=
-  check_declaration_using (staged_worker complete use_cache fuel) sprop guard check_ind.
-Definition check_declarations_with_mode complete use_cache sprop guard check_ind fuel :=
-  check_declarations_using (staged_worker complete use_cache fuel) sprop guard check_ind.
+Definition check_declaration_with_mode_and_flags complete use_cache flags guard check_ind fuel :=
+  check_declaration_using_with_flags (staged_worker complete use_cache fuel) flags guard check_ind.
+Definition check_declaration_with_mode complete use_cache sprop :=
+  check_declaration_with_mode_and_flags complete use_cache (cumulative_checker_flags sprop).
+
+Definition check_declarations_with_mode_and_flags complete use_cache flags guard check_ind fuel :=
+  check_declarations_using_with_flags (staged_worker complete use_cache fuel) flags guard check_ind.
+
+Definition check_declarations_with_mode complete use_cache sprop :=
+  check_declarations_with_mode_and_flags complete use_cache (cumulative_checker_flags sprop).
 
 Definition check_declaration_with_cache := check_declaration_with_mode false.
 Definition check_declaration := check_declaration_with_cache false.
 Definition check_declarations_with_cache := check_declarations_with_mode false.
 Definition check_declarations := check_declarations_with_cache false.
 
-Local Definition check_environment_using worker sprop guard check_ind (raw : Ast.Env.global_env) :
+Local Definition check_environment_using_with_flags worker flags guard check_ind (raw : Ast.Env.global_env) :
     partial (option Ast.Env.global_env) :=
   if on_global_univs_dec raw.(Ast.Env.universes) then
-    direct_bind (check_declarations_using worker sprop guard check_ind raw.(Ast.Env.universes)
+    direct_bind (check_declarations_using_with_flags worker flags guard check_ind raw.(Ast.Env.universes)
       raw.(Ast.Env.retroknowledge) raw.(Ast.Env.declarations))
       (fun ds => p_ret (Some (direct_prefix raw.(Ast.Env.universes) raw.(Ast.Env.retroknowledge) ds)))
   else p_ret None.
 
-Definition check_environment_with_mode complete use_cache sprop guard check_ind fuel :=
-  check_environment_using (staged_worker complete use_cache fuel) sprop guard check_ind.
+Local Definition check_environment_using worker sprop :=
+  check_environment_using_with_flags worker (cumulative_checker_flags sprop).
+
+Definition check_environment_with_mode_and_flags complete use_cache flags guard check_ind fuel :=
+  check_environment_using_with_flags (staged_worker complete use_cache fuel) flags guard check_ind.
 
 (** Encoded checking over the actual checked prefix, with validation of
     supported original casts before adapting constant types and bodies. *)
-Definition check_environment_encoded :=
-  check_environment_using encoded_worker.
+Definition check_environment_with_mode complete use_cache sprop :=
+  check_environment_with_mode_and_flags complete use_cache (cumulative_checker_flags sprop).
+
+Definition check_environment_encoded_with_flags :=
+  check_environment_using_with_flags encoded_worker.
+
+Definition check_environment_encoded sprop :=
+  check_environment_encoded_with_flags (cumulative_checker_flags sprop).
 
 Definition check_environment_with_cache := check_environment_with_mode false.
 Definition check_environment := check_environment_with_cache false.
 
 (** Encoded constant checking and encoded parameter and index telescopes.
     Constructor and projection checking uses the pending signature. *)
-Definition check_environment_with_ln_arities sprop guard :=
-  check_environment_encoded sprop (direct_completed_guard guard)
-    (check_ln_uniform_inductive sprop guard).
+Definition check_environment_with_ln_arities_and_flags flags guard :=
+  check_environment_encoded_with_flags flags (direct_completed_guard guard)
+    (check_ln_uniform_inductive_with_flags flags guard).
 
-Definition check_environment_complete := check_environment_with_ln_arities.
+Definition check_environment_with_ln_arities sprop :=
+  check_environment_with_ln_arities_and_flags (cumulative_checker_flags sprop).
+
+Definition check_environment_complete_with_flags := check_environment_with_ln_arities_and_flags.
+
+Definition check_environment_complete sprop :=
+  check_environment_complete_with_flags (cumulative_checker_flags sprop).
 
 Definition check_environment_staged_complete sprop guard check_ind :=
   check_environment_with_mode true false sprop guard check_ind 0.
@@ -141,7 +168,7 @@ Lemma check_declaration_with_mode_correct ds decls
     (translated : trans_global_decls ds = Some decls)
     (hretro : retroknowledge_wellformed_env (mk_global_env univs ds retro))
     (surface : surface_inductives (mk_global_env univs ds retro)) kn raw :
-  exists result, check_declaration_with_mode complete use_cache use_sprop guard check_ind fuel univs retro decls kn raw ↦ result /\
+  exists result, check_declaration_with_mode_and_flags complete use_cache cf guard check_ind fuel univs retro decls kn raw ↦ result /\
     match result with
     | None => True
     | Some checked => ∥ ∑ d,
@@ -152,7 +179,7 @@ Lemma check_declaration_with_mode_correct ds decls
         surface_inductives (mk_global_env univs ((kn, d) :: ds) retro) ∥
     end.
 Proof.
-  unfold check_declaration_with_mode, check_declaration_using, staged_worker.
+  unfold check_declaration_with_mode_and_flags, check_declaration_using_with_flags, staged_worker.
   destruct raw as [rawc|rawm].
   2: exact (direct_global_declaration_correct guard check_ind resources univs retro
     hunivs ds decls wfds translated hretro surface kn (Ast.Env.InductiveDecl rawm)).
@@ -201,7 +228,7 @@ Proof.
 Qed.
 
 Theorem check_declarations_with_mode_correct raws :
-  exists result, check_declarations_with_mode complete use_cache use_sprop guard check_ind fuel univs retro raws ↦ result /\
+  exists result, check_declarations_with_mode_and_flags complete use_cache cf guard check_ind fuel univs retro raws ↦ result /\
     match result with
     | None => True
     | Some checked => ∥ ∑ ds,
@@ -211,7 +238,7 @@ Theorem check_declarations_with_mode_correct raws :
         surface_inductives (mk_global_env univs ds retro) ∥
     end.
 Proof.
-  unfold check_declarations_with_mode, check_declarations_using.
+  unfold check_declarations_with_mode_and_flags, check_declarations_using_with_flags.
   induction raws as [|[kn raw] rest ih].
   - exists (Some []). split; [apply hasdef_ret|]. apply sq. exists [].
     split; [split; [split; [split; [constructor|reflexivity]|constructor]|apply retroknowledge_wellformed_nil]|].
@@ -245,14 +272,14 @@ Definition check_declarations_with_cache_correct {cf : checker_flags} {gc : Guar
 
 Theorem check_environment_with_mode_correct {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard check_ind complete use_cache fuel
     (resources : direct_environment_resources guard check_ind) raw :
-  exists result, check_environment_with_mode complete use_cache use_sprop guard check_ind fuel raw ↦ result /\
+  exists result, check_environment_with_mode_and_flags complete use_cache cf guard check_ind fuel raw ↦ result /\
     match result with
     | None => True
     | Some checked => ∥ ∑ Σ, wf Σ * (trans_global_env Σ = Some checked) *
         direct_environment_adaptation raw checked * retroknowledge_wellformed_env Σ ∥
     end.
 Proof.
-  unfold check_environment_with_mode, check_environment_using.
+  unfold check_environment_with_mode_and_flags, check_environment_using_with_flags.
   destruct (on_global_univs_dec raw.(Ast.Env.universes)) as [univs|invalid].
   2: { exists None. split; [apply hasdef_ret|exact I]. }
   destruct (check_declarations_with_mode_correct guard check_ind resources complete use_cache fuel raw.(Ast.Env.universes) raw.(Ast.Env.retroknowledge) univs raw.(Ast.Env.declarations))
@@ -308,7 +335,7 @@ Local Lemma check_encoded_declaration_sound ds decls
     (translated : trans_global_decls ds = Some decls)
     (hretro : retroknowledge_wellformed_env (mk_global_env univs ds retro))
     (surface : surface_inductives (mk_global_env univs ds retro)) kn raw checked :
-  check_declaration_using encoded_worker use_sprop guard check_ind univs retro decls kn raw
+  check_declaration_using_with_flags encoded_worker cf guard check_ind univs retro decls kn raw
     ↦ Some checked ->
   ∥ ∑ d,
     on_global_decls_data (lift_typing typing) univs retro ds kn d *
@@ -317,12 +344,12 @@ Local Lemma check_encoded_declaration_sound ds decls
     retroknowledge_wellformed_env (mk_global_env univs ((kn, d) :: ds) retro) *
     surface_inductives (mk_global_env univs ((kn, d) :: ds) retro) ∥.
 Proof.
-  unfold check_declaration_using.
+  unfold check_declaration_using_with_flags.
   destruct raw as [rawc|rawm].
   1: destruct (direct_registered_tags retro kn) as [|tag tags] eqn:registered.
   all: try solve [
     match goal with
-    | |- direct_global_declaration _ _ _ _ _ _ _ ?raw ↦ Some _ -> _ =>
+    | |- direct_global_declaration_with_flags _ _ _ _ _ _ _ ?raw ↦ Some _ -> _ =>
       intros observed;
       destruct (direct_global_declaration_correct guard check_ind resources univs retro
         hunivs ds decls wfds translated hretro surface kn raw) as [result [computed sound]];
@@ -371,14 +398,14 @@ Proof.
 Qed.
 
 Local Lemma check_encoded_declarations_sound raws checked :
-  check_declarations_using encoded_worker use_sprop guard check_ind univs retro raws ↦ Some checked ->
+  check_declarations_using_with_flags encoded_worker cf guard check_ind univs retro raws ↦ Some checked ->
   ∥ ∑ ds, on_global_decls (lift_typing typing) univs retro ds *
       (trans_global_decls ds = Some checked) *
       direct_declarations_adaptation raws checked *
       retroknowledge_wellformed_env (mk_global_env univs ds retro) *
       surface_inductives (mk_global_env univs ds retro) ∥.
 Proof.
-  unfold check_declarations_using.
+  unfold check_declarations_using_with_flags.
   revert checked.
   induction raws as [|[kn raw] rest IH]; intros checked observed.
   - apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed. injection observed as <-.
@@ -404,11 +431,11 @@ Theorem check_environment_encoded_sound {cf : checker_flags} {gc : GuardChecker}
     {pc : PositivityCriterion} {pst : PositivityStable}
     {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
     guard check_ind (resources : direct_environment_resources guard check_ind) raw checked :
-  check_environment_encoded use_sprop guard check_ind raw ↦ Some checked ->
+  check_environment_encoded_with_flags cf guard check_ind raw ↦ Some checked ->
   ∥ ∑ Σ, wf Σ * (trans_global_env Σ = Some checked) *
     direct_environment_adaptation raw checked * retroknowledge_wellformed_env Σ ∥.
 Proof.
-  unfold check_environment_encoded, check_environment_using.
+  unfold check_environment_encoded_with_flags, check_environment_using_with_flags.
   destruct (on_global_univs_dec raw.(Ast.Env.universes)) as [univs|invalid].
   2: { intros observed. apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed. discriminate. }
   intros observed.
@@ -435,8 +462,8 @@ Local Lemma check_declaration_with_ln_arities_sound ds decls
     (translated : trans_global_decls ds = Some decls)
     (hretro : retroknowledge_wellformed_env (mk_global_env univs ds retro))
     (surface : surface_inductives (mk_global_env univs ds retro)) kn raw checked :
-  check_declaration_using encoded_worker use_sprop (direct_completed_guard guard)
-    (check_ln_uniform_inductive use_sprop guard) univs retro decls kn raw ↦ Some checked ->
+  check_declaration_using_with_flags encoded_worker cf (direct_completed_guard guard)
+    (check_ln_uniform_inductive_with_flags cf guard) univs retro decls kn raw ↦ Some checked ->
   ∥ ∑ d, on_global_decls_data (lift_typing typing) univs retro ds kn d *
       (trans_global_decl kn d = Some checked) *
       retroknowledge_wellformed_env (mk_global_env univs ((kn, d) :: ds) retro) *
@@ -453,7 +480,7 @@ Proof.
       - intros Θ prefix wfΘ erased name block universes.
         exists None. split; [apply hasdef_ret|exact I]. }
     intros observed.
-    assert (constant_observed : check_declaration_using encoded_worker use_sprop
+    assert (constant_observed : check_declaration_using_with_flags encoded_worker cf
       (direct_completed_guard guard) reject_inductive univs retro decls kn (Ast.Env.ConstantDecl c)
       ↦ Some checked) by exact observed.
     destruct (check_encoded_declaration_sound (direct_completed_guard guard) reject_inductive
@@ -461,7 +488,7 @@ Proof.
       kn (Ast.Env.ConstantDecl c) checked constant_observed)
       as [[d [[[[typed erased] _] wellformed] closed]]].
     exact (sq (existT d (((typed, erased), wellformed), closed))).
-  - unfold check_declaration_using, direct_global_declaration.
+  - unfold check_declaration_using_with_flags, direct_global_declaration_with_flags.
     try rewrite direct_declaration_universes_prepare. fold (on_udecl_dec univs).
     destruct (direct_freshb kn decls) eqn:fresh.
     2: { intros observed. apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed. discriminate. }
@@ -488,14 +515,14 @@ Proof.
 Qed.
 
 Local Lemma check_declarations_with_ln_arities_sound raws checked :
-  check_declarations_using encoded_worker use_sprop (direct_completed_guard guard)
-    (check_ln_uniform_inductive use_sprop guard) univs retro raws ↦ Some checked ->
+  check_declarations_using_with_flags encoded_worker cf (direct_completed_guard guard)
+    (check_ln_uniform_inductive_with_flags cf guard) univs retro raws ↦ Some checked ->
   ∥ ∑ ds, on_global_decls (lift_typing typing) univs retro ds *
       (trans_global_decls ds = Some checked) *
       retroknowledge_wellformed_env (mk_global_env univs ds retro) *
       surface_inductives (mk_global_env univs ds retro) ∥.
 Proof.
-  unfold check_declarations_using.
+  unfold check_declarations_using_with_flags.
   induction raws as [|[kn raw] rest IH] in checked |- *; intros observed.
   - apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed. injection observed as <-.
     apply sq. exists []. split; [split; [split; [constructor|reflexivity]|apply retroknowledge_wellformed_nil]|].
@@ -515,10 +542,10 @@ End LNAritySoundness.
 
 Theorem check_environment_with_ln_arities_sound {cf : checker_flags} {gc : GuardChecker}
     {gcc : GuardCheckerCorrect} guard (resources : direct_inductive_resources guard) raw checked :
-  check_environment_with_ln_arities use_sprop guard raw ↦ Some checked ->
+  check_environment_with_ln_arities_and_flags cf guard raw ↦ Some checked ->
   ∥ ∑ Σ, wf Σ * (trans_global_env Σ = Some checked) * retroknowledge_wellformed_env Σ ∥.
 Proof.
-  unfold check_environment_with_ln_arities, check_environment_encoded, check_environment_using.
+  unfold check_environment_with_ln_arities_and_flags, check_environment_encoded_with_flags, check_environment_using_with_flags.
   destruct (on_global_univs_dec raw.(Ast.Env.universes)) as [univs|invalid].
   2: { intros observed. apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed. discriminate. }
   intros observed.
@@ -557,7 +584,7 @@ Local Lemma encoded_and_staged_declaration_output sprop guard check_ind univs re
   check_declaration_using (staged_worker true false 0) sprop guard check_ind univs retro ds kn raw ↦ Some staged ->
   encoded = staged.
 Proof.
-  unfold check_declaration_using. cbv zeta.
+  unfold check_declaration_using, check_declaration_using_with_flags. cbv zeta.
   destruct raw as [c|m]; last first.
   { intros encoded_result staged_result.
     pose proof (@direct_hasdef_unique _ _ _ _ encoded_result staged_result). congruence. }
@@ -586,7 +613,7 @@ Local Lemma encoded_and_staged_declarations_output sprop guard check_ind univs r
 Proof.
   revert encoded staged.
   induction raws as [|[kn raw] tail IH]; intros encoded staged enc sta;
-    cbn [check_declarations_using] in enc, sta.
+    cbn [check_declarations_using check_declarations_using_with_flags] in enc, sta.
   - apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in enc, sta. congruence.
   - destruct (direct_bind_accepts _ _ _ enc) as [ep [enc_prefix enc_next]].
     destruct (direct_bind_accepts _ _ _ sta) as [sp [sta_prefix sta_next]].
@@ -606,8 +633,9 @@ Theorem check_environment_encoded_output_agreement sprop guard check_ind raw enc
   check_environment_staged_complete sprop guard check_ind raw ↦ Some staged ->
   encoded = staged.
 Proof.
-  unfold check_environment_encoded, check_environment_staged_complete, check_environment_with_mode,
-    check_environment_using.
+  unfold check_environment_encoded, check_environment_encoded_with_flags,
+    check_environment_staged_complete, check_environment_with_mode, check_environment_with_mode_and_flags,
+    check_environment_using_with_flags.
   destruct (on_global_univs_dec raw.(Ast.Env.universes)); last first.
   { intros encoded_result _. apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in encoded_result.
     discriminate. }
@@ -633,7 +661,7 @@ Local Lemma check_encoded_declaration_accepts sprop guard check_ind univs retro 
   check_declaration_using encoded_worker sprop guard check_ind univs retro ds kn raw ↦ Some checked.
 Proof.
   intros accept_constant.
-  unfold check_declaration_using. cbv zeta.
+  unfold check_declaration_using, check_declaration_using_with_flags. cbv zeta.
   destruct raw as [c|m]; [|trivial].
   destruct (direct_registered_tags retro kn); [|trivial].
   destruct (direct_freshb kn ds); last first.
@@ -655,7 +683,7 @@ Local Lemma check_encoded_declarations_accept sprop guard check_ind univs retro 
 Proof.
   revert checked.
   induction raws as [|[kn raw] tail IH]; intros checked accept_constants staged;
-    cbn [check_declarations_using] in staged |- *.
+    cbn [check_declarations_using check_declarations_using_with_flags] in staged |- *.
   - exact staged.
   - destruct (direct_bind_accepts _ _ _ staged) as [prefix [accepted continued]].
     eapply direct_bind_some.
@@ -677,8 +705,9 @@ Theorem check_environment_encoded_accepts_from_constants sprop guard check_ind r
   check_environment_encoded sprop guard check_ind raw ↦ Some checked.
 Proof.
   intros accept_constants.
-  unfold check_environment_encoded, check_environment_staged_complete, check_environment_with_mode,
-    check_environment_using.
+  unfold check_environment_encoded, check_environment_encoded_with_flags,
+    check_environment_staged_complete, check_environment_with_mode, check_environment_with_mode_and_flags,
+    check_environment_using_with_flags.
   destruct (on_global_univs_dec raw.(Ast.Env.universes)); [|trivial].
   intro staged.
   destruct (direct_bind_accepts _ _ _ staged) as [prefix [accepted returned]].
@@ -770,7 +799,7 @@ Local Definition encoded_inductive_acceptance
       trans_minductive_body kn md = Some raw ->
       retroknowledge_wellformed_env (mk_global_env univs ds retro) ->
       direct_uniform_certificate univs retro ds kn (InductiveDecl md) ->
-      direct_global_declaration use_sprop (direct_completed_guard guard) check_ind
+      direct_global_declaration_with_flags cf (direct_completed_guard guard) check_ind
         univs retro decls kn (Ast.Env.InductiveDecl raw) ↦ Some (Ast.Env.InductiveDecl raw).
 
 Section EncodedCompleteness.
@@ -793,12 +822,12 @@ Local Lemma check_encoded_declaration_complete ds decls
       d = ConstantDecl cdecl -> primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None)
     (hprefix : retroknowledge_wellformed_env (mk_global_env univs ds retro))
     (uniform : direct_uniform_certificate univs retro ds kn d) :
-  check_declaration_using encoded_worker use_sprop (direct_completed_guard guard)
+  check_declaration_using_with_flags encoded_worker cf (direct_completed_guard guard)
     check_ind univs retro decls kn raw ↦ Some raw.
 Proof.
   pose proof (reference := direct_kernel_declaration_complete guard resources complete univs retro
     hunivs ds decls wfds translated kn d raw valid ordinary erased hinv hprefix uniform).
-  unfold check_declaration_using.
+  unfold check_declaration_using_with_flags.
   destruct raw as [c|m].
   2: {
     destruct d as [cd|md]; [discriminate|].
@@ -809,7 +838,7 @@ Proof.
       kn md raw valid ordinary body hprefix uniform). }
   destruct (direct_registered_tags retro kn) as [|tag tags] eqn:registered.
   2: {
-    unfold direct_global_declaration in reference |- *.
+    unfold direct_global_declaration_with_flags in reference |- *.
     rewrite registered in reference |- *.
     exact reference. }
   clear reference.
@@ -858,7 +887,7 @@ Local Lemma check_encoded_declarations_complete ds raws
     (hretro : forall kn d, In (kn, d) ds -> forall tag cdecl,
       direct_primitive_constant retro tag = Some kn -> d = ConstantDecl cdecl ->
       primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None) :
-  check_declarations_using encoded_worker use_sprop (direct_completed_guard guard)
+  check_declarations_using_with_flags encoded_worker cf (direct_completed_guard guard)
     check_ind univs retro raws ↦ Some raws.
 Proof.
   induction valid as [|ds kn d formed IH valid] in raws, ordinary, certificates, erased, accessible, hretro |- *.
@@ -869,7 +898,7 @@ Proof.
       end = Some raws) in erased.
     destruct (trans_global_decl kn d) as [raw|] eqn:decl,
       (trans_global_decls ds) as [rest|] eqn:tail; try discriminate.
-    injection erased as <-. cbn [check_declarations_using].
+    injection erased as <-. cbn [check_declarations_using_with_flags].
     pose proof (tail_retro := fun name decl occurs => hretro name decl (or_intror occurs)).
     assert (tail_accessible : forall newer prefix, rest = newer ++ prefix ->
       ln_prefix_accessibility prefix).
@@ -895,14 +924,14 @@ Local Theorem check_environment_encoded_accepts_with_inductive {cf : checker_fla
     (accessible : ln_environment_accessibility raw)
     (check_ind : direct_inductive_worker)
     (inductive_accepts : encoded_inductive_acceptance guard Σ.(universes) Σ.(retroknowledge) check_ind) :
-  check_environment_encoded use_sprop (direct_completed_guard guard) check_ind raw ↦ Some raw.
+  check_environment_encoded_with_flags cf (direct_completed_guard guard) check_ind raw ↦ Some raw.
 Proof.
   pose proof (registered := retroknowledge_wellformed_decls Σ hretro). clear hretro.
   destruct Σ as [univs ds retro]. cbn [declarations universes retroknowledge] in registered, certificates.
   change (option_map (fun decls => direct_prefix univs retro decls) (trans_global_decls ds) = Some raw) in erased.
   destruct (trans_global_decls ds) as [decls|] eqn:translated; [|discriminate].
   cbn in erased. injection erased as <-.
-  unfold check_environment_encoded, check_environment_using.
+  unfold check_environment_encoded_with_flags, check_environment_using_with_flags.
   cbn [Ast.Env.universes Ast.Env.retroknowledge Ast.Env.declarations direct_prefix].
   destruct (on_global_univs_dec univs) as [ambient|bad]; [|exact (False_rect _ (bad (unbox valid.1)))].
   eapply direct_bind_some; [|apply hasdef_ret].
@@ -918,9 +947,9 @@ Theorem check_environment_complete_accepts {cf : checker_flags} {gc : GuardCheck
     (certificates : uniform_declaration_certificates Σ.(universes) Σ.(retroknowledge) Σ.(declarations))
     (erased : trans_global_env Σ = Some raw) (hretro : retroknowledge_wellformed_env Σ)
     (accessible : ln_environment_accessibility raw) :
-  check_environment_complete use_sprop guard raw ↦ Some raw.
+  check_environment_complete_with_flags cf guard raw ↦ Some raw.
 Proof.
-  unfold check_environment_complete, check_environment_with_ln_arities.
+  unfold check_environment_complete_with_flags, check_environment_with_ln_arities_and_flags.
   eapply (check_environment_encoded_accepts_with_inductive guard resources complete Σ raw
     valid ordinary certificates erased hretro accessible).
   intros ds decls formed translated prefix_accessible kn md rawmd typed positive body hprefix uniform.
@@ -945,7 +974,7 @@ Proof.
     typed positive body uniform).
   assert (freshb : direct_freshb kn decls = true)
     by (now apply (direct_freshb_spec _ _ _ translated)).
-  unfold direct_global_declaration.
+  unfold direct_global_declaration_with_flags.
   fold (on_udecl_dec Σ.(universes)).
   rewrite freshb.
   cbn [raw_universes_decl].

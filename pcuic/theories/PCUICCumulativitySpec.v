@@ -1739,12 +1739,14 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
 (* Mirrors of [type_Raise] and [type_Lower], as [conv_Conv] mirrors
    [type_Conv]. *)
 | conv_Raise : forall t u A s s',
+    use_cumulativity = true ->
     Σ ⨾ Γ ⊢ t ≡ u : A ->
     typing Σ Γ A (tSort s) ->
     wf_sort Σ s' -> leq_sort (global_ext_constraints Σ) s s' ->
     Σ ⨾ Γ ⊢ t ≡ u : tUp s s' A
 
 | conv_Lower : forall t u A s s',
+    use_cumulativity = true ->
     Σ ⨾ Γ ⊢ t ≡ u : tUp s s' A ->
     typing Σ Γ A (tSort s) ->
     wf_sort Σ s' ->
@@ -1755,6 +1757,7 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
    The right node's [leq_sort] is carried, as [conv_Const] carries
    [consistent_instance_ext]. *)
 | conv_Up : forall A A' s s' t t',
+    use_cumulativity = true ->
     wf_sort Σ s -> wf_sort Σ s' -> wf_sort Σ t -> wf_sort Σ t' ->
     eq_sort Σ  s t -> eq_sort Σ  s' t' ->
     leq_sort (global_ext_constraints Σ) s s' ->
@@ -1764,12 +1767,14 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
 
 (* A lift between equal sorts is the identity. *)
 | conv_up_refl : forall A s s',
+    use_cumulativity = true ->
     typing Σ Γ A (tSort s) ->
     wf_sort Σ s' -> eq_sort Σ  s s' ->
     Σ ⨾ Γ ⊢ tUp s s' A ≡ A : tSort s'
 
 (* Lifts compose. *)
 | conv_up_up : forall A s s' s'',
+    use_cumulativity = true ->
     typing Σ Γ A (tSort s) ->
     wf_sort Σ s' -> wf_sort Σ s'' ->
     leq_sort (global_ext_constraints Σ) s s' ->
@@ -1778,6 +1783,7 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
 
 (* A lift on a product goes into the codomain only. *)
 | conv_up_Prod : forall na A B sA sB s',
+    use_cumulativity = true ->
     lift_typing typing Σ Γ (j_vass_s na A sA) ->
     typing Σ (Γ ,, vass na sA A) B (tSort sB) ->
     wf_sort Σ s' ->
@@ -1790,6 +1796,7 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
    equality: [Π x : ↑A. B ≡ ↑(Π x : A. B)]).  The codomain is typed in both
    binder contexts. *)
 | conv_up_dom : forall na A B s1 s1' s2,
+    use_cumulativity = true ->
     lift_typing typing Σ Γ (j_vass_s na A s1) ->
     typing Σ (Γ ,, vass na s1 A) B (tSort s2) ->
     typing Σ (Γ ,, vass na s1' (tUp s1 s1' A)) B (tSort s2) ->
@@ -1805,6 +1812,7 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
    convertible with the match returning [P] at [s], at any type both have.
    The branches are the same terms. *)
 | conv_case_up : forall ci p c brs s' T,
+    use_cumulativity = true ->
     wf_sort Σ s' ->
     leq_sort (global_ext_constraints Σ) p.(psort) s' ->
     typing Σ Γ (tCase ci (lift_predicate p s') c brs) T ->
@@ -1815,6 +1823,7 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
    are convertible with lifts of the types of another block with the same
    bodies is convertible with it, at any type both have. *)
 | conv_fix_up : forall mfix mfix' idx T,
+    use_cumulativity = true ->
     typing Σ Γ (tFix mfix' idx) T ->
     typing Σ Γ (tFix mfix idx) T ->
     conv_mfixpoint_up (fun Γ t u A => Σ ⨾ Γ ⊢ t ≡ u : A)
@@ -1822,6 +1831,7 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
     Σ ⨾ Γ ⊢ tFix mfix' idx ≡ tFix mfix idx : T
 
 | conv_cofix_up : forall mfix mfix' idx T,
+    use_cumulativity = true ->
     typing Σ Γ (tCoFix mfix' idx) T ->
     typing Σ Γ (tCoFix mfix idx) T ->
     conv_mfixpoint_up (fun Γ t u A => Σ ⨾ Γ ⊢ t ≡ u : A)
@@ -1836,6 +1846,7 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
     [type_App] at the redex, plus the typing of the reduct, as in
     [conv_beta]. *)
 | conv_UpA : forall T T' s' t' f f' sU,
+    use_cumulativity = true ->
     typing Σ Γ (tUpA T s' f) (arity_up T s') ->
     typing Σ Γ (tUpA T' t' f') (arity_up T s') ->
     Σ ⨾ Γ ⊢ T ≡ T' : tSort sU ->
@@ -1844,6 +1855,7 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
     Σ ⨾ Γ ⊢ tUpA T s' f ≡ tUpA T' t' f' : arity_up T s'
 
 | conv_upA_beta : forall na sA sB A B na' sA' sB' A' B' s s' f a,
+    use_cumulativity = true ->
     lift_typing typing Σ Γ (j_vass_s na A sA) ->
     typing Σ (Γ ,, vass na sA A) B (tSort sB) ->
     typing Σ Γ a A ->
@@ -1859,6 +1871,7 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
    the premises; the rule does not fire for a block without a variance, nor
    for one whose telescope is not movable (TO_REVIEW note 126). *)
 | conv_up_Ind : forall i u u' args args' mdecl idecl v s',
+    use_cumulativity = true ->
     All_local_env (lift_typing1 (typing Σ)) Γ ->
     declared_inductive Σ i mdecl idecl ->
     mdecl.(ind_variance) = Some v ->
@@ -2363,18 +2376,21 @@ Section ConvSpec0IndAll.
 
     (* 31. conv_Raise *)
     (forall Γ  t u A s s',
+        use_cumulativity = true ->
         convS Γ  t u A -> P Γ  t u A ->
         typing Σ Γ A (tSort s) -> wf_sort Σ s' -> leq_sort (global_ext_constraints Σ) s s' ->
         P Γ  t u (tUp s s' A)) ->
 
     (* 32. conv_Lower *)
     (forall Γ  t u A s s',
+        use_cumulativity = true ->
         convS Γ  t u (tUp s s' A) -> P Γ  t u (tUp s s' A) ->
         typing Σ Γ A (tSort s) -> wf_sort Σ s' -> leq_sort (global_ext_constraints Σ) s s' ->
         P Γ  t u A) ->
 
     (* 33. conv_Up *)
     (forall Γ  A A' s s' t t',
+        use_cumulativity = true ->
         wf_sort Σ s -> wf_sort Σ s' -> wf_sort Σ t -> wf_sort Σ t' ->
         eq_sort Σ  s t -> eq_sort Σ  s' t' ->
         leq_sort (global_ext_constraints Σ) s s' -> leq_sort (global_ext_constraints Σ) t t' ->
@@ -2383,17 +2399,20 @@ Section ConvSpec0IndAll.
 
     (* 34. conv_up_refl *)
     (forall Γ  A s s',
+        use_cumulativity = true ->
         typing Σ Γ A (tSort s) -> wf_sort Σ s' -> eq_sort Σ  s s' ->
         P Γ  (tUp s s' A) A (tSort s')) ->
 
     (* 35. conv_up_up *)
     (forall Γ  A s s' s'',
+        use_cumulativity = true ->
         typing Σ Γ A (tSort s) -> wf_sort Σ s' -> wf_sort Σ s'' ->
         leq_sort (global_ext_constraints Σ) s s' -> leq_sort (global_ext_constraints Σ) s' s'' ->
         P Γ  (tUp s' s'' (tUp s s' A)) (tUp s s'' A) (tSort s'')) ->
 
     (* 36. conv_up_Prod *)
     (forall Γ  na A B sA sB s',
+        use_cumulativity = true ->
         lift_typing typing Σ Γ (j_vass_s na A sA) ->
         typing Σ (Γ ,, vass na sA A) B (tSort sB) ->
         wf_sort Σ s' -> leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA sB) s' ->
@@ -2402,6 +2421,7 @@ Section ConvSpec0IndAll.
 
     (* 37. conv_up_dom *)
     (forall Γ  na A B s1 s1' s2,
+        use_cumulativity = true ->
         lift_typing typing Σ Γ (j_vass_s na A s1) ->
         typing Σ (Γ ,, vass na s1 A) B (tSort s2) ->
         typing Σ (Γ ,, vass na s1' (tUp s1 s1' A)) B (tSort s2) ->
@@ -2413,6 +2433,7 @@ Section ConvSpec0IndAll.
 
     (* 38. conv_case_up *)
     (forall Γ  ci p c brs s' T,
+        use_cumulativity = true ->
         wf_sort Σ s' ->
         leq_sort (global_ext_constraints Σ) p.(psort) s' ->
         typing Σ Γ (tCase ci (lift_predicate p s') c brs) T ->
@@ -2421,6 +2442,7 @@ Section ConvSpec0IndAll.
 
     (* 39. conv_fix_up *)
     (forall Γ  mfix mfix' idx T,
+        use_cumulativity = true ->
         typing Σ Γ (tFix mfix' idx) T ->
         typing Σ Γ (tFix mfix idx) T ->
         conv_mfixpoint_up (convP ) (leq_sort (global_ext_constraints Σ)) Γ mfix mfix' ->
@@ -2428,6 +2450,7 @@ Section ConvSpec0IndAll.
 
     (* 40. conv_cofix_up *)
     (forall Γ  mfix mfix' idx T,
+        use_cumulativity = true ->
         typing Σ Γ (tCoFix mfix' idx) T ->
         typing Σ Γ (tCoFix mfix idx) T ->
         conv_mfixpoint_up (convP ) (leq_sort (global_ext_constraints Σ)) Γ mfix mfix' ->
@@ -2435,6 +2458,7 @@ Section ConvSpec0IndAll.
 
     (* 41. conv_UpA *)
     (forall Γ T T' s' t' f f' sU,
+        use_cumulativity = true ->
         typing Σ Γ (tUpA T s' f) (arity_up T s') ->
         typing Σ Γ (tUpA T' t' f') (arity_up T s') ->
         convP Γ T T' (tSort sU) ->
@@ -2444,6 +2468,7 @@ Section ConvSpec0IndAll.
 
     (* 42. conv_upA_beta *)
     (forall Γ na sA sB A B na' sA' sB' A' B' s s' f a,
+        use_cumulativity = true ->
         lift_typing typing Σ Γ (j_vass_s na A sA) ->
         typing Σ (Γ ,, vass na sA A) B (tSort sB) ->
         typing Σ Γ a A ->
@@ -2455,6 +2480,7 @@ Section ConvSpec0IndAll.
 
     (* 43. conv_up_Ind *)
     (forall Γ i u u' args args' mdecl idecl v s',
+        use_cumulativity = true ->
         All_local_env (lift_typing1 (typing Σ)) Γ ->
         declared_inductive Σ i mdecl idecl ->
         mdecl.(ind_variance) = Some v ->
@@ -2562,19 +2588,19 @@ Section ConvSpec0IndAll.
       | na t u A B sA sB Hj HB Ht Hu Hrec                       (* 29 eta_fun *)
       | t u ind mdecl idecl cdecl univ args Hdecl
           Heta Ht Hu Hrec                                       (* 30 eta_rec *)
-      | t u A s s' Htu HA Hws' Hle                              (* 31 Raise   *)
-      | t u A s s' Htu HA Hws' Hle                              (* 32 Lower   *)
-      | A A' s s' t t' Hws Hws' Hwt Hwt' Hst Hst' Hle Hle' HAA  (* 33 Up      *)
-      | A s s' HA Hws' Hss'                                     (* 34 up_refl *)
-      | A s s' s'' HA Hws' Hws'' Hle Hle'                       (* 35 up_up   *)
-      | na A B sA sB s' Hj HB Hws' Hle                          (* 36 up_Prod *)
-      | na A B s1 s1' s2 Hj HB HB' Hw Hw' Hl                    (* 37 up_dom  *)
-      | ci p c brs s' T Hw Hl Ht Hu                            (* 38 case_up *)
-      | mfix mfix' idx T Ht Hu Hmfix                            (* 39 fix_up *)
-      | mfix mfix' idx T Ht Hu Hmfix                            (* 40 cofix_up *)
-      | T T' s' t' f f' sU Ht Hu HT Hs Hf                       (* 41 UpA *)
-      | na sA sB A B na' sA' sB' A' B' s s' f a Hj HB Ha Hc Hh Hr (* 42 upA_beta *)
-      | i u u' args args' mdecl idecl v s' Hw Hd Hv Hm Hu Hu' Hc Ha Ha' Hs Hws Hle He (* 43 up_Ind *)
+      | t u A s s' cumulative Htu HA Hws' Hle                              (* 31 Raise   *)
+      | t u A s s' cumulative Htu HA Hws' Hle                              (* 32 Lower   *)
+      | A A' s s' t t' cumulative Hws Hws' Hwt Hwt' Hst Hst' Hle Hle' HAA  (* 33 Up      *)
+      | A s s' cumulative HA Hws' Hss'                                     (* 34 up_refl *)
+      | A s s' s'' cumulative HA Hws' Hws'' Hle Hle'                       (* 35 up_up   *)
+      | na A B sA sB s' cumulative Hj HB Hws' Hle                          (* 36 up_Prod *)
+      | na A B s1 s1' s2 cumulative Hj HB HB' Hw Hw' Hl                    (* 37 up_dom  *)
+      | ci p c brs s' T cumulative Hw Hl Ht Hu                            (* 38 case_up *)
+      | mfix mfix' idx T cumulative Ht Hu Hmfix                            (* 39 fix_up *)
+      | mfix mfix' idx T cumulative Ht Hu Hmfix                            (* 40 cofix_up *)
+      | T T' s' t' f f' sU cumulative Ht Hu HT Hs Hf                       (* 41 UpA *)
+      | na sA sB A B na' sA' sB' A' B' s s' f a cumulative Hj HB Ha Hc Hh Hr (* 42 upA_beta *)
+      | i u u' args args' mdecl idecl v s' cumulative Hw Hd Hv Hm Hu Hu' Hc Ha Ha' Hs Hws Hle He (* 43 up_Ind *)
       | i k u u' pars pars' fields fields' mdecl idecl cdecl v T Hw Hd Hv Hu Hu' Hc Hl Hl' Ht Ht' Ha (* 44 Construct_irr *)
       | ind value T hn hv
       | n p e T hs he
@@ -2749,16 +2775,16 @@ Section ConvSpec0IndAll.
                         (aux _ _ _ _ Hrec)).
     (* 30 *) - exact (Xetarecord Γ  t u ind mdecl idecl cdecl univ args
                         Hdecl Heta Ht Hu Hrec (aux _ _ _ _ Hrec)).
-    (* 31 *) - exact (Xraise Γ  t u A s s' Htu (aux _ _ _ _ Htu) HA Hws' Hle).
-    (* 32 *) - exact (Xlower Γ  t u A s s' Htu (aux _ _ _ _ Htu) HA Hws' Hle).
-    (* 33 *) - exact (Xup Γ  A A' s s' t t' Hws Hws' Hwt Hwt' Hst Hst' Hle Hle'
+    (* 31 *) - exact (Xraise Γ  t u A s s' cumulative Htu (aux _ _ _ _ Htu) HA Hws' Hle).
+    (* 32 *) - exact (Xlower Γ  t u A s s' cumulative Htu (aux _ _ _ _ Htu) HA Hws' Hle).
+    (* 33 *) - exact (Xup Γ  A A' s s' t t' cumulative Hws Hws' Hwt Hwt' Hst Hst' Hle Hle'
                         HAA (aux _ _ _ _ HAA)).
-    (* 34 *) - exact (Xuprefl Γ  A s s' HA Hws' Hss').
-    (* 35 *) - exact (Xupup Γ  A s s' s'' HA Hws' Hws'' Hle Hle').
-    (* 36 *) - exact (Xupprod Γ  na A B sA sB s' Hj HB Hws' Hle).
-    (* 37 *) - exact (Xupdom Γ  na A B s1 s1' s2 Hj HB HB' Hw Hw' Hl).
-    (* 38 *) - exact (Xcaseup Γ  ci p c brs s' T Hw Hl Ht Hu).
-    (* 39 *) - refine (Xfixup Γ  mfix mfix' idx T Ht Hu _).
+    (* 34 *) - exact (Xuprefl Γ  A s s' cumulative HA Hws' Hss').
+    (* 35 *) - exact (Xupup Γ  A s s' s'' cumulative HA Hws' Hws'' Hle Hle').
+    (* 36 *) - exact (Xupprod Γ  na A B sA sB s' cumulative Hj HB Hws' Hle).
+    (* 37 *) - exact (Xupdom Γ  na A B s1 s1' s2 cumulative Hj HB HB' Hw Hw' Hl).
+    (* 38 *) - exact (Xcaseup Γ  ci p c brs s' T cumulative Hw Hl Ht Hu).
+    (* 39 *) - refine (Xfixup Γ  mfix mfix' idx T cumulative Ht Hu _).
                clear -Hmfix aux.
                unfold conv_mfixpoint_up in *.
                revert mfix mfix' Hmfix.
@@ -2768,7 +2794,7 @@ Section ConvSpec0IndAll.
                { refine (All2_cons _ (aux' _ _ rs)).
                  destruct r as [Hty rest].
                  exact ((Hty , aux _ _ _ _ Hty) , rest). }
-    (* 40 *) - refine (Xcofixup Γ  mfix mfix' idx T Ht Hu _).
+    (* 40 *) - refine (Xcofixup Γ  mfix mfix' idx T cumulative Ht Hu _).
                clear -Hmfix aux.
                unfold conv_mfixpoint_up in *.
                revert mfix mfix' Hmfix.
@@ -2778,10 +2804,10 @@ Section ConvSpec0IndAll.
                { refine (All2_cons _ (aux' _ _ rs)).
                  destruct r as [Hty rest].
                  exact ((Hty , aux _ _ _ _ Hty) , rest). }
-    (* 41 *) - exact (XUpA Γ T T' s' t' f f' sU Ht Hu
+    (* 41 *) - exact (XUpA Γ T T' s' t' f f' sU cumulative Ht Hu
                         (HT , aux _ _ _ _ HT) Hs (Hf , aux _ _ _ _ Hf)).
-    (* 42 *) - exact (XupAbeta Γ na sA sB A B na' sA' sB' A' B' s s' f a Hj HB Ha Hc Hh Hr).
-    (* 43 *) - exact (XupInd Γ i u u' args args' mdecl idecl v s' Hw Hd Hv Hm Hu Hu' Hc Ha Ha' Hs Hws Hle He).
+    (* 42 *) - exact (XupAbeta Γ na sA sB A B na' sA' sB' A' B' s s' f a cumulative Hj HB Ha Hc Hh Hr).
+    (* 43 *) - exact (XupInd Γ i u u' args args' mdecl idecl v s' cumulative Hw Hd Hv Hm Hu Hu' Hc Ha Ha' Hs Hws Hle He).
     (* 44 *) - refine (XConstructIrr Γ i k u u' pars pars' fields fields' mdecl idecl cdecl v T
                         Hw Hd Hv Hu Hu' Hc Hl Hl' Ht Ht' _).
                { clear -Ha aux. revert Ha.
@@ -3266,13 +3292,15 @@ Section ConvSpec0Rect.
     (forall Γ  t u A s s' (Htu : convS Γ  t u A),
         P _ _ _ _ Htu ->
         forall (HA : typing Σ Γ A (tSort s)) (Hw : wf_sort Σ s') (Hl : leq_sort (global_ext_constraints Σ) s s'),
-        P _ _ _ _ (@conv_Raise cf gc typing Σ Γ  t u A s s' Htu HA Hw Hl)) ->
+        forall (cumulative : use_cumulativity = true),
+        P _ _ _ _ (@conv_Raise cf gc typing Σ Γ  t u A s s' cumulative Htu HA Hw Hl)) ->
 
     (* 32. conv_Lower *)
     (forall Γ  t u A s s' (Htu : convS Γ  t u (tUp s s' A)),
         P _ _ _ _ Htu ->
         forall (HA : typing Σ Γ A (tSort s)) (Hw : wf_sort Σ s') (Hl : leq_sort (global_ext_constraints Σ) s s'),
-        P _ _ _ _ (@conv_Lower cf gc typing Σ Γ  t u A s s' Htu HA Hw Hl)) ->
+        forall (cumulative : use_cumulativity = true),
+        P _ _ _ _ (@conv_Lower cf gc typing Σ Γ  t u A s s' cumulative Htu HA Hw Hl)) ->
 
     (* 33. conv_Up *)
     (forall Γ  A A' s s' t t'
@@ -3281,23 +3309,27 @@ Section ConvSpec0Rect.
         (H7 : leq_sort (global_ext_constraints Σ) s s') (H8 : leq_sort (global_ext_constraints Σ) t t')
         (HAA : convS Γ  A A' (tSort s)),
         P _ _ _ _ HAA ->
-        P _ _ _ _ (@conv_Up cf gc typing Σ Γ  A A' s s' t t' H1 H2 H3 H4 H5 H6 H7 H8 HAA)) ->
+        forall (cumulative : use_cumulativity = true),
+        P _ _ _ _ (@conv_Up cf gc typing Σ Γ  A A' s s' t t' cumulative H1 H2 H3 H4 H5 H6 H7 H8 HAA)) ->
 
     (* 34. conv_up_refl *)
     (forall Γ  A s s' (HA : typing Σ Γ A (tSort s)) (Hw : wf_sort Σ s')
         (Hs : eq_sort Σ  s s'),
-        P _ _ _ _ (@conv_up_refl cf gc typing Σ Γ  A s s' HA Hw Hs)) ->
+        forall (cumulative : use_cumulativity = true),
+        P _ _ _ _ (@conv_up_refl cf gc typing Σ Γ  A s s' cumulative HA Hw Hs)) ->
 
     (* 35. conv_up_up *)
     (forall Γ  A s s' s'' (HA : typing Σ Γ A (tSort s)) (Hw : wf_sort Σ s')
         (Hw' : wf_sort Σ s'') (Hl : leq_sort (global_ext_constraints Σ) s s') (Hl' : leq_sort (global_ext_constraints Σ) s' s''),
-        P _ _ _ _ (@conv_up_up cf gc typing Σ Γ  A s s' s'' HA Hw Hw' Hl Hl')) ->
+        forall (cumulative : use_cumulativity = true),
+        P _ _ _ _ (@conv_up_up cf gc typing Σ Γ  A s s' s'' cumulative HA Hw Hw' Hl Hl')) ->
 
     (* 36. conv_up_Prod *)
     (forall Γ  na A B sA sB s' (Hj : lift_typing typing Σ Γ (j_vass_s na A sA))
         (HB : typing Σ (Γ ,, vass na sA A) B (tSort sB)) (Hw : wf_sort Σ s')
         (Hl : leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA sB) s'),
-        P _ _ _ _ (@conv_up_Prod cf gc typing Σ Γ  na A B sA sB s' Hj HB Hw Hl)) ->
+        forall (cumulative : use_cumulativity = true),
+        P _ _ _ _ (@conv_up_Prod cf gc typing Σ Γ  na A B sA sB s' cumulative Hj HB Hw Hl)) ->
 
     (* 37. conv_up_dom *)
     (forall Γ  na A B s1 s1' s2 (Hj : lift_typing typing Σ Γ (j_vass_s na A s1))
@@ -3305,7 +3337,8 @@ Section ConvSpec0Rect.
         (HB' : typing Σ (Γ ,, vass na s1' (tUp s1 s1' A)) B (tSort s2))
         (Hw : wf_sort Σ s1') (Hw' : wf_sort Σ (Sort.sort_of_product s1' s2))
         (Hl : leq_sort (global_ext_constraints Σ) s1 s1'),
-        P _ _ _ _ (@conv_up_dom cf gc typing Σ Γ  na A B s1 s1' s2 Hj HB HB' Hw Hw' Hl)) ->
+        forall (cumulative : use_cumulativity = true),
+        P _ _ _ _ (@conv_up_dom cf gc typing Σ Γ  na A B s1 s1' s2 cumulative Hj HB HB' Hw Hw' Hl)) ->
 
     (* 38. conv_case_up *)
     (forall Γ  ci p c brs s' T
@@ -3313,7 +3346,8 @@ Section ConvSpec0Rect.
         (Hl : leq_sort (global_ext_constraints Σ) p.(psort) s')
         (Ht : typing Σ Γ (tCase ci (lift_predicate p s') c brs) T)
         (Hu : typing Σ Γ (tCase ci p c brs) T),
-        P _ _ _ _ (@conv_case_up cf gc typing Σ Γ  ci p c brs s' T Hw Hl Ht Hu)) ->
+        forall (cumulative : use_cumulativity = true),
+        P _ _ _ _ (@conv_case_up cf gc typing Σ Γ  ci p c brs s' T cumulative Hw Hl Ht Hu)) ->
 
     (* 39. conv_fix_up *)
     (forall Γ  mfix mfix' idx T
@@ -3322,7 +3356,8 @@ Section ConvSpec0Rect.
         (Hmfix : conv_mfixpoint_up (fun Δ t u A => convS Δ  t u A)
                    (leq_sort (global_ext_constraints Σ)) Γ mfix mfix'),
         conv_mfixpoint_up_dep Hmfix PConv ->
-        P _ _ _ _ (@conv_fix_up cf gc typing Σ Γ  mfix mfix' idx T Ht Hu Hmfix)) ->
+        forall (cumulative : use_cumulativity = true),
+        P _ _ _ _ (@conv_fix_up cf gc typing Σ Γ  mfix mfix' idx T cumulative Ht Hu Hmfix)) ->
 
     (* 40. conv_cofix_up *)
     (forall Γ  mfix mfix' idx T
@@ -3331,7 +3366,8 @@ Section ConvSpec0Rect.
         (Hmfix : conv_mfixpoint_up (fun Δ t u A => convS Δ  t u A)
                    (leq_sort (global_ext_constraints Σ)) Γ mfix mfix'),
         conv_mfixpoint_up_dep Hmfix PConv ->
-        P _ _ _ _ (@conv_cofix_up cf gc typing Σ Γ  mfix mfix' idx T Ht Hu Hmfix)) ->
+        forall (cumulative : use_cumulativity = true),
+        P _ _ _ _ (@conv_cofix_up cf gc typing Σ Γ  mfix mfix' idx T cumulative Ht Hu Hmfix)) ->
 
     (* 41. conv_UpA *)
     (forall Γ T T' s' t' f f' sU
@@ -3341,7 +3377,8 @@ Section ConvSpec0Rect.
         (Hs : eq_sort Σ s' t')
         (Hf : convS Γ f f' T),
         P _ _ _ _ HT -> P _ _ _ _ Hf ->
-        P _ _ _ _ (@conv_UpA cf gc typing Σ Γ T T' s' t' f f' sU Ht Hu HT Hs Hf)) ->
+        forall (cumulative : use_cumulativity = true),
+        P _ _ _ _ (@conv_UpA cf gc typing Σ Γ T T' s' t' f f' sU cumulative Ht Hu HT Hs Hf)) ->
 
     (* 42. conv_upA_beta *)
     (forall Γ na sA sB A B na' sA' sB' A' B' s s' f a
@@ -3351,7 +3388,8 @@ Section ConvSpec0Rect.
         (Hc : arity_concl B' = Some s)
         (Hh : typing Σ Γ (tUpA (tProd na' sA' sB' A' B') s' f) (tProd na sA sB A B))
         (Hr : typing Σ Γ (up_at (B' {0 := a}) s' (tApp na' sA' sB' A' B' f a)) (B {0 := a})),
-        P _ _ _ _ (@conv_upA_beta cf gc typing Σ Γ na sA sB A B na' sA' sB' A' B' s s' f a Hj HB Ha Hc Hh Hr)) ->
+        forall (cumulative : use_cumulativity = true),
+        P _ _ _ _ (@conv_upA_beta cf gc typing Σ Γ na sA sB A B na' sA' sB' A' B' s s' f a cumulative Hj HB Ha Hc Hh Hr)) ->
 
     (* 43. conv_up_Ind *)
     (forall Γ i u u' args args' mdecl idecl v s'
@@ -3368,7 +3406,8 @@ Section ConvSpec0Rect.
         (Hws : wf_sort Σ s')
         (Hle : leq_sort (global_ext_constraints Σ) (idecl.(ind_sort)@[u]) s')
         (He : eq_sort Σ (idecl.(ind_sort)@[u']) s'),
-        P _ _ _ _ (@conv_up_Ind cf gc typing Σ Γ i u u' args args' mdecl idecl v s'
+        forall (cumulative : use_cumulativity = true),
+        P _ _ _ _ (@conv_up_Ind cf gc typing Σ Γ i u u' args args' mdecl idecl v s' cumulative
                      Hw Hd Hv Hm Hu Hu' Hc Ha Ha' Hs Hws Hle He)) ->
 
     (* 44. conv_Construct_irr *)
@@ -3458,19 +3497,19 @@ Section ConvSpec0Rect.
       | na t u A B sA sB Hj HB Ht Hu Hrec
       | t u ind mdecl idecl cdecl univ args Hdecl
           Heta Ht Hu Hrec
-      | t u A s s' Htu HA Hws' Hle                              (* 31 Raise   *)
-      | t u A s s' Htu HA Hws' Hle                              (* 32 Lower   *)
-      | A A' s s' t t' Hws Hws' Hwt Hwt' Hst Hst' Hle Hle' HAA  (* 33 Up      *)
-      | A s s' HA Hws' Hss'                                     (* 34 up_refl *)
-      | A s s' s'' HA Hws' Hws'' Hle Hle'                       (* 35 up_up   *)
-      | na A B sA sB s' Hj HB Hws' Hle                          (* 36 up_Prod *)
-      | na A B s1 s1' s2 Hj HB HB' Hw Hw' Hl                    (* 37 up_dom  *)
-      | ci p c brs s' T Hw Hl Ht Hu                            (* 38 case_up *)
-      | mfix mfix' idx T Ht Hu Hmfix                            (* 39 fix_up *)
-      | mfix mfix' idx T Ht Hu Hmfix                            (* 40 cofix_up *)
-      | T T' s' t' f f' sU Ht Hu HT Hs Hf                       (* 41 UpA *)
-      | na sA sB A B na' sA' sB' A' B' s s' f a Hj HB Ha Hc Hh Hr (* 42 upA_beta *)
-      | i u u' args args' mdecl idecl v s' Hw Hd Hv Hm Hu Hu' Hc Ha Ha' Hs Hws Hle He (* 43 up_Ind *)
+      | t u A s s' cumulative Htu HA Hws' Hle                              (* 31 Raise   *)
+      | t u A s s' cumulative Htu HA Hws' Hle                              (* 32 Lower   *)
+      | A A' s s' t t' cumulative Hws Hws' Hwt Hwt' Hst Hst' Hle Hle' HAA  (* 33 Up      *)
+      | A s s' cumulative HA Hws' Hss'                                     (* 34 up_refl *)
+      | A s s' s'' cumulative HA Hws' Hws'' Hle Hle'                       (* 35 up_up   *)
+      | na A B sA sB s' cumulative Hj HB Hws' Hle                          (* 36 up_Prod *)
+      | na A B s1 s1' s2 cumulative Hj HB HB' Hw Hw' Hl                    (* 37 up_dom  *)
+      | ci p c brs s' T cumulative Hw Hl Ht Hu                            (* 38 case_up *)
+      | mfix mfix' idx T cumulative Ht Hu Hmfix                            (* 39 fix_up *)
+      | mfix mfix' idx T cumulative Ht Hu Hmfix                            (* 40 cofix_up *)
+      | T T' s' t' f f' sU cumulative Ht Hu HT Hs Hf                       (* 41 UpA *)
+      | na sA sB A B na' sA' sB' A' B' s s' f a cumulative Hj HB Ha Hc Hh Hr (* 42 upA_beta *)
+      | i u u' args args' mdecl idecl v s' cumulative Hw Hd Hv Hm Hu Hu' Hc Ha Ha' Hs Hws Hle He (* 43 up_Ind *)
       | i k u u' pars pars' fields fields' mdecl idecl cdecl v T Hw Hd Hv Hu Hu' Hc Hl Hl' Ht Ht' Ha (* 44 Construct_irr *)
       | ind value T hn hv
       | n p e T hs he
@@ -3638,16 +3677,16 @@ Section ConvSpec0Rect.
                         (aux _ _ _ _ Hrec)).
     (* 30 *) - exact (Xetarecord Γ  t u ind mdecl idecl cdecl univ args
                         Hdecl Heta Ht Hu Hrec (aux _ _ _ _ Hrec)).
-    (* 31 *) - exact (Xraise Γ  t u A s s' Htu (aux _ _ _ _ Htu) HA Hws' Hle).
-    (* 32 *) - exact (Xlower Γ  t u A s s' Htu (aux _ _ _ _ Htu) HA Hws' Hle).
+    (* 31 *) - exact (Xraise Γ  t u A s s' Htu (aux _ _ _ _ Htu) HA Hws' Hle cumulative).
+    (* 32 *) - exact (Xlower Γ  t u A s s' Htu (aux _ _ _ _ Htu) HA Hws' Hle cumulative).
     (* 33 *) - exact (Xup Γ  A A' s s' t t' Hws Hws' Hwt Hwt' Hst Hst' Hle Hle'
-                        HAA (aux _ _ _ _ HAA)).
-    (* 34 *) - exact (Xuprefl Γ  A s s' HA Hws' Hss').
-    (* 35 *) - exact (Xupup Γ  A s s' s'' HA Hws' Hws'' Hle Hle').
-    (* 36 *) - exact (Xupprod Γ  na A B sA sB s' Hj HB Hws' Hle).
-    (* 37 *) - exact (Xupdom Γ  na A B s1 s1' s2 Hj HB HB' Hw Hw' Hl).
-    (* 38 *) - exact (Xcaseup Γ  ci p c brs s' T Hw Hl Ht Hu).
-    (* 39 *) - refine (Xfixup Γ  mfix mfix' idx T Ht Hu Hmfix _).
+                        HAA (aux _ _ _ _ HAA) cumulative).
+    (* 34 *) - exact (Xuprefl Γ  A s s' HA Hws' Hss' cumulative).
+    (* 35 *) - exact (Xupup Γ  A s s' s'' HA Hws' Hws'' Hle Hle' cumulative).
+    (* 36 *) - exact (Xupprod Γ  na A B sA sB s' Hj HB Hws' Hle cumulative).
+    (* 37 *) - exact (Xupdom Γ  na A B s1 s1' s2 Hj HB HB' Hw Hw' Hl cumulative).
+    (* 38 *) - exact (Xcaseup Γ  ci p c brs s' T Hw Hl Ht Hu cumulative).
+    (* 39 *) - refine (Xfixup Γ  mfix mfix' idx T Ht Hu Hmfix _ cumulative).
                clear -Hmfix aux.
                unfold conv_mfixpoint_up_dep, conv_mfixpoint_up in *.
                revert mfix mfix' Hmfix.
@@ -3657,7 +3696,7 @@ Section ConvSpec0Rect.
                { refine (All2_dep_cons _ (aux' _ _ rs)).
                  destruct r as [Hty rest]. cbn.
                  exact (aux _ _ _ _ Hty). }
-    (* 40 *) - refine (Xcofixup Γ  mfix mfix' idx T Ht Hu Hmfix _).
+    (* 40 *) - refine (Xcofixup Γ  mfix mfix' idx T Ht Hu Hmfix _ cumulative).
                clear -Hmfix aux.
                unfold conv_mfixpoint_up_dep, conv_mfixpoint_up in *.
                revert mfix mfix' Hmfix.
@@ -3668,9 +3707,9 @@ Section ConvSpec0Rect.
                  destruct r as [Hty rest]. cbn.
                  exact (aux _ _ _ _ Hty). }
     (* 41 *) - exact (XUpA Γ T T' s' t' f f' sU Ht Hu HT Hs Hf
-                        (aux _ _ _ _ HT) (aux _ _ _ _ Hf)).
-    (* 42 *) - exact (XupAbeta Γ na sA sB A B na' sA' sB' A' B' s s' f a Hj HB Ha Hc Hh Hr).
-    (* 43 *) - exact (XupInd Γ i u u' args args' mdecl idecl v s' Hw Hd Hv Hm Hu Hu' Hc Ha Ha' Hs Hws Hle He).
+                        (aux _ _ _ _ HT) (aux _ _ _ _ Hf) cumulative).
+    (* 42 *) - exact (XupAbeta Γ na sA sB A B na' sA' sB' A' B' s s' f a Hj HB Ha Hc Hh Hr cumulative).
+    (* 43 *) - exact (XupInd Γ i u u' args args' mdecl idecl v s' Hw Hd Hv Hm Hu Hu' Hc Ha Ha' Hs Hws Hle He cumulative).
     (* 44 *) - refine (XConstructIrr Γ i k u u' pars pars' fields fields' mdecl idecl cdecl v T
                         Hw Hd Hv Hu Hu' Hc Hl Hl' Ht Ht' Ha _).
                { clear -Ha aux. revert Ha.

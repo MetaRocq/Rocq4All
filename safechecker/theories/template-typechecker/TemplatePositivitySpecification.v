@@ -24,13 +24,15 @@ Local Open Scope type_scope.
 (** Universe constraints and primitive registrations from the checked prefix.
     The Template declarations of that prefix are passed separately to the test. *)
 Record template_positivity_environment := {
+  positivity_use_cumulativity : bool;
   positivity_global_constraints : UnivConstraintSet.t;
   positivity_retroknowledge : Retroknowledge.t
 }.
 
 (** Read the positivity test's environment from the checked PCUIC prefix. *)
-Definition template_positivity_environment_of (Σ : PCUICEnvironment.global_env) :=
-  {| positivity_global_constraints := global_constraints Σ;
+Definition template_positivity_environment_of {cf : checker_flags} (Σ : PCUICEnvironment.global_env) :=
+  {| positivity_use_cumulativity := use_cumulativity;
+     positivity_global_constraints := global_constraints Σ;
       positivity_retroknowledge := Σ.(PCUICEnvironment.retroknowledge) |}.
 
 (** A positivity test receives the checked prefix, the name of the block, and

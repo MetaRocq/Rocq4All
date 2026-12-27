@@ -83,7 +83,8 @@ Context (sb : bool)
   (ft2f : global_declarations -> kername -> kername -> mutual_inductive_body -> mvp_ftab2).
 Context (univs : ContextSet.t) (retro : Retroknowledge.t)
   (rest : global_declarations) (kn : kername) (X : mutual_inductive_body).
-Context {hup : NestedMvpInfer.mvp_up_sound univs.2}.
+Context {hup : NestedMvpInfer.mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true}.
 Let tg := mvp_target_name rest kn.
 Let md := mvp_np_md X.
 Let B := mvp_kkbx_bshare (orc := orc) sb ftf ft2f rest kn md.
@@ -132,7 +133,7 @@ Proof.
   { intros ue hue ha. exists ue. split.
     - destruct ue as [L'|]; cbn in hue |- *; [|exact I].
       intros lv hlv. apply LevelSet.union_spec. right. exact (hue lv hlv).
-    - exact (tau_key_args_of_capb_mt (ft := ftf rest kn tg md) univs retro rest kn tg md g0 (hup := hup) (hpxs := hpxs)
+    - exact (tau_key_args_of_capb_mt (ft := ftf rest kn tg md) univs retro rest kn tg md g0 (hup := hup) (cumulative := cumulative) (hpxs := hpxs)
         mt wfr m0 ftg φ hnpt hpar hinst _ hbt hsort ue hue _ k cmd hass ha). }
   move: hargs. destruct (mvp_args_capb_mt None _ _ _ _ _ _ _) eqn:h0 => hargs.
   - exact (go None I h0).
@@ -149,7 +150,7 @@ Definition born_kbx_tau_argsxnk (Tf : mvp_btab) kpm hkpm gs no hno xo hxo md' hX
   hsort src_asm bnone bnoc hw0 blk wd hold hcok hccl hdeps hd1 rdf dk rk hkf hokb
   L (hL : LevelSet.Subset L (global_levels univs)) (hka : born_kargsb L Tf = true)
   md1 hu hrest hud hon hnc hz ne mono' hnov' cl1 clA cl1' clo g0 m0 m :=
-  @born_kbx_tau_orcxk orc hxf cf sb ftf ft2f univs retro rest kn X (born_caps_fn rest md gs Tf) hup
+  @born_kbx_tau_orcxk orc hxf cf sb ftf ft2f univs retro rest kn X (born_caps_fn rest md gs Tf) hup cumulative
     wfr sht mono nopi Tf kpm hkpm no hno xo hxo md' hX hpre hok fkn ci fok bnd idx pnoc gnoc cls clt nop udecl hnov
     hsort src_asm bnone bnoc hw0 blk wd hold hcok hccl hdeps hd1 rdf dk rk hkf
     (born_kcapsb_fn rest X gs Tf) hokb
@@ -163,7 +164,7 @@ Definition born_kbx_tau_argsxnkg (Tf : mvp_btab) kpm hkpm gs no hno xo hxo md' h
   hsort src_asm bnone bnoc hw0 blk wd hold hcok hccl hdeps hd1 rdf dk rk hkf hokb
   L (hL : LevelSet.Subset L (global_levels univs)) (hka : born_kargsb L Tf = true)
   md1 hu hrest hud hon hnc hz ne mono' hnov' cl1 clA cl1' clo g0 m0 m :=
-  @born_kbx_tau_orcxkg orc hxf cf sb ftf ft2f univs retro rest kn X (born_caps_fn rest md gs Tf) hup
+  @born_kbx_tau_orcxkg orc hxf cf sb ftf ft2f univs retro rest kn X (born_caps_fn rest md gs Tf) hup cumulative
     wfr sht mono nopi Tf kpm hkpm no hno xo hxo md' hX hpre hok fkn ci fok bnd idx pnoc gnoc cls clt nop udecl hnov
     hsort src_asm bnone bnoc hw0 blk wd hold hcok hccl hdeps hd1 rdf dk rk hkf
     (born_kcapsb_fn rest X gs Tf) hokb
@@ -189,7 +190,7 @@ Definition born_kbx_tau_args gs ue hue md' hX hpre hok fkn ci fok bnd idx pnoc g
   L (hL : LevelSet.Subset L (global_levels univs)) (hka : born_kargsb L B.(bsh_T) = true)
   md1 hu hrest hud hon hnc hz ne mono' hnov' cl1 clA cl1' clo g0 m0 m :=
   born_kbx_tau_argsx gs (fun _ => mvp_beta_xokw ue rest)
-    (@born_hk_xok orc hxf cf sb ftf ft2f univs retro rest kn X (born_caps_fn rest md gs B.(bsh_T)) hup wfr ue hue)
+    (@born_hk_xok orc hxf cf sb ftf ft2f univs retro rest kn X (born_caps_fn rest md gs B.(bsh_T)) hup cumulative wfr ue hue)
     md' hX hpre hok fkn ci fok bnd idx pnoc gnoc cls clt nop udecl hnov
     hsort src_asm bnone bnoc hw0 blk wd hold hcok hccl hdeps hd1 rdf dk rk hkf hokb L hL hka
     md1 hu hrest hud hon hnc hz ne mono' hnov' cl1 clA cl1' clo g0 m0 m.
@@ -288,7 +289,8 @@ Context (sb : bool)
   (ft2f : global_declarations -> kername -> kername -> mutual_inductive_body -> mvp_ftab2).
 Context (univs : ContextSet.t) (retro : Retroknowledge.t)
   (rest : global_declarations) (kn : kername) (X : mutual_inductive_body).
-Context {hup : NestedMvpInfer.mvp_up_sound univs.2}.
+Context {hup : NestedMvpInfer.mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true}.
 Let tg := mvp_target_name rest kn.
 Let md := mvp_np_md X.
 Let B := mvp_kkbx_bshare (orc := orc) sb ftf ft2f rest kn md.
@@ -325,13 +327,13 @@ Lemma born_hk_args_ar_t (T : mvp_btab) g0 (m0 : realized_env_model Σr g0)
       (List.rev cmd.(ind_params)).
 Proof.
   move=> /orP [h|/forallb_forall h] φ k cmd hk e.
-  - destruct (born_hk_args_t (orc := orc) (hxf := hxf) (hpxs := hpxs) sb ftf ft2f univs retro rest kn X wfr mono T g0 m0 L hL h φ k cmd hk e) as [ue [hue ha]].
+  - destruct (born_hk_args_t (cumulative := cumulative) (orc := orc) (hxf := hxf) (hpxs := hpxs) sb ftf ft2f univs retro rest kn X wfr mono T g0 m0 L hL h φ k cmd hk e) as [ue [hue ha]].
     exists ue. split; [exact hue|]. exact (BornPk.born_kargs_of_key_args _ _ _ _ _ _ _ _ _ _ _ ha).
   - move: (h k hk). rw e => ha.
     have monod : md.(ind_universes) = Monomorphic_ctx := eq_trans (mvp_np_md_universes X) mono.
     exists (Some L). split.
     { intros lv hlv. apply LevelSet.union_spec. right. exact (hL lv hlv). }
-    refine (born_kargs_of_arb (ft := ftf rest kn tg md) (ft2 := ft2f rest kn tg md) sb univs retro rest kn tg md
+    refine (born_kargs_of_arb (cumulative := cumulative) (ft := ftf rest kn tg md) (ft2 := ft2f rest kn tg md) sb univs retro rest kn tg md
       wfr hud fkn ftg onI hblk hpa hidx hcps0 monod (Some L) _ hL wfΣt g0 m0 Σt φ _ k cmd ha).
     rw monod. intros lv hlv. apply LevelSet.union_spec. right. exact (hL lv hlv).
 Qed.
@@ -387,7 +389,8 @@ Context (sb : bool)
   (ft2f : global_declarations -> kername -> kername -> mutual_inductive_body -> mvp_ftab2).
 Context (univs : ContextSet.t) (retro : Retroknowledge.t)
   (rest : global_declarations) (kn : kername) (X : mutual_inductive_body).
-Context {hup : NestedMvpInfer.mvp_up_sound univs.2}.
+Context {hup : NestedMvpInfer.mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true}.
 Let tg := mvp_target_name rest kn.
 Let md := mvp_np_md X.
 Let B := mvp_kkbx_bshare (orc := orc) sb ftf ft2f rest kn md.
@@ -442,7 +445,7 @@ Definition born_kbx_tau_argsx_arnk (Tf : mvp_btab) kpm hkpm gs no hno xo hxo md'
   (pclosed : tclosed (fun c => negb (c == tg)) 0 (ptel mt) = true)
   (hka : born_kargsb_ar sb ftf ft2f rest kn X L Tf = true)
   md1 hu hrest hud hon hnc hz ne mono' hnov' cl1 clA cl1' clo g0 m0 m :=
-  @born_kbx_tau_orcxk orc hxf cf sb ftf ft2f univs retro rest kn X (born_caps_fn rest md gs Tf) hup
+  @born_kbx_tau_orcxk orc hxf cf sb ftf ft2f univs retro rest kn X (born_caps_fn rest md gs Tf) hup cumulative
     wfr sht mono nopi Tf kpm hkpm no hno xo hxo md' hX hpre hok fkn ci fok bnd idx pnoc gnoc cls clt nop udecl hnov
     hsort src_asm bnone bnoc hw0 blk wd hold hcok hccl hdeps hd1 rdf dk rk hkf
     (born_kcapsb_fn rest X gs Tf) hokb
@@ -450,7 +453,7 @@ Definition born_kbx_tau_argsx_arnk (Tf : mvp_btab) kpm hkpm gs no hno xo hxo md'
     (fun _ k => born_pk_ar_nb univs retro rest tg mt #|mvp_bcaps Tf k| (map nb_type (mvp_bcaps Tf k)))
     (born_hk_pm_ar_t Tf (born_caps_fn rest md gs Tf) hudm hoi pclosed
        (born_hk_free rest kn Tf (born_kfactsb_free univs rest kn _ hkf)))
-    (born_hk_args_ar_t sb ftf ft2f univs retro rest kn X wfr mono Tf g0 m0 L hL hudm fkn onI hblk hpa hidx hcps0 wfΣt hka)
+    (born_hk_args_ar_t (cumulative := cumulative) sb ftf ft2f univs retro rest kn X wfr mono Tf g0 m0 L hL hudm fkn onI hblk hpa hidx hcps0 wfΣt hka)
     md1 hu hrest hud hon hnc hz ne mono' hnov' cl1 clA cl1' clo g0 m0 m.
 
 (** Run 236: with the joint component ([born_aliasg]). *)
@@ -467,7 +470,7 @@ Definition born_kbx_tau_argsx_arnkg (Tf : mvp_btab) kpm hkpm gs no hno xo hxo md
   (pclosed : tclosed (fun c => negb (c == tg)) 0 (ptel mt) = true)
   (hka : born_kargsb_ar sb ftf ft2f rest kn X L Tf = true)
   md1 hu hrest hud hon hnc hz ne mono' hnov' cl1 clA cl1' clo g0 m0 m :=
-  @born_kbx_tau_orcxkg orc hxf cf sb ftf ft2f univs retro rest kn X (born_caps_fn rest md gs Tf) hup
+  @born_kbx_tau_orcxkg orc hxf cf sb ftf ft2f univs retro rest kn X (born_caps_fn rest md gs Tf) hup cumulative
     wfr sht mono nopi Tf kpm hkpm no hno xo hxo md' hX hpre hok fkn ci fok bnd idx pnoc gnoc cls clt nop udecl hnov
     hsort src_asm bnone bnoc hw0 blk wd hold hcok hccl hdeps hd1 rdf dk rk hkf
     (born_kcapsb_fn rest X gs Tf) hokb
@@ -475,7 +478,7 @@ Definition born_kbx_tau_argsx_arnkg (Tf : mvp_btab) kpm hkpm gs no hno xo hxo md
     (fun _ k => born_pk_ar_nb univs retro rest tg mt #|mvp_bcaps Tf k| (map nb_type (mvp_bcaps Tf k)))
     (born_hk_pm_ar_t Tf (born_caps_fn rest md gs Tf) hudm hoi pclosed
        (born_hk_free rest kn Tf (born_kfactsb_free univs rest kn _ hkf)))
-    (born_hk_args_ar_t sb ftf ft2f univs retro rest kn X wfr mono Tf g0 m0 L hL hudm fkn onI hblk hpa hidx hcps0 wfΣt hka)
+    (born_hk_args_ar_t (cumulative := cumulative) sb ftf ft2f univs retro rest kn X wfr mono Tf g0 m0 L hL hudm fkn onI hblk hpa hidx hcps0 wfΣt hka)
     md1 hu hrest hud hon hnc hz ne mono' hnov' cl1 clA cl1' clo g0 m0 m.
 
 (** Run 187: the identity capture permutation instance. *)
@@ -538,7 +541,8 @@ Context (sb wd : bool)
   (ft2f : global_declarations -> kername -> kername -> mutual_inductive_body -> mvp_ftab2)
   (Lff : global_declarations -> kername -> mutual_inductive_body -> mutual_inductive_body -> mvp_btab -> LevelSet.t).
 Context (univs : ContextSet.t) (retro : Retroknowledge.t).
-Context {hup : NestedMvpInfer.mvp_up_sound univs.2}.
+Context {hup : NestedMvpInfer.mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true}.
 
 Lemma born_cert_ar_facts rest kn md' X
   (hgate : mvp_kkbx_born_okb (orc := orc) (cf := cf) sb wd ftf ft2f Lff univs retro rest kn md' = true)
@@ -564,7 +568,7 @@ Proof.
   move=> /andP [/andP [/andP [/andP [hnp hchk] hwu] hside] /andP [hck _]].
   have onIn := np_on_inductive_b (orc := orc) (cf := cf) (gc := structural_guard_checker) (pc := pcuic_positivity_criterion)
     (pst := mvp_kkbxd_pst) (hnpos := mvp_np_pos_pcuic) (gcc := structural_guard_checker_correct)
-    Σ0 kn md' hnp (hup := hup) w hud fkn onI hchk hwu hside.
+    Σ0 kn md' hnp (hup := hup) (cumulative := cumulative) w hud fkn onI hchk hwu hside.
   have eun := mvp_np_md_universes md'.
   have wn : wf (mk_global_env univs ((kn, InductiveDecl (mvp_np_md md')) :: rest) retro).
   { have wd1 := w. destruct wd1 as [hu hd]. split; [exact hu|]. cbn. constructor; [exact hd|].
@@ -584,12 +588,12 @@ Proof.
     Σ0 kn tg md sb (Lff rest kn md' md) hcs0 w mvp_triv_accepts hud fkn ftg ne onI2 hsrc hblk hpa hidx hue hok hc0 hic hk2 hty
     (wd := wd) hlate hlead hsorts hccl hcaps hdeps hidxi hokk.
   destruct (nested_target_step_born_final_ix (ft := ftf rest kn tg md) (ft2 := ft2f rest kn tg md) orc (pc := mvp_triv_pc)
-    sb (Lff rest kn md' md) univs retro rest kn md w mvp_triv_accepts hud fkn onI2 hpa hit hfin (hbod hup hpxs))
+    sb (Lff rest kn md' md) univs retro rest kn md w mvp_triv_accepts hud fkn onI2 hpa hit hfin (hbod hup cumulative hpxs))
     as [wft [onT [[hsup hpl] hsh]]].
   have wfΣt := NestedMvpBornCopiesG.mvp_born_g_target_arities_wf (ft := ftf rest kn tg md) (ft2 := ft2f rest kn tg md)
     (gc := structural_guard_checker) (pc := mvp_triv_pc) (pst := mvp_triv_pst) (gcc := structural_guard_checker_correct)
     Σ0 kn tg md sb (Lff rest kn md' md)
-    (mvp_bshare_bixk_n3_ix (ft := ftf rest kn tg md) (ft2 := ft2f rest kn tg md) sb rest kn tg md) eq_refl (mvp_bshare_ix_origs_length sb rest kn tg md) hcs0 (hup := hup) (hpxs := hpxs)
+    (mvp_bshare_bixk_n3_ix (ft := ftf rest kn tg md) (ft2 := ft2f rest kn tg md) sb rest kn tg md) eq_refl (mvp_bshare_ix_origs_length sb rest kn tg md) hcs0 (hup := hup) (cumulative := cumulative) (hpxs := hpxs)
     w mvp_triv_accepts hud fkn ftg onI2 hsrc hpa (mvp_indexed_capb3_asmb _ _ _ _ hidx) hue hfin.
   exact (hud, (onI2, (hblk, (hpa, (mvp_indexed_capb3_asmb _ _ _ _ hidx, (mvp_born_cps0b_spec md _ hc0, (wfΣt, onT))))))).
 Qed.
@@ -667,7 +671,8 @@ Context (sb wd : bool)
   (ft2f : global_declarations -> kername -> kername -> mutual_inductive_body -> mvp_ftab2)
   (Lff : global_declarations -> kername -> mutual_inductive_body -> mutual_inductive_body -> mvp_btab -> LevelSet.t).
 Context (univs : ContextSet.t) (retro : Retroknowledge.t).
-Context {hup : NestedMvpInfer.mvp_up_sound univs.2}.
+Context {hup : NestedMvpInfer.mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true}.
 
 Lemma born_cert_xokb rest kn md2 :
   mvp_kkbx_born_xokb (orc := orc) sb ftf ft2f rest kn md2 = true ->
@@ -822,24 +827,24 @@ Proof.
   rw -eik in hcok hccl hdeps hd1.
   destruct asel.
   - move/andP: hka => [hpcl hka].
-    have [hudm [onI [hblk [hpa [hidx [hcps0 [wfΣt hoi]]]]]]] := born_cert_ar_facts sb wd ftf ft2f Lff univs retro rest kn md' X hgate hpre wfr fkn hud hon (hue2 eq_refl).
-    exact (born_kbx_tau_argsx_arnkg sb ftf ft2f univs retro rest kn X wfr sht mono nopi Tu (born_kpms psel rest (mvp_np_md X) (mvp_kkbx_bshare (orc := orc) sb ftf ft2f rest kn (mvp_np_md X)).(bsh_mt) Tu
+    have [hudm [onI [hblk [hpa [hidx [hcps0 [wfΣt hoi]]]]]]] := born_cert_ar_facts (cumulative := cumulative) sb wd ftf ft2f Lff univs retro rest kn md' X hgate hpre wfr fkn hud hon (hue2 eq_refl).
+    exact (born_kbx_tau_argsx_arnkg (cumulative := cumulative) sb ftf ft2f univs retro rest kn X wfr sht mono nopi Tu (born_kpms psel rest (mvp_np_md X) (mvp_kkbx_bshare (orc := orc) sb ftf ft2f rest kn (mvp_np_md X)).(bsh_mt) Tu
       (mvp_kkbx_bshare (orc := orc) sb ftf ft2f rest kn (mvp_np_md X)).(bsh_sh).(msh_keys))
     (born_kpms_pk psel rest (mvp_np_md X) (mvp_kkbx_bshare (orc := orc) sb ftf ft2f rest kn (mvp_np_md X)).(bsh_mt) Tu
       (mvp_kkbx_bshare (orc := orc) sb ftf ft2f rest kn (mvp_np_md X)).(bsh_sh).(msh_keys))
     #|mvp_np_gs X|
-    (fun _ => born_nos ftf rest kn X csel ue) (born_hk_noks sb ftf ft2f univs retro rest kn X _ wfr sht mono nopi csel ue hue)
-    (fun _ => born_xos csel ue rest) (born_hk_xoks sb ftf ft2f univs retro rest kn X _ wfr csel ue hue) md'
+    (fun _ => born_nos ftf rest kn X csel ue) (born_hk_noks (cumulative := cumulative) sb ftf ft2f univs retro rest kn X _ wfr sht mono nopi csel ue hue)
+    (fun _ => born_xos csel ue rest) (born_hk_xoks (cumulative := cumulative) sb ftf ft2f univs retro rest kn X _ wfr csel ue hue) md'
     hX hpre hok fkn ci fok bnd idx pnoc gnoc cls clt nop udecl hnov hsort src_asm bnone bnoc hw0 blk wd
     hold hcok hccl hdeps hd1 rdf dk (fun k => rk (proj1_sig k)) hkf hokb L hL hudm onI hblk hpa hidx hcps0 wfΣt hoi hpcl hka
     md1 hu hrest hud hon hnc hz ne mono' hnov' cl1 clA cl1' clo g0 m0 m).
-  - exact (born_kbx_tau_argsxnkg sb ftf ft2f univs retro rest kn X wfr sht mono nopi Tu (born_kpms psel rest (mvp_np_md X) (mvp_kkbx_bshare (orc := orc) sb ftf ft2f rest kn (mvp_np_md X)).(bsh_mt) Tu
+  - exact (born_kbx_tau_argsxnkg (cumulative := cumulative) sb ftf ft2f univs retro rest kn X wfr sht mono nopi Tu (born_kpms psel rest (mvp_np_md X) (mvp_kkbx_bshare (orc := orc) sb ftf ft2f rest kn (mvp_np_md X)).(bsh_mt) Tu
       (mvp_kkbx_bshare (orc := orc) sb ftf ft2f rest kn (mvp_np_md X)).(bsh_sh).(msh_keys))
     (born_kpms_pk psel rest (mvp_np_md X) (mvp_kkbx_bshare (orc := orc) sb ftf ft2f rest kn (mvp_np_md X)).(bsh_mt) Tu
       (mvp_kkbx_bshare (orc := orc) sb ftf ft2f rest kn (mvp_np_md X)).(bsh_sh).(msh_keys))
     #|mvp_np_gs X|
-    (fun _ => born_nos ftf rest kn X csel ue) (born_hk_noks sb ftf ft2f univs retro rest kn X _ wfr sht mono nopi csel ue hue)
-    (fun _ => born_xos csel ue rest) (born_hk_xoks sb ftf ft2f univs retro rest kn X _ wfr csel ue hue) md'
+    (fun _ => born_nos ftf rest kn X csel ue) (born_hk_noks (cumulative := cumulative) sb ftf ft2f univs retro rest kn X _ wfr sht mono nopi csel ue hue)
+    (fun _ => born_xos csel ue rest) (born_hk_xoks (cumulative := cumulative) sb ftf ft2f univs retro rest kn X _ wfr csel ue hue) md'
     hX hpre hok fkn ci fok bnd idx pnoc gnoc cls clt nop udecl hnov hsort src_asm bnone bnoc hw0 blk wd
     hold hcok hccl hdeps hd1 rdf dk (fun k => rk (proj1_sig k)) hkf hokb L hL hka md1 hu hrest hud hon hnc hz ne mono' hnov'
     cl1 clA cl1' clo g0 m0 m).
@@ -1140,14 +1145,14 @@ End BornCert.
     md], with the old-key check [mvp_born_oldkeyb_ix] on it as an extra
     conjunct); the old names are the [None] instances. *)
 Definition born_cert_xbs {orc hxf cf} sb ftf ft2f univs retro := @born_cert_xbt orc hxf cf sb ftf ft2f univs retro None.
-Definition born_cert_taus {orc hxf cf hpxs} sb wd ftf ft2f Lff univs retro {hup} :=
-  @born_cert_taut orc hxf cf hpxs sb wd ftf ft2f Lff univs retro hup None.
+Definition born_cert_taus {orc hxf cf hpxs} sb wd ftf ft2f Lff univs retro {hup cumulative} :=
+  @born_cert_taut orc hxf cf hpxs sb wd ftf ft2f Lff univs retro hup cumulative None.
 Definition born_cert_pres {orc hxf cf} sb ftf ft2f univs retro := @born_cert_prest orc hxf cf sb ftf ft2f univs retro None.
-Definition born_cert_tau_fts {orc hxf cf hpxs} sb wd ftf ft2f Lff univs retro {hup ft} :=
-  @born_cert_tau_ftt orc hxf cf hpxs sb wd ftf ft2f Lff univs retro hup ft None.
-Definition born_kkbx_certs {orc hxf cf hpxs} sb wd ftf ft2f Lff univs retro {hup ft} :=
-  @born_kkbx_certt orc hxf cf hpxs sb wd ftf ft2f Lff univs retro hup ft None.
-Definition born_kkbx_cert_wfs {orc hxf cf hpxs} sb wd ftf ft2f Lff univs retro {hup ft} :=
-  @born_kkbx_cert_wft orc hxf cf hpxs sb wd ftf ft2f Lff univs retro hup ft None.
+Definition born_cert_tau_fts {orc hxf cf hpxs} sb wd ftf ft2f Lff univs retro {hup cumulative ft} :=
+  @born_cert_tau_ftt orc hxf cf hpxs sb wd ftf ft2f Lff univs retro hup cumulative ft None.
+Definition born_kkbx_certs {orc hxf cf hpxs} sb wd ftf ft2f Lff univs retro {hup cumulative ft} :=
+  @born_kkbx_certt orc hxf cf hpxs sb wd ftf ft2f Lff univs retro hup cumulative ft None.
+Definition born_kkbx_cert_wfs {orc hxf cf hpxs} sb wd ftf ft2f Lff univs retro {hup cumulative ft} :=
+  @born_kkbx_cert_wft orc hxf cf hpxs sb wd ftf ft2f Lff univs retro hup cumulative ft None.
 
 End ModelNestedBornCert.

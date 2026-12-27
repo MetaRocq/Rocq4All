@@ -385,7 +385,7 @@ Proof.
   - intro cache.
     destruct (computational_lift_ind_type _ _ _ _ _ _ _ cache w l)
       as [nU liftCache].
-    exact (dn_neutral_lower Σ Γ t n s s' i u args (IHcert nU liftCache)).
+    exact (dn_neutral_lower Σ Γ t n s s' i u args e (IHcert nU liftCache)).
   - intro cache.
     pose proof IHcert2 as red.
     eapply dn_neutral_red; [|exact red].

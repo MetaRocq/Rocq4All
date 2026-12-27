@@ -173,7 +173,8 @@ Qed.
 Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
   (hlk : forall k, lk k = lookup_env Σ.1 k)
   (hoki : forall ud u, oki ud u -> forallb (wf_universeb Σ) u -> consistent_instance_ext Σ ud u)
-  {hup : mvp_up_sound (global_constraints Σ.1)}.
+  {hup : mvp_up_sound (global_constraints Σ.1)}
+  {cumulative : use_cumulativity = true}.
 
 Theorem mvp_inst_check_app_sound Γ ts Δ : mvp_inst_check_app Γ ts Δ -> wf_local Σ Γ ->
   forallb (wf_universes Σ) ts -> forallb (fun d => wf_universes Σ d.(decl_type)) Δ ->
@@ -184,8 +185,8 @@ Proof.
   destruct mvp_infer_app as [[]|] eqn:hT; try discriminate.
   move=> /andP [hc hr] hw /andP [hut huts] /andP [huT huΔ].
   constructor.
-  - split; [exact (mvp_check_app_sound lk oki Σ hlk hoki Γ t T hc hw hut)|].
-    lazymatch type of hT with _ = Some (tSort ?s') => exists s' end. split; [exact (mvp_infer_app_sound lk oki Σ hlk hoki T Γ _ hT hw huT)|]. constructor. now split.
+  - split; [exact (mvp_check_app_sound lk oki Σ hlk hoki cumulative Γ t T hc hw hut)|].
+    lazymatch type of hT with _ = Some (tSort ?s') => exists s' end. split; [exact (mvp_infer_app_sound lk oki Σ hlk hoki cumulative T Γ _ hT hw huT)|]. constructor. now split.
   - apply IH; [exact hr|exact hw|exact huts|].
     rw /subst_telescope. apply forallb_forall. intros d hd.
     apply In_nth_error in hd as [i hi]. rw nth_error_mapi in hi.
@@ -231,7 +232,7 @@ Proof.
   have hw' := IH h hw huΔ.
   apply localenv_cons_abs; [exact hw'|].
   split; [exact tt|]. lazymatch type of hT with _ = Some (tSort ?s') => exists s' end.
-  split; [exact (mvp_infer_app_sound lk oki Σ hlk hoki T _ _ hT hw' huT)|].
+  split; [exact (mvp_infer_app_sound lk oki Σ hlk hoki cumulative T _ _ hT hw' huT)|].
   constructor. split; [cbn; symmetry; exact (eqb_eq _ _ es)|cbn; exact (eqb_eq _ _ er)].
 Qed.
 End InstApp.

@@ -515,7 +515,7 @@ Proof.
   destruct (PCUICComputationalNormalSound.ComputationalSoundness.inversion_tUpA_parts h)
     as (na & sA & sB & A & B & s1 & sT & sU & e & hg & hT & hc & hws & hle & hU).
   subst T.
-  pose proof (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hg hT hc (PCUICTyping.typing_tUpA_relevant h) hws hle hU) as h2.
+  pose proof (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (typing_tUpA_cumulative h) hg hT hc (PCUICTyping.typing_tUpA_relevant h) hws hle hU) as h2.
   pose proof (typing_unique wfΣ _ _ _ _ h2 h) as ch. cbn [PCUICAst.arity_up] in ch, hU.
   exact (chain_prod_sort_absurd wfΣ hNorm hInj hU ch).
 Qed.
@@ -2986,7 +2986,7 @@ Qed.
 
 Lemma type_ind_erasure {Γ i u args md id S nargs} :
   declared_inductive Σ i md id ->
-  ind_var i md id = None ->
+  ind_type_variance i md id = None ->
   consistent_instance_ext Σ md.(ind_universes) u -> wf_sort Σ S ->
   normal_sort_eqb Σ S id.(ind_sort)@[u] = true ->
   normal_derivation Σ (nj_args Γ args (List.rev (ind_telescope md id u)) nargs) ->
@@ -3024,7 +3024,7 @@ Qed.
 
 Lemma type_indV_erasure {Γ i u args md id v S nargs} :
   declared_inductive Σ i md id ->
-  ind_var i md id = Some v ->
+  ind_type_variance i md id = Some v ->
   consistent_instance_ext Σ md.(ind_universes) u -> wf_sort Σ S ->
   normal_sort_eqb Σ S id.(ind_sort)@[u] = true ->
   normal_derivation Σ (nj_args Γ args (List.rev (ind_telescope md id u)) nargs) ->
@@ -3121,11 +3121,11 @@ Lemma chain_move {Δ Γ X Y} :
   normal_ctx_move Σ Δ Γ -> Chain Σ Γ X Y -> Chain Σ Δ X Y.
 Proof.
   intros mv ch.
-  induction ch as [X|X Y W [r st] ch IH|X s s' W h w l ch IH|X s s' W h w l ch IH].
+  induction ch as [X|X Y W [r st] ch IH|X s s' W cumulative h w l ch IH|X s s' W cumulative h w l ch IH].
   - exact (chain_nil _ _ _).
   - exact (chain_cons (existT _ r (normal_ctx_move_conv wfΣ mv st)) IH).
-  - exact (chain_raise (normal_ctx_move_typing wfΣ mv h) w l IH).
-  - exact (chain_lower (normal_ctx_move_typing wfΣ mv h) w l IH).
+  - exact (chain_raise cumulative (normal_ctx_move_typing wfΣ mv h) w l IH).
+  - exact (chain_lower cumulative (normal_ctx_move_typing wfΣ mv h) w l IH).
 Qed.
 
 Lemma relevant_type {Γ A s} :
@@ -3162,7 +3162,8 @@ Proof.
     assert (hs0 : Sort.is_sprop s = false).
     { rw (leq_sort_is_sprop l) -(normal_sort_eqb_is_sprop e) . exact hs1. }
     destruct (IHB _ _ _ _ tB0 hs0 din) as [B2 [mB2 [s2 [tB2 [hs2 [d2 [nu ch]]]]]]].
-    exists B2, mB2, s2. exact (tB2, (hs2, (d2, (nu, chain_lower (mv _ _ tB0) w0 l ch)))).
+    exists B2, mB2, s2.
+    exact (tB2, (hs2, (d2, (nu, chain_lower (typing_tUp_cumulative hB1) (mv _ _ tB0) w0 l ch)))).
 Qed.
 
 Definition normal_whnf_core Γ t n A (nA : normal_form) s : Type :=
@@ -3334,7 +3335,7 @@ Qed.
 
 Lemma normal_ind_erasure {Γ i u args md id S U nargs} :
   declared_inductive Σ i md id ->
-  ind_var i md id = None ->
+  ind_type_variance i md id = None ->
   consistent_instance_ext Σ md.(ind_universes) u ->
   normal_derivation Σ (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
   normal_sort_eqb Σ S id.(ind_sort)@[u] = true ->
@@ -3381,7 +3382,7 @@ Qed.
 
 Lemma normal_indV_erasure {Γ i u args md id v S U nargs} :
   declared_inductive Σ i md id ->
-  ind_var i md id = Some v ->
+  ind_type_variance i md id = Some v ->
   consistent_instance_ext Σ md.(ind_universes) u ->
   normal_derivation Σ (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
   normal_sort_eqb Σ S id.(ind_sort)@[u] = true ->
@@ -3970,7 +3971,7 @@ Proof.
     assert (hg1 : declared_inductive_gen (lookup_env Σ) ind md1 id1)
       by (pose proof hd1 as hg1; unshelve eapply declared_inductive_to_gen in hg1; tea).
     destruct (declared_inductive_inj hgi hg1) as [ee4 ee5]. subst md1 id1.
-    pose proof (ind_movable_no_eta _ _ _ (ind_var_movable _ _ _ _ hv1).1). congruence. }
+    pose proof (ind_movable_no_eta _ _ _ (ind_type_variance_movable _ _ _ _ hv1).1). congruence. }
   assert (hg1 : declared_inductive_gen (lookup_env Σ) ind md1 id1)
     by (pose proof hd1 as hg1; unshelve eapply declared_inductive_to_gen in hg1; tea).
   destruct (declared_inductive_inj hgi hg1) as [ee4 ee5]. subst md1 id1.
@@ -4338,11 +4339,12 @@ Lemma normal_at_up_erasure {Γ t n s s' A nA S} :
 Proof.
   intros wS ws' eS l ih hs Γ' u m B mB s'' em e tA tB tt tu ch d'.
   pose proof (tA0 := up_code_typing tA).
+  pose proof (typing_tUp_cumulative tA) as cumulative.
   assert (hs0 : Sort.is_sprop s = false).
   { rw (leq_sort_is_sprop l) -(normal_sort_eqb_is_sprop eS). exact hs. }
   exact (ih hs0 Γ' u m B mB s'' em e tA0 tB
-    (chain_retype wfΣ (chain_lower tA0 ws' l (chain_nil _ _ _)) tt) tu
-    (chain_raise tA0 ws' l ch) d').
+    (chain_retype wfΣ (chain_lower cumulative tA0 ws' l (chain_nil _ _ _)) tt) tu
+    (chain_raise cumulative tA0 ws' l ch) d').
 Qed.
 
 Lemma normal_whnf_term_whnf {Γ B} : forall x m mB s,
@@ -4532,7 +4534,7 @@ Proof.
   pose proof (ComputationalCertification.computational_derivation_certification
     wfΣ hNorm hInj hHeads dn _ tt) as [_ [tA _]].
   destruct (inversion_tUp tA) as [hI [w l]].
-  exact (chain_raise hI w l ch).
+  exact (chain_raise (typing_tUp_cumulative tA) hI w l ch).
 Qed.
 
 (** The other side of a neutral comparison may first reduce its type; the
@@ -4540,7 +4542,7 @@ Qed.
     reduction. *)
 Definition neutral_root_not_red {j} (d : normal_derivation Σ j) : Prop :=
   match d with dn_neutral_red _ _ _ _ _ _ _ _ => False
-  | dn_neutral_lower _ _ _ _ _ _ _ _ _ => False | _ => True end.
+  | dn_neutral_lower _ _ _ _ _ _ _ _ _ _ => False | _ => True end.
 
 Definition neutral_base Γ t n A :=
   forall Γ' u m B s' T U,
@@ -4569,7 +4571,7 @@ Proof.
     pose proof (ComputationalCertification.computational_derivation_certification
       wfΣ hNorm hInj hHeads d' _ tu) as [_ [tA _]].
     destruct (inversion_tUp tA) as [hI [w l]].
-    exact (chain_trans ch (chain_move mvs (chain_lower hI w l (chain_nil Σ _ _)))). }
+    exact (chain_trans ch (chain_move mvs (chain_lower (typing_tUp_cumulative tA) hI w l (chain_nil Σ _ _)))). }
   rename d'1 into dn, d'2 into drt.
   destruct (IHd'1 _ _ eq_refl) as [en ch]. split; [exact en|].
   pose proof (ComputationalCertification.computational_derivation_certification
@@ -4726,7 +4728,7 @@ Proof.
       by (pose proof hd1' as hgi1; unshelve eapply declared_inductive_to_gen in hgi1; tea).
     destruct (declared_inductive_inj hgi hgi1) as [ee5 ee6]. subst md1 id1.
     pose proof (proj1 (proj2 hd)) as hn.
-    rw (ind_movable_no_projs _ _ _ (ind_var_movable _ _ _ _ hv1).1) in hn.
+    rw (ind_movable_no_projs _ _ _ (ind_type_variance_movable _ _ _ _ hv1).1) in hn.
     destruct (proj_arg p); discriminate hn. }
   assert (hgi1 : declared_inductive_gen (lookup_env Σ) (proj_ind p) md1 id1)
     by (pose proof hd1' as hgi1; unshelve eapply declared_inductive_to_gen in hgi1; tea).
@@ -5045,7 +5047,7 @@ Proof.
   set (A := tInd ci (puinst p) (pparams p ++ pindices p)) in *.
   set (A0 := tInd ci (puinst p0) (pparams p0 ++ pindices p0)) in *.
   assert (chI : Chain Σ Γ A A0).
-  { destruct (ind_var ci (ic_mdecl d) (ic_idecl d)) as [vI|] eqn:hvI.
+  { destruct (ind_type_variance ci (ic_mdecl d) (ic_idecl d)) as [vI|] eqn:hvI.
     - pose proof (dn_type_red Σ Γ A A _ _ (dn_red_type Σ Γ A A _ (dn_red_refl Σ Γ A)
         (dn_whnf_ind Σ Γ ci _ _))
         (dn_type_indV Σ Γ ci _ _ _ _ _ _ nparams hd hvI cu wfS (normal_sort_eqb_refl _ _) dpar)) as dA.
@@ -5172,7 +5174,7 @@ Proof.
   set (A := tInd ci (puinst p) (pparams p ++ pindices p)) in *.
   set (A0 := tInd ci (puinst p0) (pparams p0 ++ pindices p0)) in *.
   assert (chI : Chain Σ Γ A A0).
-  { destruct (ind_var ci mdecl idecl) as [vI|] eqn:hvI.
+  { destruct (ind_type_variance ci mdecl idecl) as [vI|] eqn:hvI.
     - pose proof (dn_type_red Σ Γ A A _ _ (dn_red_type Σ Γ A A _ (dn_red_refl Σ Γ A)
         (dn_whnf_ind Σ Γ ci _ _))
         (dn_type_indV Σ Γ ci _ _ _ _ _ _ nparams hd hvI cu wfS (normal_sort_eqb_refl _ _) dpar)) as dA.

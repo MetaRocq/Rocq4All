@@ -172,7 +172,8 @@ Proof.
  destruct (reached _ inner) as [[x0 [e conversion]]].
  assert (wfs : wf_sort Σ s) by exact (typing_wf_sort wfΣ inner).
  refine (reaches_conv _ _ (tUp s s' x0) _ _ _ _).
- - apply conv_Up; try assumption; reflexivity.
+ - pose proof (cumulative := typing_tUp_cumulative typed).
+   apply conv_Up; try assumption; reflexivity.
  - rewrite <- e. exact (reaches_refl Γ (tUp s s' x0)).
 Qed.
 
@@ -184,13 +185,14 @@ Proof.
  destruct (reached _ hg) as [[f0 [e conversion]]].
  destruct (conv_typing wfΣ _ _ _ _ conversion) as [_ right].
  pose proof (relevant := PCUICTyping.typing_tUpA_relevant typed).
+ pose proof (cumulative := typing_tUpA_cumulative typed).
  subst T.
  assert (up : Σ ⨾ Γ ⊢ tUpA (tProd na0 sA0 sB0 A0 B0) s' f : arity_up (tProd na0 sA0 sB0 A0 B0) s')
    by (eapply type_UpA; eassumption).
  assert (up0 : Σ ⨾ Γ ⊢ tUpA (tProd na0 sA0 sB0 A0 B0) s' f0 : arity_up (tProd na0 sA0 sB0 A0 B0) s')
    by (eapply type_UpA; eassumption).
  refine (reaches_conv _ _ (tUpA (tProd na0 sA0 sB0 A0 B0) s' f0) _ _ _ _).
- - eapply conv_UpA; [exact up|exact up0|apply conv_Refl; exact hP|reflexivity|exact conversion].
+ - eapply conv_UpA; [exact cumulative|exact up|exact up0|apply conv_Refl; exact hP|reflexivity|exact conversion].
  - rewrite <- e. exact (reaches_refl Γ (tUpA _ s' f0)).
 Qed.
 

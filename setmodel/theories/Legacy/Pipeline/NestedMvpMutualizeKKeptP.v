@@ -55,7 +55,8 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
 Context (Σ : global_env_ext) (wfΣ : wf Σ)
   (hlk : forall k, lk k = lookup_env Σ.1 k)
   (hoki : forall ud u, oki ud u -> forallb (wf_universeb Σ) u -> consistent_instance_ext Σ ud u)
-  {hup : mvp_up_sound (global_constraints Σ.1)}.
+  {hup : mvp_up_sound (global_constraints Σ.1)}
+  {cumulative : use_cumulativity = true}.
 
 Lemma mvp_pcv_conv_sound dcv (hd : mvp_cv_conv_sound Σ dcv) T : forall Γ s B,
   mvp_pcv lk oki dcv T Γ s B -> wf_local Σ Γ -> wf_universes Σ T -> wf_universes Σ B ->
@@ -68,7 +69,7 @@ Proof.
   apply eqb_eq in en. apply eqb_eq in es1. apply eqb_eq in es2. apply eqb_eq in es. apply eqb_eq in er.
   subst s1' s2' s0.
   move/and4P: hu => [hus1 hus2 huA huC]. move/and4P: hu' => [_ _ huA' huC'].
-  have tA : Σ ;;; Γ |- A : tSort s1 := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) Γ A _ hcA hw huA.
+  have tA : Σ ;;; Γ |- A : tSort s1 := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) cumulative Γ A _ hcA hw huA.
   have lA : lift_typing typing Σ Γ (j_vass_s na A s1).
   { split; [exact tt|]. exists s1. split; [exact tA|]. constructor. split; [reflexivity|exact er]. }
   have hw' : wf_local Σ (Γ ,, vass na s1 A) by (apply All_local_env_snoc; [exact hw|exact lA]).
@@ -82,7 +83,7 @@ Proof.
   have cC : convSpec0 typing Σ (Γ ,, vass na s1 A) C C' (tSort s2).
   { destruct (C == C') eqn:e.
     - apply eqb_eq in e. subst C'.
-      exact (conv_Refl typing Σ _ _ _ (mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) _ C _ hC hw' huC)).
+      exact (conv_Refl typing Σ _ _ _ (mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) cumulative _ C _ hC hw' huC)).
     - destruct (dcv (Γ ,, vass na s1 A) s2 C C') eqn:hdc.
       + destruct (hd _ s2 C C' hdc hw' huC huC') as [e'|c]; [|exact c].
         subst C'. rw eqb_refl in e. discriminate.
@@ -102,7 +103,7 @@ Qed.
 
 Theorem mvp_cv_pc_conv_sound decls : mvp_cv_conv_sound Σ (mvp_cv_pc lk oki decls).
 Proof.
-  pose proof (@mvp_cv_cong_conv_sound lk oki orc cf gc pc pst gcc Σ wfΣ hlk hoki hup decls) as hc.
+  pose proof (@mvp_cv_cong_conv_sound lk oki orc cf gc pc pst gcc Σ wfΣ hlk hoki hup cumulative decls) as hc.
   intros Γ s T B. rw /mvp_cv_pc. destruct (mvp_cv_cong lk oki decls Γ s T B) eqn:h.
   - intros _. exact (hc Γ s T B h).
   - intros h'. exact (mvp_cv_p_conv_sound _ hc Γ s T B h').
@@ -138,13 +139,14 @@ Definition mvp_k_cvp {orc : mvp_orc} (lk : kername -> option global_decl) (decls
 
 Lemma mvp_k_cvp_sound {orc : mvp_orc} {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
   {pst : PositivityStable} {gcc : GuardCheckerCorrect} (Σ : global_env_ext) (wfΣ : wf Σ) lk
-  (hlk : forall k, lk k = lookup_env Σ.1 k) {hup : mvp_up_sound (global_constraints Σ.1)} decls :
+  (hlk : forall k, lk k = lookup_env Σ.1 k) {hup : mvp_up_sound (global_constraints Σ.1)}
+  {cumulative : use_cumulativity = true} decls :
   mvp_cv_sound Σ (mvp_k_cvp lk decls).
 Proof.
   intros Γ s T B. unfold mvp_k_cvp.
   destruct (mvp_k_cv lk decls Γ s T B) eqn:h1; cbn; intros h.
-  - exact (mvp_k_cv_sound Σ wfΣ lk hlk (hup := hup) decls Γ s T B h1).
-  - exact (mvp_cv_pc_sound lk mvp_poly_inst Σ wfΣ hlk (@mvp_poly_inst_sound _ Σ) (hup := hup) decls Γ s T B h).
+  - exact (mvp_k_cv_sound Σ wfΣ lk hlk (hup := hup) (cumulative := cumulative) decls Γ s T B h1).
+  - exact (mvp_cv_pc_sound lk mvp_poly_inst Σ wfΣ hlk (@mvp_poly_inst_sound _ Σ) (hup := hup) (cumulative := cumulative) decls Γ s T B h).
 Qed.
 
 Definition mvp_k_keptb_stdp {orc : mvp_orc} {cf : checker_flags} (Σ0 : global_env) (kn : kername)
@@ -158,7 +160,8 @@ Context {orc : mvp_orc} {ft : mvp_ftab} {hxf : mvp_hxf} {cf : checker_flags} (cs
 #[local] Instance mvp_kkp_pst : PositivityStable := PCUICWeakeningEnvTyp.comparison_positivity_stable.
 Local Abbreviation mk := (mvp_mutualize_k cs).
 
-Theorem mvp_k_wf_kept_chkp univs retro rest kn md {hup : mvp_up_sound univs.2} :
+Theorem mvp_k_wf_kept_chkp univs retro rest kn md {hup : mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true} :
   let d' := (mk rest).1 in
   let md' := mvp_rename_mib (mvp_rho (mk rest).2) md in
   let Σ0 := mk_global_env univs d' retro in
@@ -173,15 +176,15 @@ Proof.
   intros d' md' Σ0 hr wfr f hud onS hk.
   have hupΣ : mvp_up_sound (global_constraints Σ0) := hup.
   have hlka := mvp_ext_lookup_spec (Σ0, md'.(ind_universes)) kn md'.
-  have wfa := @mvp_k_wfa _ _ structural_guard_checker_correct _ Σ0 kn md' wfr _ _ (fun _ => eq_refl) hupΣ _ _
-    (mvp_k_cvp_sound (pst := mvp_kkp_pst) (gcc := structural_guard_checker_correct) (Σ0, md'.(ind_universes)) wfr _ (fun _ => eq_refl) (hup := hupΣ) _) _ (fun _ h => h) hk f hud
+  have wfa := @mvp_k_wfa _ _ structural_guard_checker_correct _ Σ0 kn md' wfr _ _ (fun _ => eq_refl) hupΣ cumulative _ _
+    (mvp_k_cvp_sound (pst := mvp_kkp_pst) (gcc := structural_guard_checker_correct) (Σ0, md'.(ind_universes)) wfr _ (fun _ => eq_refl) (hup := hupΣ) (cumulative := cumulative) _) _ (fun _ h => h) hk f hud
     (eq_trans (mvp_rename_mib_sorts_uniform _ _) (onSortsUniform onS)).
   have hs : forall i b, nth_error md'.(ind_bodies) i = Some b -> mvp_k_sorts_ok Σ0 md' b
     := fun i b hi => mvp_k_sorts_ok_of_source (mk_global_env univs rest retro, md.(ind_universes)) (Σ0, md'.(ind_universes)) kn md _ eq_refl onS i b hi
          (mvp_k_keptb_nsp (cf := cf) _ _ _ _ _ _ _ _ _ hk hi).
-  have onI := @mvp_k_on_inductive _ _ structural_guard_checker_correct _ Σ0 kn md' wfr _ _ (fun _ => eq_refl) hlka hupΣ _ _
-    (mvp_k_cvp_sound (pst := mvp_kkp_pst) (gcc := structural_guard_checker_correct) (Σ0, md'.(ind_universes)) wfr _ (fun _ => eq_refl) (hup := hupΣ) _) _ (fun _ h => h) (fun _ h => h) wfa
-    (mvp_k_cvp_sound (pst := mvp_kkp_pst) (gcc := structural_guard_checker_correct) (arities_env (Σ0, md'.(ind_universes)) kn md') wfa _ hlka (hup := hupΣ) _) hk hs
+  have onI := @mvp_k_on_inductive _ _ structural_guard_checker_correct _ Σ0 kn md' wfr _ _ (fun _ => eq_refl) hlka hupΣ cumulative _ _
+    (mvp_k_cvp_sound (pst := mvp_kkp_pst) (gcc := structural_guard_checker_correct) (Σ0, md'.(ind_universes)) wfr _ (fun _ => eq_refl) (hup := hupΣ) (cumulative := cumulative) _) _ (fun _ h => h) (fun _ h => h) wfa
+    (mvp_k_cvp_sound (pst := mvp_kkp_pst) (gcc := structural_guard_checker_correct) (arities_env (Σ0, md'.(ind_universes)) kn md') wfa _ hlka (hup := hupΣ) (cumulative := cumulative) _) hk hs
     (eq_trans (mvp_rename_mib_sorts_uniform _ _) (onSortsUniform onS)).
   exact (mvp_k_wf_kept_tp cs univs retro rest kn md hr wfr f hud onI).
 Qed.

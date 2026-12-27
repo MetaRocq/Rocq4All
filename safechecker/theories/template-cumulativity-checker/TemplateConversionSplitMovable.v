@@ -11,7 +11,7 @@ From MetaRocq.Utils Require utils.
 From MetaRocq.Common Require config BasicAst Universes.
 From MetaRocq.PCUIC Require PCUICAst PCUICTyping PCUICCumulativitySpec PCUICCases PCUICAnnotatedCumulTyping PCUICConversionBoundary PCUICCtxInst.
 From MetaRocq.PCUIC.Typing Require PCUICContextConversionTyp.
-From MetaRocq.PCUIC.Conversion Require PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComparisonInduction PCUICNormalComplete.
+From MetaRocq.PCUIC.Conversion Require PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComparisonInduction PCUICNormalComplete PCUICNormalSyntax.
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.PCUIC Require PCUICConversionChain PCUICErasureSimulation PCUICWfUniverses PCUICEraseAnnotations PCUICLiftTower.
 From MetaRocq.PCUIC.Conversion Require PCUICErasureNormalDeterminism PCUICNormalSound PCUICTowerNormal PCUICConstructorObserver PCUICComputationalNormalSound PCUICFieldRetyping.
@@ -682,6 +682,34 @@ Proof.
  - intro e. now f_equal.
 Qed.
 
+Lemma template_inductive_none ind md id u v :
+ declared_inductive Σ ind md id -> PCUICNormalSyntax.ind_type_variance ind md id = None ->
+ (template_inductive_compare (template_universes Σ) ind u v = Some true <->
+  PCUICEquality.cmp_universe_instance (compare_universe Σ Conv) u v).
+Proof.
+ intros declared variance.
+ unfold template_inductive_compare, PCUICNormalSyntax.ind_type_variance in *.
+ change (template_use_cumulativity (template_universes Σ)) with (@use_cumulativity cf).
+ destruct use_cumulativity.
+ - exact (template_masked_none ind md id u v declared variance).
+ - rw TemplateConversionFoundations.TemplateConversionCase.template_universes_instance_eqb.
+   split.
+   + intro result. injection result as result.
+     now apply PCUICNormalSound.normal_instance_eqb_spec in result.
+   + intro result. f_equal. now apply PCUICNormalSound.normal_instance_eqb_spec.
+Qed.
+
+Lemma template_inductive_some ind md id w u v :
+ declared_inductive Σ ind md id -> PCUICNormalSyntax.ind_type_variance ind md id = Some w ->
+ (template_inductive_compare (template_universes Σ) ind u v = Some true <->
+  PCUICNormalForms.normal_form_eqb Σ (PCUICNormalForms.masked_instance w u) (PCUICNormalForms.masked_instance w v) = true).
+Proof.
+ intros declared variance. apply PCUICNormalSyntax.ind_type_variance_some in variance as [mode variance].
+ unfold template_inductive_compare.
+ change (template_use_cumulativity (template_universes Σ)) with (@use_cumulativity cf).
+ rw mode. exact (template_masked_some ind md id w u v declared variance).
+Qed.
+
 Lemma movable_tel_app_l a : forall pre b, movable_tel pre (a ++ b) = true -> movable_tel pre a = true.
 Proof.
  induction a as [|d a ih]; intros pre b h; [reflexivity|].
@@ -811,7 +839,7 @@ Qed.
     (TO_REVIEW note 162). *)
 Theorem template_split_movable_constructor_node_agreement ind k inst args md id cd v n T
  (declared : declared_constructor Σ (ind,k) md id cd)
- (hv : ind_var ind md id = Some v)
+ (hv : PCUICNormalSyntax.ind_type_variance ind md id = Some v)
  (consistent : consistent_instance_ext Σ md.(ind_universes) inst)
  (typed : Σ ⨾ Γ ⊢ tConstruct ind k inst args : T)
  (left : C.deep_args Σ Γ args (List.rev (cstr_telescope ind md cd inst)) n)
@@ -837,7 +865,7 @@ Proof.
    (PCUICTyping.declared_constructor_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared'))
    as [-> [-> <-]].
  pose proof (npars := onNpars (PCUICWeakeningEnvTyp.on_declared_inductive (proj1 declared)).1).
- pose proof (m0 := ind_movable_tel ind md id (PCUICChainCollapse.ind_var_movable _ _ _ _ hv).1).
+ pose proof (m0 := ind_movable_tel ind md id (PCUICChainCollapse.ind_type_variance_movable _ _ _ _ hv).1).
  unfold app_context in m0. rw List.rev_app_distr in m0.
  pose proof (movP := movable_tel_app_l _ _ _ m0).
  pose proof (lenP := movable_tel_assumptions _ _ movP).

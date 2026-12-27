@@ -726,7 +726,7 @@ Proof.
    apply template_global_head_agree_refl. exact right.
  - destruct h; try discriminate left; destruct g; try discriminate right.
    + destruct (eqb ind ind0) eqn:family.
-     * destruct (template_masked_compare_some (Σ := Σ) ind u u0) as [masked computed].
+     * destruct (template_inductive_compare_some (Σ := Σ) ind u u0) as [masked computed].
        exists masked. split.
        -- apply orec_returns_graph; try template_split_unfold backend.
           try template_split_unfold backend;
@@ -977,7 +977,7 @@ Proof.
  destruct (join _ _ left inner) as [[t' [u' [ct [cu e]]]]].
  apply sq. exists t', (tUp s s' u'). split; [exact ct|split; [|exact e]].
  eapply PCUICNormalSound.conversion_retype; [exact wfΣ| |exact right].
- eapply conv_Up. all: first [exact (PCUICWfUniverses.typing_wf_sort wfΣ inner)|exact ws'|exact l|exact cu
+ eapply conv_Up; [exact (typing_tUp_cumulative right)|..]. all: first [exact (PCUICWfUniverses.typing_wf_sort wfΣ inner)|exact ws'|exact l|exact cu
    |exact (Universes.eq_sort_refl _)|idtac].
 Qed.
 
@@ -989,7 +989,7 @@ Proof.
  destruct (join _ _ inner right) as [[t' [u' [ct [cu e]]]]].
  apply sq. exists (tUp s s' t'), u'. split; [|split; [exact cu|exact e]].
  eapply PCUICNormalSound.conversion_retype; [exact wfΣ| |exact left].
- eapply conv_Up. all: first [exact (PCUICWfUniverses.typing_wf_sort wfΣ inner)|exact ws'|exact l|exact ct
+ eapply conv_Up; [exact (typing_tUp_cumulative left)|..]. all: first [exact (PCUICWfUniverses.typing_wf_sort wfΣ inner)|exact ws'|exact l|exact ct
    |exact (Universes.eq_sort_refl _)|idtac].
 Qed.
 
@@ -1029,9 +1029,9 @@ Proof.
  pose proof (cf' := conv _ hf).
  pose proof (hf' := (PCUICAnnotatedCumulTyping.conv_typing wfΣ _ _ _ _ cf').2).
  eapply PCUICNormalSound.conversion_retype; [exact wfΣ| |exact typed].
- eapply (conv_UpA typing Σ Γ _ _ s' s' f f' sT).
- - exact (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hf hT hc (PCUICTyping.typing_tUpA_relevant typed) ws' l hU).
- - exact (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hf' hT hc (PCUICTyping.typing_tUpA_relevant typed) ws' l hU).
+ eapply (conv_UpA typing Σ Γ _ _ s' s' f f' sT (typing_tUpA_cumulative typed)).
+ - exact (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (typing_tUpA_cumulative typed) hf hT hc (PCUICTyping.typing_tUpA_relevant typed) ws' l hU).
+ - exact (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (typing_tUpA_cumulative typed) hf' hT hc (PCUICTyping.typing_tUpA_relevant typed) ws' l hU).
  - exact (conv_Refl typing Σ Γ _ _ hT).
  - exact (Universes.compare_sort_refl _ Conv _).
  - exact cf'.
@@ -3034,7 +3034,7 @@ Proof.
    end.
  1: { pose proof (r := IHcert na0 sa0 sb0 dom cod f0 arg0 same ordinary);
    destruct r as [view smaller]; exists view.
-   enough (csize cert < csize (C.dn_neutral_lower Σ Γ t n s s' i u args cert t0 w l)) by lia.
+   enough (csize cert < csize (C.dn_neutral_lower Σ Γ t n s s' i u args e cert t0 w l)) by lia.
    change (csize cert < Datatypes.S (csize cert)); lia. }
  1: { pose proof (r := IHcert1 na0 sa0 sb0 dom cod f0 arg0 same ordinary);
    destruct r as [view smaller]; exists view.

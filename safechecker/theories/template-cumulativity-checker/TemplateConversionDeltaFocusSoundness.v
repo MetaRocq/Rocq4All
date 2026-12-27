@@ -108,7 +108,7 @@ Proof.
  - destruct (PCUICConversionBoundary.inversion_tUp typed) as [checked [ws' leq]].
    pose proof (ws := PCUICWfUniverses.typing_wf_sort wfΣ checked).
    eapply (PCUICNormalSound.conversion_retype wfΣ); [|exact typed].
-   exact (conv_Up typing Σ Γ _ _ s s' s s' ws ws' ws ws'
+   exact (conv_Up typing Σ Γ _ _ s s' s s' (typing_tUp_cumulative typed) ws ws' ws ws'
      (Universes.eq_sort_refl _) (Universes.eq_sort_refl _) leq leq
      (IHinside _ checked)).
  - apply (ComputationalSoundness.upA_step_comparison_sound wfΣ typed).

@@ -130,6 +130,7 @@ Context {orc : NestedMvpInfer.mvp_orc}.
 (** The model of the target block. *)
 Context (Σt : global_env) {Σ0 : global_env} (wfr : wf Σ0) (heq0 : Σ0.(universes) = Σt.(universes))
   {hup : NestedMvpInfer.mvp_up_sound (global_constraints Σt)}
+  {cumulative : use_cumulativity = true}
   (gt : genv) (hgt : genv_ok gt) (tg : kername) (mt : mutual_inductive_body) (caps : nat -> nat)
   (nopi : tau_nopib tg mt xpredT = true) (sht : iblock_shape mt xpredT) (blk : tau_block_okb tg mt = true)
   (modeled : realized_env_model Σt gt) (dt : declared_minductive Σt tg mt)
@@ -1251,7 +1252,7 @@ Proof.
   { intros k0 cs0 ad. have hl := born_fam_adm_length gt v [] born_K born_kcapTs _ _ ad. rw born_kcapTs_length in hl.
     refine (transpS (fun l => pars_fit gt (cmd k0) (subst_instance_valuation (born_key_of k0).1.2 v) l)
       (sym (born_Kf_unp k0 cs0 hl)) _).
-    refine (born_fam_Kf_fit Σt wfr heq0 gt hgt tg mt caps nopi sht modeled dt φ [] instt v valid Bs Bsl fit
+    refine (born_fam_Kf_fit (cumulative := cumulative) Σt wfr heq0 gt hgt tg mt caps nopi sht modeled dt φ [] instt v valid Bs Bsl fit
       born_K cmd (fun k => (born_key_of k).1.2) closed_uc born_okey born_ocapTs hk_count
       (fun k => hk_free _ _ (hin k) (hk_cont k)) (fun k => Pk (born_key_of k)) (fun k => hk_pnb _) _ _
       k0 _ (born_adm_unp k0 cs0 ad)).

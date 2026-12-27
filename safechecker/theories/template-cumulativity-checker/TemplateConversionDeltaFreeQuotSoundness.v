@@ -70,7 +70,7 @@ Proof.
  intros declared kind typed.
  destruct (inversion_tUp typed) as [inside [valid ordered]].
  pose proof (chain := PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _ typed
-   (type_Up _ _ _ _ _ inside valid ordered)).
+   (type_Up _ _ _ _ _ (typing_tUp_cumulative typed) inside valid ordered)).
  destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [r sorted].
  pose proof (neutral := quot_type_spine_whne wfΣ Γ quot instance decl arguments declared kind).
  pose proof (agree := PCUICChainCollapse.chain_lagree wfΣ hNorm hInj sorted
@@ -129,7 +129,7 @@ Proof.
  destruct (annotated_mkApps_head typed) as [U head].
  destruct (ComputationalSoundness.inversion_tUpA_parts head)
    as (na & sA & sB & A & B & s1 & sT & sU & -> & hf & hT & hc & hws & hle & hU).
- pose proof (principal := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hf hT hc
+ pose proof (principal := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (typing_tUpA_cumulative head) hf hT hc
    (PCUICTyping.typing_tUpA_relevant head) hws hle hU).
  destruct (TemplateConversionSimulation.arity_spine_type wfΣ hInj hNorm
    _ _ _ _ _ _ principal hU (TemplateConversionSimulation.arity_concl_arity_up _ _) typed)

@@ -92,7 +92,7 @@ Proof. cbn. rewrite Nat.add_0_r. repeat split. Qed.
 (** ** Walking two lists with [Untyped.all_conv] *)
 
 Section Lists.
-Context {Σ : global_env_ext} {declarations : Ast.Env.global_declarations}.
+Context {cf : checker_flags} {Σ : global_env_ext} {declarations : Ast.Env.global_declarations}.
 
 Local Abbreviation universes := (template_universes Σ).
 Context `{backend : template_split_backend declarations universes}.

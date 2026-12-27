@@ -221,7 +221,8 @@ Proof.
     apply hasdef_ret_inv in result. inversion result; subst next.
     cbn [List.rev]. rewrite <- List.app_assoc.
     eapply (IH _ ((kn, raw) :: raws)%list checked); [|exact run].
-    cbn [ln_direct_sealed_declarations]. unfold direct_bind.
+    cbn [ln_direct_sealed_declarations ln_direct_sealed_declarations_with_flags].
+    unfold direct_bind.
     eapply hasdef_bind; [exact base|].
     eapply hasdef_bind; [exact worker|apply hasdef_ret].
 Qed.
@@ -236,7 +237,8 @@ Theorem template_first_check_with_guard_accepts (checker : TemplateGuardChecker)
 Proof.
   intros observes.
   unfold template_first_check_with_guard, run_template_ln_sealed_kernel_environment,
-    ln_nested_sealed_environment, ln_direct_sealed_environment.
+    run_template_ln_sealed_kernel_environment_with_flags,
+    ln_nested_sealed_environment_with_flags, ln_direct_sealed_environment_with_flags.
   destruct PCUICEnvUniverses.on_global_univs_dec; intro run.
   2: now apply hasdef_ret_inv in run.
   set (initial := {| batch_checked := nil;

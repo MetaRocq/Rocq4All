@@ -187,7 +187,8 @@ Let mt := nested_declaration_block target univs (mvp_params md) (mvp_originals D
 Let o := #|mvp_originals D kn target md|.
 Let Σt := arities_env Σ target mt.
 Let uabs := abstract_ind_instance mt.
-Context {hup : mvp_up_sound (global_constraints Σ0)}.
+Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true}.
 Context {hpxs : mvp_px_sound hxf}.
 Context (wfp : wf (positivity_criterion := pcuic_positivity_criterion) Σ0)
   (acc : accepts_production_positivity pc).
@@ -218,7 +219,7 @@ Proof.
     T b.(bsh_mt) k cmd hcm)|split; [exact hargs|exact hcix]].
 Qed.
 
-Let wfΣt : wf Σt.1 := mvp_born_target_arities_wf_pc (pst := pst) (gcc := gcc) Σ0 kn target md (hup := hup) wfp acc hud fkn ftg onI
+Let wfΣt : wf Σt.1 := mvp_born_target_arities_wf_pc (cumulative := cumulative) (pst := pst) (gcc := gcc) Σ0 kn target md (hup := hup) wfp acc hud fkn ftg onI
   hpa hidx hsrc hok.
 
 Theorem mvp_born_original_ncc_typed {wd : bool} (hord : mvp_order_capb D kn target md)
@@ -228,7 +229,7 @@ Theorem mvp_born_original_ncc_typed {wd : bool} (hord : mvp_order_capb D kn targ
   nested_constructor_typed Σt target uabs o i bo.(ind_sort) (nested_binders_context (mvp_params md))
     (mvp_original_constructor D kn target md c).2.
 Proof.
-  exact (mvp_original_ncc_typed_gb (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) Σ0 kn target md cps wfΣ0 hud fkn ftg ne
+  exact (mvp_original_ncc_typed_gb (cumulative := cumulative) (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) Σ0 kn target md cps wfΣ0 hud fkn ftg ne
     onI hsrc hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) (mvp_bshare_cps0 D kn target md) (mvp_bshare_cpsa D kn target md) wfΣt hidx hord hsorts
     (mvp_bshare_hccl D kn target md hcpb) mvp_bshare_hkx hcaps hdeps i bo j c).
 Qed.
@@ -243,7 +244,7 @@ Lemma mvp_born_original_ncc_indices {wd : bool} (hord : mvp_order_capb D kn targ
     (List.rev (lift_context #|nested_constructor_fields target uabs o (mvp_original_constructor D kn target md c).2| 0
       bo.(ind_indices))).
 Proof.
-  exact (mvp_original_ncc_indices_gb (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) Σ0 kn target md cps wfΣ0 hud fkn ftg ne
+  exact (mvp_original_ncc_indices_gb (cumulative := cumulative) (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) Σ0 kn target md cps wfΣ0 hud fkn ftg ne
     onI hsrc hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) (mvp_bshare_cps0 D kn target md) (mvp_bshare_cpsa D kn target md) wfΣt hidx hord hsorts
     (mvp_bshare_hccl D kn target md hcpb) mvp_bshare_hkx hcaps hdeps i bo j c).
 Qed.
@@ -292,7 +293,7 @@ Proof.
   { apply forallb_forall. intros c hc. have h := hassum bc c hbI hc. apply forallb_forall. intros d hd.
     exact (proj1 (forallb_forall _ _) h d (proj2 (in_rev _ _) hd)). }
   have ob := Alli_nth_error _ _ _ _ _ _ (onInductives (copy_onI (pst := pst) (gcc := gcc) Σ0 wfΣ0 k cmd hcm)) hb.
-  have har := mvp_born_copy_arity_check (pst := pst) (gcc := gcc) Σ0 kn target md (hup := hup) (hpxs := hpxs) wfp acc hud fkn onI hpa hsrc hok
+  have har := mvp_born_copy_arity_check (cumulative := cumulative) (pst := pst) (gcc := gcc) Σ0 kn target md (hup := hup) (hpxs := hpxs) wfp acc hud fkn onI hpa hsrc hok
     k cmd b0 bc hk hcm hb.
   have hcps : nth_error cps (mvp_base_in D (mvp_bkeys T) k + b0) = Some (mvp_copy_body_b D target md ik keys T k.1.1 cmd k (mvp_bcaps T k) bc).
   { exact (mvp_copies_T_nth D target md ik keys T k cmd b0 bc hk hcm hb). }
@@ -306,7 +307,7 @@ Proof.
   - exact (All_nth_error _ _ _ _ _ (mvp_born_parameters D kn target md ik keys T) hr).
   - apply forall_nth_error_All. intros j c hj. cbn in hj. rw nth_error_map in hj.
     destruct (nth_error bc.(ind_ctors) j) as [c'|] eqn:hc; [|discriminate]. injection hj as <-.
-    exact (mvp_bshare_ctor_typed (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) Σ0 kn target md wfΣ0 hud fkn ftg onI hblk hpa hidx
+    exact (mvp_bshare_ctor_typed (cumulative := cumulative) (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) Σ0 kn target md wfΣ0 hud fkn ftg onI hblk hpa hidx
       (mvp_bshare_cps0 D kn target md) (mvp_bshare_cpsa D kn target md) hsrc wfΣt hok k cmd b0 bc j c' hk hcm hb hc).
   - cbn [mvp_copy_body_b nbv_constructors nbv_sort nbv_elimination].
     have wk : wf_ext_wk (positivity_criterion := pcuic_positivity_criterion) (Σ0, cmd.(ind_universes)).
@@ -352,7 +353,7 @@ Proof.
   - exact (snd har).
   - apply forall_nth_error_All. intros j c hj. cbn in hj. rw nth_error_map in hj.
     destruct (nth_error bc.(ind_ctors) j) as [c'|] eqn:hc; [|discriminate]. injection hj as <-.
-    exact (born_ctor_idx_any (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx
+    exact (born_ctor_idx_any (cumulative := cumulative) (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx
       (mvp_bshare_cps0 D kn target md) (mvp_bshare_cpsa D kn target md) wfΣt _ hue hkey (mvp_bshare_pre D kn target md)
       k cmd hico hcm hcons hargs hk hcl hall (mvp_born_ctorsb_x_of _ _ D target md (mvp_lic_le_refl D) (mvp_lsc_le_refl D) keys T hctors) hrfb hrs (mvp_order_gb_of _ _ D target _ k cmd hro) hlead hcix (mvp_beta_key_okb_wylx_g_of _ (mvp_lsc0 D) _ _ _ _ _ _ _ _ _ _ hbk) hs2k hassum b0 bc j c' hb hc).
 Qed.
@@ -496,7 +497,8 @@ Theorem mvp_born_target_environment {orc : mvp_orc} {ft : mvp_ftab} {hxf : mvp_h
     PCUICInductiveRenaming.rename_inductives_agree F source target ->
     NestedInductiveRenamingTyping.guard_rename_stable F source target}
   {pc : PositivityCriterion} {pst : PositivityStable} {wd : bool}
-  univs retro rest kn target md {hup : mvp_up_sound univs.2} {hpxs : mvp_px_sound hxf} :
+  univs retro rest kn target md {hup : mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true} {hpxs : mvp_px_sound hxf} :
   let Σ0 := mk_global_env univs rest retro in
   let b := mvp_bshare rest kn target md in
   let mt := nested_declaration_block target md.(ind_universes) (mvp_params md) (mvp_originals rest kn target md)
@@ -519,9 +521,9 @@ Proof.
   apply (nested_compiled_target_environment_unstaged univs retro rest kn target md.(ind_universes) (mvp_params md)
     (mvp_originals (hxf := hxf) rest kn target md) (mvp_copies_T (ft := ft) (hxf := hxf) rest target md b.(bsh_sh).(msh_ik) b.(bsh_sh).(msh_keys) b.(bsh_T)));
     [exact wfp|exact ftg|exact hud|..].
-  - exact (mvp_born_params_valid (pst := pst) (gcc := gcc) (hup := hup) Σ0 kn target md wfp acc hud fkn ftg ne onI hsrc hpa hidx hok).
+  - exact (mvp_born_params_valid (cumulative := cumulative) (pst := pst) (gcc := gcc) (hup := hup) Σ0 kn target md wfp acc hud fkn ftg ne onI hsrc hpa hidx hok).
   - exact (mvp_params_typed Σ0 kn md onI hpa).
-  - exact (mvp_born_bodies_check (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) Σ0 kn target md wfp acc hud fkn ftg ne onI
+  - exact (mvp_born_bodies_check (cumulative := cumulative) (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) Σ0 kn target md wfp acc hud fkn ftg ne onI
       hsrc hblk hpa hidx hok hord hsorts hcaps hdeps).
   - exact (mvp_born_itargetb Σ0 kn target md hsrc hok hfo hdeps).
 Qed.

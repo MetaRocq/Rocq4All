@@ -42,8 +42,9 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
  guard (guard_valid : direct_recursive_guard_spec (Σ := Σ) guard).
 
 Local Instance certified_backend : template_split_backend declarations (template_universes Σ) :=
- arithmetic_worker_certified_backend wfΣ hInj hHeads hNorm hComparison
-   declarations translated valid_sort valid_instance sorts instances.
+ arithmetic_source_backend declarations (template_universes Σ)
+   (arithmetic_worker_certified_backend wfΣ hInj hHeads hNorm hComparison
+     declarations translated valid_sort valid_instance sorts instances).
 Local Instance certified_source_reader : template_split_source_reader Σ declarations
  (template_universes Σ) certified_backend.
 Proof.
@@ -90,16 +91,24 @@ Proof.
    - exact (@template_split_graph_execute _ _ certified_backend _ _ computed).
    - apply sq. split; [split; [exact (conv_typing wfΣ _ _ _ _ converted).2|exact converted]|exact normal]. }
  assert (types : forall Γ X Y a b, typing Σ Γ X (tSort a) -> typing Σ Γ Y (tSort b) ->
-   exists answer, @infer_template_backend_conversion declarations (template_universes Σ) certified_backend
+   exists answer, @infer_template_backend_types_conversion declarations (template_universes Σ) certified_backend
      (trans_local Γ) (trans X) (trans Y) ↦ Some answer /\
      (answer = true <-> ∥ PCUICConversionChain.Chain Σ Γ X Y ∥)).
  { intros Γ X Y a b hX hY.
-   change (exists answer, native_opaque_conversion declarations (template_universes Σ)
-     (trans_local Γ) (trans X) (trans Y) ↦ Some answer /\
-     (answer = true <-> ∥ PCUICConversionChain.Chain Σ Γ X Y ∥)).
-   exact (UntypedNativeBytes.native_opaque_types_complete wfΣ hInj hHeads hNorm hComparison
-     (arithmetic_untyped_source wfΣ hInj hHeads hNorm hComparison declarations translated
-       valid_sort valid_instance sorts instances) Γ X Y a b hX hY). }
+   unfold infer_template_backend_types_conversion.
+   change (template_use_cumulativity (template_universes Σ)) with (@use_cumulativity cf).
+   destruct use_cumulativity eqn:mode.
+   - change (exists answer, native_opaque_conversion declarations (template_universes Σ)
+       (trans_local Γ) (trans X) (trans Y) ↦ Some answer /\
+       (answer = true <-> ∥ PCUICConversionChain.Chain Σ Γ X Y ∥)).
+     exact (UntypedNativeBytes.native_opaque_types_complete wfΣ hInj hHeads hNorm hComparison
+       (arithmetic_untyped_source wfΣ hInj hHeads hNorm hComparison declarations translated
+         valid_sort valid_instance sorts instances) Γ X Y a b hX hY).
+   - pose proof (infer_template_types_conversion_backend wfΣ hInj hHeads hNorm hComparison
+       environment head_rule leaves arithmetic_backend_values hX hY) as compared.
+     unfold infer_template_types_conversion_with in compared.
+     change (template_use_cumulativity (template_universes Σ)) with (@use_cumulativity cf) in compared.
+     now rewrite mode in compared. }
  constructor.
  - exact heads.
  - intros Γ t u A s [left] [right] [sorted].
@@ -110,7 +119,7 @@ Proof.
      (arithmetic_untyped_source wfΣ hInj hHeads hNorm hComparison declarations translated
        valid_sort valid_instance sorts instances) Γ t u A s left right sorted).
  - exact types.
- - exact (direct_cumul_complete wfΣ hInj hNorm declarations certified_backend heads types).
+ - exact (direct_cumul_complete wfΣ hInj hNorm hComparison declarations certified_backend heads types).
  - exact (direct_cumul_total wfΣ hInj hNorm declarations certified_backend heads types).
  - exact (direct_cumul_sound wfΣ hInj hHeads hNorm hComparison declarations certified_backend heads types).
  - intros Γ t u A s left right sorted.

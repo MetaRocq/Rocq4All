@@ -141,7 +141,7 @@ End XS.
 
 Section SoundS.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
-  {gcc : GuardCheckerCorrect} {orc : mvp_orc}.
+  {gcc : GuardCheckerCorrect} {orc : mvp_orc} {cumulative : use_cumulativity = true}.
 Context (Σ : global_env_ext) (wfΣ : wf Σ) (D : global_declarations)
   (hlk : forall k, lookup_global D k = lookup_env Σ.1 k)
   {hup : mvp_up_sound (global_constraints Σ.1)}.
@@ -157,18 +157,18 @@ Proof.
   exists Γ0, x0.
   have hL : LevelSet.Subset L (global_ext_levels Σ). { move: hue. rw eL. exact id. }
   have hcvs : mvp_cv_sound Σ (mvp_xo_cvy D).
-  { exact (NestedMvpConvD.mvp_cv_d2_sound (hup := hup) (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) D). }
+  { exact (NestedMvpConvD.mvp_cv_d2_sound (cumulative := cumulative) (hup := hup) (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) D). }
   have hw : wf_local Σ Γ0.
-  { rw -(app_context_nil_l Γ0). refine (mvp_ctx_check_cv_sound (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) _ hcvs [] Γ0 hctx localenv_nil _).
+  { rw -(app_context_nil_l Γ0). refine (mvp_ctx_check_cv_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) _ hcvs [] Γ0 hctx localenv_nil _).
     apply forallb_forall. intros d hd.
     apply (mvp_levels_xb_wf Σ L _ hL).
     have hin : In d.(decl_type) (filter (mvp_wfu 0) doms) by rw -em; exact (in_map decl_type _ _ hd).
     exact (proj1 (forallb_forall _ _) hlv _ hin). }
   have tA : Σ ;;; Γ0 |- A : tSort s.
-  { exact (mvp_infer_cv_sound (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) _ hcvs
+  { exact (mvp_infer_cv_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) _ hcvs
       A Γ0 _ hinf hw (mvp_levels_xb_wf Σ L _ hL hlvA)). }
   have tx : Σ ;;; Γ0 |- x0 : A.
-  { exact (mvp_check_cvpi_sound (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) _ hcvs
+  { exact (mvp_check_cvpi_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ hlk (mvp_poly_inst_sound Σ) _ hcvs
       Γ0 s x0 A hck hw (mvp_levels_all_wf Σ L _ hL hlvx) tA). }
   repeat split; assumption.
 Qed.
@@ -198,7 +198,7 @@ Import PCUICEnvironment.
 Section SoundX.
 Context {orc : mvp_orc} {ft : mvp_ftab} {hxf : mvp_hxf}.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
-  {gcc : GuardCheckerCorrect}.
+  {gcc : GuardCheckerCorrect} {cumulative : use_cumulativity = true}.
 (** Guard renaming is a premise of this model construction. *)
 Context {guard_transport_all : forall F source target,
   PCUICInductiveRenaming.rename_inductives_agree F source target ->
@@ -226,8 +226,8 @@ Lemma mvp_xoko_x_sound ue (hue : mvp_ue_ok ue (global_ext_levels Σ)) :
 Proof.
   intros wfΣt Γ doms x A hw hinv h. rw /mvp_xoko_x in h.
   destruct (mvp_xoko D ue doms x A) eqn:e.
-  - exact (mvp_xoko_sound (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ue hue wfΣt Γ doms x A hw hinv e).
-  - destruct (mvp_xoko_s_typed Σ wfΣ0 D (fun _ => eq_refl) ue hue doms x A h)
+  - exact (mvp_xoko_sound (cumulative := cumulative) (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ue hue wfΣt Γ doms x A hw hinv e).
+  - destruct (mvp_xoko_s_typed (cumulative := cumulative) Σ wfΣ0 D (fun _ => eq_refl) ue hue doms x A h)
       as (Γ0 & x0 & em & eb & -> & hcx & hcA & hw0 & ht).
     have hcl : forall d, In d Γ0 -> closedn 0 d.(decl_type) /\ d.(decl_body) = None.
     { intros d hd. split; [|exact (eb d hd)]. apply (mvp_wfu_closed 0).

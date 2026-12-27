@@ -78,7 +78,8 @@ Definition mvp_born_tyck (fb : nat -> term -> option nested_field_view) (Ξ1 : c
   wf_universes Σt t &&
   (relevance_of_sort σ == relevance_of_sort d.(decl_sort)).
 
-Context {hup : mvp_up_sound (global_constraints Σ0)}.
+Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true}.
 
 Lemma copy_born_ok_tyck (wfΣt : wf Σt.1) (hlk : forall kn', lk kn' = lookup_env Σt.1 kn')
   (hcv : mvp_cv_sound Σt cv) (A : context) (fb : nat -> term -> option nested_field_view) (P : nat -> Prop) :
@@ -90,7 +91,7 @@ Proof.
   move: (hck Ξ1 d Ξ2 v eA hfb). rw /mvp_born_tyck.
   move=> /andP [/andP [hi hu] hr].
   split.
-  - exact (mvp_infer_cv_sound lk mvp_poly_inst Σt wfΣt hlk (mvp_poly_inst_sound Σt) (hup := hup) cv hcv
+  - exact (mvp_infer_cv_sound (cumulative := cumulative) lk mvp_poly_inst Σt wfΣt hlk (mvp_poly_inst_sound Σt) (hup := hup) cv hcv
       _ _ _ (eqb_eq _ _ hi) hw hu).
   - exact (eqb_eq _ _ hr).
 Qed.

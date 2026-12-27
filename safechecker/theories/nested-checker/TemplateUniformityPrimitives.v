@@ -88,7 +88,7 @@ Fixpoint nested_typed_parameter_context(params:Ast.Env.context):Ast.Env.context:
 (** Prepare the container reader with the prefix constraints and the universe declaration
     of the current block. *)
 Definition nested_typed_container_reader declarations environment (md : Ast.Env.mutual_inductive_body) :=
-  let universes := template_environment_universes (UnivConstraintSet.union
+  let universes := template_environment_universes_with environment.(positivity_use_cumulativity) (UnivConstraintSet.union
     (constraints_of_udecl md.(Ast.Env.ind_universes)) environment.(positivity_global_constraints))
     environment.(positivity_retroknowledge) (template_summary_of declarations) in
   @nested_backend_reader declarations universes (template_completed_backend declarations universes).
@@ -107,7 +107,7 @@ Extract Constant nested_memo_udecl =>
 (** Combine the checked prefix constraints with those of the supplied universe
     declaration. *)
 Definition nested_typed_udecl_universes declarations environment (udecl : universes_decl) :=
-  template_environment_universes (UnivConstraintSet.union
+  template_environment_universes_with environment.(positivity_use_cumulativity) (UnivConstraintSet.union
     (constraints_of_udecl udecl) environment.(positivity_global_constraints))
     environment.(positivity_retroknowledge) (template_summary_of declarations).
 

@@ -133,7 +133,7 @@ Lemma arithmetic_self_conversion Γ A (self : literal_self_view key A) :
 Proof.
  induction self as [|s s' A self ih]; intros T a b sorted converted; [exact converted|].
  destruct (inversion_tUp sorted) as [inner [target ordered]].
- eapply conv_Raise; [exact (ih _ a b inner converted)|exact inner|exact target|exact ordered].
+ eapply conv_Raise; [exact (typing_tUp_cumulative sorted)|exact (ih _ a b inner converted)|exact inner|exact target|exact ordered].
 Qed.
 
 Lemma arithmetic_successor_congruence Γ a b :

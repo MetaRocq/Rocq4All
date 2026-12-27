@@ -363,14 +363,14 @@ Lemma nested_up_child Γ s s' A n T nT s0
 Proof.
  pose proof(C.normal_derivation_typing Σ _ cert) as typed. cbn in typed.
  destruct(PCUICConversionBoundary.inversion_tUp typed) as [A_typed [wf_target order]].
- pose proof(type_Up Σ Γ A s s' A_typed wf_target order) as up_typed.
+ pose proof(type_Up Σ Γ A s s' (typing_tUp_cumulative typed) A_typed wf_target order) as up_typed.
  destruct(PCUICNormalComplete.deep_normal_typed_at_sort wfΣ hNorm hInj cert up_typed) as [R up_type].
  pose proof(type_Sort Σ Γ s (typing_wf_local A_typed) (typing_wf_sort wfΣ A_typed)) as A_sorted.
  destruct(@C.deep_type_normalization_in _ _ Σ hNorm _ _ _ _ A_typed A_sorted) as [nS [m normal]].
  exists m,nS. split; [exact normal|].
  exact(nested_positive_chain_core_size wfΣ hInj hNorm hCompare Γ A (tUp s s' A) m n s R
    (PCUICNormalComplete.deep_normal_sort_type wfΣ normal) up_type
-   (chain_raise A_typed wf_target order (chain_nil _ _ _))).
+   (chain_raise (typing_tUp_cumulative typed) A_typed wf_target order (chain_nil _ _ _))).
 Qed.
 
 (** Certificates of convertible terms have forms of one lift free size. *)
@@ -468,7 +468,7 @@ Proof.
  pose proof(C.deep_normal_soundness Σ _ _ _ _ _ _ lifted) as typed.
  destruct(PCUICComputationalNormalSound.ComputationalSoundness.inversion_tUpA_parts typed)
    as (na & sA & sB & A & B & s & sT & sU & -> & tf & tT & concl & wfs & order & tU).
- pose proof(type_UpA _ _ _ _ _ _ _ _ _ _ _ _ tf tT concl (PCUICTyping.typing_tUpA_relevant typed) wfs order tU) as lifted_typed.
+ pose proof(type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (typing_tUpA_cumulative typed) tf tT concl (PCUICTyping.typing_tUpA_relevant typed) wfs order tU) as lifted_typed.
  destruct(nested_normal_core_retype _ _ _ _ _ _ _ _ lifted lifted_typed tU) as [n1[nU1[lifted1 size_n]]].
  destruct(nested_normal_core_retype _ _ _ _ _ _ _ _ body tf tT) as [m1[nT1[body1 size_m]]].
  cbn[arity_up] in lifted1, tU.

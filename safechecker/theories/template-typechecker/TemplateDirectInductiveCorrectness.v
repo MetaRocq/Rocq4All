@@ -96,7 +96,7 @@ Theorem direct_inductive_sound {cf : checker_flags} {gc : GuardChecker} {gcc : P
     (resources : direct_inductive_resources guard) (Σ : global_env_ext) decls
     (wfΣ : wf Σ) (translated : trans_global_decls Σ.1.(declarations) = Some decls)
     kn raw (own : raw.(Ast.Env.ind_universes) = Σ.2) {hretroW : RetroknowledgeWellformed Σ} :
-  exists result, direct_inductive use_sprop guard (direct_raw_ext Σ decls) kn raw ↦ result /\
+  exists result, direct_inductive_with_flags cf guard (direct_raw_ext Σ decls) kn raw ↦ result /\
     match result with
     | None => True
     | Some checked => ∥ ∑ completed,
@@ -111,8 +111,8 @@ Proof.
   pose proof (hHeads := comparison_neutral_injectivity hComparison).
   pose proof (prefix := staged_translation_completed _ _ translated).
   pose proof (guarded Σ _ wfΣ prefix) as guardPrefix.
-  unfold direct_inductive, direct_raw_ext, direct_prefix. cbn.
-  unfold direct_arities_worker, direct_prepared_arities_worker. rw direct_arities_with_prepared_universes. rw own.
+  unfold direct_inductive_with_flags, direct_raw_ext, direct_prefix. cbn.
+  unfold direct_prepared_arities_worker_with_cumulativity. rw direct_arities_with_prepared_universes. rw own.
   destruct (direct_arities_correct wfΣ hInj hHeads hNorm hComparison translated
     (direct_sortb use_sprop (global_ext_levels Σ)) (direct_instanceb (global_ext_levels Σ) Σ)
     (direct_sortb_spec Σ) (direct_instanceb_spec _ _)
@@ -156,40 +156,64 @@ Proof.
     + exact (direct_finished_block_surface Σ kn md completed wfAr hNormAr hInjAr surfaceMd same formed).
 Qed.
 
-Inductive direct_inductive_certificate {gc : GuardChecker} sprop guard env raw : Prop :=
-| certify_direct_inductive {cf : checker_flags} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (Σ : global_env_ext) decls :
-    sprop = use_sprop -> direct_inductive_resources guard -> ∥ wf Σ ∥ -> ∥ RetroknowledgeWellformed Σ ∥ ->
+Inductive direct_inductive_certificate_with_flags {gc : GuardChecker} (cf : checker_flags) guard env raw : Prop :=
+| certify_direct_inductive_with_flags {gcc : @PCUICGuardSpecification.GuardCheckerCorrect cf gc} (Σ : global_env_ext) decls :
+    @direct_inductive_resources cf gc _ _ guard -> ∥ @wf _ cf gc Σ ∥ -> ∥ RetroknowledgeWellformed Σ ∥ ->
     trans_global_decls Σ.1.(declarations) = Some decls ->
     env = direct_raw_ext Σ decls -> raw.(Ast.Env.ind_universes) = Σ.2 ->
-    direct_inductive_certificate sprop guard env raw.
+    direct_inductive_certificate_with_flags cf guard env raw.
 
-Definition direct_inductive_domain {gc : GuardChecker} sprop guard env kn raw
-    (certificate : direct_inductive_certificate sprop guard env raw) :
-  defined (direct_inductive sprop guard env kn raw).
+Definition direct_inductive_domain_with_flags {gc : GuardChecker} cf guard env kn raw
+    (certificate : direct_inductive_certificate_with_flags cf guard env raw) :
+  defined (direct_inductive_with_flags cf guard env kn raw).
 Proof.
-  destruct certificate as [cf gcc Σ decls -> resources [wfΣ] [hretroW] translated -> own].
+  destruct certificate as [gcc Σ decls resources [wfΣ] [hretroW] translated -> own].
   destruct (direct_inductive_sound guard resources Σ decls wfΣ translated kn raw own (hretroW := hretroW))
     as [result [[domain computed] sound]]. exact domain.
 Qed.
 
-Definition check_template_direct_inductive {gc : GuardChecker} sprop guard env kn raw certificate :=
-  value (direct_inductive sprop guard env kn raw)
-    (direct_inductive_domain sprop guard env kn raw certificate).
+Definition check_template_direct_inductive_with_flags {gc : GuardChecker} cf guard env kn raw certificate :=
+  value (direct_inductive_with_flags cf guard env kn raw)
+    (direct_inductive_domain_with_flags cf guard env kn raw certificate).
 
-Theorem check_template_direct_inductive_sound {gc : GuardChecker} sprop guard env kn raw certificate checked :
+Theorem check_template_direct_inductive_with_flags_sound {gc : GuardChecker} cf guard env kn raw certificate checked :
+  check_template_direct_inductive_with_flags cf guard env kn raw certificate = Some checked ->
+  ∥ ∑ (Σ : global_env_ext) decls completed,
+      (env = direct_raw_ext Σ decls) * (trans_global_decls Σ.1.(declarations) = Some decls) *
+      on_inductive (lift_typing (@typing cf gc)) Σ kn completed *
+      (trans_minductive_body kn completed = Some checked) * (completed.(ind_universes) = Σ.2) ∥.
+Proof.
+  intro accepted. pose proof (computed := proj2 (hasdef_equiv _ _ _) accepted).
+  destruct certificate as [gcc Σ decls resources [wfΣ] [hretroW] translated -> own].
+  destruct (direct_inductive_sound guard resources Σ decls wfΣ translated kn raw own (hretroW := hretroW))
+    as [result [actual sound]].
+  pose proof (same := direct_hasdef_unique _ _ _ actual computed). subst result.
+  destruct sound as [[completed [[[typed erased] univs] _]]].
+  apply sq. exists Σ, decls, completed. repeat first [assumption | reflexivity | split].
+Qed.
+
+Definition direct_inductive_certificate {gc : GuardChecker} sprop :=
+  @direct_inductive_certificate_with_flags gc (cumulative_checker_flags sprop).
+
+Definition direct_inductive_domain {gc : GuardChecker} sprop :=
+  @direct_inductive_domain_with_flags gc (cumulative_checker_flags sprop).
+
+Definition check_template_direct_inductive {gc : GuardChecker} sprop :=
+  @check_template_direct_inductive_with_flags gc (cumulative_checker_flags sprop).
+
+Theorem check_template_direct_inductive_sound
+    {gc : GuardChecker} sprop guard env kn raw certificate checked :
   check_template_direct_inductive sprop guard env kn raw certificate = Some checked ->
   ∥ ∑ (cf : checker_flags) (Σ : global_env_ext) decls completed,
       (env = direct_raw_ext Σ decls) * (trans_global_decls Σ.1.(declarations) = Some decls) *
       on_inductive (lift_typing (@typing cf gc)) Σ kn completed *
       (trans_minductive_body kn completed = Some checked) * (completed.(ind_universes) = Σ.2) ∥.
 Proof.
-  intro accepted. pose proof (computed := proj2 (hasdef_equiv _ _ _) accepted).
-  destruct certificate as [cf gcc Σ decls -> resources [wfΣ] [hretroW] translated -> own].
-  destruct (direct_inductive_sound guard resources Σ decls wfΣ translated kn raw own (hretroW := hretroW))
-    as [result [actual sound]].
-  pose proof (same := direct_hasdef_unique _ _ _ actual computed). subst result.
-  destruct sound as [[completed [[[typed erased] univs] _]]].
-  apply sq. exists cf, Σ, decls, completed. repeat first [assumption | reflexivity | split].
+  intro accepted.
+  destruct (check_template_direct_inductive_with_flags_sound
+    (cumulative_checker_flags sprop) guard env kn raw certificate checked accepted)
+    as [[Σ [decls [completed evidence]]]].
+  apply sq. exists (cumulative_checker_flags sprop), Σ, decls, completed. exact evidence.
 Qed.
 
 (** The constant case of declaration checking never runs the inductive
@@ -204,7 +228,7 @@ Lemma direct_kernel_constant_correct_with ds decls
     (hretro : retroknowledge_wellformed_env (mk_global_env univs ds retro))
     (surface : surface_inductives (mk_global_env univs ds retro)) kn rawc :
   exists result,
-    direct_global_declaration use_sprop (direct_completed_guard guard) check_ind
+    direct_global_declaration_with_flags cf (direct_completed_guard guard) check_ind
       univs retro decls kn (Ast.Env.ConstantDecl rawc) ↦ result /\
     match result with
     | None => True
@@ -215,7 +239,7 @@ Lemma direct_kernel_constant_correct_with ds decls
         surface_inductives (mk_global_env univs ((kn, d) :: ds) retro) ∥
     end.
 Proof.
-  unfold direct_global_declaration. try rw direct_declaration_universes_prepare. fold (on_udecl_dec univs).
+  unfold direct_global_declaration_with_flags. try rw direct_declaration_universes_prepare. fold (on_udecl_dec univs).
   destruct (direct_freshb kn decls) eqn:fresh.
   2: { exists None. split; [apply hasdef_ret|exact I]. }
   apply (direct_freshb_spec _ _ _ translated) in fresh.
@@ -297,9 +321,17 @@ Qed.
 
 (** For the chosen flags, certify the PCUIC guard laws, typed correspondence
     with the Template guard and typing of any fixpoint obligations. *)
-Inductive direct_kernel_environment_certificate {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop : Prop :=
-| certify_direct_kernel_environment {cf : checker_flags} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {tgco : TemplateGuardCorrespondence} {tgob : TemplateGuardObligations} :
-    sprop = use_sprop -> direct_kernel_assumptions -> direct_kernel_environment_certificate sprop.
+Inductive direct_kernel_environment_certificate_with_flags
+    {gc : GuardChecker} {tgc : TemplateGuardChecker} (cf : checker_flags) : Prop :=
+| certify_direct_kernel_environment_with_flags
+    {gcc : @PCUICGuardSpecification.GuardCheckerCorrect cf gc}
+    {tgco : @TemplateGuardCorrespondence cf gc _ _ tgc}
+    {tgob : @TemplateGuardObligations cf gc _ _ tgc} :
+    @direct_kernel_assumptions cf gc _ _ -> direct_kernel_environment_certificate_with_flags cf.
+
+Definition direct_kernel_environment_certificate
+    {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop :=
+  @direct_kernel_environment_certificate_with_flags gc tgc (cumulative_checker_flags sprop).
 
 (** * TemplateDirectInductiveCompleteness *)
 Set Default Goal Selector "1".
@@ -457,8 +489,8 @@ Theorem direct_inductive_body_complete i body raw
     (valid : on_ind_body (lift_typing typing) Σ kn md i body)
     (ordinary : All (fun cd => positive_cstr Σ kn md i [] cd.(cstr_type)) body.(ind_ctors))
     (erased : trans_one_ind_body kn #|md.(ind_bodies)| #|md.(ind_params)| (abstract_ind_instance md) body = Some raw) :
-  direct_inductive_body ds (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md) (arities_env Σ kn md).1.(retroknowledge)
-    valid_sort guard kn (trans_mutual_signature md) i (trans_inductive_signature body) raw ↦ Some raw.
+  direct_inductive_body_with_cumulativity ds (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md) (arities_env Σ kn md).1.(retroknowledge)
+    valid_sort guard kn (trans_mutual_signature md) use_cumulativity i (trans_inductive_signature body) raw ↦ Some raw.
 Proof.
   destruct (direct_pending_metadata Σ kn md wfΣ wfAr own i body selected) as [metadata].
   assert (ready : All (fun cd => wf_local (arities_env Σ kn md) (md.(ind_params) ,,, cd.(cstr_args)) *
@@ -481,14 +513,14 @@ Proof.
     #|md.(ind_params)| (abstract_ind_instance md)) body.(ind_ctors)).
   { unfold trans_one_ind_body in erased. destruct body.(ind_kelim); [|discriminate].
     cbn in erased. now injection erased as <-. }
-  unfold direct_inductive_body, direct_prepared_inductive_body. eapply (direct_bind_some _ _ datas).
-  2: { unfold direct_prepared_inductive_body in *.
+  unfold direct_inductive_body_with_cumulativity, direct_prepared_inductive_body_with_cumulativity. eapply (direct_bind_some _ _ datas).
+  2: { unfold direct_prepared_inductive_body_with_cumulativity in *.
        rw (direct_staged_projection_metadata_complete i body raw datas valid erased same).
        exact finished. }
   cbv beta iota zeta delta [TemplateDirectInductive.ninds TemplateDirectInductive.u
     TemplateDirectInductive.params trans_mutual_signature trans_inductive_signature
     signature_bodies signature_params signature_universes signature_indices].
-  try unfold TemplateDirectConstructorCheck.staged_prepared_block_constructors. try rw (staged_summary_translated _ _ translated). rw length_map rawctors. exact checked.
+  try unfold TemplateDirectConstructorCheck.staged_prepared_block_constructors_with_cumulativity. try rw (staged_summary_translated _ _ translated). rw length_map rawctors. exact checked.
 Qed.
 
 Theorem direct_inductive_bodies_complete i bodies raws
@@ -497,12 +529,12 @@ Theorem direct_inductive_bodies_complete i bodies raws
     (ordinary : Alli (fun i body => All (fun cd => positive_cstr Σ kn md i [] cd.(cstr_type)) body.(ind_ctors)) i bodies)
     (erased : All2 (fun body raw => Box (trans_one_ind_body kn #|md.(ind_bodies)| #|md.(ind_params)|
       (abstract_ind_instance md) body = Some raw)) bodies raws) :
-  direct_inductive_bodies ds (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md) (arities_env Σ kn md).1.(retroknowledge)
-    valid_sort guard kn (trans_mutual_signature md) i (map trans_inductive_signature bodies) raws ↦ Some raws.
+  direct_inductive_bodies_with_cumulativity ds (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md) (arities_env Σ kn md).1.(retroknowledge)
+    valid_sort guard kn (trans_mutual_signature md) use_cumulativity i (map trans_inductive_signature bodies) raws ↦ Some raws.
 Proof.
   induction erased as [|body raw bodies raws [erased] rest ih] in i, selected, valid, ordinary |- *.
   - apply hasdef_ret.
-  - inversion selected; subst. inversion valid; subst. inversion ordinary; subst. cbn [map direct_inductive_bodies].
+  - inversion selected; subst. inversion valid; subst. inversion ordinary; subst. cbn [map direct_inductive_bodies_with_cumulativity direct_prepared_inductive_bodies_with_cumulativity].
     eapply direct_bind_some; [eapply direct_inductive_body_complete; eassumption|].
     eapply direct_bind_some; [apply ih; assumption|apply hasdef_ret].
 Qed.
@@ -546,7 +578,7 @@ Theorem direct_inductive_complete {cf : checker_flags} {gc : GuardChecker} {pc :
     (valid : on_inductive (lift_typing typing) Σ kn md)
     (ordinary : direct_ordinary_positivity Σ kn md)
     (erased : trans_minductive_body kn md = Some raw) :
-  direct_inductive use_sprop guard (direct_raw_ext Σ decls) kn raw ↦ Some raw.
+  direct_inductive_with_flags cf guard (direct_raw_ext Σ decls) kn raw ↦ Some raw.
 Proof.
   assert (wfAr : wf (arities_env Σ kn md)).
   { destruct Σ as [[univs source retro] udecl]. cbn in *. subst udecl.
@@ -572,8 +604,8 @@ Proof.
     (direct_sortb use_sprop (global_ext_levels (arities_env Σ kn md))) (direct_sortb_spec (arities_env Σ kn md))
     _ guardPending completePending 0 md.(ind_bodies) raw.(Ast.Env.ind_bodies)
     (direct_all_bodies_selected md.(ind_bodies)) (onInductives valid) ordinary (direct_translated_bodies kn md raw erased)).
-  unfold direct_inductive, direct_raw_ext, direct_prefix. cbn.
-  unfold direct_arities_worker, direct_prepared_arities_worker. rw direct_arities_with_prepared_universes. rw rawown. try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_summary_translated _ _ translated).
+  unfold direct_inductive_with_flags, direct_raw_ext, direct_prefix. cbn.
+  unfold direct_prepared_arities_worker_with_cumulativity. rw direct_arities_with_prepared_universes. rw rawown. try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_summary_translated _ _ translated).
   eapply direct_bind_some; [exact arity|]. eapply direct_bind_some; [exact bodies|].
   cbv beta. rw -signature.
   have finished : direct_finished_block (completed_mutual_signature raw) raw.(Ast.Env.ind_bodies) = raw

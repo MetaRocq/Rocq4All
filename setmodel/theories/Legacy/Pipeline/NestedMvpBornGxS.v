@@ -79,7 +79,8 @@ Let Σ : global_env_ext := (Σ0, univs).
 Context (cps : list nested_body_view).
 Let mt := nested_declaration_block target univs (mvp_params md) (mvp_originals Σ0.(declarations) kn target md) cps.
 Let Σt := arities_env Σ target mt.
-Context {hup : mvp_up_sound (global_constraints Σ0)}.
+Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true}.
 Context {hpxs : mvp_px_sound hxf}.
 Context (wfΣ0 : wf Σ0) (hud : on_udecl Σ0.(universes) univs)
   (fkn : fresh_global kn Σ0.(declarations)) (ftg : fresh_global target Σ0.(declarations))
@@ -106,7 +107,7 @@ Proof.
   destruct (mvp_container_capb_atl_g_inv sb D target md _ _ _ _ _ _ _ hatl) as [_ [hargs _]].
   have hueo : mvp_ue_ok ue (global_ext_levels Σ).
   { destruct hue' as [->| ->]; [exact I|exact hue]. }
-  exact (copy_subslet_tgt_n15 (guard_transport_all := guard_transport_all) (hup := hup) (hpxs := hpxs) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
+  exact (copy_subslet_tgt_n15 (guard_transport_all := guard_transport_all) (hup := hup) (cumulative := cumulative) (hpxs := hpxs) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
     hcps0 ue hueo e.1 cmd hico hcm hcons e.2 b.(bsh_mt) hmt0r hargs wfΣt).
 Qed.
 
@@ -121,7 +122,7 @@ Proof.
   destruct (mvp_container_capb_atl_g_inv sb D target md _ _ _ _ _ _ _ hatl) as [_ [hargs _]].
   have hueo : mvp_ue_ok ue (global_ext_levels Σ).
   { destruct hue' as [->| ->]; [exact I|exact hue]. }
-  exact (copy_subslet_tgt_n15 (guard_transport_all := guard_transport_all) (hup := hup) (hpxs := hpxs) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
+  exact (copy_subslet_tgt_n15 (guard_transport_all := guard_transport_all) (hup := hup) (cumulative := cumulative) (hpxs := hpxs) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
     hcps0 ue hueo e.1 cmd hico hcm hcons e.2 b.(bsh_mt) hmt0r hargs wfΣt).
 Qed.
 End SoundGueN12.
@@ -261,20 +262,22 @@ Definition mvp_copy_cv8 (Σ : global_declarations) : context -> Sort.t -> term -
   mvp_cv_or (mvp_copy_cv Σ) (mvp_copy_dv8 Σ).
 
 Lemma mvp_cvx_sound_or {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
-  {gcc : GuardCheckerCorrect} (Σ0 : global_env) {hup : mvp_up_sound (global_constraints Σ0)} (wfΣ0 : wf Σ0) icv
+  {gcc : GuardCheckerCorrect} (Σ0 : global_env) {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true} (wfΣ0 : wf Σ0) icv
   (hicv : forall φ : universes_decl, mvp_cv_sound (Σ0, φ) icv) :
   mvp_cvx_sound Σ0 (mvp_cv_or (mvp_copy_cv Σ0.(declarations)) icv).
 Proof.
   intros φ. apply mvp_cv_or_sound; [|exact (hicv φ)].
-  exact (mvp_cvx_sound_at (mvp_cvx_sound := mvp_cvx_sound_copy_cv Σ0 wfΣ0) φ).
+  exact (mvp_cvx_sound_at (mvp_cvx_sound := mvp_cvx_sound_copy_cv (cumulative := cumulative) Σ0 wfΣ0) φ).
 Qed.
 
 Lemma mvp_cvx_sound_cv8 {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
-  {gcc : GuardCheckerCorrect} (Σ0 : global_env) {hup : mvp_up_sound (global_constraints Σ0)} (wfΣ0 : wf Σ0) :
+  {gcc : GuardCheckerCorrect} (Σ0 : global_env) {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true} (wfΣ0 : wf Σ0) :
   mvp_cvx_sound Σ0 (mvp_copy_cv8 Σ0.(declarations)).
 Proof.
-  apply (mvp_cvx_sound_or Σ0 wfΣ0). intros φ.
-  exact (mvp_cv_d8_sound (lookup_global Σ0.(declarations)) mvp_poly_inst (Σ0, φ) wfΣ0 (fun _ => eq_refl)
+  apply (mvp_cvx_sound_or (cumulative := cumulative) Σ0 wfΣ0). intros φ.
+  exact (mvp_cv_d8_sound (cumulative := cumulative) (lookup_global Σ0.(declarations)) mvp_poly_inst (Σ0, φ) wfΣ0 (fun _ => eq_refl)
     (mvp_poly_inst_sound (Σ0, φ)) Σ0.(declarations)).
 Qed.
 
@@ -287,24 +290,25 @@ Context {guard_transport_all : forall F source target,
   PCUICInductiveRenaming.rename_inductives_agree F source target ->
   NestedInductiveRenamingTyping.guard_rename_stable F source target}.
 
-Context (Σ0 : global_env) {hup : mvp_up_sound (global_constraints Σ0)} {hpxs : mvp_px_sound hxf} (wfΣ0 : wf Σ0).
+Context (Σ0 : global_env) {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true} {hpxs : mvp_px_sound hxf} (wfΣ0 : wf Σ0).
 
 Definition born_field_typed_cv8 kn target md ik keys T :=
-  born_field_typed (pst := pst) (gcc := gcc) (hup := hup)
-    (cvx := mvp_copy_cv8 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv8 Σ0 wfΣ0) Σ0 kn target md ik keys T wfΣ0.
+  born_field_typed (pst := pst) (gcc := gcc) (hup := hup) (cumulative := cumulative)
+    (cvx := mvp_copy_cv8 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv8 (cumulative := cumulative) Σ0 wfΣ0) Σ0 kn target md ik keys T wfΣ0.
 Definition born_ctor_idx_any_cv8 kn target md ik keys T :=
-  born_ctor_idx_any (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
-    (cvx := mvp_copy_cv8 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv8 Σ0 wfΣ0)
+  born_ctor_idx_any (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (cumulative := cumulative) (hpxs := hpxs)
+    (cvx := mvp_copy_cv8 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv8 (cumulative := cumulative) Σ0 wfΣ0)
     (lic := mvp_lead_cvic (mvp_copy_cvy Σ0.(declarations)) Σ0.(declarations)) (lsc := mvp_lsc0 Σ0.(declarations))
     Σ0 kn target md ik keys T wfΣ0.
 Definition born_ctor_typed_cv8 kn target md ik keys T :=
-  born_ctor_typed (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
-    (cvx := mvp_copy_cv8 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv8 Σ0 wfΣ0)
+  born_ctor_typed (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (cumulative := cumulative) (hpxs := hpxs)
+    (cvx := mvp_copy_cv8 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv8 (cumulative := cumulative) Σ0 wfΣ0)
     (lic := mvp_lead_cvic (mvp_copy_cvy Σ0.(declarations)) Σ0.(declarations)) (lsc := mvp_lsc0 Σ0.(declarations))
     Σ0 kn target md ik keys T wfΣ0.
 Definition born_ctor_any_typed_cv8 kn target md ik keys T :=
-  born_ctor_any_typed (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
-    (cvx := mvp_copy_cv8 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv8 Σ0 wfΣ0)
+  born_ctor_any_typed (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (cumulative := cumulative) (hpxs := hpxs)
+    (cvx := mvp_copy_cv8 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv8 (cumulative := cumulative) Σ0 wfΣ0)
     (lic := mvp_lead_cvic (mvp_copy_cvy Σ0.(declarations)) Σ0.(declarations)) (lsc := mvp_lsc0 Σ0.(declarations))
     Σ0 kn target md ik keys T wfΣ0.
 End Consumers8.
@@ -324,7 +328,8 @@ Let Σ : global_env_ext := (Σ0, univs).
 Context (cps : list nested_body_view).
 Let mt := nested_declaration_block target univs (mvp_params md) (mvp_originals Σ0.(declarations) kn target md) cps.
 Let Σt := arities_env Σ target mt.
-Context {hup : mvp_up_sound (global_constraints Σ0)}.
+Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true}.
 Context {hpxs : mvp_px_sound hxf}.
 Context (wfΣ0 : wf Σ0) (hud : on_udecl Σ0.(universes) univs)
   (fkn : fresh_global kn Σ0.(declarations)) (ftg : fresh_global target Σ0.(declarations))
@@ -339,7 +344,7 @@ Context (hcps0 : md.(ind_bodies) = [] -> cps = [])
 (** The certified oracle is sound in every extension of [Σ0]. *)
 Lemma mvp_copy_dv8_sound (φ : universes_decl) : mvp_cv_sound (Σ0, φ) (mvp_copy_dv8 D).
 Proof.
-  exact (mvp_cv_d8_sound (lookup_global D) mvp_poly_inst (Σ0, φ) wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound (Σ0, φ)) D).
+  exact (mvp_cv_d8_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst (Σ0, φ) wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound (Σ0, φ)) D).
 Qed.
 
 Section Entry.
@@ -361,7 +366,7 @@ Proof.
   destruct (mvp_container_capb_atl_gx_inv sb D target md _ _ _ _ _ _ _ _ hatl) as [_ [hargs _]].
   have hueo : mvp_ue_ok ue (global_ext_levels Σ).
   { destruct hue' as [->| ->]; [exact I|exact hue]. }
-  exact (copy_subslet_tgt_n15 (guard_transport_all := guard_transport_all) (hup := hup) (hpxs := hpxs) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
+  exact (copy_subslet_tgt_n15 (guard_transport_all := guard_transport_all) (hup := hup) (cumulative := cumulative) (hpxs := hpxs) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
     hcps0 ue hueo e.1 cmd hico hcm hcons e.2 b.(bsh_mt) hmt0r hargs wfΣt).
 Qed.
 
@@ -379,9 +384,9 @@ Proof.
   have hueo : mvp_ue_ok ue (global_ext_levels Σ).
   { destruct hue' as [->| ->]; [exact I|exact hue]. }
   destruct (mvp_copy_indices_xb_inv D icv ue e.1 cmd hix) as [h|h].
-  - exact (copy_ix_facts (hup := hup) Σ0 md wfΣ0 ue hueo e.1 cmd hcm hcons b0 bc hb
+  - exact (copy_ix_facts (hup := hup) (cumulative := cumulative) Σ0 md wfΣ0 ue hueo e.1 cmd hcm hcons b0 bc hb
       (mvp_copy_indices_wb_spec _ _ _ _ _ _ h b0 bc hb)).
-  - exact (copy_ix_facts_x (hup := hup) Σ0 md wfΣ0 ue hueo e.1 cmd hcm hcons icv (hicv _) (hicv _) b0 bc hb
+  - exact (copy_ix_facts_x (hup := hup) (cumulative := cumulative) Σ0 md wfΣ0 ue hueo e.1 cmd hcm hcons icv (hicv _) (hicv _) b0 bc hb
       (mvp_copy_indices_wb_spec _ _ _ _ _ _ h b0 bc hb)).
 Qed.
 

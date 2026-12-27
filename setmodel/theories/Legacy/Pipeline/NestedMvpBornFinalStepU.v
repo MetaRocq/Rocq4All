@@ -68,7 +68,7 @@ Theorem mvp_born_final_bodies_u {gc : GuardChecker} {pc : PositivityCriterion} {
   {guard_transport_all : forall F source target,
     PCUICInductiveRenaming.rename_inductives_agree F source target ->
     NestedInductiveRenamingTyping.guard_rename_stable F source target} {hpxs : mvp_px_sound hxf} (sb : bool) (Σ0 : global_env) kn target md md0
-  {hup : mvp_up_sound (global_constraints Σ0)} :
+  {hup : mvp_up_sound (global_constraints Σ0)} {cumulative : use_cumulativity = true} :
   let Lf := fun T => mvp_tab_levels_e Σ0.(declarations) md0 md T in
   wf (positivity_criterion := pcuic_positivity_criterion) Σ0 -> accepts_production_positivity pc ->
   on_udecl Σ0.(universes) md.(ind_universes) ->
@@ -88,13 +88,13 @@ Proof.
   move: hx; rw /mvp_born_final_extrab /mvp_born_final_extrab_at.
   move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP
     [hsrc hblk] hidx] hord] hsorts] hccl] hcaps] hdeps] hokk] hcps0b] hkeys] htyall].
-  exact (mvp_born_final_bodies_of (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf (hup := hup) wfp acc hud fkn ftg ne onI
+  exact (mvp_born_final_bodies_of (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf (hup := hup) (cumulative := cumulative) wfp acc hud fkn ftg ne onI
     hsrc hblk hpa hidx hue hok (hpxs := hpxs) (wd := true) hord hsorts hccl hcaps hdeps hokk hcps0b hkeys htyall).
 Qed.
 
 (** The born step with no undischarged premise (one oracle). *)
 Theorem nested_target_step_born_final_u {pc : PositivityCriterion} {pst : PositivityStable}
-  {hpxs : mvp_px_sound hxf} (sb : bool) univs retro rest kn md md0 {hup : mvp_up_sound univs.2} :
+  {hpxs : mvp_px_sound hxf} (sb : bool) univs retro rest kn md md0 {hup : mvp_up_sound univs.2} {cumulative : use_cumulativity = true} :
   let Σ0 := mk_global_env univs rest retro in
   let tg := mvp_target_name rest kn in
   let b := mvp_bshare_bixk_n3 sb rest kn tg md in
@@ -119,7 +119,7 @@ Proof.
   have ftg : fresh_global tg rest := mvp_target_name_fresh rest kn.
   have ne : kn <> tg by (intros e; exact (mvp_target_name_neq rest kn (eq_sym e))).
   have hbodies := mvp_born_final_bodies_u (guard_transport_all := NestedInductiveRenamingTyping.structural_guard_rename_stable) (gcc := structural_guard_checker_correct) (pst := pst) (hpxs := hpxs)
-    sb Σ0 kn tg md md0 (hup := hup) wfr acc hud fkn ftg ne onI hud0 onI0 hpa hok hx.
+    sb Σ0 kn tg md md0 (hup := hup) (cumulative := cumulative) wfr acc hud fkn ftg ne onI hud0 onI0 hpa hok hx.
   exact (nested_target_step_born_final orc sb Lf univs retro rest kn md wfr acc hud fkn onI hpa ho hok hbodies).
 Qed.
 
@@ -184,7 +184,7 @@ Theorem mvp_born_final_bodies_u2 {gc : GuardChecker} {pc : PositivityCriterion} 
   {guard_transport_all : forall F source target,
     PCUICInductiveRenaming.rename_inductives_agree F source target ->
     NestedInductiveRenamingTyping.guard_rename_stable F source target} {hpxs : mvp_px_sound hxf} (sb : bool) (Σ0 : global_env) kn target md md0
-  {hup : mvp_up_sound (global_constraints Σ0)} :
+  {hup : mvp_up_sound (global_constraints Σ0)} {cumulative : use_cumulativity = true} :
   let Lf := fun T => mvp_tab_levels_e Σ0.(declarations) md0 md T in
   wf (positivity_criterion := pcuic_positivity_criterion) Σ0 -> accepts_production_positivity pc ->
   on_udecl Σ0.(universes) md.(ind_universes) ->
@@ -205,13 +205,13 @@ Proof.
   move: hx; rw /mvp_born_final_extrab2 /mvp_born_final_extrab2_at.
   move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP
     [hsrc hblk] hidx] hord] hsorts] hccl] hcaps] hdeps] hokk] hcps0b] hkeys] htyall].
-  exact (mvp_born_final_bodies_of_u2 (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf (hup := hup) wfp acc hud fkn ftg ne onI
+  exact (mvp_born_final_bodies_of_u2 (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf (hup := hup) (cumulative := cumulative) wfp acc hud fkn ftg ne onI
     hsrc hblk hpa hidx hue hok (hpxs := hpxs) (wd := true) hord hsorts hccl hcaps hdeps hokk hcps0b hic hkeys htyall).
 Qed.
 
 (** The born step with no undischarged premise (one oracle). *)
 Theorem nested_target_step_born_final_u2 {pc : PositivityCriterion} {pst : PositivityStable}
-  {hpxs : mvp_px_sound hxf} (sb : bool) univs retro rest kn md md0 {hup : mvp_up_sound univs.2} :
+  {hpxs : mvp_px_sound hxf} (sb : bool) univs retro rest kn md md0 {hup : mvp_up_sound univs.2} {cumulative : use_cumulativity = true} :
   let Σ0 := mk_global_env univs rest retro in
   let tg := mvp_target_name rest kn in
   let b := mvp_bshare_bixk_n3 sb rest kn tg md in
@@ -237,7 +237,7 @@ Proof.
   have ftg : fresh_global tg rest := mvp_target_name_fresh rest kn.
   have ne : kn <> tg by (intros e; exact (mvp_target_name_neq rest kn (eq_sym e))).
   have hbodies := mvp_born_final_bodies_u2 (guard_transport_all := NestedInductiveRenamingTyping.structural_guard_rename_stable) (gcc := structural_guard_checker_correct) (pst := pst) (hpxs := hpxs)
-    sb Σ0 kn tg md md0 (hup := hup) wfr acc hud fkn ftg ne onI hud0 onI0 hpa hok hx hic.
+    sb Σ0 kn tg md md0 (hup := hup) (cumulative := cumulative) wfr acc hud fkn ftg ne onI hud0 onI0 hpa hok hx hic.
   exact (nested_target_step_born_final orc sb Lf univs retro rest kn md wfr acc hud fkn onI hpa ho hok hbodies).
 Qed.
 

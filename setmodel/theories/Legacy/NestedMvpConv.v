@@ -914,7 +914,8 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
 Context (Σ : global_env_ext) (wfΣ : wf Σ)
   (hlk : forall k, lk k = lookup_env Σ.1 k)
   (hoki : forall ud u, oki ud u -> forallb (wf_universeb Σ) u -> consistent_instance_ext Σ ud u)
-  {hup : mvp_up_sound (global_constraints Σ.1)}.
+  {hup : mvp_up_sound (global_constraints Σ.1)}
+  {cumulative : use_cumulativity = true}.
 
 Lemma mvp_delta_head_sound Γ Ty T T' : mvp_delta_head Ty T = Some T' -> wf_local Σ Γ -> wf_universes Σ T ->
   convSpec0 typing Σ Γ T T' Ty × wf_universes Σ T'.
@@ -948,7 +949,7 @@ Lemma mvp_conv_sub_sound Γ tr ty a a'
 Proof.
   destruct (a == a') eqn:e.
   - apply eqb_eq in e. subst a'. intros hc hw hu _. apply conv_Refl.
-    exact (mvp_check_app_sound lk oki Σ hlk hoki Γ a ty hc hw hu).
+    exact (mvp_check_app_sound lk oki Σ hlk hoki cumulative Γ a ty hc hw hu).
   - intros hc hw hu hu'. destruct (IH Γ ty a a' hc hw hu hu') as [e'|c]; [|exact c].
     subst a'. rw eqb_refl in e. discriminate.
 Qed.
@@ -1008,7 +1009,7 @@ Proof.
     subst na' sA' sB'.
     cbn in hu, hu'. move/and5P: hu => [husA husB huA huB /andP [huf hua]].
     move/and5P: hu' => [_ _ huA' huB' /andP [huf' hua']].
-    have tA : Σ ;;; Γ |- A : tSort sA := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) Γ A _ hcA hw huA.
+    have tA : Σ ;;; Γ |- A : tSort sA := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) cumulative Γ A _ hcA hw huA.
     have lA : lift_typing typing Σ Γ (j_vass_s na A sA).
     { split; [exact tt|]. exists sA. split; [exact tA|]. constructor. split; [reflexivity|exact er]. }
     have hw' : wf_local Σ (Γ ,, vass na sA A) by (apply All_local_env_snoc; [exact hw|exact lA]).
@@ -1082,14 +1083,14 @@ Lemma mvp_up_lower Γ t T : forall S, Σ ;;; Γ |- T : S -> Σ ;;; Γ |- t : T -
 Proof.
   induction T; intros S hT ht; try exact ht.
   cbn. destruct (inversion_tUp hT) as [hA [hs' hle]].
-  exact (IHT _ hA (type_Lower _ _ _ _ _ _ ht hA hs' hle)).
+  exact (IHT _ hA (type_Lower _ _ _ _ _ _ (typing_tUp_cumulative hT) ht hA hs' hle)).
 Qed.
 
 Lemma mvp_up_raise Γ t B : forall S, Σ ;;; Γ |- B : S -> Σ ;;; Γ |- t : mvp_up_strip B -> Σ ;;; Γ |- t : B.
 Proof.
   induction B; intros S hB ht; try exact ht.
   cbn in ht. destruct (inversion_tUp hB) as [hA [hs' hle]].
-  exact (type_Raise _ _ _ _ _ _ (IHB _ hA ht) hA hs' hle).
+  exact (type_Raise _ _ _ _ _ _ (typing_tUp_cumulative hB) (IHB _ hA ht) hA hs' hle).
 Qed.
 
 Lemma mvp_cv_lift_sound : mvp_cv_sound mvp_cv_lift.
@@ -1101,7 +1102,7 @@ Proof.
   destruct (mvp_isup T) eqn:eT.
   - destruct (mvp_infer_app lk oki Γ T) as [S|] eqn:hT; [|discriminate].
     pose proof (proj2 (andb_prop _ _ (typing_wf_universes wfΣ t0))) as hu0.
-    have tT : Σ ;;; Γ |- T : S := mvp_infer_app_sound lk oki Σ hlk hoki (hup := hup) T Γ _ hT hw hu0.
+    have tT : Σ ;;; Γ |- T : S := mvp_infer_app_sound lk oki Σ hlk hoki (hup := hup) cumulative T Γ _ hT hw hu0.
     exact (mvp_up_lower Γ t T _ tT t0).
   - have e : mvp_up_strip T = T by (destruct T; try reflexivity; discriminate).
     rw e. exact t0.
@@ -1129,7 +1130,7 @@ Proof.
   intros Γ s T B. rw /mvp_cv_alpha.
   move=> /andP [/andP [_ he] hT] hw t t0 tB.
   pose proof (proj2 (andb_prop _ _ (typing_wf_universes wfΣ t0))) as hu0.
-  have tT : Σ ;;; Γ |- T : tSort s := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) Γ T _ hT hw hu0.
+  have tT : Σ ;;; Γ |- T : tSort s := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) cumulative Γ T _ hT hw hu0.
   refine (type_Conv _ _ _ _ _ _ t0 tB _).
   exact (PCUICAlphaCase.alpha_convSpec0_closed (wfΣ := wfΣ) tT tB (mvp_alpha_eq T B he)).
 Qed.
@@ -1170,7 +1171,7 @@ Proof.
   have hub : wf_universes Σ xbd.
   { cbn in hu. move/and5P: hu => [_ _ _ _ /andP [huf _]].
     cbn in huf. move/and5P: huf => [_ _ _ _ hub]. exact hub. }
-  have tb := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) _ xbd xBc hb hw' hub.
+  have tb := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) cumulative _ xbd xBc hb hw' hub.
   refine (type_Conv _ _ _ _ _ _ t0 tB _). rw -e2.
   apply conv_Sym. exact (conv_beta _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hj hBc tb ha hf).
 Qed.
@@ -1197,7 +1198,7 @@ Proof.
   apply eqb_eq in en. apply eqb_eq in esA. apply eqb_eq in esB. apply eqb_eq in eA. apply eqb_eq in eB.
   apply eqb_eq in eT. subst na' sA' sB' A' B'0.
   cbn in hu. move/and5P: hu => [husA husB huA huB /andP [huf hua]].
-  have ta : Σ ;;; Γ |- a : A := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) Γ a A ha hw hua.
+  have ta : Σ ;;; Γ |- a : A := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) cumulative Γ a A ha hw hua.
   (* the constant and its body at the annotated product *)
   move: hd. cbn [mvp_delta_head].
   destruct (lk c) as [[cb|]|] eqn:hl; try discriminate.
@@ -1243,7 +1244,7 @@ Proof.
     constructor.
     + destruct (a == a') eqn:e.
       * apply eqb_eq in e. subst a'. apply conv_Refl.
-        exact (mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) Γ a ty hc hw hu).
+        exact (mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) cumulative Γ a ty hc hw hu).
       * destruct (ha Γ ty a' hc hw hu hu') as [e'|c]; [|exact c].
         subst a'. rw eqb_refl in e. discriminate.
     + exact (IH _ _ hr hus hus').
@@ -1273,12 +1274,12 @@ Proof.
     apply eqb_eq in er. apply eqb_eq in es1. apply eqb_eq in es2. apply eqb_eq in eA. apply eqb_eq in eB.
     apply eqb_eq in erel. subst s1' s2' A' Bc'.
     cbn in hu, hb1. move/and5P: hu => [hus1 hus2 huA huB hut]. move/and5P: hb1 => [_ _ _ _ hut'].
-    have tA : Σ ;;; Γ |- T1 : tSort sA := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) Γ T1 _ hcA hw huA.
+    have tA : Σ ;;; Γ |- T1 : tSort sA := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) cumulative Γ T1 _ hcA hw huA.
     have lA : lift_typing typing Σ Γ (j_vass_s n T1 sA).
     { split; [exact tt|]. exists sA. split; [exact tA|]. constructor. split; [reflexivity|exact erel]. }
     have hw' : wf_local Σ (Γ ,, vass n sA T1) by (apply All_local_env_snoc; [exact hw|exact lA]).
     have tB : Σ ;;; Γ ,, vass n sA T1 |- T2 : tSort sB
-      := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) _ T2 _ hcB hw' huB.
+      := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) cumulative _ T2 _ hcB hw' huB.
     destruct (IHT3 _ _ _ hx hw' hut hut') as [e|ct]; [subst t'; rw eqb_refl in hne; discriminate|].
     have cl : convSpec0 typing Σ Γ (tLambda n sA sB T1 T2 T3) (tLambda na' sA sB T1 T2 t') (tProd n sA sB T1 T2).
     { refine (conv_Lambda typing Σ Γ n na' T1 T1 T2 T2 sA sA sB sB T3 t' er _ _ _ _ lA
@@ -1296,7 +1297,7 @@ Proof.
     { split; [exact tt|]. exists sA. split; [exact tA|]. constructor. split; [reflexivity|]. rw er0. exact erel. }
     have hw0 : wf_local Σ (Γ ,, vass na0 sA T1) by (apply All_local_env_snoc; [exact hw|exact lA0]).
     have tB0 : Σ ;;; Γ ,, vass na0 sA T1 |- T2 : tSort sB
-      := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) _ T2 _ hcB0 hw0 huB.
+      := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) cumulative _ T2 _ hcB0 hw0 huB.
     pose proof (type_Prod _ _ _ _ _ _ _ lA0 tB0) as tTy.
     have cP : convSpec0 typing Σ Γ (tProd n sA sB T1 T2) (tProd na0 sA sB T1 T2) (tSort (Sort.sort_of_product sA sB)).
     { refine (conv_Prod typing Σ Γ n na0 T1 T1 T2 T2 sA sA sB sB _ _ _ _ _ lA
@@ -1328,9 +1329,9 @@ Proof.
     apply eqb_eq in e_0. apply eqb_eq in e_1. apply eqb_eq in e_2. apply eqb_eq in e_3. apply eqb_eq in eT.
     subst s0 s0' s3 A'.
     cbn in hu, hb1. move/andP: hu => [/andP [hs hs'] huA]. move/andP: hb1 => [/andP [hs1 _] _].
-    have tA : Σ ;;; Γ |- T : tSort s := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) Γ T _ hcA hw huA.
+    have tA : Σ ;;; Γ |- T : tSort s := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) cumulative Γ T _ hcA hw huA.
     right. rw -eT. refine (conv_Sym typing Σ Γ _ _ _ _).
-    refine (conv_up_up typing Σ Γ T s s1 s' tA _ _ (mvp_up_sound_ext Σ hup _ _ hu1) (mvp_up_sound_ext Σ hup _ _ hu2)).
+    refine (conv_up_up typing Σ Γ T s s1 s' cumulative tA _ _ (mvp_up_sound_ext Σ hup _ _ hu1) (mvp_up_sound_ext Σ hup _ _ hu2)).
     + now apply/wf_sort_reflect.
     + now apply/wf_sort_reflect.
 Qed.
@@ -1374,15 +1375,15 @@ Proof.
   have decl : declared_inductive Σ i mdecl idecl.
   { split; [apply lookup_global_Some_if_In; have e := hlk (inductive_mind i); rw /lookup_env in e; rw -e; exact hl|exact hbd]. }
   pose proof (proj2 (andb_prop _ _ (typing_wf_universes wfΣ t0))) as hu0.
-  have tT := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) Γ _ _ hc hw hu0.
+  have tT := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) cumulative Γ _ _ hc hw hu0.
   destruct (PCUICAlphaAdmissible.inversion_tInd tT) as [m1 [i1 [_ [hd1 [hc1 hinst1]]]]].
   destruct (PCUICGlobalEnv.declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) hd1) (declared_inductive_to_gen (wfΣ := wfΣ) decl)) as [<- <-].
   destruct (PCUICAlphaAdmissible.inversion_tInd tB) as [m2 [i2 [_ [hd2 [hc2 hinst2]]]]].
   destruct (PCUICGlobalEnv.declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) hd2) (declared_inductive_to_gen (wfΣ := wfΣ) decl)) as [<- <-].
   pose proof (typing_wf_sort wfΣ tB) as hws.
   pose proof (mvp_up_sound_ext Σ hup _ _ hup1) as hle.
-  refine (type_Conv _ _ _ _ _ _ (type_Raise _ _ _ _ _ _ t0 tT hws hle) tB _).
-  refine (conv_up_Ind typing Σ Γ i u u' args args' mdecl idecl v _ hw decl ev hmov hc1 hc2
+  refine (type_Conv _ _ _ _ _ _ (type_Raise _ _ _ _ _ _ cumulative t0 tT hws hle) tB _).
+  refine (conv_up_Ind typing Σ Γ i u u' args args' mdecl idecl v _ cumulative hw decl ev hmov hc1 hc2
     (mvp_varb_sound v u u' hv) hinst1 hinst2 (mvp_up_shapeb_sound args args' hsh) hws hle _).
   reflexivity.
 Qed.
@@ -1406,12 +1407,12 @@ Proof.
   destruct mvp_infer_app as [[]|] eqn:hT; try discriminate.
   move=> /andP [hc hr] hw /andP [hut huts] /andP [huT huΔ].
   lazymatch type of hT with _ = Some (tSort ?s') => set (s0 := s') in * end.
-  have tT : Σ ;;; Γ |- T : tSort s0 := mvp_infer_app_sound lk oki Σ hlk hoki (hup := hup) T Γ _ hT hw huT.
+  have tT : Σ ;;; Γ |- T : tSort s0 := mvp_infer_app_sound lk oki Σ hlk hoki (hup := hup) cumulative T Γ _ hT hw huT.
   have tt' : Σ ;;; Γ |- t : T.
   { destruct (mvp_check_app lk oki Γ t T) eqn:hca;
-      [exact (mvp_check_app_sound lk oki Σ hlk hoki Γ t T hca hw hut)|].
+      [exact (mvp_check_app_sound lk oki Σ hlk hoki cumulative Γ t T hca hw hut)|].
     move: hc. rw /= /mvp_check_cv. destruct (mvp_infer_app lk oki Γ t) as [T0|] eqn:ht; [|discriminate].
-    intros hc. have t0 := mvp_infer_app_sound lk oki Σ hlk hoki (hup := hup) t Γ _ ht hw hut.
+    intros hc. have t0 := mvp_infer_app_sound lk oki Σ hlk hoki (hup := hup) cumulative t Γ _ ht hw hut.
     exact (hcv Γ s0 T0 T hc hw t t0 tT). }
   constructor.
   - split; [exact tt'|]. exists s0. split; [exact tT|]. constructor. now split.
@@ -1564,7 +1565,7 @@ Proof.
     destruct (mvp_infer_cv cv Γ t) as [TA|] eqn:hA; [|discriminate].
     destruct (TA == tSort s) eqn:e1; [|discriminate]. apply eqb_eq in e1. subst TA.
     destruct (mvp_upb s s') eqn:e2; [|discriminate]. cbn in hi. injection hi as <-.
-    apply type_Up; [exact (IHt _ _ hA hw huA)|now apply/wf_sort_reflect|].
+    apply type_Up; [exact cumulative|exact (IHt _ _ hA hw huA)|now apply/wf_sort_reflect|].
     exact (mvp_up_sound_ext Σ hup _ _ e2).
   - (* run 23: the arity lift, by [type_UpA] *)
     cbn in hu. move/andP: hu => [/andP [huT hs'] huf].
@@ -1578,7 +1579,7 @@ Proof.
     destruct (mvp_upb sc s') eqn:e2; [|discriminate]. cbn in hi. injection hi as <-.
     have hws : wf_sort Σ s' by apply/wf_sort_reflect.
     pose proof (IHt1 _ _ hT hw huT) as hTT.
-    refine (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (IHt2 _ _ hf hw huf) hTT hc er hws (mvp_up_sound_ext Σ hup _ _ e2) _).
+    refine (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ cumulative (IHt2 _ _ hf hw huf) hTT hc er hws (mvp_up_sound_ext Σ hup _ _ e2) _).
     refine (mvp_arity_up_typed Σ s' _ _ _ hTT _ hws). cbn. by rw hc.
 Qed.
 

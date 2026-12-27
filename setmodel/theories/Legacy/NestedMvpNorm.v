@@ -489,7 +489,7 @@ Proof.
         move/andP => [eA hm]. apply eqb_eq in eA. subst A.
         destruct (hp _ hm) as [T hT].
         destruct (inversion_tUp hT) as [hA [hs' hle]].
-        exact (type_Raise _ _ _ _ _ _ hi hA hs' hle).
+        exact (type_Raise _ _ _ _ _ _ (typing_tUp_cumulative hT) hi hA hs' hle).
     + have e1 : subst_telescope (i :: ao) 0 Δo = subst_telescope [i] 0 (subst_telescope ao 1 Δo)
         := subst_app_telescope [_] ao 0 Δo.
       have e2 : subst_telescope (i :: an) 0 Δn = subst_telescope [i] 0 (subst_telescope an 1 Δn)
@@ -586,6 +586,7 @@ Proof.
   move/andP: hc => [he hcB]. apply eqb_eq in he. cbn in he. injection he as -> -> -> -> ->.
   destruct (arity_concl B') as [s|] eqn:hcs; [|discriminate].
   destruct (PCUICAlphaAdmissible.inversion_tApp ht) as [hj [hB [hf ha]]].
+  pose proof (typing_tUpA_cumulative hf) as cumulative.
   pose proof (typing_tUpA_relevant hf) as hrel. cbn in hrel. move/andP: hrel => [_ hrel].
   destruct (PCUICAlphaAdmissible.inversion_tUpA hf) as [na0 [sA0 [sB0 [A0 [B0 [s0 [sT [sU [eT [hf0 [hT [hc0 [hws [hle hU]]]]]]]]]]]]]].
   injection eT as <- <- <- <- <-. rw hcs in hc0. injection hc0 as <-.
@@ -594,14 +595,14 @@ Proof.
   pose proof (PCUICSubstitution.substitution0 hB ha) as hBa.
   have hred : Σ ;;; Γ |- up_at (B' {0 := a}) s' (tApp na' sA' sB' A' B' f a) : (arity_up B' s') {0 := a}.
   { destruct B' as [| | |s1| |n2 sA2 sB2 A2 B2| | | | | | | | | | | | | | ]; cbn in hcs; try discriminate.
-    - injection hcs as ->. cbn. exact (type_Up _ _ _ _ _ hx hws hle).
+    - injection hcs as ->. cbn. exact (type_Up _ _ _ _ _ cumulative hx hws hle).
     - rw /subst1 in hBa |- *. rw (mvp_arity_up_subst [a] (tProd n2 sA2 sB2 A2 B2) s' 0 s hcs) in hBa |- *.
       pose proof (PCUICSubstitution.substitution0 hB' ha) as hBa'.
       cbn [subst] in hx, hBa, hBa' |- *. cbn [up_at].
-      refine (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hx hBa' (mvp_arity_concl_subst _ _ _ _ hcs) _ hws hle hBa).
+      refine (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ cumulative hx hBa' (mvp_arity_concl_subst _ _ _ _ hcs) _ hws hle hBa).
       cbn [arity_relevant]. cbn in hrel. move/andP: hrel => [h1 h2]. by rw h1 (mvp_arity_relevant_subst _ _ _ h2). }
   pose proof (conv_upA_beta typing Σ Γ na' sA' (arity_up_sort B' s') A' (arity_up B' s') na' sA' sB' A' B' s s' f a
-    hj hB ha hcs hf hred) as cc.
+    cumulative hj hB ha hcs hf hred) as cc.
   exact (PCUICNormalSound.conversion_retype wfΣ cc ht).
 Qed.
 
@@ -617,7 +618,7 @@ Proof.
   - pose proof (typing_tUpA_relevant ht) as hrel.
     destruct (PCUICAlphaAdmissible.inversion_tUpA ht) as [na0 [sA0 [sB0 [A0 [B0 [s0 [sT [sU [eT [hf0 [hT [hc0 [hws [hle hU]]]]]]]]]]]]]].
     subst T. split; [|exists sU; exact hU].
-    exact (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hf0 hT hc0 hrel hws hle hU).
+    exact (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (typing_tUpA_cumulative ht) hf0 hT hc0 hrel hws hle hU).
 Qed.
 
 (** η is a typed conversion at every type of the node
@@ -695,7 +696,7 @@ Proof.
     destruct (inversion_tUp ht) as [hA [hs' hle]].
     refine (PCUICAlphaAdmissible.conv_retarget _ ht).
     pose proof (hs := typing_wf_sort wfΣ hA).
-    refine (conv_Up typing Σ Γ A A' s s' s s' hs hs' hs hs' _ _ hle hle (IH _ _ _ _ hA hA')); reflexivity.
+    refine (conv_Up typing Σ Γ A A' s s' s s' (typing_tUp_cumulative ht) hs hs' hs hs' _ _ hle hle (IH _ _ _ _ hA hA')); reflexivity.
   - destruct t as [| | | | | |na s s2 A B b| | | | | | | | | | | | | ]; try discriminate.
     destruct (mvp_nred c b) as [b'|] eqn:hb'; [|discriminate]. cbn. intros [= <-].
     destruct (PCUICAlphaAdmissible.inversion_tLambda ht) as [hj [hB hb]].

@@ -79,7 +79,7 @@ Lemma direct_unguarded_environment_correct {cf : checker_flags}
     (injectivity : forall Σ : global_env_ext, wf Σ -> ∥ DeepTypeCtorInjStatement Σ ∥)
     (normalization : forall Σ : global_env_ext, wf Σ -> ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
     (comparison : forall Σ : global_env_ext, wf Σ -> ∥ DeclarativeComparisonInjectivity Σ ∥) raw :
-  exists result, direct_kernel_environment use_sprop direct_unguarded_guard raw ↦ result /\
+  exists result, direct_kernel_environment_with_flags cf direct_unguarded_guard raw ↦ result /\
     match result with
     | None => True
     | Some checked => ∥ ∑ Σ, wf Σ * (trans_global_env Σ = Some checked) * retroknowledge_wellformed_env Σ ∥

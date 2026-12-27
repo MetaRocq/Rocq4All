@@ -48,7 +48,8 @@ Context (sb : bool)
   (ft2f : global_declarations -> kername -> kername -> mutual_inductive_body -> mvp_ftab2).
 Context (univs : ContextSet.t) (retro : Retroknowledge.t)
   (rest : global_declarations) (kn : kername) (X : mutual_inductive_body) (caps : nat -> nat).
-Context {hup : NestedMvpInfer.mvp_up_sound univs.2}.
+Context {hup : NestedMvpInfer.mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true}.
 Let tg := mvp_target_name rest kn.
 Let md := mvp_np_md X.
 Let B := mvp_kkbx_bshare (orc := orc) sb ftf ft2f rest kn md.
@@ -72,7 +73,7 @@ Lemma born_hk_xok ue (hue : mvp_ue_ok ue (global_levels univs)) :
   interp g' (subst_instance_valuation [] v) γ x ∈ interp g' (subst_instance_valuation [] v) γ A.
 Proof.
   intros g0 m0 m g' φ v valid k D Y γ x A hD h.
-  exact (TauSource.tau_xokw_mem_mt (ft := ftf rest kn tg md) (hxf := hxf) univs retro rest kn tg md g0 _ caps (hup := hup)
+  exact (TauSource.tau_xokw_mem_mt (cumulative := cumulative) (ft := ftf rest kn tg md) (hxf := hxf) univs retro rest kn tg md g0 _ caps (hup := hup)
     mt m wfr m0 ftg φ v valid ue hue [] D Y γ x A hD h).
 Qed.
 
@@ -91,13 +92,13 @@ Proof.
   intros g0 m0 m g' φ v valid k D Y γ x A hD.
   refine (born_xokc_mem Σt hup _ m φ v valid ue hue rest _ g' _ D Y γ x A hD
     (fun x0 A0 => born_hk_xok ue hue g0 m0 m φ v valid k D Y γ x0 A0 hD)
-    (fun ea => TauSource.tau_xoku_mem_mt (ft := ftf rest kn tg md) (hxf := hxf) univs retro rest kn tg md g0 _ caps (hup := hup)
+    (fun ea => TauSource.tau_xoku_mem_mt (cumulative := cumulative) (ft := ftf rest kn tg md) (hxf := hxf) univs retro rest kn tg md g0 _ caps (hup := hup)
       mt m wfr m0 ftg φ v valid ue hue [] D γ x A (hD ea))
-    (fun ea => TauSource.tau_xokus_mem_mt (ft := ftf rest kn tg md) (hxf := hxf) univs retro rest kn tg md g0 _ caps (hup := hup)
+    (fun ea => TauSource.tau_xokus_mem_mt (cumulative := cumulative) (ft := ftf rest kn tg md) (hxf := hxf) univs retro rest kn tg md g0 _ caps (hup := hup)
       mt m wfr m0 ftg φ v valid ue hue [] D γ x A (hD ea))
-    (fun ea => TauSource.tau_xokps_mem_mt (ft := ftf rest kn tg md) (hxf := hxf) univs retro rest kn tg md g0 _ caps (hup := hup)
+    (fun ea => TauSource.tau_xokps_mem_mt (cumulative := cumulative) (ft := ftf rest kn tg md) (hxf := hxf) univs retro rest kn tg md g0 _ caps (hup := hup)
       mt m wfr m0 ftg φ v valid ue hue [] D γ x A (hD ea))
-    (fun ea => TauSource.tau_xokcl_mem_mt (ft := ftf rest kn tg md) (hxf := hxf) (hpxs := hpxs) univs retro rest kn tg md g0 _ caps (hup := hup)
+    (fun ea => TauSource.tau_xokcl_mem_mt (cumulative := cumulative) (ft := ftf rest kn tg md) (hxf := hxf) (hpxs := hpxs) univs retro rest kn tg md g0 _ caps (hup := hup)
       mt m wfr m0 ftg φ v valid ue hue [] D γ x A (hD ea))).
   - intros kd hkd. right. exact hkd.
   - intros Ii u w l hs. cbn [g' tau_target_genv_at g_ind].
@@ -309,7 +310,7 @@ Definition born_kbx_tau_orcxk (Tf : mvp_btab) kpm hkpm no hno xo hxo md' hX hpre
   (hkf : born_kfactsb Tf = true) (hkc : born_kcapsb Tf = true) hokb Pk hk_pnb hk_pm hk_args
   md1 hu hrest hud hon hnc hz ne mono' hnov' cl1 clA cl1' clo g0 m0 m :=
   let hkf' := hkf in
-  @born_kbx_tau_t orc hxf cf sb ftf ft2f univs retro rest kn md' X caps hup hX hpre Tf hok wfr fkn
+  @born_kbx_tau_t orc hxf cf sb ftf ft2f univs retro rest kn md' X caps hup cumulative hX hpre Tf hok wfr fkn
     sht mono nopi ci fok bnd idx pnoc gnoc cls clt nop udecl hnov hsort src_asm bnone bnoc hw0
     blk wd hold hcok hccl hdeps hd1
     (born_hcu Tf (born_kfactsb_cu _ hkf'))
@@ -327,7 +328,7 @@ Definition born_kbx_tau_orcxkg (Tf : mvp_btab) kpm hkpm no hno xo hxo md' hX hpr
   (hkf : born_kfactsb Tf = true) (hkc : born_kcapsb Tf = true) hokb Pk hk_pnb hk_pm hk_args
   md1 hu hrest hud hon hnc hz ne mono' hnov' cl1 clA cl1' clo g0 m0 m :=
   let hkf' := hkf in
-  @born_kbx_tau_tg orc hxf cf sb ftf ft2f univs retro rest kn md' X caps hup hX hpre Tf hok wfr fkn
+  @born_kbx_tau_tg orc hxf cf sb ftf ft2f univs retro rest kn md' X caps hup cumulative hX hpre Tf hok wfr fkn
     sht mono nopi ci fok bnd idx pnoc gnoc cls clt nop udecl hnov hsort src_asm bnone bnoc hw0
     blk wd hold hcok hccl hdeps hd1
     (born_hcu Tf (born_kfactsb_cu _ hkf'))

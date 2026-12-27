@@ -58,6 +58,13 @@ Definition infer_template_backend_conversion declarations universes
     infer_template_backend_conversion_reference declarations universes Γ t u
   else @native_opaque_conversion declarations universes backend Γ t u.
 
+(** Non-cumulative type-code comparison can use the typed reader directly. *)
+Definition infer_template_backend_types_conversion declarations universes
+    `{backend : template_split_driver declarations universes} Γ X Y : partial (option bool) :=
+  if universes.(template_use_cumulativity)
+  then infer_template_backend_conversion declarations universes Γ X Y
+  else template_types_conv (template_backend_run declarations universes) Γ X Y.
+
 (** Cumulativity probes conversion before exposing heads at every recursive
     call. Domain and terminal comparisons use the production comparator. *)
 Definition direct_cumul_run declarations universes
@@ -66,7 +73,7 @@ Definition direct_cumul_run declarations universes
   match q as q0 return partial (template_split_response q0) with
   | split_local request => template_backend_run declarations universes (split_local request)
   | split_compare Γ _ _ _ _ _ t u =>
-      infer_template_backend_conversion declarations universes Γ t u
+      infer_template_backend_types_conversion declarations universes Γ t u
   | split_neutral Γ Δ t u =>
       template_backend_run declarations universes (split_neutral Γ Δ t u)
   end.
@@ -90,7 +97,7 @@ Context (heads : forall Γ A s, typing Σ Γ A (tSort s) ->
       TypingCertificates.whnf Σ Γ H ∥).
 Context (types : forall Γ X Y a b,
  typing Σ Γ X (tSort a) -> typing Σ Γ Y (tSort b) ->
- exists answer, @infer_template_backend_conversion declarations (template_universes Σ) backend
+ exists answer, @infer_template_backend_types_conversion declarations (template_universes Σ) backend
    (trans_local Γ) (trans X) (trans Y) ↦ Some answer /\
    (answer = true <-> ∥ PCUICConversionChain.Chain Σ Γ X Y ∥)).
 Import PCUICConversionChain PCUICErasureNormalDeterminism PCUICRaiseJoin PCUICChainCollapse.
@@ -127,7 +134,7 @@ Proof.
  unfold direct_backend_cumul.
  destruct (eqb_template_term (trans X) (trans A)).
  - intros. exists cumul_conv. apply hasdef_ret.
- - exact (template_cumul_certified_complete wfΣ hInj hNorm true
+ - exact (template_cumul_certified_complete wfΣ hInj hNorm hComparison true
    (@direct_cumul_run declarations (template_universes Σ) backend)
    direct_cumul_head direct_cumul_types Γ X A sX sA).
 Qed.
@@ -169,7 +176,7 @@ Proof.
    destruct (heads Γ0 A0 a typed) as [H [head_computed [[[hH converted] normal]]]].
    exists H. split; [exact head_computed|]. apply sq. now split.
  - intros Γ0 B0 A0 b a hb ha accepted.
-   change (@infer_template_backend_conversion declarations (template_universes Σ) backend
+   change (@infer_template_backend_types_conversion declarations (template_universes Σ) backend
      (trans_local Γ0) (trans B0) (trans A0) ↦ Some true) in accepted.
    destruct (types Γ0 B0 A0 b a hb ha) as [answer [result agrees]].
    apply agrees. destruct result as [d result], accepted as [_ accepts].
@@ -196,7 +203,7 @@ Class direct_conversion_contract {cf : checker_flags} {gc : GuardChecker} {pc : 
   direct_model_types_total : forall Γ X Y a b,
     typing Σ Γ X (tSort a) -> typing Σ Γ Y (tSort b) ->
     exists answer,
-      @infer_template_backend_conversion declarations (template_universes Σ) backend
+      @infer_template_backend_types_conversion declarations (template_universes Σ) backend
         (trans_local Γ) (trans X) (trans Y) ↦ Some answer /\
       (answer = true <-> ∥ PCUICConversionChain.Chain Σ Γ X Y ∥);
   (** The Cumul comparison of a declaration's top level check (note 63):
@@ -275,10 +282,18 @@ Proof.
     + apply sq. split; [split; [|exact converted]|exact normal].
       exact (conv_typing wfΣ _  _ _ _ converted).2. }
   assert (types : forall Γ X Y a b, typing Σ Γ X (tSort a) -> typing Σ Γ Y (tSort b) ->
-    exists answer, @infer_template_backend_conversion declarations (template_universes Σ) (template_completed_backend declarations (template_universes Σ))
+    exists answer, @infer_template_backend_types_conversion declarations (template_universes Σ) (template_completed_backend declarations (template_universes Σ))
       (trans_local Γ) (trans X) (trans Y) ↦ Some answer /\
       (answer = true <-> ∥ PCUICConversionChain.Chain Σ Γ X Y ∥)).
   { intros Γ X Y a b hX hY.
+    unfold infer_template_backend_types_conversion.
+    change (template_use_cumulativity (template_universes Σ)) with (@use_cumulativity cf).
+    destruct use_cumulativity eqn:mode.
+    2: { pose proof (infer_template_types_conversion_split_total wfΣ hInj hHeads hNorm hComparison
+           translated hX hY) as compared.
+         unfold infer_template_types_conversion_split, infer_template_types_conversion_with in compared.
+         change (template_use_cumulativity (template_universes Σ)) with (@use_cumulativity cf) in compared.
+         now rw mode in compared. }
     change (exists answer, native_opaque_conversion declarations (template_universes Σ)
        (trans_local Γ) (trans X) (trans Y) ↦ Some answer /\
        (answer = true <-> ∥ PCUICConversionChain.Chain Σ Γ X Y ∥)).
@@ -293,7 +308,7 @@ Proof.
     exact (UntypedNativeBytes.native_opaque_complete wfΣ hInj hHeads hNorm hComparison
       (completed_untyped_source wfΣ hInj hHeads hNorm hComparison declarations translated) Γ t u A s left right sorted).
   - exact types.
-  - exact (direct_cumul_complete wfΣ hInj hNorm declarations (template_completed_backend declarations (template_universes Σ)) heads types).
+  - exact (direct_cumul_complete wfΣ hInj hNorm hComparison declarations (template_completed_backend declarations (template_universes Σ)) heads types).
   - exact (direct_cumul_total wfΣ hInj hNorm declarations (template_completed_backend declarations (template_universes Σ)) heads types).
   - exact (direct_cumul_sound wfΣ hInj hHeads hNorm hComparison declarations (template_completed_backend declarations (template_universes Σ)) heads types).
   - intros Γ t u A s left right sorted.
@@ -321,10 +336,18 @@ Proof.
     + apply sq. split; [split; [|exact converted]|exact normal].
       exact (conv_typing wfΣ _  _ _ _ converted).2. }
   assert (types : forall Γ X Y a b, typing Σ Γ X (tSort a) -> typing Σ Γ Y (tSort b) ->
-    exists answer, @infer_template_backend_conversion (staged_completed_view ds) (template_universes Σ) (staged_split_backend ds (template_universes Σ))
+    exists answer, @infer_template_backend_types_conversion (staged_completed_view ds) (template_universes Σ) (staged_split_backend ds (template_universes Σ))
       (trans_local Γ) (trans X) (trans Y) ↦ Some answer /\
       (answer = true <-> ∥ PCUICConversionChain.Chain Σ Γ X Y ∥)).
   { intros Γ X Y a b hX hY.
+    unfold infer_template_backend_types_conversion.
+    change (template_use_cumulativity (template_universes Σ)) with (@use_cumulativity cf).
+    destruct use_cumulativity eqn:mode.
+    2: { pose proof (infer_template_conversion_staged_types wfΣ hInj hHeads hNorm hComparison
+           ds translated hX hY) as compared.
+         unfold infer_template_types_conversion_with in compared.
+         change (template_use_cumulativity (template_universes Σ)) with (@use_cumulativity cf) in compared.
+         now rw mode in compared. }
     exact (UntypedNativeBytes.native_opaque_types_complete wfΣ hInj hHeads hNorm hComparison
       (staged_untyped_source wfΣ hInj hHeads hNorm hComparison ds translated) Γ X Y a b hX hY). }
   constructor.
@@ -333,7 +356,7 @@ Proof.
     exact (UntypedNativeBytes.native_opaque_complete wfΣ hInj hHeads hNorm hComparison
       (staged_untyped_source wfΣ hInj hHeads hNorm hComparison ds translated) Γ t u A s left right sorted).
   - exact types.
-  - exact (direct_cumul_complete wfΣ hInj hNorm (staged_completed_view ds) (staged_split_backend ds (template_universes Σ)) heads types).
+  - exact (direct_cumul_complete wfΣ hInj hNorm hComparison (staged_completed_view ds) (staged_split_backend ds (template_universes Σ)) heads types).
   - exact (direct_cumul_total wfΣ hInj hNorm (staged_completed_view ds) (staged_split_backend ds (template_universes Σ)) heads types).
   - exact (direct_cumul_sound wfΣ hInj hHeads hNorm hComparison (staged_completed_view ds) (staged_split_backend ds (template_universes Σ)) heads types).
   - intros Γ t u A s left right sorted.

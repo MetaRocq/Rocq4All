@@ -76,6 +76,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
 Context (Σ : global_env_ext) (wfΣ : wf Σ) (lk : kername -> option global_decl)
   (hlk : forall k, lk k = lookup_env Σ.1 k) {orc : mvp_orc}
   {hup : mvp_up_sound (global_constraints Σ.1)}
+  {cumulative : use_cumulativity = true}
   (cv : context -> Sort.t -> term -> term -> bool) (hcv : mvp_cv_sound Σ cv)
   (wfu : term -> bool) (hwfu : forall t, wfu t -> wf_universes Σ t).
 
@@ -85,7 +86,7 @@ Let hoki ud u : mvp_poly_inst ud u -> forallb (wf_universeb Σ) u -> consistent_
   mvp_poly_inst_sound Σ ud u.
 
 Let inf_sound t Γ T : inf Γ t = Some T -> wf_local Σ Γ -> wf_universes Σ t -> Σ ;;; Γ |- t : T :=
-  mvp_infer_cv_sound lk mvp_poly_inst Σ wfΣ hlk hoki cv hcv t Γ T.
+  mvp_infer_cv_sound (cumulative := cumulative) lk mvp_poly_inst Σ wfΣ hlk hoki cv hcv t Γ T.
 
 Lemma mvp_k_tyb_sound Γ T s : mvp_k_tyb lk cv wfu Γ T s -> wf_local Σ Γ -> Σ ;;; Γ |- T : tSort s.
 Proof.
@@ -197,6 +198,7 @@ Let Σa := arities_env Σ kn md.
 Context (wfΣ : wf Σ) (lk0 lka : kername -> option global_decl)
   (hlk0 : forall k, lk0 k = lookup_env Σ.1 k) (hlka : forall k, lka k = lookup_env Σa.1 k)
   {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true}
   (cv0 cva : context -> Sort.t -> term -> term -> bool) (hcv0 : mvp_cv_sound Σ cv0)
   (wfu : term -> bool) (hwfu0 : forall t, wfu t -> wf_universes Σ t)
   (hwfua : forall t, wfu t -> wf_universes Σa t).
@@ -212,7 +214,7 @@ Qed.
 
 Lemma mvp_k_wflb0 Δ : mvp_k_wflb lk0 cv0 wfu [] Δ -> wf_local Σ Δ.
 Proof.
-  intros h. have hw := mvp_k_wflb_sound (hup := hupΣ) Σ wfΣ lk0 hlk0 cv0 hcv0 wfu hwfu0 [] Δ h localenv_nil.
+  intros h. have hw := mvp_k_wflb_sound (cumulative := cumulative) (hup := hupΣ) Σ wfΣ lk0 hlk0 cv0 hcv0 wfu hwfu0 [] Δ h localenv_nil.
   rw app_context_nil_l in hw. exact (hw _ _).
 Qed.
 
@@ -267,11 +269,11 @@ Proof.
   move=> /andP [/andP [/andP [/andP [/andP [/andP [ha hty] hw] hiw] htw] hci] hc].
   apply eqb_eq in ha, hty.
   have hwl : wf_local Σa (md.(ind_params) ,,, c.(cstr_args)).
-  { have h := mvp_k_wflb_sound (hup := hupa) Σa wfa lka hlka cva hcva wfu hwfua [] _ hw localenv_nil.
+  { have h := mvp_k_wflb_sound (cumulative := cumulative) (hup := hupa) Σa wfa lka hlka cva hcva wfu hwfua [] _ hw localenv_nil.
     rw app_context_nil_l in h. exact (h _ _). }
-  have hconc := mvp_k_tyb_sound (hup := hupa) Σa wfa lka hlka cva hcva wfu hwfua _ _ _ hc hwl.
+  have hconc := mvp_k_tyb_sound (cumulative := cumulative) (hup := hupa) Σa wfa lka hlka cva hcva wfu hwfua _ _ _ hc hwl.
   have hokia := @mvp_poly_inst_sound cf Σa.
-  have hci' := mvp_inst_check_cvi_sound lka mvp_poly_inst (hup := hupa) Σa wfa hlka hokia cva hcva _ _ _ hci hwl
+  have hci' := mvp_inst_check_cvi_sound (cumulative := cumulative) lka mvp_poly_inst (hup := hupa) Σa wfa hlka hokia cva hcva _ _ _ hci hwl
     (mvp_k_forallb_impl _ _ _ hwfua hiw) (mvp_k_forallb_impl _ _ _ (fun d => hwfua _) htw).
   constructor.
   - exact ha.

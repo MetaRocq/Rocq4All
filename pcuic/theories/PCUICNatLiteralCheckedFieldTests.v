@@ -24,6 +24,7 @@ Definition ncf_env :=
 
 Section Typing.
 Context {cf : checker_flags} {gc : GuardChecker}.
+Context (cumulative : use_cumulativity = true).
 
 Lemma ncf_self_sorted Γ : wf_local ncf_env Γ ->
  ncf_env ⨾ Γ ⊢ nr_Nat : tSort Sort.type1.
@@ -42,7 +43,9 @@ Example lifted_recursive_field_sorted :
  ncf_env ⨾ [] ⊢ ncf_field : tSort Sort.type1.
 Proof.
  unfold ncf_field. apply type_Up.
+ - exact cumulative.
  - apply type_Up.
+   + exact cumulative.
    + apply ncf_self_sorted. constructor.
    + apply wf_sort_type1.
    + apply leq_sort_refl.
@@ -83,12 +86,15 @@ Example zero_fills_lifted_recursive_field :
  ncf_env ⨾ [] ⊢ tConstruct (mkInd nr_nat 0) 0 [] [] : ncf_field.
 Proof.
  unfold ncf_field. apply type_Raise.
+ - exact cumulative.
  - apply type_Raise.
+   + exact cumulative.
    + exact ncf_zero_typed.
    + apply ncf_self_sorted. constructor.
    + apply wf_sort_type1.
    + apply leq_sort_refl.
  - apply type_Up.
+   + exact cumulative.
    + apply ncf_self_sorted. constructor.
    + apply wf_sort_type1.
    + apply leq_sort_refl.

@@ -37,8 +37,9 @@ Lemma rocq_append_reference univs retro raws previous kn raw answer :
   rocq_append univs retro kn raw previous ↦ answer ->
   checker (direct_prefix univs retro ((kn,raw)::raws)) ↦ answer.
 Proof.
-  unfold checker,run_template_nested_kernel_environment,nested_kernel_environment,
-   direct_global_environment. cbn [direct_prefix Ast.Env.universes Ast.Env.retroknowledge Ast.Env.declarations].
+  unfold checker, run_template_nested_kernel_environment, run_template_nested_kernel_environment_with_flags,
+    nested_kernel_environment_with_flags, direct_global_environment_with_flags.
+  cbn [direct_prefix Ast.Env.universes Ast.Env.retroknowledge Ast.Env.declarations].
   destruct (on_global_univs_dec univs) as [valid|invalid].
   - unfold direct_bind at 1. intro previous_run.
    apply hasdef_bind_inv in previous_run as [[prefix|] [first returned]].

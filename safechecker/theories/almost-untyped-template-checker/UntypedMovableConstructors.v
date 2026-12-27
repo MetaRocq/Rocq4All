@@ -101,7 +101,7 @@ Qed.
 
 (** Common result typing relates the movable parameters by a chain. The
     fields can then be compared in the telescope at the left parameters. *)
-Lemma movable_construct_arguments_complete bound
+Lemma movable_construct_arguments_complete (cumulative : use_cumulativity = true) bound
  (ih : forall child, task_size child < bound -> @task_progress cf gc pc pst Σ declarations backend engine child)
  Γ ind k u u' args args' md id cd v A n n'
  (declared : declared_constructor Σ (ind,k) md id cd)
@@ -146,7 +146,9 @@ Proof.
  unfold cstr_node_type in sortL, sortR. rw npars in sortL sortR.
  pose proof (nodes := PCUICConversionChain.chain_trans
    (typing_unique wfΣ Γ _ _ _ famL typedL) (typing_unique wfΣ Γ _ _ _ typedR famR)).
- destruct (EC.ind_nodes_goal wfΣ hNorm hInj (proj1 declared) variance sortL sortR nodes) as [_ goal0].
+ assert (type_variance : PCUICNormalSyntax.ind_type_variance ind md id = Some v).
+ { unfold PCUICNormalSyntax.ind_type_variance. now rewrite cumulative. }
+ destruct (EC.ind_nodes_goal wfΣ hNorm hInj (proj1 declared) type_variance sortL sortR nodes) as [_ goal0].
  unfold ind_declared_telescope, app_context in goal0. rw List.rev_app_distr in goal0.
  assert (lenL : #|firstn md.(ind_npars) args| = #|List.rev md.(ind_params)|).
  { rw countL List.length_rev -npars. exact lenP. }
@@ -163,7 +165,7 @@ Proof.
  destruct (All_app bounds0) as [boundsP boundsF].
  destruct (movable_arguments_walk wfΣ hInj hNorm hComparison bound Γ u u'
    (fun pre σ σ' d rest f g nf nA nf' nA' normalL normalR hm movable invariant lower =>
-     untyped_movable_entry wfΣ hInj hHeads hNorm hComparison bound ih
+     untyped_movable_entry wfΣ hInj hHeads hNorm hComparison cumulative bound ih
        Γ pre σ σ' u u' d rest f g nf nA nf' nA' hm movable invariant normalL normalR lower)
    _ [] [] [] _ _ np np' movP inv prefixL prefixR boundsP) as [b [runP yesP]].
  specialize (yesP (sq goalP)). subst b.

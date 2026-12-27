@@ -77,9 +77,9 @@ Proof.
   - cbn [incremental_extend_declarations] in extended.
    unfold direct_bind in extended.
    apply hasdef_bind_inv in extended as [[prefix|] [first rest]].
-   + cbn [app incremental_declarations direct_global_declarations].
+   + cbn [app incremental_declarations direct_global_declarations direct_global_declarations_with_flags].
      unfold direct_bind. eapply hasdef_bind; [exact (IH _ previous first)|exact rest].
-   + cbn [app incremental_declarations direct_global_declarations].
+   + cbn [app incremental_declarations direct_global_declarations direct_global_declarations_with_flags].
      unfold direct_bind. eapply hasdef_bind; [exact (IH _ previous first)|exact rest].
 Qed.
 
@@ -118,7 +118,7 @@ Proof.
        incremental_raw := delta ++ prefix.(incremental_raw);
        incremental_checked := checked; incremental_execution := _ |})).
      assert (empty : incremental_declarations retro [] ↦ Some []).
-     { cbn [incremental_declarations direct_global_declarations]. apply hasdef_ret. }
+     { cbn [incremental_declarations direct_global_declarations direct_global_declarations_with_flags]. apply hasdef_ret. }
      assert (all_checked : incremental_declarations retro
        ((delta ++ prefix.(incremental_raw)) ++ []) ↦ Some checked).
      { eapply incremental_extend_reference; [exact empty|exact run]. }
@@ -139,7 +139,8 @@ Theorem incremental_kernel_reference prefix :
   run_template_nested_kernel_environment sprop (incremental_raw_environment prefix) ↦
    Some (incremental_checked_environment prefix).
 Proof.
-  unfold run_template_nested_kernel_environment,nested_kernel_environment,direct_global_environment.
+  unfold run_template_nested_kernel_environment, run_template_nested_kernel_environment_with_flags,
+    nested_kernel_environment_with_flags, direct_global_environment_with_flags.
   cbn [incremental_raw_environment].
   destruct (on_global_univs_dec ContextSet.empty) as [valid|invalid].
   - unfold direct_bind. eapply hasdef_bind; [exact prefix.(incremental_execution)|apply hasdef_ret].

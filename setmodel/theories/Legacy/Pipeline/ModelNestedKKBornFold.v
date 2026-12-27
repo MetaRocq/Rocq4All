@@ -163,6 +163,7 @@ End KKBBornOk.
     ([mvp_kk_wf_kept_chk], whose proof does not use the fold). *)
 Section KeptChkG.
 Context {orc : mvp_orc} {cf : checker_flags}.
+Context {cumulative : use_cumulativity = true}.
 #[local] Instance mvp_kkb_pst : PositivityStable := PCUICWeakeningEnvTyp.comparison_positivity_stable.
 
 Lemma mvp_kk_wf_kept_chk_g univs retro (rest d' : global_declarations) (ρ : list (kername × kername)) kn md
@@ -182,15 +183,15 @@ Proof.
   clearbody md'. subst md'.
   have hupΣ : mvp_up_sound (global_constraints Σ0) := hup.
   have hlka := mvp_ext_lookup_spec (Σ0, (mvp_rename_mib (mvp_rho ρ') md).(ind_universes)) kn (mvp_rename_mib (mvp_rho ρ') md).
-  have wfa := @mvp_k_wfa _ _ structural_guard_checker_correct _ Σ0 kn (mvp_rename_mib (mvp_rho ρ') md) wfr _ _ (fun _ => eq_refl) hupΣ _ _
-    (mvp_k_cvp_sound (pst := mvp_kkb_pst) (gcc := structural_guard_checker_correct) (Σ0, (mvp_rename_mib (mvp_rho ρ') md).(ind_universes)) wfr _ (fun _ => eq_refl) (hup := hupΣ) _) _ (fun _ h => h) hk f hud
+  have wfa := @mvp_k_wfa _ _ structural_guard_checker_correct _ Σ0 kn (mvp_rename_mib (mvp_rho ρ') md) wfr _ _ (fun _ => eq_refl) hupΣ cumulative _ _
+    (mvp_k_cvp_sound (cumulative := cumulative) (pst := mvp_kkb_pst) (gcc := structural_guard_checker_correct) (Σ0, (mvp_rename_mib (mvp_rho ρ') md).(ind_universes)) wfr _ (fun _ => eq_refl) (hup := hupΣ) _) _ (fun _ h => h) hk f hud
     (eq_trans (mvp_rename_mib_sorts_uniform _ _) (onSortsUniform onS)).
   have hs : forall i b, nth_error (mvp_rename_mib (mvp_rho ρ') md).(ind_bodies) i = Some b -> mvp_k_sorts_ok Σ0 (mvp_rename_mib (mvp_rho ρ') md) b
     := fun i b hi => mvp_k_sorts_ok_of_source (mk_global_env univs rest retro, md.(ind_universes)) (Σ0, (mvp_rename_mib (mvp_rho ρ') md).(ind_universes)) kn md _ eq_refl onS i b hi
          (mvp_k_keptb_nsp (cf := cf) _ _ _ _ _ _ _ _ _ hk hi).
-  have onI := @mvp_k_on_inductive _ _ structural_guard_checker_correct _ Σ0 kn (mvp_rename_mib (mvp_rho ρ') md) wfr _ _ (fun _ => eq_refl) hlka hupΣ _ _
-    (mvp_k_cvp_sound (pst := mvp_kkb_pst) (gcc := structural_guard_checker_correct) (Σ0, (mvp_rename_mib (mvp_rho ρ') md).(ind_universes)) wfr _ (fun _ => eq_refl) (hup := hupΣ) _) _ (fun _ h => h) (fun _ h => h) wfa
-    (mvp_k_cvp_sound (pst := mvp_kkb_pst) (gcc := structural_guard_checker_correct) (arities_env (Σ0, (mvp_rename_mib (mvp_rho ρ') md).(ind_universes)) kn (mvp_rename_mib (mvp_rho ρ') md)) wfa _ hlka (hup := hupΣ) _) hk hs
+  have onI := @mvp_k_on_inductive _ _ structural_guard_checker_correct _ Σ0 kn (mvp_rename_mib (mvp_rho ρ') md) wfr _ _ (fun _ => eq_refl) hlka hupΣ cumulative _ _
+    (mvp_k_cvp_sound (cumulative := cumulative) (pst := mvp_kkb_pst) (gcc := structural_guard_checker_correct) (Σ0, (mvp_rename_mib (mvp_rho ρ') md).(ind_universes)) wfr _ (fun _ => eq_refl) (hup := hupΣ) _) _ (fun _ h => h) (fun _ h => h) wfa
+    (mvp_k_cvp_sound (cumulative := cumulative) (pst := mvp_kkb_pst) (gcc := structural_guard_checker_correct) (arities_env (Σ0, (mvp_rename_mib (mvp_rho ρ') md).(ind_universes)) kn (mvp_rename_mib (mvp_rho ρ') md)) wfa _ hlka (hup := hupΣ) _) hk hs
     (eq_trans (mvp_rename_mib_sorts_uniform _ _) (onSortsUniform onS)).
   have [hu hd] : wf (positivity_criterion := mvp_true_pc) Σ0
     := wf_production_transfer mvp_true_pc_accepts _ wfr.
@@ -206,6 +207,7 @@ Section KKBFold.
 (* [orc0] first: instance resolution must pick [orc] for the checks. *)
 Context (orc0 : mvp_orc).
 Context {orc : mvp_orc} {ft : mvp_ftab} {hxf : mvp_hxf} {cf : checker_flags}.
+Context {cumulative : use_cumulativity = true}.
 Context (sb : bool)
   (ftf : global_declarations -> kername -> kername -> mutual_inductive_body -> mvp_ftab)
   (ft2f : global_declarations -> kername -> kername -> mutual_inductive_body -> mvp_ftab2)
@@ -384,7 +386,7 @@ Proof.
       split; [exact wk|]. split; [exact ek|].
       have wk' := wk. destruct wk' as [hu hd]. cbn in hd. depelim hd. destruct o as [_ ud hud onI].
       eexists.
-      exact (nested_tau_cons_checked_gen_c (pc := pcuic_positivity_criterion) (pst := mvp_kkbd_pst) (hup := hup) (hpxs := hpxs)
+      exact (nested_tau_cons_checked_gen_c (cumulative := cumulative) (pc := pcuic_positivity_criterion) (pst := mvp_kkbd_pst) (hup := hup) (hpxs := hpxs)
         univs retro (mkb rest).1 kn md g hs2 wf0 (fun _ _ _ h => h) fkn IH hud onI clo htbl hck).
 Qed.
 
@@ -459,7 +461,7 @@ Proof.
   have wfs' : wf (positivity_criterion := pcuic_positivity_criterion) (mk_global_env univs ((kn, InductiveDecl md) :: pre ++ base) retro) := wfs.
   destruct wfs' as [hu hd]. depelim hd. destruct o as [_ ud hud on].
   have wT : wf (positivity_criterion := mvp_true_pc) (mk_global_env univs ((kn, InductiveDecl md') :: d') retro)
-    := mvp_kk_wf_kept_chk_g (hup := hup) univs retro (pre ++ base) d' r.2 kn md w fkn hud on hk.
+    := mvp_kk_wf_kept_chk_g (cumulative := cumulative) (hup := hup) univs retro (pre ++ base) d' r.2 kn md w fkn hud on hk.
   have [wft [g' Rg']] := mvp_kkb_born_core (pcd := mvp_true_pc) (pstd := mvp_kkbd_true_pst)
     univs retro d' kn md' g w wT Rg hok c.
   have ne : kn <> tg by (intros e'; exact (mvp_target_name_neq d' kn (eq_sym e'))).

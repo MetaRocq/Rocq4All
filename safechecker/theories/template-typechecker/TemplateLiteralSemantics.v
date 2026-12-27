@@ -22,7 +22,7 @@ Theorem direct_literal_environment_semantics {cf : checker_flags} {gc : GuardChe
  {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
  requests guard check_ind (resources : direct_environment_resources guard check_ind)
  univs retro (valid_univs : on_global_univs univs) raws checked :
- direct_literal_environment requests use_sprop guard check_ind univs retro raws ↦ Some checked ->
+ direct_literal_environment_with_flags requests cf guard check_ind univs retro raws ↦ Some checked ->
  ∥ ∑ ds, wf (mk_global_env univs ds retro) *
    (trans_global_decls ds = Some checked) *
    literal_registry_view (mk_global_env univs ds retro) requests *

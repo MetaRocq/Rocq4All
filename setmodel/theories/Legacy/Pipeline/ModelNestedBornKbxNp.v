@@ -191,7 +191,8 @@ Section BornKbxNp.
 Context {orc : NestedMvpInfer.mvp_orc} {ft : NestedMvpCompile.mvp_ftab} {hxf : NestedMvpIContainer.mvp_hxf}.
 Context {cf : checker_flags} (univs : ContextSet.t) (retro : Retroknowledge.t)
   (rest : global_declarations) (kn : kername) (X : mutual_inductive_body) (g0 : genv) (caps : nat -> nat).
-Context {hup : NestedMvpInfer.mvp_up_sound univs.2}.
+Context {hup : NestedMvpInfer.mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true}.
 Context {hpxs : NestedMvpIContainer.mvp_px_sound hxf}.
 Let tg := mvp_target_name rest kn.
 Let md := mvp_np_md X.
@@ -310,7 +311,7 @@ Let badm (v : valuation) (ut : Instance.t) := born_fam_adm gt v ut bK bcapTs.
 
 Lemma born_np_kc_declared k : declared_name Σr (bkc k).
 Proof.
-  have hc := BornDen.born_kok_cont Σt tg mt rest md Tf mt_npars xokf nokf (repeat ∅ mt.(ind_npars))
+  have hc := BornDen.born_kok_cont (cf := cf) Σt tg mt rest md Tf mt_npars xokf nokf (repeat ∅ mt.(ind_npars))
     (repeat_length _ _) rdf rdok dk kpm rk hokb k.
   move: hc. rw /mvp_container /bkc.
   destruct (lookup_global rest (BornDen.born_key_of Tf dk k).1.1) as [[|c]|] eqn:hl; try discriminate.
@@ -341,7 +342,7 @@ Proof.
     have utl : #|@nil Level.t| = #|abstract_instance mt.(ind_universes)| by rw eu.
     have instt : consistent_instance_ext (Σt, φ) mt.(ind_universes) [] by rw eu.
     have hl : #|Bs| = #|md.(ind_params)| by rw -mt_npars; exact Bsl.
-    have hkb := BornDen.born_fam_realization_kb (Σ0 := Σr) (hup := hup) Σt wfr eq_refl gt hgt tg mt caps nopi sht blk modeled dt φ instt
+    have hkb := BornDen.born_fam_realization_kb (cumulative := cumulative) (Σ0 := Σr) (hup := hup) Σt wfr eq_refl gt hgt tg mt caps nopi sht blk modeled dt φ instt
       v hv rest md Tf mt_npars hnd xokf nokf Bs Bsl fit (hk_xok φ v hv) (hk_nok φ v hv Bs hl fit) hk_decl hcu (hk_inst φ)
       hk_free (Pk φ) (hk_pnb φ) (hk_pm φ v hv Bs hl fit) (hk_args φ) hk_caps rdf rdok dk kpm rk utl hokb hrdok
       k cs b j Is ad hc.
@@ -354,7 +355,7 @@ Definition born_np_group (g : genv)
   born_group (fun c => (kn == c) || declared_name Σr c) g.
 Proof.
   pose Bs0 := repeat ∅ mt.(ind_npars).
-  pose fk := BornDen.born_kok_facts Σt tg mt rest md Tf mt_npars xokf nokf Bs0 (repeat_length _ _) rdf rdok dk kpm rk hokb.
+  pose fk := BornDen.born_kok_facts (cf := cf) Σt tg mt rest md Tf mt_npars xokf nokf Bs0 (repeat_length _ _) rdf rdok dk kpm rk hokb.
   refine {| bgr_Σ := Σt; bgr_kn := kn; bgr_gt := gt; bgr_tg := tg; bgr_mt := mt; bgr_caps := caps;
     bgr_nb := #|md'.(ind_bodies)|; bgr_K := bK; bgr_kc := bkc; bgr_cmd := BornDen.born_kcmd rest md Tf;
     bgr_selc := fun _ => xpredT; bgr_uc := buc; bgr_copies := BornDen.born_kcopies rest md Tf dk;
@@ -363,7 +364,7 @@ Proof.
   - intros k. exact (let (a, _, _) := fk k in a).
   - intros k b j hb. rw /bcapTs BornDen.born_kcapTs_length.
     exact (hk_caps _ _ b j (BornDen.born_key_of_in Tf dk k)
-      (BornDen.born_kok_cont Σt tg mt rest md Tf mt_npars xokf nokf Bs0 (repeat_length _ _) rdf rdok dk kpm rk hokb k) hb).
+      (BornDen.born_kok_cont (cf := cf) Σt tg mt rest md Tf mt_npars xokf nokf Bs0 (repeat_length _ _) rdf rdok dk kpm rk hokb k) hb).
   - intros v ut k cs ad. exact (born_fam_adm_length gt v ut bK bcapTs k cs ad).
   - split; [rw eqb_refl; reflexivity|].
     intros k. apply/orP. right. exact (born_np_kc_declared k).
@@ -377,7 +378,7 @@ Proof.
   have hg0 : genv_ok g0 := rm_ok _ _ modeled0.
   have hgt : genv_ok gt := rm_ok _ _ modeled.
   have tgof : genv_target_of tg g0 gt := block_step_target_of g0 tg mt.
-  have HB := @born_np_HB orc hxf cf univs retro rest kn X g0 gt caps hup hok mt mt_params mt_npars mt_univ
+  have HB := @born_np_HB orc hxf cf univs retro rest kn X g0 gt caps hup cumulative hok mt mt_params mt_npars mt_univ
     ik keys tbl Tf eik ekeys born_mt_orig btof hbtof modeled hg0 hgt tgof wfr modeled0 fkn sht mono nopi ci fok bnd idx
     pnoc gnoc cls clt nop udecl hnov hsort src_asm bnone bnoc hw0 blk wd hold hcok hccl hdeps hd1 hcu
     xokf nokf rdf rdok dk rk hnd kpm hkpm hokb hrdok hk_xok hk_nok hk_decl hk_inst hk_free Pk hk_pnb hk_pm hk_args hk_caps clo.
