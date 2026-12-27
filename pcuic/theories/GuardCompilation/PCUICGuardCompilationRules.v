@@ -1284,11 +1284,12 @@ Local Abbreviation Pt := (@translated_typing cf gc_target compile_tFix Σ').
 Local Abbreviation Pc := (@translated_conversion cf gc_target compile_tFix Σ').
 
 Lemma translate_type_Up Γ A s s' :
+  use_cumulativity = true ->
   Pt Γ A (tSort s) -> wf_sort Σ' s' ->
   leq_sort (global_ext_constraints Σ') s s' ->
   Pt Γ (tUp s s' A) (tSort s').
 Proof.
-  intros ih hs e Γ' hΓ.
+  intros cumulative ih hs e Γ' hΓ.
   destruct (ih _ hΓ) as [A' [U [hA [hU hty]]]].
   change (Some (tSort s) = Some U) in hU. injection hU as <-.
   exists (tUp s s' A'), (tSort s').
@@ -1297,11 +1298,12 @@ Proof.
 Qed.
 
 Lemma translate_type_Raise Γ t A s s' :
+  use_cumulativity = true ->
   Pt Γ t A -> Pt Γ A (tSort s) -> wf_sort Σ' s' ->
   leq_sort (global_ext_constraints Σ') s s' ->
   Pt Γ t (tUp s s' A).
 Proof.
-  intros iht ihA hs e Γ' hΓ.
+  intros cumulative iht ihA hs e Γ' hΓ.
   destruct (iht _ hΓ) as [t' [A' [ht [hA hty]]]].
   destruct (ihA _ hΓ) as [A'' [U [eA [hU hsort]]]].
   rewrite hA in eA. injection eA as <-.
@@ -1312,11 +1314,12 @@ Proof.
 Qed.
 
 Lemma translate_type_Lower Γ t A s s' :
+  use_cumulativity = true ->
   Pt Γ t (tUp s s' A) -> Pt Γ A (tSort s) -> wf_sort Σ' s' ->
   leq_sort (global_ext_constraints Σ') s s' ->
   Pt Γ t A.
 Proof.
-  intros iht ihA hs e Γ' hΓ.
+  intros cumulative iht ihA hs e Γ' hΓ.
   destruct (iht _ hΓ) as [t' [T' [ht [hT hty]]]].
   destruct (ihA _ hΓ) as [A' [U [hA [hU hsort]]]].
   cbn [translate_fixpoints] in hT. rewrite hA in hT. injection hT as <-.
@@ -1373,6 +1376,7 @@ Proof.
 Qed.
 
 Lemma translate_type_UpA Γ na sa sb A B s s' sT sU t :
+  use_cumulativity = true ->
   Pt Γ t (tProd na sa sb A B) ->
   Pt Γ (tProd na sa sb A B) (tSort sT) ->
   arity_concl B = Some s -> arity_relevant (tProd na sa sb A B) = true ->
@@ -1380,7 +1384,7 @@ Lemma translate_type_UpA Γ na sa sb A B s s' sT sU t :
   Pt Γ (arity_up (tProd na sa sb A B) s') (tSort sU) ->
   Pt Γ (tUpA (tProd na sa sb A B) s' t) (arity_up (tProd na sa sb A B) s').
 Proof.
-  intros iht ihT hcon hrel hs hle ihU Γ' hΓ.
+  intros cumulative iht ihT hcon hrel hs hle ihU Γ' hΓ.
   destruct (ihT _ hΓ) as [T' [S' [eT [eS hT]]]].
   change (Some (tSort sT) = Some S') in eS. injection eS as <-.
   pose proof eT as etype. cbn [translate_fixpoints] in eT.
@@ -1764,12 +1768,13 @@ Proof.
 Qed.
 
 Lemma translate_conv_fix_up Γ defs raised_defs i T :
+  use_cumulativity = true ->
   @typing_compilation_motive cf gc_source gc_target compile_tFix Σ Σ' Γ (tFix defs i) T ->
   @typing_compilation_motive cf gc_source gc_target compile_tFix Σ Σ' Γ (tFix raised_defs i) T ->
   conv_mfixpoint_up Pc (leq_sort (global_ext_constraints Σ)) Γ defs raised_defs ->
   Pc Γ (tFix raised_defs i) (tFix defs i) T.
 Proof.
-  intros [iht hhead] [iht_raised hhead_raised] hm Γ' hΓ.
+  intros cumulative [iht hhead] [iht_raised hhead_raised] hm Γ' hΓ.
   destruct (hhead defs i eq_refl _ hΓ) as (translated_defs & hdefs & hs & [d hi] & local & types & bodies & _).
   destruct (hhead_raised raised_defs i eq_refl _ hΓ) as (translated_raised_defs & hraised & hs2 & [d2 hi2] & _ & types2 & bodies2 & compiled_raised).
   destruct (iht _ hΓ) as [compiled_term [T' [et [eT ht]]]].
@@ -1783,7 +1788,7 @@ Proof.
     bodies2) as [middle [lifts congr]].
   destruct (pullback_raising _ _ _ hdefs lifts) as [source [raises tr]].
   destruct hs as [ctx guarded src_types src_bodies shape].
-  destruct (raised_block Σ wfΣ Γ defs source ctx (All_def_type_of_c src_types)
+  destruct (raised_block Σ wfΣ cumulative Γ defs source ctx (All_def_type_of_c src_types)
     (All_def_body_of_c src_bodies) raises) as [_ [_ [src_types' src_bodies']]].
   pose proof (raises_raised_mfix _ raises) as explicit_lifts.
   assert (hs : @typed_fixpoint_block cf gc_source Σ Γ source).
@@ -1793,7 +1798,7 @@ Proof.
     - exact (All_def_type_c_of src_types').
     - exact (All_def_body_c_of src_bodies').
     - exact (wf_fixpoint_raised Σ defs source shape explicit_lifts). }
-  destruct (raised_block Σ' wfΣ' Γ' translated_defs middle local (All_def_type_of_c types)
+  destruct (raised_block Σ' wfΣ' cumulative Γ' translated_defs middle local (All_def_type_of_c types)
     (All_def_body_of_c bodies) lifts) as [_ [_ [mt mb]]].
   pose proof (All_def_type_c_of mt) as mt'.
   pose proof (All_def_body_c_of mb) as mb'.
@@ -1811,7 +1816,7 @@ Proof.
   pose proof (conversion_retype wfΣ' compared htr) as at_type.
   eapply conv_Trans; [exact (typing_closed_context htr)|exact at_type|].
   exact (compilation_fixpoint_raising _ _ _ spec Γ Γ' defs source translated_defs middle
-    i T' compiled_term term hΓ hdefs tr lifts et encoded ht (conv_typing wfΣ' _ _ _ _ at_type).2).
+    i T' compiled_term term cumulative hΓ hdefs tr lifts et encoded ht (conv_typing wfΣ' _ _ _ _ at_type).2).
 Qed.
 
 Lemma translate_conv_Fix Γ defs defs2 i d :
@@ -1867,11 +1872,12 @@ Proof.
 Defined.
 
 Lemma translate_conv_Raise Γ t u A s s' :
+  use_cumulativity = true ->
   Pc Γ t u A -> Pt Γ A (tSort s) ->
   wf_sort Σ' s' -> leq_sort (global_ext_constraints Σ') s s' ->
   Pc Γ t u (tUp s s' A).
 Proof.
-  intros ih ihA hs hle Γ' hΓ.
+  intros cumulative ih ihA hs hle Γ' hΓ.
   destruct (translate_sorted_term _ _ _ _ hΓ ihA) as [A' [eA hA]].
   destruct (ih _ hΓ) as [t' [u' [A0 [et [eu [eA0 h]]]]]].
   rewrite eA in eA0. injection eA0 as <-.
@@ -1881,11 +1887,12 @@ Proof.
 Qed.
 
 Lemma translate_conv_Lower Γ t u A s s' :
+  use_cumulativity = true ->
   Pc Γ t u (tUp s s' A) -> Pt Γ A (tSort s) ->
   wf_sort Σ' s' -> leq_sort (global_ext_constraints Σ') s s' ->
   Pc Γ t u A.
 Proof.
-  intros ih ihA hs hle Γ' hΓ.
+  intros cumulative ih ihA hs hle Γ' hΓ.
   destruct (translate_sorted_term _ _ _ _ hΓ ihA) as [A' [eA hA]].
   destruct (ih _ hΓ) as [t' [u' [A0 [et [eu [eA0 h]]]]]].
   cbn [translate_fixpoints] in eA0. rewrite eA in eA0. injection eA0 as <-.
@@ -1894,6 +1901,7 @@ Proof.
 Qed.
 
 Lemma translate_conv_Up Γ A B s s' t t' :
+  use_cumulativity = true ->
   wf_sort Σ' s -> wf_sort Σ' s' -> wf_sort Σ' t -> wf_sort Σ' t' ->
   eq_sort Σ' s t -> eq_sort Σ' s' t' ->
   leq_sort (global_ext_constraints Σ') s s' ->
@@ -1901,7 +1909,7 @@ Lemma translate_conv_Up Γ A B s s' t t' :
   Pc Γ A B (tSort s) ->
   Pc Γ (tUp s s' A) (tUp t t' B) (tSort s').
 Proof.
-  intros hs hs' ht ht' e e' le le' ih Γ' hΓ.
+  intros cumulative hs hs' ht ht' e e' le le' ih Γ' hΓ.
   destruct (translate_sort_conversion _ _ _ _ _ _ _ hΓ ih) as [A' [B' [eA [eB h]]]].
   exists (tUp s s' A'), (tUp t t' B'), (tSort s').
   split; [cbn [translate_fixpoints]; now rewrite eA|].
@@ -1910,10 +1918,11 @@ Proof.
 Qed.
 
 Lemma translate_conv_up_refl Γ A s s' :
+  use_cumulativity = true ->
   Pt Γ A (tSort s) -> wf_sort Σ' s' -> eq_sort Σ' s s' ->
   Pc Γ (tUp s s' A) A (tSort s').
 Proof.
-  intros ih hs e Γ' hΓ.
+  intros cumulative ih hs e Γ' hΓ.
   destruct (translate_sorted_term _ _ _ _ hΓ ih) as [A' [eA hA]].
   exists (tUp s s' A'), A', (tSort s').
   split; [cbn [translate_fixpoints]; now rewrite eA|].
@@ -1921,12 +1930,13 @@ Proof.
 Qed.
 
 Lemma translate_conv_up_up Γ A s s' s'' :
+  use_cumulativity = true ->
   Pt Γ A (tSort s) -> wf_sort Σ' s' -> wf_sort Σ' s'' ->
   leq_sort (global_ext_constraints Σ') s s' ->
   leq_sort (global_ext_constraints Σ') s' s'' ->
   Pc Γ (tUp s' s'' (tUp s s' A)) (tUp s s'' A) (tSort s'').
 Proof.
-  intros ih hs' hs'' hle hle' Γ' hΓ.
+  intros cumulative ih hs' hs'' hle hle' Γ' hΓ.
   destruct (translate_sorted_term _ _ _ _ hΓ ih) as [A' [eA hA]].
   exists (tUp s' s'' (tUp s s' A')), (tUp s s'' A'), (tSort s'').
   split; [cbn [translate_fixpoints]; now rewrite eA|].
@@ -1935,13 +1945,14 @@ Proof.
 Qed.
 
 Lemma translate_conv_up_Prod Γ na A B sA sB s' :
+  use_cumulativity = true ->
   lift_typing1 Pt Γ (j_vass_s na A sA) ->
   Pt (Γ ,, vass na sA A) B (tSort sB) ->
   wf_sort Σ' s' -> leq_sort (global_ext_constraints Σ') (Sort.sort_of_product sA sB) s' ->
   Pc Γ (tUp (Sort.sort_of_product sA sB) s' (tProd na sA sB A B))
     (tProd na sA s' A (tUp sB s' B)) (tSort s').
 Proof.
-  intros ihA ihB hs' le Γ' hΓ.
+  intros cumulative ihA ihB hs' le Γ' hΓ.
   destruct (translate_assumption _ _ _ _ _ _ _ hΓ ihA) as [A' [eA hA]].
   pose proof (translate_vass _ _ Γ Γ' na sA A A' hΓ eA) as hΓA.
   destruct (translate_sorted_term _ _ _ _ hΓA ihB) as [B' [eB hB]].
@@ -1953,6 +1964,7 @@ Proof.
 Qed.
 
 Lemma translate_conv_up_dom Γ na A B s1 s1' s2 :
+  use_cumulativity = true ->
   lift_typing1 Pt Γ (j_vass_s na A s1) ->
   Pt (Γ ,, vass na s1 A) B (tSort s2) ->
   Pt (Γ ,, vass na s1' (tUp s1 s1' A)) B (tSort s2) ->
@@ -1962,7 +1974,7 @@ Lemma translate_conv_up_dom Γ na A B s1 s1' s2 :
     (tUp (Sort.sort_of_product s1 s2) (Sort.sort_of_product s1' s2) (tProd na s1 s2 A B))
     (tSort (Sort.sort_of_product s1' s2)).
 Proof.
-  intros ihA ihB ihB2 hw1 hw2 le Γ' hΓ.
+  intros cumulative ihA ihB ihB2 hw1 hw2 le Γ' hΓ.
   destruct (translate_assumption _ _ _ _ _ _ _ hΓ ihA) as [A' [eA hA]].
   pose proof (translate_vass _ _ Γ Γ' na s1 A A' hΓ eA) as hΓA.
   destruct (translate_sorted_term _ _ _ _ hΓA ihB) as [B' [eB hB]].
@@ -3007,13 +3019,14 @@ Qed.
 Local Abbreviation Cv := (@translated_conversion cf gc_target compile_tFix Σ').
 
 Lemma translate_conv_case_up Γ (ci : case_info) p c branches s T :
+  use_cumulativity = true ->
   wf_sort Σ s ->
   leq_sort (global_ext_constraints Σ) p.(psort) s ->
   Pt Γ (tCase ci (lift_predicate p s) c branches) T ->
   Pt Γ (tCase ci p c branches) T ->
   Cv Γ (tCase ci (lift_predicate p s) c branches) (tCase ci p c branches) T.
 Proof.
-  intros hw hl hup hcase Γ' eΓ.
+  intros cumulative hw hl hup hcase Γ' eΓ.
   destruct (hcase _ eΓ) as [case' [T' [ecase [eT tcase]]]].
   destruct (hup _ eΓ) as [case_up' [U' [ecase_up [eU tcase_up]]]].
   cbn [translate_fixpoints] in ecase.
@@ -3030,7 +3043,7 @@ Proof.
   - split.
     + cbn [translate_fixpoints]. now rewrite ep, ec, eb.
     + split; [exact eT|].
-      eapply conv_case_up; [eapply compile_wf_sort; eassumption| |exact tcase_up|exact tcase].
+      eapply conv_case_up; [exact cumulative|eapply compile_wf_sort; eassumption| |exact tcase_up|exact tcase].
       assert (es : psort p = psort p').
       { unfold translate_predicate in ep.
         destruct (translate_list f (pparams p)), (translate_list f (pindices p)),
@@ -3891,6 +3904,7 @@ Local Abbreviation Pt := (@translated_typing cf gc_target compile_tFix Σ').
 Local Abbreviation Pc := (@translated_conversion cf gc_target compile_tFix Σ').
 
 Lemma translate_conv_UpA Γ T U s t g h sU :
+  use_cumulativity = true ->
   @typing cf gc_source Σ Γ (tUpA T s g) (arity_up T s) ->
   Pt Γ (tUpA T s g) (arity_up T s) ->
   Pt Γ (tUpA U t h) (arity_up T s) ->
@@ -3899,7 +3913,7 @@ Lemma translate_conv_UpA Γ T U s t g h sU :
   Pc Γ g h T ->
   Pc Γ (tUpA T s g) (tUpA U t h) (arity_up T s).
 Proof.
-  intros hsource ihg ihh ihTU hsort ihgh Γ' eΓ.
+  intros cumulative hsource ihg ihh ihTU hsort ihgh Γ' eΓ.
   destruct (typing_tUpA_arity hsource) as [sT hconcl].
   destruct (ihTU _ eΓ) as [T' [U' [S' [eT [eU [eS hTU]]]]]].
   change (Some (tSort sU) = Some S') in eS. injection eS as <-.
@@ -3912,7 +3926,7 @@ Proof.
   { cbn [translate_fixpoints]. now rewrite eU, eh. }
   exists (tUpA T' s g'), (tUpA U' t h'), (arity_up T' s).
   split; [exact eUpg|]. split; [exact eUph|]. split; [exact earity|].
-  eapply conv_UpA; [| |exact hTU|exact hsort|exact hgh].
+  eapply conv_UpA; [exact cumulative| | |exact hTU|exact hsort|exact hgh].
   - eapply translated_typing_at; eassumption.
   - eapply translated_typing_at; eassumption.
 Qed.
@@ -3935,6 +3949,7 @@ Proof.
 Qed.
 
 Lemma translate_conv_upA_beta Γ na sA sB A B na_arity sA_arity sB_arity A_arity B_arity s s' g a :
+  use_cumulativity = true ->
   let arity := tProd na_arity sA_arity sB_arity A_arity B_arity in
   let head := tUpA arity s' g in
   let redex := tApp na sA sB A B head a in
@@ -3948,7 +3963,7 @@ Lemma translate_conv_upA_beta Γ na sA sB A B na_arity sA_arity sB_arity A_arity
   Pc Γ redex reduct (B {0 := a}).
 Proof.
   cbv zeta.
-  intros ihA ihB iha hconcl ihhead ihreduct Γ' eΓ.
+  intros cumulative ihA ihB iha hconcl ihhead ihreduct Γ' eΓ.
   destruct (translate_assumption _ _ _ _ _ _ _ eΓ ihA) as [A' [eA hA]].
   pose proof (translate_vass _ _ Γ Γ' na sA A A' eΓ eA) as eΓA.
   destruct (ihB _ eΓA) as [B' [S' [eB [eS hB]]]].
@@ -3979,7 +3994,7 @@ Proof.
   split.
   - cbn [translate_fixpoints]. now rewrite eA, eB, eA_arity, eB_arity, eg, ea.
   - split; [exact ereduct|]. split; [exact eresult|].
-    eapply conv_upA_beta; [exact hA|exact hB|exact ha|exact hconcl'|exact hhead|].
+    eapply conv_upA_beta; [exact cumulative|exact hA|exact hB|exact ha|exact hconcl'|exact hhead|].
     eapply translated_typing_at; [exact eΓ|exact ereduct|exact eresult|exact ihreduct].
 Qed.
 End ArityConversion.
@@ -4425,6 +4440,7 @@ Proof.
 Qed.
 
 Lemma translate_conv_up_Ind Γ i u u' args args' md id v s' :
+  use_cumulativity = true ->
   All_local_env (lift_typing1 Pt) Γ ->
   declared_inductive Σ.1 i md id ->
   md.(ind_variance) = Some v ->
@@ -4440,7 +4456,7 @@ Lemma translate_conv_up_Ind Γ i u u' args args' md id v s' :
   eq_sort Σ (id.(ind_sort)@[u']) s' ->
   Pc Γ (tUp (id.(ind_sort)@[u]) s' (tInd i u args)) (tInd i u' args') (tSort s').
 Proof.
-  intros hΓ hd hv hm hu hu' hcmp hargs hargs' hshape hw hs hs' Γ' eΓ.
+  intros cumulative hΓ hd hv hm hu hu' hcmp hargs hargs' hshape hw hs hs' Γ' eΓ.
   destruct (compile_declared_inductive _ _ _ wfΣ env _ _ _ hd)
     as [md' [id' [hd' [emd eid]]]].
   destruct (compile_inductive_parameters _ _ _ _ emd) as [_ [eu _]].
@@ -4461,7 +4477,7 @@ Proof.
   split; [cbn [translate_fixpoints]; now rewrite ets|].
   split; [cbn [translate_fixpoints]; now rewrite eus|]. split; [reflexivity|].
   rewrite es.
-  eapply conv_up_Ind; [|exact hd'| | | | | |exact ht|exact htu| | | |].
+  eapply conv_up_Ind; [exact cumulative| |exact hd'| | | | | |exact ht|exact htu| | | |].
   - exact (translate_local_env_at _ _ _ _ hΓ eΓ).
   - now rewrite <- ev.
   - eapply translate_ind_movable; eassumption.

@@ -3112,11 +3112,11 @@ Proof.
   pose proof (parts := ComputationalSoundness.inversion_tUpA_parts typed_head).
   destruct parts as [name [sd [sc [D [C [s [st [su [product [body [arity [concl [valid [leq up]]]]]]]]]]]]]].
   injection product as <- <- <- <- <-.
-  pose proof (principal := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ body arity concl
+  pose proof (principal := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (typing_tUpA_cumulative typed_head) body arity concl
     (PCUICTyping.typing_tUpA_relevant typed_head) valid leq up).
   pose proof (same := typing_unique wfΣ _ _ _ _ typed_head principal).
   have sorted := type_Prod Σ Γ na A B sa sb dom cod.
-  destruct (chain_upper_conversion (pst := pst) (gcc := gcc) wfΣ hNorm hInj hComparison same sorted up)
+  destruct (chain_upper_conversion (pst := pst) (gcc := gcc) wfΣ hNorm hInj hComparison (typing_tUpA_cumulative typed_head) same sorted up)
     as [[common [left_below right_below]] _].
   have nonpropositional := PCUICRaiseLift.arity_sort_nonpropositional (pst := pst) (gcc := gcc)
     wfΣ hNorm hInj _ _ _ _ concl (inversion_tProd arity).2.
@@ -3481,7 +3481,7 @@ Lemma fixed_argument_check_by_conversion Γ n d A sA :
   wf_local Σ Γ ->
   nth_error Γ n = Some d ->
   Σ ⨾ Γ ⊢ A : tSort sA ->
-  infer_template_backend_conversion declarations (template_universes Σ)
+  infer_template_backend_types_conversion declarations (template_universes Σ)
     (trans_local Γ) (trans (lift0 (S n) d.(decl_type))) (trans A) ↦ Some true ->
   ∥ trace (ej_check Γ (Ast.tRel n) (tRel n) A) ∥.
 Proof.
@@ -3600,7 +3600,7 @@ Proof.
       split; [exact (raise_chain_right Σ raised same)|]. intro aligned.
       eapply R.checking; [exact (replay (chain_trans aligned (chain_sym same)))|now left|exact literal].
     + destruct factor as [cache [from [into [cache_sort facts]]]].
-      destruct facts as [conclusion [valid [leq [typed_cache [typed_up [before after]]]]]].
+      destruct facts as [cumulative [conclusion [valid [leq [typed_cache [typed_up [before after]]]]]]].
       cbn [projT1 projT2] in visible.
       have shape : annotation_skeleton t = tRel index by destruct cache; exact visible.
       destruct (IHderivation index domain shape literal) as [typed [raised replay]].
@@ -3609,7 +3609,7 @@ Proof.
       have lift X sx (sorted : Σ ⨾ Γ ⊢ X : tSort sx) (step : Raise Σ Γ X T) : Raise Σ Γ X A.
       { eapply (raise_chain_right Σ); [|exact after].
         exact (PCUICRaiseLift.raise_arity_up (pst := pst) (gcc := gcc) wfΣ hNorm hInj
-          cache Γ X from into sx cache_sort sorted typed_cache conclusion valid leq
+          cache Γ X from into sx cache_sort sorted typed_cache conclusion valid cumulative leq
           (raise_chain_right Σ step before)). }
       split; [exact (lift domain sD sorted_D raised)|]. intro aligned.
       have through := interpolate_chain (pst := pst) (gcc := gcc) wfΣ hNorm hInj hComparison
@@ -4331,13 +4331,13 @@ Local Lemma fixed_call_residual_raise Γ body callee newer remaining T T' :
   fixed_call_residual Γ body callee newer remaining T'.
 Proof.
   intros [signature [s [pending [consumed [tail [prefix [read [sorted raised]]]]]]]]
-    [cache [from [into [cache_sort [conclusion [valid [leq [typed_cache [_ [before after]]]]]]]]]].
+    [cache [from [into [cache_sort [cumulative [conclusion [valid [leq [typed_cache [_ [before after]]]]]]]]]]].
   exists signature, s, pending, consumed, tail.
   split; [exact prefix|]. split; [exact read|]. split; [exact sorted|].
   eapply (raise_chain_right Σ); [|exact after].
   exact (PCUICRaiseLift.raise_arity_up (pst := pst)
     (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ normalization injectivity
-    cache _ _ from into s cache_sort sorted typed_cache conclusion valid leq
+    cache _ _ from into s cache_sort sorted typed_cache conclusion valid cumulative leq
     (raise_chain_right Σ raised before)).
 Qed.
 
@@ -4633,7 +4633,7 @@ Proof.
   - eapply IHposition; [|exact typed_apps].
     destruct (annotated_typing_boundary typed_head) as [s0 sorted].
     destruct (inversion_tUp sorted) as [lower_sort [wf_sort leq_sort]].
-    exact (type_Lower Σ Γ fn _ _ _ typed_head lower_sort wf_sort leq_sort).
+    exact (type_Lower Σ Γ fn _ _ _ (typing_tUp_cumulative sorted) typed_head lower_sort wf_sort leq_sort).
 Qed.
 
 (** The call head has the weakened signature of a variable. Read its
@@ -4946,15 +4946,15 @@ Local Lemma entry_chain_sort_class Γ X Y s r :
   Σ ⨾ Γ ⊢ X : tSort s -> Σ ⨾ Γ ⊢ Y : tSort r ->
   Sort.is_propositional s = Sort.is_propositional r.
 Proof.
-  induction 1 as [X|X Y Z [mid step] chain ih|X s0 s1 Y source target order chain ih|
-      X s0 s1 Y source target order chain ih] in s, r |- *; intros first second.
+  induction 1 as [X|X Y Z [mid step] chain ih|X s0 s1 Y cumulative source target order chain ih|
+      X s0 s1 Y cumulative source target order chain ih] in s, r |- *; intros first second.
   - exact (typing_sort_class _ _ _ _ first second).
   - destruct (conv_typing wfΣ _ _ _ _ step) as [left right].
     exact (eq_trans (typing_sort_class _ _ _ _ first left) (ih _ _ right second)).
-  - have lifted := type_Up _ _ _ _ _ source target order.
+  - have lifted := type_Up _ _ _ _ _ cumulative source target order.
     exact (eq_trans (typing_sort_class _ _ _ _ first source)
       (eq_trans (leq_sort_class _ _ order) (ih _ _ lifted second))).
-  - have lifted := type_Up _ _ _ _ _ source target order.
+  - have lifted := type_Up _ _ _ _ _ cumulative source target order.
     exact (eq_trans (typing_sort_class _ _ _ _ first lifted)
       (eq_trans (eq_sym (leq_sort_class _ _ order)) (ih _ _ source second))).
 Qed.
@@ -4981,7 +4981,7 @@ Proof.
     try solve [destruct count; discriminate].
   - (* Code lift. *)
     destruct (inversion_tUp typed) as [inner [target order]].
-    have lifted := type_Up _ _ _ _ _ inner target order.
+    have lifted := type_Up _ _ _ _ _ (typing_tUp_cumulative typed) inner target order.
     have input_sort : Σ ⨾ Γ ⊢ tSort s0 : tSort (Sort.super s0).
     { apply type_Sort; [exact (typing_wf_local inner)|].
       eapply typing_wf_sort; [exact wfΣ|exact inner]. }
@@ -5018,7 +5018,7 @@ Proof.
     have full_conclusion : arity_concl (tProd na sa sb A B) = Some leaf := conclusion.
     have relevant : PCUICAst.arity_relevant (tProd na sa sb A B).
     { exact (PCUICRaiseLift.typed_arity_relevant (pst := pst) (gcc := gcc) wfΣ normalization injectivity _ _ _ _ full_conclusion arity). }
-    have lifted := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ inner arity conclusion
+    have lifted := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (typing_tUpA_cumulative typed) inner arity conclusion
       relevant target order output.
     have inner_read : annotated_entry_case count body2 = Some (Δ, tCase ci p c brs) by now destruct count.
     have class := IHbody2 _ _ _ _ _ inner arity inner_read.
@@ -5084,6 +5084,7 @@ Context {Σ : global_env_ext} (wfΣ : wf Σ)
 (** If a checked arity is raised again, the original type has the same
     raising path to the endpoint. Only the terminal sort can increase. *)
 Local Lemma raise_after_arity_lift P Γ X leaf target sP sU sX :
+  use_cumulativity = true ->
   Σ ⨾ Γ ⊢ P : tSort sP ->
   arity_concl P = Some leaf ->
   wf_sort Σ target ->
@@ -5093,12 +5094,12 @@ Local Lemma raise_after_arity_lift P Γ X leaf target sP sU sX :
   Raise Σ Γ (arity_up P target) X ->
   Raise Σ Γ P X.
 Proof.
-  induction P in Γ, X, leaf, target, sP, sU, sX |- *; intros original terminal valid order up_type goal_type raised;
+  induction P in Γ, X, leaf, target, sP, sU, sX |- *; intros cumulative original terminal valid order up_type goal_type raised;
     cbn [arity_concl arity_up] in terminal, up_type, raised; try discriminate.
   - injection terminal as ->.
     destruct (raise_from_sort wfΣ normalization injectivity
       (typing_wf_local up_type) valid raised) as [result [back [wf_result below]]].
-    refine (raise_sort _ _ _ _ leaf result (chain_nil _ _ _) back wf_result _).
+    refine (raise_sort _ _ _ _ leaf result cumulative (chain_nil _ _ _) back wf_result _).
     etransitivity; [exact order|exact below].
   - destruct (type_whnf_chain wfΣ normalization goal_type) as [H [to_head [head typed_head]]].
     have up_to_head := raise_chain_right Σ raised to_head.
@@ -5116,7 +5117,7 @@ Proof.
       (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ
       (na' := head_name) (s' := head_domain_sort) left_local (chain_sym domain).
     have right_typed := (fst (snd move)) [] _ _ right_inner.
-    have lowered := IHP2 _ _ _ _ _ _ _ inner_type terminal valid order inner_up right_typed inner_raise.
+    have lowered := IHP2 _ _ _ _ _ _ _ cumulative inner_type terminal valid order inner_up right_typed inner_raise.
     refine (raise_prod _ _ _ _ _ _ _ _ _ _ _ _ _ _ (chain_nil _ _ _) domain (chain_sym to_head) _).
     exact (raise_move_vass wfΣ right_local domain lowered).
 Qed.
@@ -5140,7 +5141,7 @@ Proof.
     try discriminate actual_read.
   - (* A sort cannot be the type of this product-shaped prefix. *)
     destruct (inversion_tUp body_typed) as [inside [valid below]].
-    have native := type_Up _ _ _ _ _ inside valid below.
+    have native := type_Up _ _ _ _ _ (typing_tUp_cumulative body_typed) inside valid below.
     have sorts := typing_unique wfΣ _ _ _ _ native body_typed.
     have sort_raise := raise_chain_left Σ sorts raised.
     destruct (strip_up_chain expected_sorted) as [stripped_sort [head_typed head_chain]].
@@ -5187,9 +5188,9 @@ Proof.
     have full_leaf : arity_concl (tProd na sa sb A B) = Some leaf := last.
     have relevant : PCUICAst.arity_relevant (tProd na sa sb A B).
     { exact (PCUICRaiseLift.typed_arity_relevant (pst := pst) (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ normalization injectivity _ _ _ _ full_leaf arity). }
-    have canonical := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ inside arity last relevant valid below up_type.
+    have canonical := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (typing_tUpA_cumulative body_typed) inside arity last relevant valid below up_type.
     have left := typing_unique wfΣ _ _ _ _ canonical body_typed.
-    have original_raise := raise_after_arity_lift _ _ _ _ _ _ _ _ arity full_leaf valid below
+    have original_raise := raise_after_arity_lift _ _ _ _ _ _ _ _ (typing_tUpA_cumulative body_typed) arity full_leaf valid below
       up_type expected_sorted (raise_chain_left Σ left raised).
     have inner_read : annotated_lambda_prefix (S count) body2 = Some actual := actual_read.
     exact (IHbody2 _ _ _ _ _ (S count) _ _ _ inside arity expected_sorted original_raise inner_read declared_read).
@@ -5562,7 +5563,7 @@ Proof.
     cbn [evar_free test_prim]. repeat (apply/andP; split); try assumption.
     now apply All_forallb.
   - change (is_true (evar_free (tProd na sA sB A B) && evar_free f)).
-    now rw H1 H0.
+    apply/andP. split; assumption.
 Qed.
 End EvarFreeTyping.
 
@@ -5824,20 +5825,20 @@ Proof.
   destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
   destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
   intro chain.
-  induction chain as [A|A X B [r step] chain IH|A s0 s1 B typed valid leq chain IH
-    |A s0 s1 B typed valid leq chain IH] in s, t |- *; intros typed_A typed_B.
+  induction chain as [A|A X B [r step] chain IH|A s0 s1 B cumulative typed valid leq chain IH
+    |A s0 s1 B cumulative typed valid leq chain IH] in s, t |- *; intros typed_A typed_B.
   - exact (equivalent_sorts_propositional _ _
       (sort_of_type_compare wfΣ normalization injectivity typed_A typed_B)).
   - destruct (conv_typing wfΣ Γ _ _ _ step) as [before after].
     rw (equivalent_sorts_propositional _ _
       (sort_of_type_compare wfΣ normalization injectivity typed_A before)).
     exact (IH _ _ after typed_B).
-  - have lifted := type_Up _ _ _ _ _ typed valid leq.
+  - have lifted := type_Up _ _ _ _ _ cumulative typed valid leq.
     rw (equivalent_sorts_propositional _ _
       (sort_of_type_compare wfΣ normalization injectivity typed_A typed)).
     rw (comparable_sorts_propositional _ _ leq).
     exact (IH _ _ lifted typed_B).
-  - have lifted := type_Up _ _ _ _ _ typed valid leq.
+  - have lifted := type_Up _ _ _ _ _ cumulative typed valid leq.
     rw (equivalent_sorts_propositional _ _
       (sort_of_type_compare wfΣ normalization injectivity typed_A lifted)).
     rw -(comparable_sorts_propositional _ _ leq).
@@ -5908,7 +5909,7 @@ Proof.
     specialize (IHsignature _ _ _ _ code result) as [class telescope].
     have same : eq_sort Σ signature_sort s'.
     { eapply sort_of_type_compare; [exact wfΣ|exact normalization|exact injectivity|exact typed|].
-      now eapply type_Up. }
+      eapply type_Up; [exact (typing_tUp_cumulative typed)|eassumption..]. }
     split; [|exact telescope].
     rw (equivalent_sorts_propositional _ _ same).
     now rw -(comparable_sorts_propositional _ _ ordered).
@@ -7503,14 +7504,14 @@ Local Lemma raise_of_checking_witness
 Proof.
   intros typed checked_typed [same|[factor [_ same]]].
   - subst checked. apply raise_chain. exact (typing_unique wfΣ _ _ _ _ typed checked_typed).
-  - destruct factor as (arity & source_sort & target_sort & arity_sort & conclusion &
+  - destruct factor as (arity & source_sort & target_sort & arity_sort & cumulative & conclusion &
       target_wf & leq & sorted & lifted_sorted & source_chain & target_chain).
     eapply raise_chain_left; [exact source_chain|].
     eapply raise_chain_right; [|exact target_chain].
     exact (PCUICRaiseLift.raise_arity_up (pst := pst)
       (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct)
       wfΣ normalization injectivity arity Γ arity source_sort target_sort arity_sort arity_sort
-      sorted sorted conclusion target_wf leq (raise_refl Σ Γ arity)).
+      sorted sorted conclusion target_wf cumulative leq (raise_refl Σ Γ arity)).
 Qed.
 
 

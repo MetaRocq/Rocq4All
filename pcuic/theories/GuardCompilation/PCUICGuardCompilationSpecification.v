@@ -275,6 +275,7 @@ Record FixpointCompilationSpecification : Type := {
   compilation_fixpoint_raising :
     forall Γ Γ' source_defs raised_source_defs translated_defs translated_raised_defs
         member_index translated_type compiled_term compiled_raised_term,
+      use_cumulativity = true ->
       (* Translation of the context and the two versions of the block *)
       translate_context f Γ = Some Γ' ->
       translate_mfixpoint f source_defs = Some translated_defs ->

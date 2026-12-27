@@ -825,7 +825,8 @@ End Flags.
 Theorem structural_certificate_fails sprop :
   ~ @direct_kernel_environment_certificate structural_guard_checker lean_template_guard sprop.
 Proof.
-  intros [cf gcc blocks _ assumptions].
+  intros [gcc blocks assumptions].
+  pose (cf := TemplateDirectEnvCheck.cumulative_checker_flags sprop).
   apply (@accepted_without_witness cf gcc assumptions).
   exact (blocks Σ ds environment_wf translated [] false raw).
 Qed.
@@ -1136,7 +1137,8 @@ Qed.
 Theorem fallback_certificate_fails sprop :
   ~ @direct_kernel_environment_certificate Select.fallback lean_template_guard sprop.
 Proof.
-  intros [cf gcc blocks _ assumptions].
+  intros [gcc blocks assumptions].
+  pose (cf := TemplateDirectEnvCheck.cumulative_checker_flags sprop).
   apply (@no_open_witness cf Select.fallback gcc (fun _ gd => gd) assumptions).
   exact (blocks Σ ds environment_wf translated [method_arg] false open_raw).
 Qed.
@@ -1144,7 +1146,8 @@ Qed.
 Theorem closed_certificate_fails sprop :
   ~ @direct_kernel_environment_certificate Select.closed_replay lean_template_guard sprop.
 Proof.
-  intros [cf gcc blocks _ assumptions].
+  intros [gcc blocks assumptions].
+  pose (cf := TemplateDirectEnvCheck.cumulative_checker_flags sprop).
   refine (@no_open_witness cf Select.closed_replay gcc _ assumptions _).
   - intros mf gd. apply Select.fallback_accepts. now right.
   - exact (blocks Σ ds environment_wf translated [method_arg] false open_raw).

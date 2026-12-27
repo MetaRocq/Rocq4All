@@ -108,6 +108,7 @@ Local Abbreviation Ar := (arities_env (empty_ext empty_global_env) nat_kn nums).
 Lemma lifted_field : Ar ⨾ [] ⊢ lifted : tSort g_sort.
 Proof.
   apply type_Up.
+  - reflexivity.
   - apply (ReplayObligations.check_sound Ar 8); [constructor|reflexivity].
   - apply wf_sort_type0.
   - apply leq_sort_refl.

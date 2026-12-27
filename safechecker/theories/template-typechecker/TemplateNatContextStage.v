@@ -3047,3 +3047,59 @@ Proof.
      change (template_use_cumulativity (template_universes Σ)) with (@use_cumulativity cf) in compared.
      now rewrite mode in compared. }
  pose proof (direct_model_head_forget_reduction heads) as head_total.
+ constructor.
+ - exact heads.
+ - intros Γ t u A s [left] [right] [sorted].
+   change (exists answer, native_opaque_conversion declarations (template_universes Σ)
+     (trans_local Γ) (trans t) (trans u) ↦ Some answer /\
+     (answer = true <-> ∥ convSpec0 typing Σ Γ t u A ∥)).
+   exact (UntypedNativeBytes.native_opaque_complete wfΣ hInj hHeads hNorm hComparison
+     (arithmetic_untyped_source wfΣ hInj hHeads hNorm hComparison declarations translated
+       valid_sort valid_instance sorts instances guard guard_valid) Γ t u A s left right sorted).
+ - exact types.
+ - exact (direct_cumul_complete wfΣ hInj hNorm hComparison declarations certified_backend head_total types).
+ - exact (direct_cumul_total wfΣ hInj hNorm declarations certified_backend head_total types).
+ - exact (direct_cumul_sound wfΣ hInj hHeads hNorm hComparison declarations certified_backend head_total types).
+ - intros Γ t u A s left right sorted.
+   exact (infer_template_conversion_backend_total wfΣ hInj hHeads hNorm hComparison
+     environment head_rule leaves arithmetic_backend_values left right sorted).
+Defined.
+
+Definition arithmetic_direct_check_model : direct_check_model Σ := {|
+ direct_model_environment := wfΣ;
+ direct_model_injectivity := hInj;
+ direct_model_retro := retro;
+ direct_model_normalization := hNorm;
+ direct_model_comparison := hComparison;
+ direct_model_declarations := declarations;
+ direct_model_signatures := completed_direct_signatures declarations;
+ direct_model_backend := certified_backend;
+ direct_model_translation := completed_direct_environment_contract wfΣ declarations translated;
+ direct_model_conversion := arithmetic_direct_conversion_contract
+|}.
+
+Lemma direct_arithmetic_constant_check_correct
+ (eq_surface : quot_eq_surface Σ.1 Σ.1.(retroknowledge).(Retroknowledge.retro_eq)) kn raw :
+ exists result, direct_arithmetic_constant_check declarations (template_universes Σ)
+   valid_sort valid_instance guard Σ.1.(retroknowledge) kn raw ↦ result /\
+ match result with
+ | None => True
+ | Some c => ∥ ∑ d, on_constant_decl (lift_typing typing) Σ kn d * (trans_constant_body d = c) ∥ /\
+    c = direct_constant_view declarations valid_instance raw
+ end.
+Proof.
+ pose proof (completed_direct_environment_contract wfΣ declarations translated) as translated_environment.
+ pose proof arithmetic_direct_conversion_contract as comparison.
+ destruct (direct_constant_declaration_correct wfΣ hInj hNorm hComparison
+   translated_environment comparison valid_sort valid_instance sorts instances _ guard_valid eq_surface kn raw)
+   as [[s|] [computed sound]].
+ - exists (Some (direct_constant_view declarations valid_instance raw)). split.
+   + unfold direct_arithmetic_constant_check. eapply hasdef_bind; [exact computed|apply hasdef_ret].
+   + split; [exact sound|reflexivity].
+ - exists None. split; [|exact I]. unfold direct_arithmetic_constant_check.
+   eapply hasdef_bind; [exact computed|apply hasdef_ret].
+
+Qed.
+End Stage8.
+End ProofStage8.
+Import ProofStage8.

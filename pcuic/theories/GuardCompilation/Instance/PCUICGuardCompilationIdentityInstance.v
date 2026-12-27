@@ -167,10 +167,10 @@ Proof.
       destruct hs, hs'.
       eapply conv_Fix; eauto using All_def_type_of_c, All_def_body_of_c.
       all: rewrite empty; constructor.
-  - intros Γ Γ' defs defs' block raised i T' out out' _ _ _ hc h1 h2 ht1 ht2.
+  - intros Γ Γ' defs defs' block raised i T' out out' cumulative _ _ _ hc h1 h2 ht1 ht2.
       injection h1 as <-. injection h2 as <-.
-      eapply conv_fix_up; [exact ht2|exact ht1|].
-      apply raises_up_premise; [|exact hc].
+      eapply conv_fix_up; [exact cumulative|exact ht2|exact ht1|].
+      apply raises_up_premise; [exact cumulative| |exact hc].
       apply on_def_type_typing, All_def_type_of_c.
       exact (typed_fixpoint_types _ _ _ _ ht1).
   - intros Γ Γ' defs defs' i args args' narg fn arg Targ T T' out d' values

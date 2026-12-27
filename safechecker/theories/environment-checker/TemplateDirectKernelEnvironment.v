@@ -284,3 +284,88 @@ Definition direct_kernel_environment_domain_with_flags
 Proof.
   destruct certificate as [gcc blocks assumptions].
   destruct (direct_kernel_environment_uniform_correct template_recursive_guard (block_guard_resources blocks assumptions) raw)
+    as [r [[domain computed] sound]]. exact domain.
+Qed.
+
+Definition direct_kernel_environment_domain
+    {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop :=
+  @direct_kernel_environment_domain_with_flags gc tgc (cumulative_checker_flags sprop).
+
+Definition check_template_kernel_environment_with_flags
+    {gc : GuardChecker} {tgc : TemplateGuardChecker} cf raw certificate :=
+  value (direct_kernel_environment_with_flags cf template_recursive_guard raw)
+    (direct_kernel_environment_domain_with_flags cf raw certificate).
+
+Definition check_template_kernel_environment
+    {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop :=
+  @check_template_kernel_environment_with_flags gc tgc (cumulative_checker_flags sprop).
+
+(** The partial run of the public checker. *)
+Definition run_template_kernel_environment_with_flags {tgc : TemplateGuardChecker} flags raw :=
+  direct_kernel_environment_with_flags flags template_recursive_guard raw.
+
+Definition run_template_kernel_environment {tgc : TemplateGuardChecker} sprop :=
+  run_template_kernel_environment_with_flags (cumulative_checker_flags sprop).
+
+Theorem run_template_kernel_environment_with_flags_uniform_sound
+    {gc : GuardChecker} {tgc : TemplateGuardChecker}
+    cf raw (certificate : direct_kernel_environment_certificate_with_flags cf) checked :
+  run_template_kernel_environment_with_flags cf raw ↦ Some checked ->
+  ∥ ∑ Σ, @wf (uniform_comparison_positivity_criterion (@convSpec0 cf gc (@typing cf gc))) cf gc Σ *
+    (trans_global_env Σ = Some checked) ∥.
+Proof.
+  intro execution. destruct certificate as [gcc blocks assumptions].
+  destruct (direct_kernel_environment_uniform_correct template_recursive_guard (block_guard_resources blocks assumptions) raw)
+    as [result [actual sound]].
+  pose proof (same := direct_hasdef_unique _ _ _ actual execution). subst result.
+  destruct sound as [[Σ [[uniform translated] _]]]. apply sq. exists Σ. split; assumption.
+Qed.
+
+Theorem run_template_kernel_environment_uniform_sound {gc : GuardChecker} {tgc : TemplateGuardChecker}
+    sprop raw (certificate : direct_kernel_environment_certificate sprop) checked :
+  run_template_kernel_environment sprop raw ↦ Some checked ->
+  ∥ ∑ (cf : checker_flags) Σ,
+    @wf (uniform_comparison_positivity_criterion (convSpec0 typing)) cf gc Σ *
+    (trans_global_env Σ = Some checked) ∥.
+Proof.
+  intro execution.
+  destruct (run_template_kernel_environment_with_flags_uniform_sound
+    (cumulative_checker_flags sprop) raw certificate checked execution) as [[Σ sound]].
+  apply sq. exists (cumulative_checker_flags sprop), Σ. exact sound.
+Qed.
+
+Theorem check_template_kernel_environment_with_flags_sound
+    {gc : GuardChecker} {tgc : TemplateGuardChecker} cf raw certificate checked :
+  check_template_kernel_environment_with_flags cf raw certificate = Some checked ->
+  ∥ ∑ Σ, @wf (uniform_comparison_positivity_criterion (@convSpec0 cf gc (@typing cf gc))) cf gc Σ *
+    (trans_global_env Σ = Some checked) ∥.
+Proof.
+  intro accepted.
+  exact (run_template_kernel_environment_with_flags_uniform_sound cf raw certificate checked
+    (proj2 (hasdef_equiv _ _ _) accepted)).
+Qed.
+
+Theorem check_template_kernel_environment_sound {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop raw certificate checked :
+  check_template_kernel_environment sprop raw certificate = Some checked ->
+  ∥ ∑ (cf : checker_flags) Σ,
+    @wf (uniform_comparison_positivity_criterion (convSpec0 typing)) cf gc Σ * (trans_global_env Σ = Some checked) ∥.
+Proof.
+  intro accepted.
+  exact (run_template_kernel_environment_uniform_sound sprop raw certificate checked
+    (proj2 (hasdef_equiv _ _ _) accepted)).
+Qed.
+
+(** The kernel's checks certify the production criterion, so an accepted
+    environment is well formed for every criterion that accepts at least as
+    much, just as it is for every [GuardChecker] the executable guard meets. *)
+Theorem check_template_kernel_environment_criterion_sound {gc : GuardChecker} {tgc : TemplateGuardChecker}
+    {pc : PositivityCriterion} (accepts : forall cf, @accepts_production_positivity cf gc pc)
+    sprop raw certificate checked :
+  check_template_kernel_environment sprop raw certificate = Some checked ->
+  ∥ ∑ (cf : checker_flags) Σ, @wf pc cf gc Σ * (trans_global_env Σ = Some checked) ∥.
+Proof.
+  intro accepted.
+  destruct (check_template_kernel_environment_sound sprop raw certificate checked accepted) as [[cf [Σ [wfΣ translated]]]].
+  apply sq. exists cf, Σ.
+  split; [exact (wf_production_transfer (accepts cf) Σ (direct_wf_uniform_production Σ wfΣ))|exact translated].
+Qed.

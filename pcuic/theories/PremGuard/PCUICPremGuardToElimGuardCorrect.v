@@ -6639,7 +6639,7 @@ Proof.
     cbn [evar_free test_prim]. repeat (apply/andP; split); try assumption.
     now apply All_forallb.
   - change (is_true (evar_free (tProd na sA sB A B) && evar_free f)).
-    now rw H1 H0.
+    apply/andP. split; assumption.
 Qed.
 End EvarFreeTyping.
 

@@ -314,7 +314,7 @@ End Recovery.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
 Lemma certify_kernel_on {gc : GuardChecker} {tgc : TemplateGuardChecker}
     sprop {cf : checker_flags} {gcc : GuardCheckerCorrect} allow :
-  guard_sound_on allow -> recover_on allow -> sprop = use_sprop ->
+  guard_sound_on allow -> recover_on allow -> TemplateDirectEnvCheck.cumulative_checker_flags sprop = cf ->
   direct_kernel_assumptions -> direct_kernel_environment_certificate sprop.
 Proof.
   intros agree recover flags assumptions.

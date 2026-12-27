@@ -307,3 +307,5 @@ Definition prop_consistency Σ na t hretro hwf hni haf ht :=
   checked_prop_consistency Σ na t hretro hwf haf (only_supported_mvp_env _ (SupportedTyped.only_supported_of_wf Σ.1 hwf.1 hni)) ht.
 Definition empty_inductive {cf : checker_flags} Σ ind u args t mdecl idecl hretro hwf hni haf :=
   @General.Plain.empty_inductive cf Σ ind u args t mdecl idecl hretro hwf hni haf.
+End Plain.
+End NestedEnvConsistency.

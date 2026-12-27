@@ -172,10 +172,10 @@ Qed.
 
 (** Any finite registry is too narrow for some accepted block.
     The number of members survives erasure and reannotation. *)
-Theorem no_certificate depth entries sprop :
-  ~ @direct_kernel_environment_certificate (B.checker depth entries) lean_template_guard sprop.
+Theorem no_certificate_with_flags depth entries cf :
+  ~ @direct_kernel_environment_certificate_with_flags (B.checker depth entries) lean_template_guard cf.
 Proof.
-  intros [cf gcc blocks _ assumptions].
+  intros [gcc blocks assumptions].
   pose policy := B.checker depth entries.
   have well := @environment_wf cf policy.
   set (n := width entries).
@@ -205,6 +205,12 @@ Proof.
     rw -sk (free n) in cl. discriminate.
 Qed.
 
+Corollary no_certificate depth entries sprop :
+  ~ @direct_kernel_environment_certificate (B.checker depth entries) lean_template_guard sprop.
+Proof.
+  exact (no_certificate_with_flags depth entries (TemplateDirectEnvCheck.cumulative_checker_flags sprop)).
+Qed.
+
 Section Kernel.
 Context {cf : checker_flags} (depth : nat) (entries : list entry).
 Local Instance policy : GuardChecker := B.checker depth entries.
@@ -213,8 +219,8 @@ Local Instance laws : GuardCheckerCorrect := B.correct depth entries cf.
 Theorem no_coverage (kernel : direct_kernel_assumptions) :
   ~ @B.coverage depth entries cf pcuic_positivity_criterion.
 Proof.
-  intro covers. apply (no_certificate depth entries use_sprop).
-  exact (B.environment depth entries use_sprop covers eq_refl kernel).
+  intro covers. apply (no_certificate_with_flags depth entries cf).
+  exact (certify_direct_blocks_with_flags cf (proj2 (B.kernel_blocks_iff depth entries) covers) kernel).
 Qed.
 End Kernel.
 End FiniteRegistries.

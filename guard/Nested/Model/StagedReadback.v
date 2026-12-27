@@ -295,7 +295,7 @@ Variable decide : global_env_ext -> context -> mfixpoint -> bool.
 Hypothesis sound : forall Σ Γ mf, decide Σ Γ mf = true -> fix_guard Σ Γ mf.
 
 Theorem environment sprop :
-  sprop = use_sprop -> direct_kernel_assumptions ->
+  TemplateDirectEnvCheck.cumulative_checker_flags sprop = cf -> direct_kernel_assumptions ->
   @direct_kernel_environment_certificate gc (template decide) sprop.
 Proof.
   intros flags kernel.
@@ -328,7 +328,7 @@ Theorem nested_blocks : @direct_kernel_blocks cf policy _ nested.
 Proof. exact (blocks decision decision_sound). Qed.
 
 Theorem nested_environment sprop :
-  sprop = use_sprop -> direct_kernel_assumptions ->
+  TemplateDirectEnvCheck.cumulative_checker_flags sprop = cf -> direct_kernel_assumptions ->
   @direct_kernel_environment_certificate policy nested sprop.
 Proof. exact (environment decision decision_sound sprop). Qed.
 

@@ -248,7 +248,7 @@ End Certificates.
 
 Local Instance all_laws (cf : checker_flags) : @GuardCheckerCorrect cf checker := correct cf.
 Theorem environment {cf : checker_flags} sprop :
-  @recover cf (@pcuic_positivity_criterion cf checker) _ -> sprop = use_sprop ->
+  @recover cf (@pcuic_positivity_criterion cf checker) _ -> TemplateDirectEnvCheck.cumulative_checker_flags sprop = cf ->
   direct_kernel_assumptions ->
   @direct_kernel_environment_certificate checker lean_template_guard sprop.
 Proof.

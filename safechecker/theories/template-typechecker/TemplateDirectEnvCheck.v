@@ -465,7 +465,7 @@ Lemma direct_global_declaration_correct ds decls
     (translated : trans_global_decls ds = Some decls)
     (hretro : retroknowledge_wellformed_env (mk_global_env univs ds retro))
     (surface : surface_inductives (mk_global_env univs ds retro)) kn raw :
-  exists result, direct_global_declaration use_sprop guard check_ind univs retro decls kn raw ↦ result /\
+  exists result, direct_global_declaration_with_flags cf guard check_ind univs retro decls kn raw ↦ result /\
     match result with
     | None => True
     | Some checked => ∥ ∑ d,

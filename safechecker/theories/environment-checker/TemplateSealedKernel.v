@@ -352,7 +352,8 @@ Proof.
   intro computed. destruct certificate as [gcc blocks assumptions].
   destruct (nested_sealed_environment_sound (pc := uniform_comparison_positivity_criterion (convSpec0 typing))
     (pst := uniform_comparison_positivity_stable) (gbs := gbs cf) template_recursive_guard
-    (template_guard_resources (pc := uniform_comparison_positivity_criterion (convSpec0 typing)) (pst := uniform_comparison_positivity_stable) (gcc := gcc) (tgco := uniform_guard_correspondence tgco) (tgob := uniform_guard_obligations tgob) (uniform_kernel_assumptions (gcc := gcc) assumptions))
+   (block_guard_resources (pst := uniform_comparison_positivity_stable)
+     (uniform_guard_blocks (gcc := gcc) blocks) (uniform_kernel_assumptions (gcc := gcc) assumptions))
     template_uniform_positivity_check template_uniform_positivity_sound raw checked computed)
     as [[Σ [full [[[wellformed translated] _] rel]]]].
   apply sq. exists Σ, full. split; [now split|exact rel].
@@ -371,3 +372,71 @@ Proof.
   destruct (run_template_sealed_kernel_environment_with_flags_uniform_sound
     gbs (cumulative_checker_flags sprop) raw certificate checked computed) as [[Σ [full sound]]].
   apply sq. exists (cumulative_checker_flags sprop), Σ, full. exact sound.
+Qed.
+
+Theorem run_template_sealed_kernel_environment_sound {gc:GuardChecker} {tgc:TemplateGuardChecker}
+  (gbs : forall cf, @GuardBodyStable cf gc)
+  sprop raw (certificate:direct_kernel_environment_certificate sprop) checked :
+  run_template_sealed_kernel_environment sprop raw ↦ Some checked ->
+  ∥ ∑ (cf:checker_flags) Σ,wf Σ * Box (trans_global_env Σ=Some checked) ∥.
+Proof.
+  intro computed.
+  destruct(run_template_sealed_kernel_environment_uniform_sound gbs sprop raw certificate checked computed)
+   as [[cf [Σ [full [[wellformed translated] _]]]]].
+  apply sq. exists cf,Σ. split; [exact (wf_uniform_production _ wellformed)|exact translated].
+Qed.
+
+Theorem run_template_sealed_kernel_environment_full_sound {gc:GuardChecker} {tgc:TemplateGuardChecker}
+  (gbs : forall cf, @GuardBodyStable cf gc)
+  sprop raw (certificate:direct_kernel_environment_certificate sprop) checked :
+  run_template_sealed_kernel_environment sprop raw ↦ Some checked ->
+  ∥ ∑ (cf:checker_flags) Σ full, (wf Σ * Box (trans_global_env Σ=Some checked)) *
+   strip_rel Σ.(retroknowledge) (body_typed Σ.(universes) Σ.(retroknowledge)) Σ.(declarations) full *
+   wf (strip_env Σ.(universes) Σ.(retroknowledge) full) ∥.
+Proof.
+  intro computed. destruct certificate as [gcc blocks assumptions].
+  pose (cf := cumulative_checker_flags sprop).
+  destruct(nested_sealed_environment_sound (pc:=uniform_comparison_positivity_criterion (convSpec0 typing))
+   (pst:=uniform_comparison_positivity_stable) (gbs:=gbs cf) template_recursive_guard
+   (block_guard_resources (pst := uniform_comparison_positivity_stable)
+     (uniform_guard_blocks (gcc := gcc) blocks) (uniform_kernel_assumptions (gcc := gcc) assumptions))
+   template_uniform_positivity_check template_uniform_positivity_sound raw checked computed)
+   as [[Σ [full [[[wellformed translated] _] rel]]]].
+  have production := wf_uniform_production _ wellformed.
+  apply sq. exists cf,Σ,full. split; [split; [split; [exact production|exact translated]|exact rel]|].
+  destruct Σ as [univs ds retro]. cbn in rel |- *.
+  exact (strip_on_global_env (gcc:=gcc) (gbs:=gbs cf) univs retro ds full rel production).
+Qed.
+
+(** Completeness against the stored environment: on a well-formed
+    environment in stored form whose ordinary run terminates, the sealed run
+    returns the environment unchanged. *)
+Theorem run_template_sealed_kernel_environment_complete
+  {cf:checker_flags}{gc:GuardChecker}{gcc:PCUICGuardSpecification.GuardCheckerCorrect}
+  {tgc:TemplateGuardChecker}{tgco:TemplateGuardCorrespondence}{tgob:TemplateGuardObligations}(assumptions:direct_kernel_assumptions)
+  Σ raw(valid:wf (positivity_criterion:=uniform_comparison_positivity_criterion (convSpec0 typing)) Σ)(erased:trans_global_env Σ=Some raw)(hretro:retroknowledge_wellformed_env Σ)
+  (fixfree:nested_env_fixfree Σ)(certificate:direct_kernel_environment_certificate_with_flags cf)
+  (sealed : sealed_env Σ)
+  (terminates:defined(run_template_nested_kernel_environment_with_flags cf raw)) :
+  run_template_sealed_kernel_environment_with_flags cf raw ↦ Some raw.
+Proof.
+  have complete := check_template_nested_kernel_environment_complete assumptions Σ raw valid erased hretro fixfree certificate terminates.
+  have run : run_template_nested_kernel_environment_with_flags cf raw ↦ Some raw.
+  { rw -complete. unfold check_template_nested_kernel_environment_with_flags.
+   exact (proj2 (hasdef_equiv _ _ terminates) eq_refl). }
+  destruct Σ as [univs ds retro].
+  change (option_map (fun decls => {| Ast.Env.universes := univs; Ast.Env.declarations := decls; Ast.Env.retroknowledge := retro |})
+   (trans_global_decls ds) = Some raw) in erased.
+  destruct (trans_global_decls ds) as [decls|] eqn:translated; [|discriminate]. cbn in erased. injection erased as <-.
+  unfold run_template_nested_kernel_environment_with_flags, nested_kernel_environment_with_flags, direct_global_environment_with_flags in run.
+  unfold run_template_sealed_kernel_environment_with_flags, nested_sealed_environment_with_flags, direct_sealed_environment_with_flags.
+  cbn in run |- *.
+  destruct (on_global_univs_dec univs) as [u|bad].
+  2:{ destruct run as [domain impossible]. discriminate (impossible domain). }
+  apply nested_direct_bind_some_inv in run as [decls' [computed returned]].
+  apply (direct_bind_some _ _ decls'); [|exact returned].
+  apply sealed_declarations_of_fixed; [exact computed|].
+  destruct returned as [domain finished]. specialize (finished domain). cbn in finished.
+  injection finished as hd. subst decls'.
+  exact (trans_sealed_decls _ ds decls sealed translated).
+Qed.

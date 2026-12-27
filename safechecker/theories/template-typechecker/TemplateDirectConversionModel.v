@@ -358,3 +358,221 @@ Proof.
   - exact (direct_cumul_complete wfΣ hInj hNorm hComparison declarations (template_completed_backend declarations (template_universes Σ)) head_total types).
   - exact (direct_cumul_total wfΣ hInj hNorm declarations (template_completed_backend declarations (template_universes Σ)) head_total types).
   - exact (direct_cumul_sound wfΣ hInj hHeads hNorm hComparison declarations (template_completed_backend declarations (template_universes Σ)) head_total types).
+  - intros Γ t u A s left right sorted.
+    exact (infer_template_conversion_split_total wfΣ hInj hHeads hNorm hComparison
+      translated left right sorted).
+Qed.
+
+Definition staged_direct_conversion_contract {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} {retro : RetroknowledgeWellformed Σ}
+    (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+    (hComparison : DeclarativeComparisonInjectivity Σ) ds
+    (translated : staged_declarations_translation Σ.1.(PCUICEnvironment.declarations) ds):
+  direct_conversion_contract Σ (staged_completed_view ds)
+    (staged_split_backend ds (template_universes Σ)).
+Proof.
+  assert (heads : forall Γ A s, typing Σ Γ A (tSort s) ->
+    exists H, @template_backend_run (staged_completed_view ds) (template_universes Σ) (staged_split_backend ds (template_universes Σ))
+      (split_local (request_whnf (trans_local Γ) (trans A))) ↦ Some (trans H) /\
+      ∥ typing Σ Γ H (tSort s) * convSpec0 typing Σ Γ A H (tSort s) *
+        TypingCertificates.whnf Σ Γ H * TypingCertificates.whred Σ Γ A H ∥).
+  { intros Γ A s typed.
+    destruct (staged_type_head_total_with_reduction wfΣ hInj hHeads hNorm hComparison ds translated Γ A s typed)
+      as [H [[[converted normal] reduced] computed]].
+    exists H. split.
+    + exact (staged_split_graph_value _ _ _ _ computed).
+    + apply sq. split; [split; [split; [|exact converted]|exact normal]|exact reduced].
+      exact (conv_typing wfΣ _  _ _ _ converted).2. }
+  assert (types : forall Γ X Y a b, typing Σ Γ X (tSort a) -> typing Σ Γ Y (tSort b) ->
+    exists answer, @infer_template_backend_types_conversion (staged_completed_view ds) (template_universes Σ) (staged_split_backend ds (template_universes Σ))
+      (trans_local Γ) (trans X) (trans Y) ↦ Some answer /\
+      (answer = true <-> ∥ PCUICConversionChain.Chain Σ Γ X Y ∥)).
+  { intros Γ X Y a b hX hY.
+    unfold infer_template_backend_types_conversion.
+    change (template_use_cumulativity (template_universes Σ)) with (@use_cumulativity cf).
+    destruct use_cumulativity eqn:mode.
+    2: { pose proof (infer_template_conversion_staged_types wfΣ hInj hHeads hNorm hComparison
+           ds translated hX hY) as compared.
+         unfold infer_template_types_conversion_with in compared.
+         change (template_use_cumulativity (template_universes Σ)) with (@use_cumulativity cf) in compared.
+         now rw mode in compared. }
+    exact (UntypedNativeBytes.native_opaque_types_complete wfΣ hInj hHeads hNorm hComparison
+      (staged_untyped_source wfΣ hInj hHeads hNorm hComparison ds translated) Γ X Y a b hX hY). }
+  pose proof (direct_model_head_forget_reduction heads) as head_total.
+  constructor.
+  - exact heads.
+  - intros Γ t u A s [left] [right] [sorted].
+    exact (UntypedNativeBytes.native_opaque_complete wfΣ hInj hHeads hNorm hComparison
+      (staged_untyped_source wfΣ hInj hHeads hNorm hComparison ds translated) Γ t u A s left right sorted).
+  - exact types.
+  - exact (direct_cumul_complete wfΣ hInj hNorm hComparison (staged_completed_view ds) (staged_split_backend ds (template_universes Σ)) head_total types).
+  - exact (direct_cumul_total wfΣ hInj hNorm (staged_completed_view ds) (staged_split_backend ds (template_universes Σ)) head_total types).
+  - exact (direct_cumul_sound wfΣ hInj hHeads hNorm hComparison (staged_completed_view ds) (staged_split_backend ds (template_universes Σ)) head_total types).
+  - intros Γ t u A s left right sorted.
+    exact (infer_template_conversion_staged_total wfΣ hInj hHeads hNorm hComparison
+      ds translated left right sorted).
+Qed.
+
+(** Reading an inductive signature does not confer constructor or elimination
+    capabilities. Completed lookups retain their separate reflection proof. *)
+Class direct_signature_backend (declarations : Ast.Env.global_declarations) := {
+  direct_signature_lookup : inductive -> option (template_mutual_signature * template_inductive_signature)
+}.
+Arguments direct_signature_lookup {declarations direct_signature_backend} _.
+
+#[global] Instance completed_direct_signatures declarations : direct_signature_backend declarations | 100 := {
+  direct_signature_lookup := fun ind => option_map
+    (fun pair => (completed_mutual_signature pair.1, completed_inductive_signature pair.2))
+    (template_inductive declarations ind)
+}.
+
+Definition staged_direct_signatures ds : direct_signature_backend (staged_completed_view ds) := {|
+  direct_signature_lookup := staged_signature ds
+|}.
+
+Class direct_environment_contract {cf : checker_flags} (Σ : global_env_ext)
+    declarations (signatures : direct_signature_backend declarations) : Prop := {
+  direct_environment_view : template_environment_view Σ declarations;
+  direct_completed_reflection : forall kn raw, template_lookup declarations kn = Some raw ->
+    exists d, lookup_global Σ.1.(PCUICEnvironment.declarations) kn = Some d /\
+      trans_global_decl kn d = Some raw;
+  direct_signature_forward : forall ind md id, declared_inductive Σ ind md id ->
+    @direct_signature_lookup declarations signatures ind =
+      Some (trans_mutual_signature md, trans_inductive_signature id);
+  direct_signature_reflection : forall ind sm sb,
+    @direct_signature_lookup declarations signatures ind = Some (sm, sb) ->
+    exists md id, declared_inductive Σ ind md id /\
+      sm = trans_mutual_signature md /\ sb = trans_inductive_signature id
+}.
+
+Lemma completed_direct_signature_lookup declarations ind :
+  @direct_signature_lookup declarations (completed_direct_signatures declarations) ind =
+    staged_signature (stage_completed declarations) ind.
+Proof.
+  cbn [direct_signature_lookup completed_direct_signatures].
+  rw staged_signature_exact. unfold staged_signature_reference. rw staged_lookup_completed.
+  unfold template_inductive. destruct (template_lookup declarations ind.(inductive_mind)) as [[cb|md]|];
+    try reflexivity.
+  cbn. rw nth_error_map.
+  destruct (nth_error md.(Ast.Env.ind_bodies) ind.(inductive_ind)); reflexivity.
+Qed.
+
+Definition staged_direct_environment_contract {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {Σ : global_env_ext}
+    (wfΣ : wf Σ) ds
+    (translated : staged_declarations_translation Σ.1.(PCUICEnvironment.declarations) ds) :
+  direct_environment_contract Σ (staged_completed_view ds) (staged_direct_signatures ds).
+Proof.
+  constructor.
+  - exact (staged_environment_view wfΣ ds translated).
+  - intros kn raw found. rw staged_completed_view_lookup in found.
+    exact (staged_completed_lookup_translation _ _ _ _ translated found).
+  - intros ind md id declared.
+    destruct (declared_inductive_to_gen (wfΣ := wfΣ) declared) as [global position].
+    exact (staged_signature_translation _ _ _ _ _ translated global position).
+  - intros ind sm sb found.
+    destruct (staged_signature_lookup _ _ _ _ _ translated found)
+      as [md [id [global [position [block one]]]]].
+    exists md, id. split; [|now split].
+    apply declared_inductive_from_gen. split; assumption.
+Qed.
+
+Definition completed_direct_environment_contract {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {Σ : global_env_ext}
+    (wfΣ : wf Σ) declarations
+    (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations):
+  direct_environment_contract Σ declarations (completed_direct_signatures declarations).
+Proof.
+  pose proof (staged := staged_translation_completed _ _ translated).
+  constructor.
+  - exact (template_completed_environment_view wfΣ declarations translated).
+  - intros kn raw found.
+    assert (lookup : staged_completed_lookup (stage_completed declarations) kn = Some raw).
+    { unfold staged_completed_lookup. now rw staged_lookup_completed found. }
+    exact (staged_completed_lookup_translation _ _ _ _ staged lookup).
+  - intros ind md id declared. rw completed_direct_signature_lookup.
+    destruct (declared_inductive_to_gen (wfΣ := wfΣ) declared) as [global position].
+    exact (staged_signature_translation _ _ _ _ _ staged global position).
+  - intros ind sm sb found. rw completed_direct_signature_lookup in found.
+    destruct (staged_signature_lookup _ _ _ _ _ staged found)
+      as [md [id [global [position [block one]]]]].
+    exists md, id. split; [|now split].
+    apply declared_inductive_from_gen. split; assumption.
+Qed.
+
+Lemma direct_global_lookup {cf : checker_flags} {Σ : global_env_ext} {declarations signatures}
+    (environment : direct_environment_contract Σ declarations signatures) kn raw
+    (found : template_lookup declarations kn = Some raw) :
+  {d | (lookup_global Σ.1.(PCUICEnvironment.declarations) kn = Some d) /\
+    (trans_global_decl kn d = Some raw)}.
+Proof.
+  destruct (lookup_global Σ.1.(PCUICEnvironment.declarations) kn) as [d|] eqn:lookup.
+  - exists d. split; [reflexivity|].
+    destruct (@direct_completed_reflection cf Σ declarations signatures environment kn raw found) as [d' [same erased]].
+    rw lookup in same. now injection same as <-.
+  - exfalso. destruct (@direct_completed_reflection cf Σ declarations signatures environment kn raw found)
+      as [d [same erased]]. rw lookup in same. discriminate.
+Qed.
+
+(** The environment and conversion capabilities shared by correctness,
+    totality, and completeness. Validators and guard completeness stay with
+    their respective consumers, so this bundle adds no proof obligations. *)
+Record direct_check_model {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} (Σ : global_env_ext) := {
+  direct_model_environment : wf Σ;
+  direct_model_injectivity : DeepTypeCtorInjStatement Σ;
+  direct_model_retro : RetroknowledgeWellformed Σ;
+  direct_model_normalization : TypingCertificates.DeepNormalizationIn Σ;
+  direct_model_comparison : DeclarativeComparisonInjectivity Σ;
+  direct_model_declarations : Ast.Env.global_declarations;
+  direct_model_signatures : direct_signature_backend direct_model_declarations;
+  direct_model_backend : template_split_backend direct_model_declarations (template_universes Σ);
+  direct_model_translation : direct_environment_contract Σ direct_model_declarations direct_model_signatures;
+  direct_model_conversion : direct_conversion_contract Σ direct_model_declarations direct_model_backend
+}.
+
+Arguments direct_model_environment {cf gc pc pst Σ} _.
+Arguments direct_model_injectivity {cf gc pc pst Σ} _.
+Arguments direct_model_retro {cf gc pc pst Σ} _.
+Arguments direct_model_normalization {cf gc pc pst Σ} _.
+Arguments direct_model_comparison {cf gc pc pst Σ} _.
+Arguments direct_model_declarations {cf gc pc pst Σ} _.
+Arguments direct_model_signatures {cf gc pc pst Σ} _.
+Arguments direct_model_backend {cf gc pc pst Σ} _.
+Arguments direct_model_translation {cf gc pc pst Σ} _.
+Arguments direct_model_conversion {cf gc pc pst Σ} _.
+
+(** The neutral injectivity is the comparison's first component. *)
+Definition direct_model_heads {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {Σ : global_env_ext}
+    (model : direct_check_model Σ) : DeclarativeNeutralInjectivity Σ :=
+  comparison_neutral_injectivity model.(direct_model_comparison).
+
+Definition completed_direct_check_model {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
+    {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} {retro : RetroknowledgeWellformed Σ}
+    (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+    (hComparison : DeclarativeComparisonInjectivity Σ) declarations
+    (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations): direct_check_model Σ := {|
+  direct_model_environment := wfΣ;
+  direct_model_injectivity := hInj;
+  direct_model_retro := retro;
+  direct_model_normalization := hNorm;
+  direct_model_comparison := hComparison;
+  direct_model_declarations := declarations;
+  direct_model_signatures := completed_direct_signatures declarations;
+  direct_model_backend := template_completed_backend declarations (template_universes Σ);
+  direct_model_translation := completed_direct_environment_contract wfΣ declarations translated;
+  direct_model_conversion := completed_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison declarations translated
+|}.
+
+Definition staged_direct_check_model {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
+    {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} {retro : RetroknowledgeWellformed Σ}
+    (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+    (hComparison : DeclarativeComparisonInjectivity Σ) ds
+    (translated : staged_declarations_translation Σ.1.(PCUICEnvironment.declarations) ds): direct_check_model Σ := {|
+  direct_model_environment := wfΣ;
+  direct_model_injectivity := hInj;
+  direct_model_retro := retro;
+  direct_model_normalization := hNorm;
+  direct_model_comparison := hComparison;
+  direct_model_declarations := staged_completed_view ds;
+  direct_model_signatures := staged_direct_signatures ds;
+  direct_model_backend := staged_split_backend ds (template_universes Σ);
+  direct_model_translation := staged_direct_environment_contract wfΣ ds translated;
+  direct_model_conversion := staged_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison ds translated
+|}.

@@ -199,7 +199,7 @@ Proof.
   intros typed_t typed_A raised.
   destruct (annotated_typing_boundary (wfΣ := wfΣ) typed_t) as [sX typed_X].
   destruct (PCUICRaiseLift.raise_lift_form wfΣ hNorm hInj hComparison raised _ _ typed_X typed_A)
-    as [chain|(reference & a & b & sRef & arity_eq & b_wf & le & typed_ref & typed_ref_up & source_chain & target_chain)].
+    as [chain|(reference & a & b & sRef & cumulative & arity_eq & b_wf & le & typed_ref & typed_ref_up & source_chain & target_chain)].
   - exists t. split; [exact (chain_retype wfΣ chain typed_t)|now left].
   - destruct (UniversesDec.eq_sort_dec (ϕ := global_ext_constraints Σ) a b) as [equal|different].
     + have middle := chain_arity_up_equal Γ reference a b sRef arity_eq equal typed_ref typed_ref_up.
@@ -214,7 +214,7 @@ Proof.
           as [cache [sCache [exposure [cached_arity [typed_cache [typed_cache_up [before after]]]]]]].
         have chosen_target := chain_trans after target_chain.
         exists (up_at cache b t). split.
-      * exact (chain_retype wfΣ chosen_target (PCUICComputationalNormalSound.ComputationalSoundness.type_up_at
+      * exact (chain_retype wfΣ chosen_target (PCUICComputationalNormalSound.ComputationalSoundness.type_up_at cumulative
             (chain_retype wfΣ before typed_t) typed_cache cached_arity
             (PCUICRaiseLift.typed_arity_relevant wfΣ hNorm hInj cache Γ a sCache cached_arity typed_cache)
             b_wf le typed_cache_up)).

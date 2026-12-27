@@ -55,13 +55,13 @@ Fixpoint field_sort (A : term) (s : sort) :=
       match ind_telescope md id u with
       | [] => subst_instance u id.(ind_sort) == s
       | _ => false end)
-  | tUp r q B => (r == q) && (q == s) && wf_sortb Σ q && field_sort B r
+  | tUp r q B => use_cumulativity && (r == q) && (q == s) && wf_sortb Σ q && field_sort B r
   | _ => false end.
 
 Fixpoint field_type (A T : term) :=
   match A with
   | tUp r q B => (A == T) ||
-    ((r == q) && wf_sortb Σ q && field_sort B r && field_type B T)
+    (use_cumulativity && (r == q) && wf_sortb Σ q && field_sort B r && field_type B T)
   | _ => A == T
   end.
 
@@ -78,7 +78,7 @@ Fixpoint check (fuel : nat) (Γ : context) (t T : term) : bool :=
       | Some d => field_type (lift0 (S i) d.(decl_type)) T
       | None => false end
     | tSort s => wf_sortb Σ s && (tSort (Sort.super s) == T)
-    | tUp s r A => (s == r) && wf_sortb Σ r && rec Γ A (tSort s) && (tSort r == T)
+    | tUp s r A => use_cumulativity && (s == r) && wf_sortb Σ r && rec Γ A (tSort s) && (tSort r == T)
     | tProd na s r A B =>
       binder na s A && rec (vass na s A :: Γ) B (tSort r) &&
       (tSort (Sort.sort_of_product s r) == T)
@@ -264,8 +264,8 @@ Lemma field_sort_sound Γ A s :
   wf_local Σ Γ -> field_sort A s = true -> Σ ⨾ Γ ⊢ A : tSort s.
 Proof.
   intro w. induction A in s |- *; cbn [field_sort]; try discriminate.
-  - intros [[[e f]%andb_prop ok]%andb_prop ty]%andb_prop.
-    apply eqb_eq in e,f. subst. apply type_Up; [now apply IHA| |apply leq_sort_refl].
+  - intros [[[[cumulative e]%andb_prop f]%andb_prop ok]%andb_prop ty]%andb_prop.
+    apply eqb_eq in e,f. subst. apply type_Up; [exact cumulative|now apply IHA| |apply leq_sort_refl].
     destruct (wf_sort_reflect Σ (s:=s)); congruence.
   - match goal with |- context [match ?args with [] => _ | _ => _ end] =>
       destruct args; [|discriminate] end.
@@ -282,9 +282,9 @@ Proof.
     try solve [intro eq; apply eqb_eq in eq; now subst].
   match goal with |- ?test || _ = true -> _ => destruct test eqn:hit end.
   - intro. apply eqb_eq in hit. now subst.
-  - intros [[[e ok]%andb_prop sorted]%andb_prop rest]%andb_prop.
+  - intros [[[[cumulative e]%andb_prop ok]%andb_prop sorted]%andb_prop rest]%andb_prop.
     apply eqb_eq in e. subst. apply IHA; [|exact rest].
-    eapply type_Lower; [exact ty|exact (field_sort_sound _ _ _ w sorted)| |apply leq_sort_refl].
+    eapply type_Lower; [exact cumulative|exact ty|exact (field_sort_sound _ _ _ w sorted)| |apply leq_sort_refl].
     match goal with |- wf_sort _ ?s => destruct (wf_sort_reflect Σ (s:=s)); congruence end.
 Qed.
 
@@ -299,9 +299,9 @@ Proof.
     exact (field_type_sound _ _ _ _ wfΓ (type_Rel _ _ i d wfΓ idx)).
   - intros h. apply andb_true_iff in h as [valids eq]. apply eqb_eq in eq. subst T.
     apply type_Sort; [exact wfΓ|]. destruct (wf_sort_reflect Σ (s:=s)); congruence.
-  - intros [[[e ok]%andb_prop ty]%andb_prop eq]%andb_prop.
+  - intros [[[[cumulative e]%andb_prop ok]%andb_prop ty]%andb_prop eq]%andb_prop.
     apply eqb_eq in e,eq. subst.
-    apply type_Up; [exact (ih _ _ _ wfΓ ty)| |apply leq_sort_refl].
+    apply type_Up; [exact cumulative|exact (ih _ _ _ wfΓ ty)| |apply leq_sort_refl].
     destruct (wf_sort_reflect Σ (s:=r)); congruence.
   - intros h. apply andb_true_iff in h as [h eq].
     apply andb_true_iff in h as [h cod].

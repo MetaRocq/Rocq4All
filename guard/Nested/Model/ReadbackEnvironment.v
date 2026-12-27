@@ -54,8 +54,8 @@ Definition guard cache : direct_staged_guard :=
   @template_recursive_guard (with_context cache).
 
 Definition declaration cache :=
-  direct_global_declaration use_sprop (direct_completed_guard (guard cache))
-    (check_inductive use_sprop (guard cache) positivity) univs retro.
+  direct_global_declaration_with_flags cf (direct_completed_guard (guard cache))
+    (check_inductive_with_flags cf (guard cache) positivity) univs retro.
 
 (** A constant enters the cache only with a checked type and, for
     definitions, a checked body. The body may contain fixpoints. *)
@@ -127,7 +127,7 @@ Proof.
     apply kernel_direct_bind_inv in exec as [head [accepted ret]].
     apply kernel_ret_inv in ret. injection ret as <- <-.
     destruct (ih _ _ tail) as [-> rest_ok].
-    destruct (nested_kernel_global_declaration_inv _ _ _ _ _ _ _ _ _ _ accepted)
+    destruct (nested_kernel_global_declaration_inv_with_flags cf _ _ _ _ _ _ _ _ _ accepted)
       as [-> head_ok]. split; [reflexivity|now constructor].
 Qed.
 
@@ -232,14 +232,14 @@ Lemma accepted_formation cache decls kn raw m :
   positivity decls (template_positivity_environment_of (mk_global_env univs [] retro)) kn m ↦ true.
 Proof.
   intro exec.
-  destruct (nested_kernel_global_declaration_inv _ _ _ _ _ _ _ _ _ _ exec) as [shape _].
+  destruct (nested_kernel_global_declaration_inv_with_flags cf _ _ _ _ _ _ _ _ _ exec) as [shape _].
   destruct raw as [c|b]; [cbn [kernel_decl_view] in shape; destruct (direct_registered_tags retro kn); discriminate|].
-  unfold declaration, direct_global_declaration in exec.
+  unfold declaration, direct_global_declaration_with_flags in exec.
   destruct (direct_freshb kn decls); [|kernel_none].
   match type of exec with context [if ?c then _ else _] => destruct c end; [|kernel_none].
   apply nested_direct_bind_some_inv in exec as [checked [run ret]].
   apply kernel_ret_inv in ret. injection ret as ->.
-  unfold check_inductive, check_inductive_with_arities in run. cbv zeta in run.
+  unfold check_inductive_with_flags, check_inductive_with_arities_and_flags in run. cbv zeta in run.
   apply nested_direct_bind_some_inv in run as [sig [_ run]].
   apply nested_direct_bind_some_inv in run as [bs [_ run]].
   destruct (template_inductive_formation_okb _ _) eqn:ok; [|kernel_none].
@@ -268,7 +268,7 @@ Proof.
     retroknowledge_wellformed_env (mk_global_env univs ((kn,d)::ds) retro) *
     surface_inductives (mk_global_env univs ((kn,d)::ds) retro) ∥).
   { refine (nested_kernel_declaration_sound_at (guard cache) univs retro hunivs ds
-      (fun φ => resources cache ds φ agree) (check_inductive use_sprop (guard cache) positivity)
+      (fun φ => resources cache ds φ agree) (check_inductive_with_flags cf (guard cache) positivity)
       _ decls wfds tr ready fields kn raw head exec).
     intros [env φ] prefix same well erased retroW name block result _ own run.
     cbn in same. subst env.

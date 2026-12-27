@@ -158,18 +158,18 @@ Proof.
       intros Δ t T _ ih; exact ih.1.
   - intros Γ t A B s _ iht _ ihB _ ihc. split; [|exact iht.2].
     eapply translate_type_Conv; [exact iht.1|exact ihB.1|exact ihc].
-  - intros Γ A s s' _ ihA hs he. split; [|solve_no_fix_head].
-    apply translate_type_Up; [exact ihA.1|eapply compile_wf_sort; eassumption|].
+  - intros Γ A s s' cumulative _ ihA hs he. split; [|solve_no_fix_head].
+    apply translate_type_Up; [exact cumulative|exact ihA.1|eapply compile_wf_sort; eassumption|].
     now rewrite (compile_global_ext_constraints _ _ _ env).
-  - intros Γ t A s s' _ iht _ ihA hs he. split; [|exact iht.2].
-    apply translate_type_Raise; [exact iht.1|exact ihA.1|eapply compile_wf_sort; eassumption|].
+  - intros Γ t A s s' cumulative _ iht _ ihA hs he. split; [|exact iht.2].
+    apply translate_type_Raise; [exact cumulative|exact iht.1|exact ihA.1|eapply compile_wf_sort; eassumption|].
     now rewrite (compile_global_ext_constraints _ _ _ env).
-  - intros Γ t A s s' _ iht _ ihA hs he. split; [|exact iht.2].
-    eapply translate_type_Lower; [exact iht.1|exact ihA.1|eapply compile_wf_sort; eassumption|].
+  - intros Γ t A s s' cumulative _ iht _ ihA hs he. split; [|exact iht.2].
+    eapply translate_type_Lower; [exact cumulative|exact iht.1|exact ihA.1|eapply compile_wf_sort; eassumption|].
     now rewrite (compile_global_ext_constraints _ _ _ env).
-  - intros Γ na sa sb A B s s' sT sU t _ _ iht _ ihT hcon hrel hs hle _ ihU.
+  - intros Γ na sa sb A B s s' sT sU t cumulative _ _ iht _ ihT hcon hrel hs hle _ ihU.
     split; [|solve_no_fix_head].
-    eapply translate_type_UpA; [exact iht.1|exact ihT.1|exact hcon|exact hrel|
+    eapply translate_type_UpA; [exact cumulative|exact iht.1|exact ihT.1|exact hcon|exact hrel|
       eapply compile_wf_sort; eassumption|now rewrite (compile_global_ext_constraints _ _ _ env)|exact ihU.1].
   - intros Γ key value md view hΓ hd. split; [|solve_no_fix_head].
     eapply (translate_type_Nat _ _ _ env Γ key value md view); [now apply typing_ih_context|exact hd].
@@ -319,36 +319,36 @@ Proof.
   - intros Γ t u ind md id cd univ args hd he _ iht _ ihu _ ih.
     eapply (translate_conv_η_record _ _ _ wfΣ env); try eassumption;
       [exact iht.1|exact ihu.1].
-  - intros Γ t u A s s' _ ih _ ihA hs he.
-    eapply translate_conv_Raise; [exact ih|exact ihA.1|transport_sort|transport_sort].
-  - intros Γ t u A s s' _ ih _ ihA hs he.
-    eapply translate_conv_Lower; [exact ih|exact ihA.1|transport_sort|transport_sort].
-  - intros Γ A A' s s' t t' hs hs' ht ht' he he' hl hl' _ ih.
-    eapply translate_conv_Up; try exact ih; transport_sort.
-  - intros Γ A s s' _ ih hs he.
-    eapply translate_conv_up_refl; [exact ih.1|transport_sort|transport_sort].
-  - intros Γ A s s' s'' _ ih hs hs' he he'.
-    eapply translate_conv_up_up; try exact ih.1; transport_sort.
-  - intros Γ na A B sa sb s' hbind _ ih hs he.
-    eapply translate_conv_up_Prod; [now apply typing_ih_under_binder|exact ih.1|transport_sort|transport_sort].
-  - intros Γ na A B s1 s1' s2 hbind _ ih _ ih' hs hs' he.
+  - intros Γ t u A s s' cumulative _ ih _ ihA hs he.
+    eapply translate_conv_Raise; [exact cumulative|exact ih|exact ihA.1|transport_sort|transport_sort].
+  - intros Γ t u A s s' cumulative _ ih _ ihA hs he.
+    eapply translate_conv_Lower; [exact cumulative|exact ih|exact ihA.1|transport_sort|transport_sort].
+  - intros Γ A A' s s' t t' cumulative hs hs' ht ht' he he' hl hl' _ ih.
+    eapply translate_conv_Up; try exact cumulative; try exact ih; transport_sort.
+  - intros Γ A s s' cumulative _ ih hs he.
+    eapply translate_conv_up_refl; [exact cumulative|exact ih.1|transport_sort|transport_sort].
+  - intros Γ A s s' s'' cumulative _ ih hs hs' he he'.
+    eapply translate_conv_up_up; try exact cumulative; try exact ih.1; transport_sort.
+  - intros Γ na A B sa sb s' cumulative hbind _ ih hs he.
+    eapply translate_conv_up_Prod; [exact cumulative|now apply typing_ih_under_binder|exact ih.1|transport_sort|transport_sort].
+  - intros Γ na A B s1 s1' s2 cumulative hbind _ ih _ ih' hs hs' he.
     eapply translate_conv_up_dom;
-      [now apply typing_ih_under_binder|exact ih.1|exact ih'.1|transport_sort|transport_sort|transport_sort].
-  - intros Γ ci p c brs s T hs he _ ih _ ih'.
-    eapply (translate_conv_case_up _ _ _ env); [exact hs|exact he|exact ih.1|exact ih'.1].
-  - intros Γ defs defs' i T _ ih' _ ih hm.
-    eapply (translate_conv_fix_up _ _ _ env spec wfΣ' wfΣ); [exact ih|exact ih'|].
+      [exact cumulative|now apply typing_ih_under_binder|exact ih.1|exact ih'.1|transport_sort|transport_sort|transport_sort].
+  - intros Γ ci p c brs s T cumulative hs he _ ih _ ih'.
+    eapply (translate_conv_case_up _ _ _ env); [exact cumulative|exact hs|exact he|exact ih.1|exact ih'.1].
+  - intros Γ defs defs' i T cumulative _ ih' _ ih hm.
+    eapply (translate_conv_fix_up _ _ _ env spec wfΣ' wfΣ); [exact cumulative|exact ih|exact ih'|].
     eapply (conv_mfixpoint_up_conj_impl (gc := gc_source)); [exact hm|project_conversion].
-  - intros Γ defs defs' i T ht.
+  - intros Γ defs defs' i T _ ht.
     contradiction (reject_typed_cofix reject_cofix Γ defs' i T ht).
-  - intros Γ T T' s t f f' sU htf ihf _ ihf' _ ihT he _ ih.
-    eapply (@translate_conv_UpA cf gc_source gc_target compile_tFix Σ Σ'); [exact htf|exact ihf.1|exact ihf'.1|exact ihT|
+  - intros Γ T T' s t f f' sU cumulative htf ihf _ ihf' _ ihT he _ ih.
+    eapply (@translate_conv_UpA cf gc_source gc_target compile_tFix Σ Σ'); [exact cumulative|exact htf|exact ihf.1|exact ihf'.1|exact ihT|
       transport_sort|exact ih].
-  - intros Γ na sa sb A B na' sa' sb' A' B' s s' f a hbind _ ihB _ iha
+  - intros Γ na sa sb A B na' sa' sb' A' B' s s' f a cumulative hbind _ ihB _ iha
       hcon _ ihf _ ihr.
     eapply (translate_conv_upA_beta _ _ lift_ok subst_ok);
-      [now apply typing_ih_under_binder|exact ihB.1|exact iha.1|exact hcon|exact ihf.1|exact ihr.1].
-  - intros Γ ind u u' args args' md id v s hΓ hd hv hm hu hu' hcmp ha ha' hshape hs hle heq.
+      [exact cumulative|now apply typing_ih_under_binder|exact ihB.1|exact iha.1|exact hcon|exact ihf.1|exact ihr.1].
+  - intros Γ ind u u' args args' md id v s cumulative hΓ hd hv hm hu hu' hcmp ha ha' hshape hs hle heq.
     eapply (translate_conv_up_Ind _ _ _ wfΣ env lift_ok subst_ok inst_ok);
       try eassumption; [now apply typing_ih_context|now apply typing_ih_ctx_inst|now apply typing_ih_ctx_inst].
   - intros Γ i k u u' pars pars' fields fields' md id cd v T hΓ hd hv hu hu' hc hl hl'
