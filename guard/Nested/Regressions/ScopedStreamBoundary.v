@@ -13,7 +13,7 @@ From MetaRocq.PCUIC Require Import PCUICGuard PCUICGuardSpecification.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateStaged TemplateGuardSpecification
   TemplateConversionFoundations TemplateDirectCheckEliminations TemplateConversionDeltaHeightSoundness.
-From MetaRocq.SetModel Require Import SetTheory SetLogic ModelSets GuardPositivity GuardInst
+From MetaRocq.SetModel Require Import SetTheory SetLogic ModelSets GuardPositivity ScopedFixSoundness GuardInst
   LeanGuardBoundary ReplayObligations ScopedDescent StreamGuard CandidateTyping.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard PCUICGuardCorrectProofs.
 Import TemplateConversionContexts TemplateStaged.
@@ -127,7 +127,8 @@ End Decl.
 
 End Flags.
 Module Boundary (Import Z : IZFU) (C : ChoiceOp Z).
-Module D := GuardPositivity.GuardPositivityF Z C.
+Module F := FixSoundness Z C.
+Module D := F.D.
 Import D D.L BasicAst.
 Section Flags.
 Context {cf : checker_flags}.

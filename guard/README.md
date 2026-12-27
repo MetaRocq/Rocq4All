@@ -599,7 +599,45 @@ would have a strictly smaller stream as its tail. Constructor induction
 excludes every such value. The body judgment in the recursive context
 then holds vacuously, and the example supplies all of `cofix_prems`.
 This contradicts `sgs_cofix` for both the PCUIC and Postel positivity
-criteria. The unrestricted fixpoint field `sgs_fix` remains open.
+criteria.
+
+[ScopedFixSoundness](Nested/Instance/ScopedFixSoundness.v) separates
+the fixpoint field as `FixSoundness.fixes`. The projection
+`project_fix` works for either value of `spines`. For an independent
+mutual block, `Independent.independent_outer_iff` characterizes unique
+solvability exactly. Evaluate the bodies with empty recursive slots.
+Each result must belong to its declared type. Independence makes these
+values invariant under every recursive assignment, so the vector of
+results is the unique solution whenever membership holds. This needs
+no typing premises. `scoped_outer_iff` transports the criterion from
+the independence test on the exposed source.
+
+[ScopedFixBoundary](Nested/Regressions/ScopedFixBoundary.v) refutes
+even this fixpoint-only interface for `ScopedDescent.policy` at
+`spines = false`, for arbitrary checker flags and both positivity
+criteria. The example uses an axiom-free environment with the stream
+above and one constant.
+
+```text
+Alias := (fun _ : Stream => Bit) repeat
+fix identity (x : Bit) : Alias := x
+```
+
+The kernel unfolds `Alias` and reduces the application to `Bit`.
+The identity passes the executable guard and typechecks both inside
+and outside the recursive context. In the set model the lambda's
+graph has empty domain. Applying it yields the empty set, so the
+empty interpretation of `Alias` satisfies `ci_delta` and the full
+`guard_environment`. No function from the inhabited bit set to this
+empty set exists. The recursive body judgment holds vacuously, but
+there is no solution.
+
+The cofixpoint occurs only in the global constant body. That body
+fails `wfm` even though the environment passes `direct_okb`. Thus
+dropping `sgs_cofix` alone leaves unsupported declarations in scope.
+The outer semantic obligation of `RecursorView` excludes this example
+(`recursor_excludes_model`). The counterexample concerns the set-model
+interface. It establishes no failure of syntactic descent.
 
 [ReadbackSolves.original_recursor_solves](Nested/Instance/ReadbackSolves.v)
 proves `GuardSolves` for the executable `RecursorView.checker` in the
@@ -796,9 +834,10 @@ context. `transported_solution` tracks the binary operation through
 substitutions and needs its type only for callbacks containing a join.
 When the output unfolds to computational inductive data, `data_solution`
 derives the callback result type from the final block's ordinary typing
-premises. The general proof still needs representations and traces for
-arbitrary accepted scans, or a proof of locality and signature
-inhabitation for those blocks.
+premises. Extending these results to more scans requires representations
+and typed traces, or locality and signature inhabitation. The latter
+cannot hold for all environments allowed by the original scoped
+interface, as shown by `ScopedFixBoundary`.
 
 The separate fixpoint-only policies `ReadbackSolves.recursor` and
 `ReadbackSolves.scoped` retain the original fixpoint predicates and
