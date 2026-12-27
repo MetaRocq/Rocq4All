@@ -5361,3 +5361,20 @@ discharge it either (same two reasons).
 - State of the tree: clean at 285fe69de plus this note;
   `TemplateFixElimGuardCorrect.v` and `TemplateFixElimGuardTests.v` still
   red, safechecker not green.
+
+## After rebase on 45623304b
+
+- Rebased from 30e3b7ddb onto 45623304b (29 local commits) and rebuilt:
+  utils, common, pcuic, template, export, pipeline green; safechecker green
+  except the known pair `TemplateFixElimGuardCorrect.v` (l.1327,
+  `sort_family_leq`) and `TemplateFixElimGuardTests.v`. setmodel not built.
+- No repair was needed. The incoming
+  `TemplateLNFastConversion.v` (memo-parametric fast conversion, new
+  extraction lines by other contributors) compiles unchanged on the branch;
+  the remaining incoming changes are compiled only by setmodel or are OCaml
+  files of the pipeline.
+- Chain i70 against i69: failures 0, 38 ACCEPT, VERDICTS SAME, ASSUM SAME
+  60, fixtures identical to i69. Checker binary
+  `/tmp/claude-1004/r188/bin/i70.checker.exe`.
+- Open items unchanged: elimination guard soundness (environment
+  hypothesis ruling), `guard_depth` class change, set model.

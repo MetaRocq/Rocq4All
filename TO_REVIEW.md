@@ -19397,3 +19397,29 @@ least kind ruling: counterexample (STOPPED)".
   now receives its four redex premises twice. Verified on a scratch copy of
   lines 1 to 527; the file stays red from l.528 (it requires the
   correctness file).
+
+### After rebase on 45623304b
+
+- Branch rebased (29 local commits) from 30e3b7ddb onto
+  origin/fully-annotated-syntax 45623304b and rebuilt in dependency order.
+- Changed statements: NONE. Executable definitions changed: NONE. No source
+  file changed. No new Axiom, Admitted, Parameter or Extract Constant.
+- The only incoming file compiled by the packages in scope that changed is
+  `safechecker/theories/template-typechecker/TemplateLNFastConversion.v`
+  (memo-parametric soundness over proof-carrying primitives). It compiles
+  unchanged against the branch: it does not use the restated lemmas
+  (`conv_beta`, `raise_prod_target`, `raise_prod_source`, `sort_kind`).
+  The other incoming changes are under `guard/Nested/Instance`, `Model`,
+  `Regressions`, `Tests` (compiled only by setmodel, out of scope here),
+  `setmodel/` and OCaml files of `pipeline/`.
+- State: utils, common, pcuic (214 compiled), template, export, pipeline
+  with 0 errors. safechecker: 1 error, the known open one
+  (`guard/Elimination/Template/TemplateFixElimGuardCorrect.v`, l.1327,
+  `sort_family_leq`); its dependent `TemplateFixElimGuardTests.v` is not
+  built; every other file of the package has its object. setmodel not built.
+- Chain i70 against i69: failures 0, natlit 0 failures, 38 ACCEPT,
+  VERDICTS SAME, ASSUM SAME 60, fixture columns identical to i69 (the
+  chain prints FIX DIFF against the older baseline `fix_rb`, as for i69:
+  MutualProp32 and QuotProp32 entries). Binary is new, as expected from the
+  incoming OCaml changes.
+- No orphan object file had to be removed.
