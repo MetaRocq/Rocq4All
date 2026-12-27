@@ -433,6 +433,7 @@ theories/Legacy/NestedEnvConsistency.v
 ../guard/Nested/Instance/NestedPlain.v
 ../guard/Nested/Instance/UnaryDescent.v
 ../guard/Nested/Instance/ScopedIndependence.v
+../guard/Nested/Instance/ScopedFixSoundness.v
 ../guard/Nested/Instance/RecursorStructural.v
 ../guard/Nested/Instance/ReadbackSolves.v
 ../guard/Nested/Instance/RecursorDirect.v
