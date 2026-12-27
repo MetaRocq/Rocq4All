@@ -3,7 +3,7 @@
     Construction performs no guard or typing verification. *)
 From MetaRocq.Utils Require Import utils MROption.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICRecursionSyntax
-  PCUICSigmaCalculus PCUICAnnotatedTerm.
+  PCUICSigmaCalculus PCUICAnnotatedTerm PCUICContextSubst.
 From MetaRocq.PCUIC.PremGuard Require PCUICFixPremGuard.
 From MetaRocq.PCUIC.SyntacticPositivity Require Import PCUICSyntacticPositivityEliminators.
 Import PCUICEnvironment.
@@ -14,15 +14,13 @@ Local Infix "@@" := Basics.apply (at level 20).
 
 Import OptionMonadNotation.
 
-(** Turn the first [S source.(rarg)] products into motive lambdas.
-    The remaining type becomes the motive body, including any trailing products;
-    return [None] if the required products are not exposed. *)
-Definition compute_motive_of_type (nfixed : nat) (source : def sort term) : option term :=
-  let* (ctx, result, result_sort) :=
-    strip_prods_s (S source.(rarg)) source.(dtype) source.(dsort) in
-  let ctx := firstn (S source.(rarg) - nfixed) ctx in
-  Some (it_mkLambda_or_LetIn ctx (tSort result_sort) (Sort.super result_sort) result).
+(** Read the declared telescope through the structural argument. *)
+Definition read_source_type (source : def sort term) :=
+  strip_prods_s (S source.(rarg)) source.(dtype) source.(dsort).
 
+(** Close the remaining result, including trailing products, as a motive. *)
+Definition make_motive (ctx : context) (result : term) (result_sort : sort) : term :=
+  it_mkLambda_or_LetIn ctx (tSort result_sort) (Sort.super result_sort) result.
 
 (** Apply [f] to [args], instantiating product annotations with [values].
     Lets extend the substitution without consuming arguments; return [None]
@@ -44,31 +42,6 @@ Fixpoint apply_arguments_from_type (ty f : term) (values args : list term) : opt
       match args with
       | [] => Some f
       | _ => None
-      end
-  end.
-
-(** Remove the source products through its structural argument, then substitute
-    [args] in declaration order into the residual type under [depth] target binders.
-    Return that type and its stored sort, or [None] if decomposition fails. *)
-Definition instantiate_result (nfixed : nat) (source : def sort term) (depth : nat) (args : list term) : option (term * sort) :=
-  let* (_, result, result_sort) :=
-    strip_prods_s (S source.(rarg)) source.(dtype) source.(dsort) in
-  Some (subst (List.rev args) 0 (lift depth (S source.(rarg) - nfixed) result), result_sort).
-
-(** Traverse [decls] in declaration order, consuming [args] for assumptions
-    and substituting let values. Accumulate replacements newest first in [values];
-    missing arguments fail, while extra arguments are ignored. *)
-Fixpoint compute_parameter_substitution (decls : context) (args values : list term)
-    : option (list term) :=
-  match decls with
-  | [] => Some values
-  | decl :: decls =>
-      match decl.(decl_body) with
-      | Some value => compute_parameter_substitution decls args (subst values 0 value :: values)
-      | None => match args with
-          | arg :: args => compute_parameter_substitution decls args (arg :: values)
-          | [] => None
-          end
       end
   end.
 
@@ -109,11 +82,6 @@ Definition apply_entry_lifts (branch_depth : nat) (lifts : list (term * sort))
   fold_right (fun '(arity, target) inner => up_at (lift0 branch_depth arity) target inner)
     body lifts.
 
-Section ComputeMethods.
-  Context (kn : kername) (u : Instance.t) (nup : nat)
-    (mib : mutual_inductive_body) (defs : mfixpoint) (nfixed : nat) (output_sort : sort)
-    (uniform_args : list term).
-
 (** Exchange the fixed prefix and recursive functions below the varying
     binders and constructor fields. The fixed telescope is read from the
     declared type, outside the recursive context. *)
@@ -123,89 +91,6 @@ Definition exchange_fixed_arguments (nfix nfixed depth : nat) (body : term) : te
     if n <? nfixed then nfix + n
     else if n <? nfixed + nfix then n - nfixed
     else n)) body.
-
-(** Specialize source indices and the structural argument before inserting IHs.
-    Context declarations are stored without fctx; body and result retain its binders. *)
-Definition instantiate_indices_struct (source : def sort term) (pos_idecl pos_ctor : nat)
-    (ctor : constructor_body) (bbody : term)
-    : option (context * context * term * term * sort) :=
-  let '(uniform, nonuniform) := get_params_sep nup mib u in
-  let* uniform_values := compute_parameter_substitution (List.rev uniform) uniform_args [] in
-  let nonuniform_ctx := subst_context uniform_values 0 nonuniform in
-  let '(raw_args, raw_indices) := get_args u ctor in
-  let args := subst_context uniform_values #|nonuniform| raw_args in
-  (* Instantiate constructor indices using the original argument binders. *)
-  let depth := #|args| + #|nonuniform_ctx| in
-  let nu_args := context_arguments nonuniform_ctx #|args| in
-  let parameters := map (lift0 depth) uniform_args ++ nu_args in
-  let* parameter_values := compute_parameter_substitution (List.rev (subst_instance u mib.(ind_params))) parameters [] in
-  let indices := map (subst (map tRel (seq 0 #|args|) ++ parameter_values) 0) raw_indices in
-  (* Reconstruct the structural argument as this constructor applied to its arguments. *)
-  let ctor_args := context_arguments args 0 in
-  let constructed := tConstruct (mkInd kn pos_idecl) pos_ctor u (parameters ++ ctor_args) in
-  let varying := nu_args ++ indices in
-  (* Instantiate the source result type with constructor indices and structural argument. *)
-  let* (method_result_type, method_result_sort) := instantiate_result nfixed source depth (varying ++ [constructed]) in
-  (* Specialize source binders while retaining the mutual fixpoint binders. *)
-  let subst_branch_binders := map tRel (seq 0 #|args|) ++ constructed :: List.rev varying in
-  let original_depth := #|args| + (S source.(rarg) - nfixed) in
-  let assignment (n : nat) : term :=
-    match nth_error subst_branch_binders n with
-    | Some value => lift #|defs| depth value
-    | None => tRel (depth + (n - original_depth))
-    end in
-  Some (nonuniform_ctx, args, inst assignment bbody,
-    lift #|defs| depth method_result_type, method_result_sort).
-
-(** Classify the original argument before uniform substitution, then instantiate the matching
-    function's result type and quantify any argument-local binders. Return [Some None]
-    for other arguments or let declarations, and [None] when construction fails. *)
-Definition compute_recursive_hypothesis (depth : nat)
-    (original decl : context_decl) : option (option (term * sort)) :=
-  match original.(decl_body) with
-  | Some _ => Some None
-  | None =>
-      let '(_, original_head, _) :=
-        decompose_prod_decls original.(decl_type) original.(decl_sort) in
-      match PCUICFixPremGuard.view_appplied_tInd original_head with
-      | Some (ind, _, _) =>
-          if ind.(inductive_mind) == kn then
-            let '(locals, head, _) :=
-              decompose_prod_decls (lift0 1 decl.(decl_type)) decl.(decl_sort) in
-            let* (_, _, args) := PCUICFixPremGuard.view_appplied_tInd head in
-            let* source := nth_error defs ind.(inductive_ind) in
-            let* arg := apply_arguments_from_type (lift0 (S #|locals|) decl.(decl_type))
-              (tRel #|locals|) [] (context_arguments locals 0) in
-            let* (result, result_sort) := instantiate_result nfixed source (#|locals| + depth)
-              (skipn nup args ++ [arg]) in
-            Some (Some (close_prods locals result_sort result))
-          else Some None
-      | None => Some None
-      end
-  end.
-
-(** Share argument relocation and IH insertion with eliminator generation.
-    Original declarations determine recursion before uniform substitution. *)
-Definition compute_method_context (base_depth : nat)
-    (args : list (context_decl * context_decl)) (ctx : context)
-    (relocated_arg_indices : list nat) : option (context * list nat) :=
-  interleave_induction_hypotheses
-    (fun ctx original arg => compute_recursive_hypothesis (S #|ctx|) original arg)
-    output_sort base_depth args ctx relocated_arg_indices.
-
-(** Insert IH binders and rename the body and result, retaining fctx.
-    Return the final method context without fctx, for IH type lookup and abstraction. *)
-Definition insert_induction_hypotheses (uctx original_args args : context) (bbody result : term)
-    : option (context * term * term) :=
-  let* (ctx_args_indhyp, relocated_arg_indices) :=
-    compute_method_context #|uctx| (List.rev (combine original_args args)) uctx [] in
-  let inserted := #|ctx_args_indhyp| - (#|uctx| + #|args|) in
-  let reindex (n : nat) : nat :=
-    match nth_error relocated_arg_indices n with
-    | Some position => position
-    | None => inserted + n
-    end in
-  Some (ctx_args_indhyp, rename reindex bbody, rename reindex result).
 
 (** Look up an original recursive-function index [n] in [rargs].
     Return its structural argument's position in an application, or [None]. *)
@@ -339,61 +224,60 @@ Fixpoint substitute_reccall (rargs : list (nat * nat))
       apply_spine (tPrim p')
   end.
 
-(** Specialize one branch, insert IHs, replace recursive calls, then abstract
-    over non-uniform parameters, arguments, and IHs. *)
-Definition compute_method_of_one_branch (source : def sort term) (pos_idecl : nat)
-    (pos_ctor : nat) (ctor : constructor_body) (br : branch term) : option term :=
-  (* Exchange Γ, fctx, C, U, I, x, args with Γ, C, fctx↑, U, I, x, args. *)
-  let bbody := exchange_fixed_arguments #|defs| nfixed
-    (#|ctor.(cstr_args)| + (S source.(rarg) - nfixed)) br.(bbody) in
-  (* 1. Instantiate indices and the structural argument
-        Gamma, C, fctx, uctx, ictx, x, args |- bbody
-        Gamma, C, fctx, uctx, args |- instantiate_indices_struct bbody *)
-  let* (uctx, args, bbody, result, result_sort) :=
-    instantiate_indices_struct source pos_idecl pos_ctor ctor bbody in
-  (* 2. Insert Recursive Calls
-        Gamma, C, fctx, uctx, args |- bbody
-        Gamma, C, fctx, uctx, args_IHs |- insert_induction_hypotheses bbody *)
-  let '(original_args, _) := get_args u ctor in
-  let* (ctx_args_indhyp, bbody, result) := insert_induction_hypotheses uctx original_args args bbody result in
-  (* 3. Substitute rec_call for induction hypotheses
-        Gamma, C, fctx, uctx, args_IHs |- bbody
-        Gamma, C, fctx, uctx, args_IHs |- substitute_reccall bbody *)
-  let local_depth := #|ctx_args_indhyp| in
-  let rargs := mapi (fun (i : nat) (def : def sort term) => (local_depth + (#|defs| - S i), def.(rarg))) defs in
-  let bbody := substitute_reccall rargs (lift_context #|defs| 0 ctx_args_indhyp) 0 bbody [] in
-  (* 4. Remove the fixpoints which are no longer used
-        Gamma, C, fctx, uctx, args_IHs |- bbody
-        Gamma, C, uctx, args_IHs |- rename lower bbody *)
-  let lower := shiftn local_depth (fun (n : nat) => n - #|defs|) in
-  let bbody := rename lower bbody in
-  let result := rename lower result in
-  (* 5. Abstract the method *)
-  Some (it_mkLambda_or_LetIn ctx_args_indhyp result result_sort bbody).
+(** An entry match is read once per member. Its branches stay under the
+    original constructor fields until method instantiation. *)
+Record encoding_source := {
+  source_motive : term;
+  source_branches : list (nat * branch term)
+}.
 
-(** Extract the entry match on [tRel 0]. Transfer the entry lifts to
-    each method before the constructor indices specialize its annotations. *)
-Definition compute_methods_of_body (pos_idecl : nat)
-    (idecl : one_inductive_body) (source : def sort term) : option (list term) :=
+Definition prepare_source (nfixed : nat) (idecl : one_inductive_body)
+    (source : def sort term) (varying : context) (result : term) (s : sort)
+    : option encoding_source :=
   let* (core, lifts) := decompose_entry (S source.(rarg)) source.(dbody) in
   match core with
   | tCase _ _ (tRel 0) branches =>
-      map_option_out @@ map2i (fun pos_ctor ctor branch =>
-        let wrap := apply_entry_lifts #|branch.(bcontext)| lifts in
-        compute_method_of_one_branch source pos_idecl pos_ctor ctor (map_branch wrap id branch))
-        idecl.(ind_ctors) branches
+      let branch_source br :=
+        let wrap := apply_entry_lifts #|br.(bcontext)| lifts in
+        (#|br.(bcontext)| + (S source.(rarg) - nfixed), map_branch wrap id br) in
+      Some {| source_motive := make_motive varying result s;
+              source_branches := map branch_source (firstn #|idecl.(ind_ctors)| branches) |}
   | _ => None
   end.
 
-End ComputeMethods.
+(** Specialize the generated telescope under the fixed prefix. Branch terms
+    are instantiated under the recursive binders until calls have been replaced. *)
+Definition encode_method (defs : mfixpoint) (nfixed : nat) (s : sort)
+    (method : eliminator_method) (values : list term) (source : nat * branch term) : term :=
+  let bbody := exchange_fixed_arguments #|defs| nfixed source.1 source.2.(bbody) in
+  let ctx := subst_context values 0 method.(method_inputs) in
+  let depth := #|ctx| in
+  let specialize := subst values depth in
+  let replacements := map tRel method.(method_field_positions) ++
+    List.rev (map specialize method.(method_motive_arguments)) in
+  let bbody := inst (fun n =>
+    match nth_error replacements n with
+    | Some value => lift #|defs| depth value
+    | None => tRel (depth + (n - source.1))
+    end) bbody in
+  let rargs := mapi (fun i (def : def sort term) =>
+    (depth + (#|defs| - S i), def.(rarg))) defs in
+  let bbody := substitute_reccall rargs (lift_context #|defs| 0 ctx) 0 bbody [] in
+  let bbody := rename (shiftn depth (fun n => n - #|defs|)) bbody in
+  it_mkLambda_or_LetIn ctx (specialize method.(method_result)) s bbody.
 
-(** Generate the selected inductive component's eliminator type and body
-    at universe instance [u] and result sort [s]; propagate generator failure. *)
-Definition get_eliminator (mib : mutual_inductive_body) (ind : inductive)
-    (u : Instance.t) (s : sort) : option (term * term) :=
-  let* ty := gen_elim_type mib ind u s in
-  let* body := gen_elim_term mib ind u s in
-  Some (ty, body).
+(** Methods are declared in constructor order. Each completed method supplies
+    the newest entry of the substitution for the next method. *)
+Fixpoint encode_methods (defs : mfixpoint) (nfixed : nat) (s : sort)
+    (methods : list eliminator_method) (sources : list (nat * branch term))
+    (values : list term) : option (list term) :=
+  match methods, sources with
+  | [], [] => Some []
+  | method :: methods, source :: sources =>
+      let encoded := encode_method defs nfixed s method values source in
+      option_map (cons encoded) (encode_methods defs nfixed s methods sources (encoded :: values))
+  | _, _ => None
+  end.
 
 (** Read the fixed telescope and the uniform arguments under it.
     Only the non-uniform parameters and indices are lowered away. *)
@@ -426,11 +310,22 @@ Definition encode_fix (Σ : global_env_ext) (defs : mfixpoint) (focus : nat) : o
   if PCUICFixPremGuard.check_common_result_sort defs then
     let* (kn, mib, u, fixed, uniform, s) := recover_encoding_inputs Σ.1 defs in
     let nfixed := #|fixed| in
-    let* motives := map_option_out (map (compute_motive_of_type nfixed) defs) in
-    let* methods := map_option_out
-      (map2i (compute_methods_of_body kn u #|uniform| mib defs nfixed s uniform) mib.(ind_bodies) defs) in
-    let* (eliminator_type, eliminator) := get_eliminator mib (mkInd kn focus) u s in
-    let* encoded := apply_arguments_from_type eliminator_type eliminator [] (uniform ++ motives ++ List.concat methods) in
+    let* (params, open_methods) := prepare_eliminator
+      (fun methods method => method :: methods) [] kn u mib s in
+    let* sources := map_option_out (map2i (fun _ idecl source =>
+      let* (ctx, result, result_sort) := read_source_type source in
+      prepare_source nfixed idecl source (firstn (S source.(rarg) - nfixed) ctx) result result_sort)
+      mib.(ind_bodies) defs) in
+    let motives := map source_motive sources in
+    let* values := make_context_subst (List.rev (params.(elim_motives) ++ params.(elim_uniform)))
+      (uniform ++ motives) [] in
+    let* methods := encode_methods defs nfixed s (List.rev open_methods)
+      (List.concat (map source_branches sources)) values in
+    let* components := gen_elim_components_prepared mib kn u s params in
+    let block := map (close_component #|mib.(ind_bodies)| s) components in
+    let* selected := nth_error block focus in
+    let* encoded := apply_arguments_from_type selected.(dtype) (tFix block focus) []
+      (uniform ++ motives ++ methods) in
     let* source := nth_error defs focus in
     let* (fixed, result, result_sort) := strip_prods_s nfixed source.(dtype) source.(dsort) in
     Some (it_mkLambda_or_LetIn fixed result result_sort encoded)

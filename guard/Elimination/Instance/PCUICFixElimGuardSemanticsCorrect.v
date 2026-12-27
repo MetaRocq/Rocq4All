@@ -874,7 +874,7 @@ Local Lemma generated_block_components kn mib u s defs :
       mib.(ind_bodies)) = Some components ×
     defs = map (close_component #|mib.(ind_bodies)| s) components.
 Proof.
-  intros generated. unfold gen_elim_block, gen_elim_components in generated.
+  intros generated. unfold gen_elim_block, gen_elim_components, gen_elim_components_prepared in generated.
   destruct (make_eliminator_parameters _ _ _ _) as [p|] eqn:params in generated;
     [|discriminate].
   cbn beta iota zeta in generated.
@@ -948,7 +948,7 @@ Local Lemma generated_parameters kn mib u s p :
   make_ctor_context kn u mib s p.(elim_uniform) p.(elim_nonuniform)
     p.(elim_motives) (constructors mib) 0 [] = Some p.(elim_methods).
 Proof.
-  unfold make_eliminator_parameters.
+  rewrite make_eliminator_parameters_equation. cbv zeta.
   destruct (get_params_sep _ _ _) as [uniform nonuniform].
   destruct (make_ctor_context _ _ _ _ _ _ _ _ _ _) as [methods|] eqn:made; [|discriminate].
   intros [= <-]. now split; [|split].
@@ -3493,7 +3493,7 @@ Local Lemma generated_method_result_sort kn u mib s i k ctor uniform nonuniform 
   make_type_ctor kn u mib s i k ctor uniform nonuniform previous outer = Some ty ->
   (decompose_prod_decls ty.1 ty.2).2 = s.
 Proof.
-  unfold make_type_ctor.
+  unfold make_type_ctor, make_eliminator_method, close_method.
   destruct (get_args u ctor) as [args indices].
   destruct (make_args_and_rec_calls kn mib s #|context_arguments uniform 0|
     (#|nonuniform| + previous)
@@ -3515,7 +3515,7 @@ Local Lemma generated_methods_result_sorts kn u mib s uniform nonuniform preds c
   All (fun d => (decompose_prod_decls d.(decl_type) d.(decl_sort)).2 = s) methods.
 Proof.
   induction ctors as [|[[component constructor] ctor] ctors IH] in previous, ctx |- *;
-    cbn [make_ctor_context]; intros sorted generated.
+    rewrite ?make_ctor_context_nil ?make_ctor_context_cons; intros sorted generated.
   - now injection generated as <-.
   - destruct (make_type_ctor kn u mib s component constructor ctor uniform nonuniform previous
       (ctx ++ preds ++ uniform)) as [ty|] eqn:method; [|discriminate].
@@ -10034,14 +10034,14 @@ Local Lemma generated_method_decompositions kn u mib s uniform nonuniform preds
     decompose_prod_decls d.(decl_type) d.(decl_sort)) methods.
 Proof.
   induction ctors as [|[[component constructor] ctor] ctors IH] in previous, ctx |- *;
-    cbn [make_ctor_context]; intros known generated.
+    rewrite ?make_ctor_context_nil ?make_ctor_context_cons; intros known generated.
   - now injection generated as <-.
   - destruct (make_type_ctor kn u mib s component constructor ctor uniform nonuniform previous
       (ctx ++ preds ++ uniform)) as [ty|] eqn:method; [|discriminate].
     eapply IH; [|exact generated].
     constructor; [|exact known].
     cbn [decl_type decl_sort].
-    unfold make_type_ctor in method.
+    unfold make_type_ctor, make_eliminator_method, close_method in method.
     destruct (get_args u ctor) as [args indices].
     destruct (make_args_and_rec_calls kn mib s #|context_arguments uniform 0|
       (#|nonuniform| + previous)

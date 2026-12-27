@@ -132,7 +132,7 @@ Proof.
     now rw su_context_app.
 Qed.
 
-Local Lemma make_context_subst_instance ctx args values :
+Lemma make_context_subst_instance ctx args values :
   make_context_subst (SU ctx) (SU args) (SU values) =
   option_map SU (make_context_subst ctx args values).
 Proof.
@@ -364,11 +364,17 @@ Proof.
   apply make_rec_call_hyp_subst_instance.
 Qed.
 
-Lemma make_type_ctor_subst_instance kn u mib s i j ctor uniform nonuniform previous outer :
-  make_type_ctor kn (SU u) mib (SU s) i j ctor (SU uniform) (SU nonuniform) previous (SU outer) =
-  option_map subst_type_sort (make_type_ctor kn u mib s i j ctor uniform nonuniform previous outer).
+Definition subst_eliminator_method (m : eliminator_method) : eliminator_method :=
+  {| method_inputs := SU m.(method_inputs);
+     method_field_positions := m.(method_field_positions);
+     method_motive_arguments := SU m.(method_motive_arguments);
+     method_result := SU m.(method_result) |}.
+
+Lemma make_eliminator_method_subst_instance kn u mib s i j ctor uniform nonuniform previous outer :
+  make_eliminator_method kn (SU u) mib (SU s) i j ctor (SU uniform) (SU nonuniform) previous (SU outer) =
+  option_map subst_eliminator_method (make_eliminator_method kn u mib s i j ctor uniform nonuniform previous outer).
 Proof.
-  unfold make_type_ctor.
+  unfold make_eliminator_method.
   rw get_args_subst_instance.
   destruct (get_args u ctor) as [args indices]. cbn [fst snd].
   rw !su_context_length -!subst_instance_lift_context -su_context_rev -su_context_app
@@ -406,8 +412,70 @@ Proof.
   rw indices_commute -su_context_app.
   rw -{1}(su_context_arguments_rel nonuniform #|fields|).
   rw (make_pred_subst_instance _ _ _ _ _).
-  destruct (make_pred _ _ _ _ _) as [result|]; cbn [option_map subst_data annotated_value]; [|reflexivity].
-  rw -su_context_app close_prods_subst_instance. reflexivity.
+  destruct (make_pred _ _ _ _ _) as [result|];
+    cbn [option_map subst_data subst_eliminator_method annotated_value]; [|reflexivity].
+  rw -su_context_app.
+  unfold subst_eliminator_method.
+  cbn [method_inputs method_field_positions method_motive_arguments method_result].
+  now rw !su_terms_app su_context_arguments_rel.
+Qed.
+
+Lemma make_type_ctor_subst_instance kn u mib s i j ctor uniform nonuniform previous outer :
+  make_type_ctor kn (SU u) mib (SU s) i j ctor (SU uniform) (SU nonuniform) previous (SU outer) =
+  option_map subst_type_sort (make_type_ctor kn u mib s i j ctor uniform nonuniform previous outer).
+Proof.
+  unfold make_type_ctor.
+  rw make_eliminator_method_subst_instance.
+  destruct make_eliminator_method; [|reflexivity].
+  unfold close_method, subst_eliminator_method.
+  cbn [option_map method_inputs method_result].
+  now rw close_prods_subst_instance.
+Qed.
+
+Lemma fold_eliminator_methods_subst_instance {A}
+    (collect : A -> eliminator_method -> A) (subst_acc : A -> A)
+    (commute : forall acc method,
+      collect (subst_acc acc) (subst_eliminator_method method) = subst_acc (collect acc method))
+    kn u mib s uniform nonuniform preds cs previous ctx acc :
+  fold_eliminator_methods collect kn (SU u) mib (SU s) (SU uniform) (SU nonuniform)
+    (SU preds) cs previous (SU ctx) (subst_acc acc) =
+  option_map (fun '(methods, acc) => (SU methods, subst_acc acc))
+    (fold_eliminator_methods collect kn u mib s uniform nonuniform preds cs previous ctx acc).
+Proof.
+  induction cs as [|[[i j] ctor] cs ih] in previous, ctx, acc |- *;
+    cbn [fold_eliminator_methods]; [reflexivity|].
+  rw -!su_context_app make_eliminator_method_subst_instance.
+  destruct make_eliminator_method as [method|]; cbn [option_map]; [|reflexivity].
+  have close : close_method (SU s) (subst_eliminator_method method) =
+    subst_type_sort (close_method s method).
+  { unfold close_method, subst_eliminator_method. destruct method. apply close_prods_subst_instance. }
+  rw close commute relevance_subst_eq.
+  exact (ih (S previous) (vass (mkBindAnn (nNamed ctor.(cstr_name)) (relevance_of_sort s))
+      (close_method s method).2 (close_method s method).1 :: ctx) (collect acc method)).
+Qed.
+
+Definition subst_eliminator_parameters (params : eliminator_parameters) : eliminator_parameters :=
+  {| elim_uniform_count := params.(elim_uniform_count);
+     elim_uniform := SU params.(elim_uniform);
+     elim_nonuniform := SU params.(elim_nonuniform);
+     elim_motives := SU params.(elim_motives);
+     elim_methods := SU params.(elim_methods) |}.
+
+Lemma prepare_eliminator_subst_instance {A}
+    (collect : A -> eliminator_method -> A) (subst_acc : A -> A)
+    (commute : forall acc method,
+      collect (subst_acc acc) (subst_eliminator_method method) = subst_acc (collect acc method))
+    kn u mib s acc :
+  prepare_eliminator collect (subst_acc acc) kn (SU u) mib (SU s) =
+  option_map (fun '(params, acc) => (subst_eliminator_parameters params, subst_acc acc))
+    (prepare_eliminator collect acc kn u mib s).
+Proof.
+  unfold prepare_eliminator. rw get_params_sep_subst_instance.
+  destruct get_params_sep as [uniform nonuniform]. cbn [fst snd].
+  rw make_pred_context_subst_instance.
+  rw (fold_eliminator_methods_subst_instance collect subst_acc commute kn u mib s
+    uniform nonuniform _ _ 0 [] acc).
+  destruct fold_eliminator_methods as [[methods result]|]; reflexivity.
 Qed.
 
 Lemma make_ctor_context_subst_instance kn u mib s uniform nonuniform preds cs previous ctx :
@@ -415,7 +483,7 @@ Lemma make_ctor_context_subst_instance kn u mib s uniform nonuniform preds cs pr
   option_map SU (make_ctor_context kn u mib s uniform nonuniform preds cs previous ctx).
 Proof.
   induction cs as [|[[i j] ctor] cs ih] in previous, ctx |- *;
-    cbn [make_ctor_context]; [reflexivity|].
+    rewrite ?make_ctor_context_nil ?make_ctor_context_cons; [reflexivity|].
   rw -!su_context_app make_type_ctor_subst_instance.
   destruct (make_type_ctor _ _ _ _ _ _ _ _ _ _ _) as [ty|]; cbn [option_map]; [|reflexivity].
   rw relevance_subst_eq.

@@ -982,7 +982,7 @@ Lemma make_type_ctor_success kn u mib s i component j ctor uniform nonuniform pr
 Proof.
   intros metadata params selected constructed motives.
   destruct (proj2 metadata _ _ _ _ selected constructed) as [indices fields_valid].
-  unfold P.make_type_ctor, P.get_args.
+  unfold P.make_type_ctor, P.make_eliminator_method, P.close_method, P.get_args.
   set (extra := #|mib.(ind_bodies)| + previous).
   set (nonuniform' := PCUICEnvironment.lift_context extra 0 nonuniform).
   set (fields := List.rev (PCUICEnvironment.lift_context extra #|nonuniform|
@@ -1070,7 +1070,7 @@ Proof.
     destruct (make_type_ctor_success kn u mib s i component j ctor uniform nonuniform
       previous (ctx ++ preds ++ uniform) metadata params selected constructed outer)
       as [ty [generated arity]].
-    cbn [P.make_ctor_context]. rw generated.
+    rewrite ?P.make_ctor_context_nil ?P.make_ctor_context_cons. rw generated.
     destruct (ih (S previous)
       (vass (mkBindAnn (nNamed ctor.(cstr_name)) (relevance_of_sort s)) ty.2 ty.1 :: ctx)
       ltac:(intros i' j' ctor' member; apply valid; now right)
@@ -1635,7 +1635,7 @@ Lemma make_ctor_context_assumptions kn u mib s uniform nonuniform preds construc
   is_assumption_context ctx = true -> is_assumption_context result = true.
 Proof.
   induction constructors as [|[[i k] ctor] constructors ih] in previous,ctx |- *;
-    cbn [P.make_ctor_context]; intros generated initial.
+    rewrite ?P.make_ctor_context_nil ?P.make_ctor_context_cons; intros generated initial.
   - injection generated as <-. exact initial.
   - destruct (P.make_type_ctor kn u mib s i k ctor uniform nonuniform previous
       (ctx ++ preds ++ uniform)) as [ty|]; [|discriminate].
@@ -4442,7 +4442,7 @@ Proof.
   set (args := subst_instance u ctor.(cstr_args)).
   set (nonuniform' := PCUICEnvironment.lift_context extra 0 nonuniform).
   set (base := nonuniform' ++ outer).
-  unfold P.make_type_ctor, P.get_args in generated. cbn [fst snd] in generated.
+  unfold P.make_type_ctor, P.make_eliminator_method, P.close_method, P.get_args in generated. cbn [fst snd] in generated.
   rw context_arguments_length in generated.
   fold args extra nonuniform' base original in generated.
   change (List.rev (PCUICEnvironment.lift_context extra #|nonuniform| args)) with original in generated.
@@ -4530,7 +4530,7 @@ Local Lemma make_type_ctor_relevance kn u mib s i k ctor uniform nonuniform prev
   P.make_type_ctor kn u mib s i k ctor uniform nonuniform previous outer = Some result ->
   relevance_of_sort result.2 = relevance_of_sort s.
 Proof.
-  unfold P.make_type_ctor. destruct (P.get_args u ctor) as [args indices].
+  unfold P.make_type_ctor, P.make_eliminator_method, P.close_method. destruct (P.get_args u ctor) as [args indices].
   destruct (P.make_args_and_rec_calls kn mib s #|context_arguments uniform 0|
     (#|nonuniform| + previous)
     (PCUICEnvironment.lift_context (#|mib.(ind_bodies)| + previous) 0 nonuniform ++ outer)
@@ -4566,7 +4566,7 @@ Proof.
   intros preds wfΣ declared instance partition count assumptions instances constructors.
   induction constructors as [|[[i k] ctor] constructors ih]; intros ctx result members local generated.
   - cbn in generated. injection generated as <-. exact local.
-  - cbn [P.make_ctor_context] in generated.
+  - rewrite ?P.make_ctor_context_nil ?P.make_ctor_context_cons in generated.
     destruct (P.make_type_ctor kn u mib s i k ctor uniform nonuniform #|ctx|
       (ctx ++ preds ++ uniform)) as [ty|] eqn:made; [|discriminate].
     assert (member : In (i, k, ctor) (P.constructors mib)) by (apply members; now left).
@@ -4842,7 +4842,7 @@ Local Lemma make_ctor_context_extension kn u mib s uniform nonuniform preds
   ∑ added, (result = added ++ ctx) × (#|added| = #|constructors|).
 Proof.
   induction constructors as [|[[i k] ctor] constructors ih] in previous, ctx |- *;
-    intro generated; cbn [P.make_ctor_context] in generated.
+    intro generated; rewrite ?P.make_ctor_context_nil ?P.make_ctor_context_cons in generated.
   - injection generated as <-. exists []. split; reflexivity.
   - destruct (P.make_type_ctor kn u mib s i k ctor uniform nonuniform previous
       (ctx ++ preds ++ uniform)) as [ty|] eqn:made; [|discriminate].
@@ -4869,7 +4869,7 @@ Proof.
   induction constructors as [|[[i' k'] ctor'] constructors ih]
     in previous, ctx, q |- *; intros size generated selected.
   - destruct q; discriminate selected.
-  - cbn [P.make_ctor_context] in generated.
+  - rewrite ?P.make_ctor_context_nil ?P.make_ctor_context_cons in generated.
     destruct (P.make_type_ctor kn u mib s i' k' ctor' uniform nonuniform previous
       (ctx ++ preds ++ uniform)) as [ty|] eqn:made; [|discriminate].
     destruct q as [|q].
@@ -7929,7 +7929,7 @@ Lemma make_type_ctor_data kn u mib s i k ctor uniform nonuniform previous outer 
       (ty = close_prods (fields ++ nonuniform') s result.(annotated_value)).
 Proof.
   intros args indices extra nonuniform' base generated.
-  unfold P.make_type_ctor, P.get_args in generated. cbn [fst snd] in generated.
+  unfold P.make_type_ctor, P.make_eliminator_method, P.close_method, P.get_args in generated. cbn [fst snd] in generated.
   fold args indices extra nonuniform' base in generated.
   match type of generated with
   | context [P.make_args_and_rec_calls ?kn ?mib ?s ?nuniform ?offset ?base ?original ?ctx ?old_positions] =>
@@ -10693,7 +10693,7 @@ Lemma make_ctor_context_assumption_count kn u mib s uniform nonuniform preds con
   context_assumptions result = #|constructors| + context_assumptions ctx.
 Proof.
   induction constructors as [|[[i k] ctor] constructors ih] in previous, ctx |- *;
-    cbn [P.make_ctor_context]; intro generated.
+    rewrite ?P.make_ctor_context_nil ?P.make_ctor_context_cons; intro generated.
   - injection generated as <-. reflexivity.
   - destruct (P.make_type_ctor kn u mib s i k ctor uniform nonuniform previous
       (ctx ++ preds ++ uniform)) as [ty|]; [|discriminate].

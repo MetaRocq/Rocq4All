@@ -14,18 +14,17 @@ From MetaRocq.PCUIC.GuardCompilation Require Import PCUICGuardCompilationSpecifi
 From MetaRocq.PCUIC.Conversion Require Import PCUICAlphaCase PCUICOnFreeVarsConv PCUICRenameConv PCUICInstConv PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC.ElimGuard Require Import PCUICFixElimGuardCorrect.
 Import PCUICFixElimGuardUniverses.
-From MetaRocq.PCUIC.PremGuard Require PCUICFixPremGuard PCUICFixPremGuardLemmas.
+From MetaRocq.PCUIC.PremGuard Require PCUICFixPremGuard PCUICFixPremGuardLemmas PCUICFixPremGuardCorrect.
 Import PCUICFixPremGuardLemmas.Prefix.
 Import PCUICEnvironment OptionMonadNotation RecursionSyntax.
-From MetaRocq.PCUIC.PremGuard Require PCUICFixPremGuardCorrect.
 From MetaRocq.PCUIC Require Import PCUICWeakeningEnvTyp PCUICConversionBoundary.
 From MetaRocq.PCUIC Require Import PCUICCases PCUICIrrelevantIota.
 Set Default Goal Selector "!".
 
 Section Raising.
 
-Local Lemma compute_motive_up nfixed s d :
-  compute_motive_of_type nfixed (up_def s d) = compute_motive_of_type nfixed d.
+Local Lemma read_source_type_up s d :
+  read_source_type (up_def s d) = read_source_type d.
 Proof. destruct d. reflexivity. Qed.
 
 Local Lemma recover_encoding_inputs_raise Σ defs defs' :
@@ -75,116 +74,43 @@ Proof.
     + exact (ih i).
 Qed.
 
-Local Lemma instantiate_result_up nfixed s d depth args :
-  instantiate_result nfixed (up_def s d) depth args = instantiate_result nfixed d depth args.
-Proof. destruct d. reflexivity. Qed.
-
-Local Lemma compute_recursive_hypothesis_raise kn nup defs defs' nfixed depth original decl :
+Local Lemma encode_methods_raise defs defs' fixed s methods sources values :
   raised_mfix defs defs' ->
-  compute_recursive_hypothesis kn nup defs' nfixed depth original decl =
-  compute_recursive_hypothesis kn nup defs nfixed depth original decl.
+  encode_methods defs' fixed s methods sources values =
+  encode_methods defs fixed s methods sources values.
 Proof.
-  intros raised. unfold compute_recursive_hypothesis.
-  destruct original.(decl_body); [reflexivity|].
-  destruct (decompose_prod_decls original.(decl_type) original.(decl_sort))
-    as [[_ original_head] _].
-  destruct (PCUICFixPremGuard.view_appplied_tInd original_head)
-    as [[[ind u] params]|]; [|reflexivity].
-  destruct (ind.(inductive_mind) == kn); [|reflexivity].
-  destruct (decompose_prod_decls (lift0 1 decl.(decl_type)) decl.(decl_sort))
-    as [[locals head] _].
-  destruct (PCUICFixPremGuard.view_appplied_tInd head)
-    as [[[_ _] args]|]; cbn [obind]; [|reflexivity].
-  apply raised_nth_error; [exact raised|].
-  intros s d.
-  destruct (apply_arguments_from_type _ _ _ _) as [arg|]; cbn [obind]; [|reflexivity].
-  now rw instantiate_result_up.
-Qed.
-
-Local Lemma compute_method_context_raise kn nup defs defs' nfixed output_sort
-    base_depth args ctx positions :
-  raised_mfix defs defs' ->
-  compute_method_context kn nup defs' nfixed output_sort base_depth args ctx positions =
-  compute_method_context kn nup defs nfixed output_sort base_depth args ctx positions.
-Proof.
-  intros raised. unfold compute_method_context.
-  induction args as [|[original arg] args ih] in ctx, positions |- *.
-  - reflexivity.
-  - cbn [interleave_induction_hypotheses].
-    rw (compute_recursive_hypothesis_raise _ _ _ _ _ _ _ _ raised).
-    destruct (compute_recursive_hypothesis _ _ _ _ _ _ _)
-      as [[hyp|]|]; cbn [obind]; [apply ih|apply ih|reflexivity].
-Qed.
-
-Local Lemma insert_induction_hypotheses_raise kn nup defs defs' nfixed output_sort
-    uctx original_args args bbody result :
-  raised_mfix defs defs' ->
-  insert_induction_hypotheses kn nup defs' nfixed output_sort uctx original_args args bbody result =
-  insert_induction_hypotheses kn nup defs nfixed output_sort uctx original_args args bbody result.
-Proof.
-  intros raised. unfold insert_induction_hypotheses.
-  now rw (compute_method_context_raise _ _ _ _ _ _ _ _ _ _ raised).
-Qed.
-
-Section Methods.
-Context (kn : kername) (u : Instance.t) (nup : nat) (mib : mutual_inductive_body)
-    (defs defs' : mfixpoint) (nfixed : nat) (s : sort) (uniform : list term).
-Context (raised : raised_mfix defs defs').
-
-Local Lemma compute_method_of_one_branch_raise source component constructor ctor branch :
-  compute_method_of_one_branch kn u nup mib defs' nfixed s uniform source component constructor ctor branch =
-  compute_method_of_one_branch kn u nup mib defs nfixed s uniform source component constructor ctor branch.
-Proof.
+  intros raised.
   have lengths := Forall2_length raised.
-  unfold compute_method_of_one_branch. rw -lengths.
-  have specializations : forall b,
-    instantiate_indices_struct kn u nup mib defs' nfixed uniform source component constructor ctor b =
-    instantiate_indices_struct kn u nup mib defs nfixed uniform source component constructor ctor b.
-  { intro b. unfold instantiate_indices_struct. now rw -lengths. }
-  rw specializations.
-  destruct (instantiate_indices_struct _ _ _ _ _ _ _ _ _ _ _ _)
-    as [[[[[uctx args] body] result] result_sort]|]; cbn [obind]; [|reflexivity].
-  destruct (get_args u ctor) as [original indices].
-  rw (insert_induction_hypotheses_raise _ _ _ _ _ _ _ _ _ _ _ raised).
-  destruct (insert_induction_hypotheses _ _ _ _ _ _ _ _ _ _)
-    as [[[ctx body'] result']|]; cbn [obind]; [|reflexivity].
-  have rargs := raised_mfix_map rarg _ _ (fun _ _ => eq_refl) raised.
-  pose (entry := fun i (r : nat) => (#|ctx| + (#|defs| - S i), r)).
-  have positions : mapi entry (map rarg defs') = mapi entry (map rarg defs).
-  { now rw rargs. }
-  rw !mapi_map in positions. unfold entry in positions.
-  now rw positions.
+  have arguments := raised_mfix_map rarg _ _ (fun _ _ => eq_refl) raised.
+  induction methods in sources, values |- *; destruct sources;
+    cbn [encode_methods]; try reflexivity.
+  have step : encode_method defs' fixed s a values p = encode_method defs fixed s a values p.
+  { unfold encode_method. rw -lengths.
+    move: arguments => / (f_equal (mapi (fun i r =>
+      (#|subst_context values 0 (method_inputs a)| + (#|defs| - S i), r)))) arguments.
+    now rw !mapi_map in arguments; rw arguments. }
+  now rw step IHmethods.
 Qed.
 
-Local Lemma compute_methods_of_body_raise component idecl source :
-  compute_methods_of_body kn u nup mib defs' nfixed s uniform component idecl source =
-  compute_methods_of_body kn u nup mib defs nfixed s uniform component idecl source.
+Local Lemma prepare_sources_raise nfixed idecls defs defs' :
+  raised_mfix defs defs' ->
+  map2i (fun _ idecl source =>
+    let* (ctx, result, result_sort) := read_source_type source in
+    prepare_source nfixed idecl source (firstn (S source.(rarg) - nfixed) ctx) result result_sort)
+    idecls defs' =
+  map2i (fun _ idecl source =>
+    let* (ctx, result, result_sort) := read_source_type source in
+    prepare_source nfixed idecl source (firstn (S source.(rarg) - nfixed) ctx) result result_sort)
+    idecls defs.
 Proof.
-  unfold compute_methods_of_body.
-  destruct (decompose_entry _ _) as [[core lifts]|]; [|reflexivity].
-  destruct core; try reflexivity.
-  destruct core; try reflexivity.
-  destruct n; [|reflexivity].
-  f_equal. apply map2i_ext. intros constructor ctor branch.
-  apply compute_method_of_one_branch_raise.
+  unfold map2i. generalize 0 as start.
+  intros start raised.
+  induction raised as [|d d' ds ds' [->|[s ->]] _ ih] in idecls, start |- *;
+    destruct idecls; cbn [map2i_rec]; try reflexivity.
+  - now rw ih.
+  - rw ih read_source_type_up.
+    unfold prepare_source. destruct d. reflexivity.
 Qed.
-
-Local Lemma compute_methods_raise :
-  map2i (compute_methods_of_body kn u nup mib defs' nfixed s uniform) mib.(ind_bodies) defs' =
-  map2i (compute_methods_of_body kn u nup mib defs nfixed s uniform) mib.(ind_bodies) defs.
-Proof.
-  suffices methods : forall start components sources sources',
-    raised_mfix sources sources' ->
-    map2i_rec (compute_methods_of_body kn u nup mib defs' nfixed s uniform) start components sources' =
-    map2i_rec (compute_methods_of_body kn u nup mib defs nfixed s uniform) start components sources.
-  { exact (methods 0 _ _ _ raised). }
-  intros start components sources sources' h.
-  induction h as [|d d' ds ds' hd _ ih] in start, components |- *;
-    destruct components; cbn [map2i_rec]; try reflexivity.
-  rw compute_methods_of_body_raise ih.
-  destruct hd as [-> | [upper ->]]; destruct d; reflexivity.
-Qed.
-End Methods.
 
 Local Lemma check_common_result_sort_raise defs defs' :
   raised_mfix defs defs' ->
@@ -210,19 +136,24 @@ Proof.
   rw (recover_encoding_inputs_raise _ _ _ h).
   destruct (recover_encoding_inputs Σ.1 defs) as [[[[[[kn mib] u] fixed] uniform] s]|];
     cbn [obind]; [|reflexivity].
-  rw (raised_mfix_map (compute_motive_of_type #|fixed|) _ _
-    (compute_motive_up #|fixed|) h).
-  rw (compute_methods_raise kn u #|uniform| mib defs defs' #|fixed| s uniform h).
-  destruct (map_option_out (map (compute_motive_of_type #|fixed|) defs)) as [motives|];
+  destruct prepare_eliminator as [[params methods]|]; cbn [obind]; [|reflexivity].
+  rw (prepare_sources_raise _ _ _ _ h).
+  destruct (map_option_out (map2i _ mib.(ind_bodies) defs)) as [sources|];
     cbn [obind]; [|reflexivity].
-  destruct (map_option_out (map2i _ mib.(ind_bodies) defs)) as [methods|];
+  destruct make_context_subst as [values|]; cbn [obind]; [|reflexivity].
+  rw (encode_methods_raise _ _ _ _ _ _ _ h).
+  destruct (encode_methods defs #|fixed| s (List.rev methods)
+    (List.concat (map source_branches sources)) values) as [methods'|]; cbn [obind]; [|reflexivity].
+  destruct (gen_elim_components_prepared mib kn u s params) as [components|];
     cbn [obind]; [|reflexivity].
-  destruct (get_eliminator mib (mkInd kn i) u s) as [[ty elim]|];
+  destruct (nth_error (map (close_component #|mib.(ind_bodies)| s) components) i)
+    as [selected|]; cbn [obind]; [|reflexivity].
+  destruct (apply_arguments_from_type selected.(dtype)
+      (tFix (map (close_component #|mib.(ind_bodies)| s) components) i) []
+      (uniform ++ map source_motive sources ++ methods')) as [encoded|];
     cbn [obind]; [|reflexivity].
-  destruct (apply_arguments_from_type ty elim [] (uniform ++ motives ++ concat methods))
-    as [encoded|]; cbn [obind]; [|reflexivity].
   apply raised_nth_error; [exact h|].
-  intros upper d. apply close_encoded_method_up.
+  intros upper d. apply (close_encoded_method_up #|fixed|).
 Qed.
 
 End Raising.
@@ -270,65 +201,6 @@ Proof.
       (a :: values) args).
   - cbn [subst_instance subst_instance_constr apply_arguments_from_type map option_map].
     rw -subst_instance_subst. exact (IHty3 f (subst values 0 ty1 :: values) args).
-Qed.
-
-Local Lemma gen_elim_type_instance mib ind u s :
-  gen_elim_type mib ind (SU u) (SU s) = option_map SU (gen_elim_type mib ind u s).
-Proof.
-  rw !gen_elim_type_equation.
-  destruct (nth_error mib.(ind_bodies) ind.(inductive_ind)) as [component|]; [|reflexivity].
-  cbn [obind]. rw get_params_sep_subst_instance.
-  destruct (get_params_sep _ mib u) as [uniform nonuniform].
-  rw make_pred_context_subst_instance.
-  set predicates := make_pred_context _ _ _ _ _ _.
-  rw (make_ctor_context_subst_instance v _ _ _ _ _ _ _ _ _ []).
-  destruct (make_ctor_context _ _ _ _ _ _ _ _ _ []) as [methods|];
-    cbn [obind option_map]; [|reflexivity].
-  have shared : make_shared_context (SU uniform) (SU predicates) (SU methods) =
-    SU (make_shared_context uniform predicates methods).
-  { unfold make_shared_context. now rw !subst_instance_app. }
-  have context_length (ctx : context) : #|SU ctx| = #|ctx| by apply length_map.
-  rw shared !context_length make_return_type_subst_instance.
-  destruct (make_return_type _ _ _ _ _ _ _ _ _ _) as [[ty rs]|];
-    cbn [obind option_map subst_type_sort fst snd]; [|reflexivity].
-  now rw close_prods_subst_instance.
-Qed.
-
-Local Lemma gen_elim_term_instance mib ind u s :
-  gen_elim_term mib ind (SU u) (SU s) = option_map SU (gen_elim_term mib ind u s).
-Proof.
-  unfold gen_elim_term.
-  destruct (nth_error mib.(ind_bodies) ind.(inductive_ind)); cbn [obind]; [|reflexivity].
-  rw gen_elim_block_subst_instance. now destruct (gen_elim_block _ _ _ _).
-Qed.
-
-Local Lemma recover_encoding_inputs_instance Σ defs :
-  recover_encoding_inputs Σ (subst_instance_mfix defs v) =
-  option_map (fun '(kn, mib, u, fixed, uniform, s) =>
-    (kn, mib, SU u, SU fixed, map SU uniform, SU s))
-    (recover_encoding_inputs Σ defs).
-Proof.
-  have strip_lifts_instance : forall t, strip_lifts (SU t) = SU (strip_lifts t).
-  { induction t; cbn [strip_lifts subst_instance subst_instance_constr]; auto. }
-  destruct defs as [|d defs]; [reflexivity|].
-  unfold recover_encoding_inputs, subst_instance_mfix.
-  cbn [map map_def_su nth_error rarg dtype obind].
-  rw PCUICFixPremGuardLemmas.Prefix.strip_prods_instance.
-  destruct (strip_prods d.(rarg) d.(dtype)) as [[ctx ty]|]; cbn [obind option_map]; [|reflexivity].
-  rw strip_up_subst_instance.
-  destruct (strip_up ty); cbn [subst_instance subst_instance_constr]; try reflexivity.
-  rw strip_lifts_instance PCUICFixPremGuardLemmas.Prefix.prefix_inductive_view_instance.
-  destruct (PCUICFixPremGuard.view_appplied_tInd (strip_lifts t1)) as [[[ind u] args]|];
-    cbn [obind option_map]; [|reflexivity].
-  destruct (lookup_env Σ ind.(inductive_mind)) as [[|mib]|]; try reflexivity.
-  destruct (nth_error mib.(ind_bodies) ind.(inductive_ind)) as [component|];
-    cbn [obind option_map]; [|reflexivity].
-  rw PCUICFixPremGuardLemmas.Prefix.strip_prods_instance.
-  destruct (strip_prods _ d.(dtype)) as [[fixed residual]|]; cbn [obind option_map]; [|reflexivity].
-  rw firstn_map !map_map.
-  have args_agree : forall (r : nat -> nat) l, map (fun a => rename r (SU a)) l = map (fun a => SU (rename r a)) l.
-  { intros r l. apply map_ext. intro a. apply rename_subst_instance. }
-  now rw args_agree.
 Qed.
 
 End UniverseSubstitution.
@@ -425,10 +297,40 @@ Proof.
   - now rw -IHt.
 Qed.
 End Calls.
-Section Methods.
+
+Section EncodingInstance.
 Context (v : Instance.t).
 Local Abbreviation SU := (subst_instance v).
 Local Abbreviation SD := (map_def_su (subst_instance_sort v) SU SU).
+
+Local Lemma recover_encoding_inputs_instance Σ defs :
+  recover_encoding_inputs Σ (subst_instance_mfix defs v) =
+  option_map (fun '(kn, mib, u, fixed, uniform, s) =>
+    (kn, mib, SU u, SU fixed, map SU uniform, SU s))
+    (recover_encoding_inputs Σ defs).
+Proof.
+  have strip_lifts_instance : forall t, strip_lifts (SU t) = SU (strip_lifts t).
+  { induction t; cbn [strip_lifts subst_instance subst_instance_constr]; auto. }
+  destruct defs as [|d defs]; [reflexivity|].
+  unfold recover_encoding_inputs, subst_instance_mfix.
+  cbn [map map_def_su nth_error rarg dtype obind].
+  rw PCUICFixPremGuardLemmas.Prefix.strip_prods_instance.
+  destruct (strip_prods d.(rarg) d.(dtype)) as [[ctx ty]|]; cbn [obind option_map]; [|reflexivity].
+  rw strip_up_subst_instance.
+  destruct (strip_up ty); cbn [subst_instance subst_instance_constr]; try reflexivity.
+  rw strip_lifts_instance PCUICFixPremGuardLemmas.Prefix.prefix_inductive_view_instance.
+  destruct (PCUICFixPremGuard.view_appplied_tInd (strip_lifts t1)) as [[[ind u] args]|];
+    cbn [obind option_map]; [|reflexivity].
+  destruct (lookup_env Σ ind.(inductive_mind)) as [[|mib]|]; try reflexivity.
+  destruct (nth_error mib.(ind_bodies) ind.(inductive_ind)) as [component|];
+    cbn [obind option_map]; [|reflexivity].
+  rw PCUICFixPremGuardLemmas.Prefix.strip_prods_instance.
+  destruct (strip_prods _ d.(dtype)) as [[fixed residual]|]; cbn [obind option_map]; [|reflexivity].
+  rw firstn_map !map_map.
+  have args_agree : forall (r : nat -> nat) l, map (fun a => rename r (SU a)) l = map (fun a => SU (rename r a)) l.
+  { intros r l. apply map_ext. intro a. apply rename_subst_instance. }
+  now rw args_agree.
+Qed.
 
 Local Lemma exchange_fixed_arguments_instance nfix nfixed depth body :
   exchange_fixed_arguments nfix nfixed depth (SU body) =
@@ -437,160 +339,6 @@ Proof.
   unfold exchange_fixed_arguments.
   destruct (nfixed == 0); [reflexivity|apply rename_subst_instance].
 Qed.
-
-Local Lemma instantiate_result_instance nfixed source depth args :
-  instantiate_result nfixed (SD source) depth (map SU args) =
-  option_map (subst_type_sort v) (instantiate_result nfixed source depth args).
-Proof.
-  unfold instantiate_result. cbn [map_def_su dtype dsort rarg].
-  rw strip_prods_s_instance.
-  destruct (strip_prods_s _ _ _) as [[[ctx result] s]|]; [|reflexivity].
-  cbn [obind option_map]. unfold subst_type_sort. cbn [fst snd].
-  rw subst_instance_subst subst_instance_lift. now rw -map_rev.
-Qed.
-
-Local Lemma compute_parameter_substitution_instance ctx args values :
-  compute_parameter_substitution (SU ctx) (SU args) (SU values) =
-  option_map SU (compute_parameter_substitution ctx args values).
-Proof.
-  induction ctx as [|[na [value|] ty sA] ctx ih] in args, values |- *;
-    destruct args as [|arg args]; cbn [compute_parameter_substitution
-      subst_instance subst_instance_list subst_instance_context map_context_su map map_decl_su
-      decl_body decl_type decl_sort decl_name option_map]; try reflexivity.
-  - rw -(subst_instance_subst v _ _ _). exact (ih [] (subst0 values value :: values)).
-  - rw -(subst_instance_subst v _ _ _). exact (ih (arg :: args) (subst0 values value :: values)).
-  - exact (ih args (arg :: values)).
-Qed.
-
-Local Lemma su_context_length (ctx : context) : #|SU ctx| = #|ctx|.
-Proof. apply length_map. Qed.
-
-Local Lemma compute_recursive_hypothesis_instance kn nup defs nfixed depth original decl :
-  compute_recursive_hypothesis kn nup (subst_instance_mfix defs v) nfixed
-    depth (SU original) (SU decl) =
-  option_map (option_map (subst_type_sort v))
-    (compute_recursive_hypothesis kn nup defs nfixed depth original decl).
-Proof.
-  unfold compute_recursive_hypothesis.
-  destruct original as [na [value|] ty s]; [reflexivity|].
-  destruct decl as [na' body ty' s'].
-  cbn [subst_instance subst_instance_decl map_decl_su decl_body decl_type decl_sort option_map].
-  rw decompose_prod_decls_subst_instance.
-  destruct (decompose_prod_decls ty s) as [[_ original_head] _].
-  rw prefix_inductive_view_instance.
-  destruct (PCUICFixPremGuard.view_appplied_tInd original_head)
-    as [[[ind u] params]|]; cbn [option_map]; [|reflexivity].
-  destruct (ind.(inductive_mind) == kn); [|reflexivity].
-  rw -subst_instance_lift decompose_prod_decls_subst_instance.
-  destruct (decompose_prod_decls (lift0 1 ty') s') as [[locals head] _].
-  rw prefix_inductive_view_instance.
-  destruct (PCUICFixPremGuard.view_appplied_tInd head)
-    as [[[ind' u'] args]|]; cbn [obind option_map]; [|reflexivity].
-  unfold subst_instance_mfix. rw nth_error_map.
-  destruct (nth_error defs ind.(inductive_ind)) as [source|];
-    cbn [obind option_map]; [|reflexivity].
-  rw su_context_length -subst_instance_lift -su_context_arguments.
-  rw (apply_arguments_from_type_instance v _ (tRel #|locals|) [] (context_arguments locals 0)).
-  destruct (apply_arguments_from_type _ _ _ _) as [arg|];
-    cbn [obind option_map]; [|reflexivity].
-  have specialized := instantiate_result_instance nfixed source (#|locals| + depth)
-    (skipn nup args ++ [arg]).
-  rw map_app map_skipn in specialized. rw specialized. clear specialized.
-  destruct (instantiate_result _ _ _ _) as [[result result_sort]|];
-    cbn [obind option_map]; [|reflexivity].
-  now rw -close_prods_subst_instance.
-Qed.
-
-Local Lemma compute_method_context_instance kn nup defs nfixed s base args ctx refs :
-  compute_method_context kn nup (subst_instance_mfix defs v) nfixed (SU s) base
-    (map (fun d : context_decl * context_decl => (SU d.1, SU d.2)) args) (SU ctx) refs =
-  option_map (fun d : context * list nat => (SU d.1, d.2))
-    (compute_method_context kn nup defs nfixed s base args ctx refs).
-Proof.
-  unfold compute_method_context. apply interleave_induction_hypotheses_subst_instance.
-  intros cur original arg. rw su_context_length. apply compute_recursive_hypothesis_instance.
-Qed.
-
-Local Lemma insert_induction_hypotheses_instance kn nup defs nfixed s
-    uctx original_args args body result :
-  insert_induction_hypotheses kn nup (subst_instance_mfix defs v) nfixed (SU s)
-    (SU uctx) (SU original_args) (SU args) (SU body) (SU result) =
-  option_map (fun '(ctx, b, t) => (SU ctx, SU b, SU t))
-    (insert_induction_hypotheses kn nup defs nfixed s uctx original_args args body result).
-Proof.
-  have pairs : combine (SU original_args) (SU args) =
-    map (fun d : context_decl * context_decl => (SU d.1, SU d.2)) (combine original_args args).
-  { induction original_args as [|original original_args ih] in args |- *;
-      destruct args as [|arg args]; try reflexivity.
-    rw !subst_instance_context_cons. cbn [combine map fst snd]. now rw ih. }
-  unfold insert_induction_hypotheses.
-  rw pairs -map_rev su_context_length compute_method_context_instance.
-  destruct (compute_method_context _ _ _ _ _ _ _ _ _) as [[ctx refs]|];
-    cbn [option_map obind fst snd]; [|reflexivity].
-  now rw !su_context_length !rename_subst_instance.
-Qed.
-
-Local Lemma instantiate_indices_struct_instance kn u nup mib defs nfixed uniform source i j ctor body :
-  instantiate_indices_struct kn (SU u) nup mib (subst_instance_mfix defs v) nfixed
-    (map SU uniform) (SD source) i j ctor (SU body) =
-  option_map (fun '(nu, args, b, t, s) => (SU nu, SU args, SU b, SU t, SU s))
-    (instantiate_indices_struct kn u nup mib defs nfixed uniform source i j ctor body).
-Proof.
-  unfold instantiate_indices_struct.
-  rw get_params_sep_subst_instance.
-  destruct (get_params_sep nup mib u) as [fixed varying].
-  rw -subst_instance_rev (compute_parameter_substitution_instance _ uniform []).
-  destruct (compute_parameter_substitution _ _ _) as [values|];
-    cbn [obind option_map]; [|reflexivity].
-  rw get_args_subst_instance.
-  destruct (get_args u ctor) as [raw_args indices].
-  rw su_context_length -!subst_instance_subst_context.
-  set args := subst_context values #|varying| raw_args.
-  set nu := subst_context values 0 varying.
-  rw !su_context_length -!su_context_arguments -subst_instance_two_context -subst_instance_rev.
-  have lifted : forall depth, map (lift0 depth) (map SU uniform) = SU (map (lift0 depth) uniform).
-  { intros depth. change (map (lift0 depth) (map SU uniform) = map SU (map (lift0 depth) uniform)).
-    rw !map_map. apply map_ext. intro arg. symmetry. apply subst_instance_lift. }
-  rw lifted -!subst_instance_app.
-  set depth := #|args| + #|nu|.
-  set nu_args := context_arguments nu #|args|.
-  set params := map (lift0 depth) uniform ++ nu_args.
-  rw (compute_parameter_substitution_instance _ params []).
-  destruct (compute_parameter_substitution _ _ _) as [parameters|];
-    cbn [obind option_map]; [|reflexivity].
-  have rels : SU (map tRel (seq 0 #|args|)) = map tRel (seq 0 #|args|).
-  { change (SU (map tRel (seq 0 #|args|))) with (map SU (map tRel (seq 0 #|args|))). now rw map_map. }
-  have indices_subst : map (subst (map tRel (seq 0 #|args|) ++ SU parameters) 0) (SU indices) =
-    SU (map (subst (map tRel (seq 0 #|args|) ++ parameters) 0) indices).
-  { change (SU indices) with (map SU indices).
-    change (SU (map (subst (map tRel (seq 0 #|args|) ++ parameters) 0) indices))
-      with (map SU (map (subst (map tRel (seq 0 #|args|) ++ parameters) 0) indices)).
-    rw !map_map. apply map_ext. intro t.
-    now rw subst_instance_subst subst_instance_app rels. }
-  rw indices_subst -!subst_instance_app.
-  set actual := nu_args ++ map (subst (map tRel (seq 0 #|args|) ++ parameters) 0) indices.
-  set constructed := tConstruct (mkInd kn i) j u (params ++ context_arguments args 0).
-  change (tConstruct (mkInd kn i) j (SU u) (SU (params ++ context_arguments args 0)))
-    with (SU constructed).
-  have specialized := instantiate_result_instance nfixed source depth (actual ++ [constructed]).
-  rw map_app in specialized. rw specialized.
-  destruct (instantiate_result nfixed source depth (actual ++ [constructed]))
-    as [[result s]|]; cbn [obind option_map subst_type_sort fst snd]; [|reflexivity].
-  unfold subst_instance_mfix. rw length_map subst_instance_lift -inst_subst_instance.
-  do 4 f_equal. apply inst_ext. intro n.
-  have binders :
-    map tRel (seq 0 #|args|) ++ SU constructed :: List.rev (SU actual) =
-    map SU (map tRel (seq 0 #|args|) ++ constructed :: List.rev actual).
-  { rw map_app. cbn [map]. rw map_rev. now rw map_map. }
-  rw binders nth_error_map.
-  destruct (nth_error _ n); cbn [option_map]; [symmetry; apply subst_instance_lift|reflexivity].
-Qed.
-
-End Methods.
-Section MethodMapping.
-Context (v : Instance.t).
-Local Abbreviation SU := (subst_instance v).
-Local Abbreviation SD := (map_def_su (subst_instance_sort v) SU SU).
 
 Local Lemma decompose_entry_instance n body :
   decompose_entry n (SU body) =
@@ -626,80 +374,115 @@ Proof.
   now rw commutes ih.
 Qed.
 
-Context (kn : kername) (u : Instance.t) (nup : nat) (mib : mutual_inductive_body)
-    (defs : mfixpoint) (nfixed : nat) (s : sort) (uniform : list term).
+Local Definition subst_source (source : encoding_source) : encoding_source :=
+  {| source_motive := SU source.(source_motive);
+     source_branches := map (fun '(depth, br) => (depth, map_branch SU id br)) source.(source_branches) |}.
 
-Local Lemma compute_method_of_one_branch_instance source i j ctor br :
-  compute_method_of_one_branch kn (SU u) nup mib (subst_instance_mfix defs v) nfixed
-    (SU s) (map SU uniform) (SD source) i j ctor (map_branch SU id br) =
-  option_map SU (compute_method_of_one_branch kn u nup mib defs nfixed s uniform source i j ctor br).
+Local Lemma prepare_source_instance nfixed idecl source :
+  (let* (ctx, result, s) := read_source_type (SD source) in
+   prepare_source nfixed idecl (SD source) (firstn (S source.(rarg) - nfixed) ctx) result s) =
+  option_map subst_source
+  (let* (ctx, result, s) := read_source_type source in
+   prepare_source nfixed idecl source (firstn (S source.(rarg) - nfixed) ctx) result s).
 Proof.
-  have length_defs : #|subst_instance_mfix defs v| = #|defs| by apply length_map.
-  unfold compute_method_of_one_branch. cbn [map_def_su rarg map_branch bbody].
-  rw length_defs exchange_fixed_arguments_instance instantiate_indices_struct_instance.
-  destruct (instantiate_indices_struct _ _ _ _ _ _ _ _ _ _ _ _)
-    as [[[[[uctx args] body] result] result_sort]|]; cbn [obind option_map]; [|reflexivity].
-  rw get_args_subst_instance. destruct (get_args u ctor) as [original indices].
-  rw insert_induction_hypotheses_instance.
-  destruct (insert_induction_hypotheses _ _ _ _ _ _ _ _ _ _)
-    as [[[ctx body'] result']|]; cbn [obind option_map]; [|reflexivity].
-  rw su_context_length -subst_instance_lift_context.
-  unfold subst_instance_mfix. rw mapi_map.
-  rw (substitute_reccall_instance v _ _ _ body' []).
-  now rw !rename_subst_instance subst_instance_it_mkLambda_or_LetIn.
-Qed.
-
-Local Lemma compute_methods_of_body_instance i idecl source :
-  compute_methods_of_body kn (SU u) nup mib (subst_instance_mfix defs v) nfixed
-    (SU s) (map SU uniform) i idecl (SD source) =
-  option_map (map SU) (compute_methods_of_body kn u nup mib defs nfixed s uniform i idecl source).
-Proof.
-  unfold compute_methods_of_body. cbn [map_def_su rarg dbody]. rw decompose_entry_instance.
-  destruct (decompose_entry _ _) as [[core lifts]|]; [|reflexivity].
-  destruct core; try reflexivity.
-  destruct core; try reflexivity.
-  destruct n; [|reflexivity].
-  cbn [obind option_map subst_instance subst_instance_constr Basics.apply].
-  unfold Basics.apply. rw -map_option_out_map_option_map. f_equal.
-  apply map2i_instance. intros j ctor branch.
-  rewrite <- (compute_method_of_one_branch_instance source i j ctor
-    (map_branch (apply_entry_lifts #|branch.(bcontext)| lifts) id branch)).
-  f_equal. destruct branch as [ctx body]. unfold map_branch, id. cbn [bcontext bbody].
-  now rw apply_entry_lifts_instance.
-Qed.
-
-Local Lemma compute_methods_instance :
-  map2i (compute_methods_of_body kn (SU u) nup mib (subst_instance_mfix defs v)
-    nfixed (SU s) (map SU uniform)) mib.(ind_bodies) (subst_instance_mfix defs v) =
-  map (option_map (map SU))
-    (map2i (compute_methods_of_body kn u nup mib defs nfixed s uniform) mib.(ind_bodies) defs).
-Proof. apply map2i_instance. apply compute_methods_of_body_instance. Qed.
-End MethodMapping.
-
-Section EncodingInstance.
-Context (v : Instance.t).
-Local Abbreviation SU := (subst_instance v).
-
-Local Lemma compute_motive_of_type_instance nfixed source :
-  compute_motive_of_type nfixed (SU source) =
-  option_map SU (compute_motive_of_type nfixed source).
-Proof.
-  unfold compute_motive_of_type.
-  cbn [subst_instance subst_instance_def map_def_su dtype dsort rarg].
-  rw strip_prods_s_instance.
-  destruct (strip_prods_s _ source.(dtype) source.(dsort)) as [[[ctx result] rs]|];
-    cbn [obind option_map]; [|reflexivity].
-  rw subst_instance_it_mkLambda_or_LetIn -subst_instance_univ_super.
+  unfold read_source_type. cbn [map_def_su rarg dtype dsort]. rw strip_prods_s_instance.
+  destruct (strip_prods_s _ source.(dtype) source.(dsort)) as [[[ctx result] s]|]; [|reflexivity].
+  cbn [obind option_map]. unfold prepare_source. cbn [map_def_su rarg dbody].
+  rw decompose_entry_instance.
+  destruct decompose_entry as [[entry lifts]|]; [|reflexivity].
+  destruct entry; try reflexivity. destruct entry; try reflexivity. destruct n; [|reflexivity].
+  cbn [obind option_map subst_instance subst_instance_constr].
+  unfold subst_source, make_motive.
+  cbn [source_motive source_branches option_map].
+  rw subst_instance_it_mkLambda_or_LetIn -subst_instance_univ_super firstn_map.
   f_equal. f_equal.
-  apply firstn_map.
+  - change (SU (firstn (S source.(rarg) - nfixed) ctx))
+      with (map SU (firstn (S source.(rarg) - nfixed) ctx)).
+    now rw firstn_map.
+  - rw !map_map. apply map_ext.
+    intros [ctx0 body]. unfold map_branch, id. cbn [bcontext bbody].
+    now rw apply_entry_lifts_instance.
 Qed.
 
-Local Lemma get_eliminator_instance mib ind u s :
-  get_eliminator mib ind (SU u) (SU s) =
-  option_map (fun '(ty, body) => (SU ty, SU body)) (get_eliminator mib ind u s).
+Local Lemma encode_method_instance defs nfixed s method values depth br :
+  encode_method (subst_instance_mfix defs v) nfixed (SU s) (subst_eliminator_method v method)
+    (SU values) (depth, map_branch SU id br) =
+  SU (encode_method defs nfixed s method values (depth, br)).
 Proof.
-  unfold get_eliminator. rw gen_elim_type_instance gen_elim_term_instance.
-  destruct (gen_elim_type _ _ _ _), (gen_elim_term _ _ _ _); reflexivity.
+  unfold encode_method, subst_eliminator_method.
+  cbn [fst snd method_inputs method_result method_field_positions method_motive_arguments bbody map_branch].
+  rw -subst_instance_subst_context.
+  set ctx := subst_context values 0 (method_inputs method).
+  have len : #|SU ctx| = #|ctx| by apply length_map.
+  rw len.
+  unfold subst_instance_mfix. rw length_map.
+  rw exchange_fixed_arguments_instance.
+  have map_subst : forall terms,
+    map (subst (SU values) #|ctx|) (SU terms) =
+    SU (map (subst values #|ctx|) terms).
+  { intros terms. change (map (subst (SU values) #|ctx|) (map SU terms) =
+      map SU (map (subst values #|ctx|) terms)).
+    rw !map_map. apply map_ext. intro a. symmetry. apply subst_instance_subst. }
+  rw map_subst -subst_instance_rev.
+  have positions : forall fields, SU (map tRel fields) = map tRel fields.
+  { intros fields. change (map SU (map tRel fields) = map tRel fields). now rw map_map. }
+  rw -{1}(positions (method_field_positions method)) -subst_instance_app.
+  rw -subst_instance_lift_context subst_instance_it_mkLambda_or_LetIn -rename_subst_instance.
+  rw -(substitute_reccall_instance v) -subst_instance_subst.
+  rw mapi_map. do 4 f_equal.
+  rw -inst_subst_instance. apply inst_ext. intro n.
+  unfold Basics.compose. rw nth_error_map.
+  destruct nth_error; cbn [option_map]; [symmetry; apply subst_instance_lift|reflexivity].
+Qed.
+
+Local Lemma encode_methods_instance defs nfixed s methods sources values :
+  encode_methods (subst_instance_mfix defs v) nfixed (SU s)
+    (map (subst_eliminator_method v) methods)
+    (map (fun '(depth, br) => (depth, map_branch SU id br)) sources) (SU values) =
+  option_map (map SU) (encode_methods defs nfixed s methods sources values).
+Proof.
+  induction methods in sources, values |- *;
+    destruct sources as [|[depth br] sources]; cbn [map encode_methods]; try reflexivity.
+  rw encode_method_instance.
+  change (SU (encode_method defs nfixed s a values (depth, br)) :: SU values)
+    with (SU (encode_method defs nfixed s a values (depth, br) :: values)).
+  rw IHmethods. now destruct (encode_methods defs nfixed s methods sources
+    (encode_method defs nfixed s a values (depth, br) :: values)).
+Qed.
+
+Local Lemma collect_sources_instance nfixed idecls defs :
+  map_option_out (map2i (fun _ idecl source =>
+    let* (ctx, result, s) := read_source_type source in
+    prepare_source nfixed idecl source (firstn (S source.(rarg) - nfixed) ctx) result s)
+    idecls (subst_instance_mfix defs v)) =
+  option_map (map subst_source)
+    (map_option_out (map2i (fun _ idecl source =>
+      let* (ctx, result, s) := read_source_type source in
+      prepare_source nfixed idecl source (firstn (S source.(rarg) - nfixed) ctx) result s)
+      idecls defs)).
+Proof.
+  set prepare := fun (_ : nat) idecl source =>
+    let* (ctx, result, s) := read_source_type source in
+    prepare_source nfixed idecl source (firstn (S source.(rarg) - nfixed) ctx) result s.
+  change (subst_instance_mfix defs v) with (map SD defs).
+  rw (map2i_instance SD (option_map subst_source) prepare prepare idecls defs).
+  - intros i idecl source. exact (prepare_source_instance nfixed idecl source).
+  - apply map_option_out_map_option_map.
+Qed.
+
+Local Lemma prepared_block_instance kn mib u s params :
+  make_eliminator_parameters kn u mib s = Some params ->
+  make_eliminator_parameters kn (SU u) mib (SU s) = Some (subst_eliminator_parameters v params) ->
+  option_map (map (close_component #|mib.(ind_bodies)| (SU s)))
+    (gen_elim_components_prepared mib kn (SU u) (SU s) (subst_eliminator_parameters v params)) =
+  option_map (map SD)
+    (option_map (map (close_component #|mib.(ind_bodies)| s))
+      (gen_elim_components_prepared mib kn u s params)).
+Proof.
+  intros prepared prepared_instance.
+  have commute := gen_elim_block_subst_instance v mib kn u s.
+  unfold gen_elim_block, gen_elim_components in commute.
+  now rw prepared prepared_instance in commute.
 Qed.
 
 Local Lemma close_encoded_method_instance nfixed (source : def sort term) (encoded : term) :
@@ -737,40 +520,75 @@ Proof.
   destruct (recover_encoding_inputs Σ.1 defs) as [[[[[[kn mib] u] fixed] uniform] s]|];
     cbn [obind option_map]; [|reflexivity].
   have ctx_length : #|SU fixed| = #|fixed| by apply length_map.
-  rw ctx_length length_map.
-  have motives : map (compute_motive_of_type #|fixed|) (subst_instance_mfix defs v) =
-    map (option_map SU) (map (compute_motive_of_type #|fixed|) defs).
-  { unfold subst_instance_mfix. rw !map_map.
-    apply map_ext. intro d. apply compute_motive_of_type_instance. }
-  rw motives map_option_out_map_option_map.
-  destruct (map_option_out (map (compute_motive_of_type #|fixed|) defs)) as [motives'|];
+  rw ctx_length.
+  have prepared_su := prepare_eliminator_subst_instance v
+    (fun methods method => method :: methods) (map (subst_eliminator_method v))
+    (fun _ _ => eq_refl) kn u mib s [].
+  cbn [map] in prepared_su.
+  rw prepared_su.
+  destruct (prepare_eliminator (fun methods method => method :: methods) [] kn u mib s)
+    as [[params methods]|] eqn:prepared; cbn [obind option_map]; [|reflexivity].
+  have orig_params : make_eliminator_parameters kn u mib s = Some params.
+  { rw make_eliminator_parameters_equation.
+    rw -(prepare_eliminator_parameters (fun methods method => method :: methods) []).
+    now rw prepared. }
+  have instance_params : make_eliminator_parameters kn (SU u) mib (SU s) =
+      Some (subst_eliminator_parameters v params).
+  { rw make_eliminator_parameters_equation.
+    rw -(prepare_eliminator_parameters (fun methods method => method :: methods) []).
+    now rw prepared_su. }
+  rw collect_sources_instance.
+  destruct (map_option_out (map2i _ mib.(ind_bodies) defs)) as [sources|];
     cbn [obind option_map]; [|reflexivity].
-  rw (compute_methods_instance v) map_option_out_map_option_map.
-  destruct (map_option_out (map2i _ mib.(ind_bodies) defs)) as [methods|];
+  cbn [elim_motives elim_uniform subst_eliminator_parameters].
+  have motives : map source_motive (map subst_source sources) =
+    map SU (map source_motive sources).
+  { now rw !map_map. }
+  rw motives.
+  change (map SU uniform) with (SU uniform).
+  have commute := make_context_subst_instance v
+    (List.rev (params.(elim_motives) ++ params.(elim_uniform)))
+    (uniform ++ map source_motive sources) [].
+  rw !subst_instance_app subst_instance_rev subst_instance_app in commute.
+  rw commute.
+  destruct (make_context_subst _ _ []) as [values|]; cbn [obind option_map]; [|reflexivity].
+  have branches : forall srcs, concat (map source_branches (map subst_source srcs)) =
+    map (fun '(depth, br) => (depth, map_branch SU id br))
+      (concat (map source_branches srcs)).
+  { induction srcs; cbn [map concat]; [reflexivity|].
+    now rw map_app IHsrcs. }
+  rw branches -map_rev encode_methods_instance.
+  destruct (encode_methods _ _ _ _ _ _) as [encoded_methods|];
     cbn [obind option_map]; [|reflexivity].
-  rw get_eliminator_instance.
-  destruct (get_eliminator mib (mkInd kn i) u s) as [[ty elim]|];
+  have blocks := prepared_block_instance kn mib u s params orig_params instance_params.
+  destruct (gen_elim_components_prepared mib kn u s params) as [components|];
+    destruct (gen_elim_components_prepared mib kn (SU u) (SU s) (subst_eliminator_parameters v params))
+      as [components'|]; cbn [obind option_map] in *; try discriminate; try reflexivity.
+  injection blocks as ->.
+  rw nth_error_map.
+  destruct (nth_error (map (close_component #|mib.(ind_bodies)| s) components) i) as [selected|];
     cbn [obind option_map]; [|reflexivity].
-  have concat_instance : forall entries : list (list term),
-    concat (map (map SU) entries) = map SU (concat entries).
-  { intros entries. induction entries as [|entry entries ih]; cbn; [reflexivity|]. now rw ih map_app. }
-  rw concat_instance -!map_app.
+  rw -!map_app.
+  change (dtype (SD selected)) with (SU (dtype selected)).
+  change (tFix (map SD (map (close_component #|mib.(ind_bodies)| s) components)) i)
+    with (SU (tFix (map (close_component #|mib.(ind_bodies)| s) components) i)).
   rw (apply_arguments_from_type_instance v _ _ [] _).
-  destruct (apply_arguments_from_type ty elim [] (uniform ++ motives' ++ concat methods))
-    as [encoded|]; cbn [obind option_map]; [|reflexivity].
+  destruct (apply_arguments_from_type _ _ [] _) as [encoded|];
+    cbn [obind option_map]; [|reflexivity].
   unfold subst_instance_mfix. rw nth_error_map.
   destruct (nth_error defs i) as [source|]; cbn [obind option_map]; [|reflexivity].
   exact (close_encoded_method_instance #|fixed| source encoded).
 Qed.
 
 End EncodingInstance.
-
 Lemma encode_fix_compile_tFix_instance Σ :
   compile_tFix_instance encode_fix Σ.
 Proof.
   intros defs i compiled u success.
   now apply encode_fix_subst_instance.
 Qed.
+
+(** De Bruijn lifting of recursive-call replacement. *)
 
 (** De Bruijn lifting of recursive-call replacement. *)
 Lemma lookup_recarg_lift rargs n k :
@@ -1369,17 +1187,23 @@ Proof.
       rw ?length_map in computed; cbn [length] in computed; rw ?length_map in computed; lia.
 Qed.
 
-Local Lemma make_type_ctor_closed kn u mib s component constructor ctor uniform nonuniform previous outer out :
+(** The open telescope and its arguments are scoped under the same prefix. *)
+Local Lemma make_eliminator_method_closed kn u mib s component constructor ctor uniform nonuniform previous outer out :
   #|outer| = #|uniform| + #|mib.(ind_bodies)| + previous ->
   closedn_ctx 0 outer ->
   closedn_ctx #|uniform| nonuniform ->
   closedn_ctx (#|nonuniform| + #|uniform|) ctor.(cstr_args) ->
   forallb (closedn (#|nonuniform| + #|uniform| + #|ctor.(cstr_args)|)) ctor.(cstr_indices) ->
-  make_type_ctor kn u mib s component constructor ctor uniform nonuniform previous outer = Some out ->
-  closedn #|outer| out.1.
+  make_eliminator_method kn u mib s component constructor ctor uniform nonuniform previous outer = Some out ->
+  closedn_ctx #|outer| out.(method_inputs) ×
+  closedn (#|method_inputs out| + #|outer|) out.(method_result) ×
+  forallb (closedn (#|method_inputs out| + #|outer|)) out.(method_motive_arguments) ×
+  Forall (fun position => position < #|method_inputs out|) out.(method_field_positions) ×
+  #|out.(method_field_positions)| = #|ctor.(cstr_args)| ×
+  #|out.(method_motive_arguments)| = S (context_assumptions nonuniform + #|ctor.(cstr_indices)|).
 Proof.
   intros outer_len outer_closed nonuniform_closed args_closed indices_closed.
-  unfold make_type_ctor, get_args.
+  unfold make_eliminator_method, get_args.
   set (extra := #|mib.(ind_bodies)| + previous).
   set (nuparams' := lift_context extra 0 nonuniform).
   set (base := nuparams' ++ outer).
@@ -1452,14 +1276,40 @@ Proof.
   have full_context : closedn_ctx 0 (fields ++ base).
   { apply closed_context_append; [exact base_closed|]. now rw Nat.add_0_r. }
   destruct (apply_rel_closed _ _ _ _ full_context args_result_closed computed) as [result_closed _].
-  cbn [close_prods fst]. rw closedn_it_mkProd_or_LetIn.
-  apply/andP; split.
+  cbn [method_inputs method_result method_motive_arguments method_field_positions].
+  have size : #|fields ++ base| = #|fields ++ nuparams'| + #|outer|.
+  { rw (length_app fields base) (length_app fields nuparams') base_len. unfold nuparams'. rw lift_context_length. lia. }
+  split.
   - apply closed_context_append; [exact nuparams_closed|].
     unfold nuparams'. rw lift_context_length. now rw base_len in fields_closed.
-  - rw length_app. unfold nuparams'. rw lift_context_length.
-    rw length_app base_len in result_closed.
-    replace (#|outer| + (#|fields| + #|nonuniform|)) with
-      (#|fields| + (#|nonuniform| + #|outer|)) by lia. exact result_closed.
+  - rw -size. split; [exact result_closed|]. split; [exact args_result_closed|].
+    split.
+    + eapply Forall_impl; [exact positions_bound|].
+      intros i hi. cbn in hi. rw length_app. lia.
+    + split.
+      * rw positions_len. apply subst_instance_length.
+      * unfold indices. rw !length_app !length_map context_arguments_length.
+        cbn [length]. lia.
+Qed.
+
+Local Lemma make_type_ctor_closed kn u mib s component constructor ctor uniform nonuniform previous outer out :
+  #|outer| = #|uniform| + #|mib.(ind_bodies)| + previous ->
+  closedn_ctx 0 outer ->
+  closedn_ctx #|uniform| nonuniform ->
+  closedn_ctx (#|nonuniform| + #|uniform|) ctor.(cstr_args) ->
+  forallb (closedn (#|nonuniform| + #|uniform| + #|ctor.(cstr_args)|)) ctor.(cstr_indices) ->
+  make_type_ctor kn u mib s component constructor ctor uniform nonuniform previous outer = Some out ->
+  closedn #|outer| out.1.
+Proof.
+  intros len outer_closed nu args indices.
+  unfold make_type_ctor.
+  destruct make_eliminator_method as [method|] eqn:made; [|discriminate].
+  intros [= <-].
+  destruct (make_eliminator_method_closed _ _ _ _ _ _ _ _ _ _ _ _ len outer_closed nu args indices made)
+    as [inputs [result _]].
+  unfold close_method. cbn [close_prods fst].
+  rw closedn_it_mkProd_or_LetIn. apply/andP. split; [exact inputs|].
+  now rw Nat.add_comm.
 Qed.
 
 Local Lemma closedn_ctx_rev_mapi {A} k (f : nat -> A -> context_decl) xs :
@@ -1512,12 +1362,12 @@ Local Lemma make_ctor_context_closed kn u mib s uniform nonuniform preds ctors p
 Proof.
   intros uniform_closed nonuniform_closed preds_closed preds_length.
   induction ctors as [|[[component constructor] ctor] ctors ih] in previous, ctx |- *.
-  - cbn [make_ctor_context length]. intros <- ctx_closed _ result.
+  - rewrite make_ctor_context_nil. cbn [length]. intros <- ctx_closed _ result.
     injection result as <-. now rw Nat.add_0_r.
   - intros ctx_length ctx_closed ctors_closed.
     inversion ctors_closed as [|? ? ctor_closed ctors_tail]; subst.
     destruct ctor_closed as [args_closed indices_closed].
-    cbn [make_ctor_context].
+    rewrite make_ctor_context_cons.
     destruct (make_type_ctor kn u mib s component constructor ctor uniform nonuniform #|ctx| (ctx ++ preds ++ uniform))
       as [ty|] eqn:head; cbn [bind]; [|discriminate].
     intros tail.
@@ -1584,12 +1434,12 @@ Record eliminator_parameter_scope mib (p : eliminator_parameters) : Prop := {
   eliminator_shared_closed : closedn_ctx 0 (shared_inputs p)
 }.
 
-Local Lemma make_eliminator_parameters_closed kn mib u s p :
+Lemma make_eliminator_parameters_closed kn mib u s p :
   closed_inductive_decl mib ->
   make_eliminator_parameters kn u mib s = Some p ->
   eliminator_parameter_scope mib p.
 Proof.
-  move/andP=> [params_closed bodies_closed]. unfold make_eliminator_parameters.
+  move/andP=> [params_closed bodies_closed]. rewrite make_eliminator_parameters_equation. cbv zeta.
   destruct (get_params_sep (count_uniform_parameters kn mib) mib u)
     as [uniform nonuniform] eqn:split.
   destruct (split_params_closed _ _ _ _ _ params_closed split)
@@ -1975,7 +1825,7 @@ Proof.
     have scope := proj1 (forallb_forall _ _) bodies_closed component (nth_error_In _ _ found).
     unfold closed_inductive_body in scope.
     move/andP: scope => [/andP [/andP [_ scoped] _] _]. exact scoped. }
-  unfold gen_elim_components.
+  unfold gen_elim_components, gen_elim_components_prepared.
   destruct (make_eliminator_parameters kn u mib s) as [p|] eqn:params_at; cbn [bind]; [|discriminate].
   destruct (map_option_out (mapi (make_signature kn u mib s p) mib.(ind_bodies))) as [signatures|] eqn:signatures_at;
     cbn [bind]; [|discriminate].
@@ -2056,7 +1906,7 @@ Proof.
   intros generated. injection generated as <-.
   have scopes := gen_elim_components_closed Σ _ _ _ _ _ wfΣ declared components_at.
   have components_length : #|components| = #|mib.(ind_bodies)|.
-  { unfold gen_elim_components in components_at.
+  { unfold gen_elim_components, gen_elim_components_prepared in components_at.
     destruct (make_eliminator_parameters _ _ _ _) as [p|]; cbn [bind] in components_at; [|discriminate].
     destruct (map_option_out _) as [signatures|]; cbn [bind] in components_at; [|discriminate].
     now apply map_option_out_length in components_at; rw mapi_length in components_at. }
@@ -2076,20 +1926,113 @@ Proof.
     + rw length_app ambient_len. unfold component_body_context. now rw lift_context_length.
 Qed.
 
-Lemma get_eliminator_closed {pc : PositivityCriterion} {cf : checker_flags} {gc : GuardChecker}
-    (Σ : global_env_ext) mib ind u s ty body :
-  wf Σ.1 ->
-  declared_minductive Σ.1 ind.(inductive_mind) mib ->
-  get_eliminator mib ind u s = Some (ty, body) ->
-  closedn 0 ty /\ closedn 0 body.
+Definition method_scope (base nnonuniform previous : nat)
+    (ctor : nat * nat * constructor_body) (method : eliminator_method) : Type :=
+  let outer := base + previous in
+  let depth := #|method.(method_inputs)| in
+  closedn_ctx outer method.(method_inputs) ×
+  closedn (depth + outer) method.(method_result) ×
+  forallb (closedn (depth + outer)) method.(method_motive_arguments) ×
+  Forall (fun position => position < depth) method.(method_field_positions) ×
+  #|method.(method_field_positions)| = #|ctor.2.(cstr_args)| ×
+  #|method.(method_motive_arguments)| = S (nnonuniform + #|ctor.2.(cstr_indices)|).
+
+Local Lemma fold_methods_closed kn u mib s uniform nonuniform preds ctors previous ctx collected out methods :
+  closedn_ctx 0 uniform ->
+  closedn_ctx #|uniform| nonuniform ->
+  closedn_ctx #|uniform| preds ->
+  #|preds| = #|mib.(ind_bodies)| ->
+  #|ctx| = previous ->
+  closedn_ctx (#|uniform| + #|preds|) ctx ->
+  Forall (fun '(_, _, ctor) => closed_ctor_args_indices (#|nonuniform| + #|uniform|) ctor) ctors ->
+  fold_eliminator_methods (fun ms m => m :: ms) kn u mib s uniform nonuniform preds ctors
+    previous ctx collected = Some (out, methods) ->
+  ∑ ordered, methods = List.rev ordered ++ collected ×
+    All2i (method_scope (#|uniform| + #|preds|) (context_assumptions nonuniform))
+      previous ctors ordered.
 Proof.
-  intros wfΣ declared. unfold get_eliminator.
-  destruct (gen_elim_type mib ind u s) as [ty'|] eqn:ty_at; cbn [bind]; [|discriminate].
-  destruct (gen_elim_term mib ind u s) as [body'|] eqn:body_at; cbn [bind]; [|discriminate].
-  intros generated. injection generated as <- <-.
-  split.
-  - eapply gen_elim_type_closed; [exact (declared_minductive_closed (wfΣ := wfΣ) declared)|exact ty_at].
-  - exact (gen_elim_term_closed Σ _ _ _ _ _ wfΣ declared body_at).
+  intros uniform_closed nonuniform_closed preds_closed preds_length.
+  induction ctors as [|[[component constructor] ctor] ctors ih] in previous, ctx, collected |- *.
+  - intros _ _ _ generated. injection generated as <- <-. exists []. now split; [|constructor].
+  - intros ctx_length ctx_closed ctors_closed.
+    have ctor_closed := Forall_inv ctors_closed.
+    have args_closed := proj1 ctor_closed.
+    have indices_closed := proj2 ctor_closed.
+    have ctors_tail := Forall_inv_tail ctors_closed.
+    subst previous.
+    cbn [fold_eliminator_methods].
+    destruct (make_eliminator_method kn u mib s component constructor ctor uniform nonuniform
+      #|ctx| (ctx ++ preds ++ uniform)) as [method|] eqn:head; cbn [obind]; [|discriminate].
+    intros tail.
+    have outer_closed : closedn_ctx 0 (ctx ++ preds ++ uniform).
+    { apply closed_context_append.
+      - apply closed_context_append; [exact uniform_closed|]. now rw Nat.add_0_r.
+      - rw length_app Nat.add_0_r Nat.add_comm. exact ctx_closed. }
+    have outer_length : #|ctx ++ preds ++ uniform| = #|uniform| + #|mib.(ind_bodies)| + #|ctx|.
+    { rw !length_app preds_length. lia. }
+    have head_closed := make_eliminator_method_closed _ _ _ _ _ _ _ _ _ _ _ _
+      outer_length outer_closed nonuniform_closed args_closed indices_closed head.
+    have scoped : method_scope (#|uniform| + #|preds|) (context_assumptions nonuniform)
+      #|ctx| (component, constructor, ctor) method.
+    { unfold method_scope. rw -preds_length in outer_length. now rw outer_length in head_closed. }
+    set ty := close_method s method in tail.
+    have type_closed : closedn #|ctx ++ preds ++ uniform| ty.1.
+    { apply (make_type_ctor_closed kn u mib s component constructor ctor
+        uniform nonuniform #|ctx| (ctx ++ preds ++ uniform) ty);
+        try assumption.
+      unfold make_type_ctor, ty. now rw head. }
+    have ctx' : closedn_ctx (#|uniform| + #|preds|)
+      (vass (mkBindAnn (nNamed ctor.(cstr_name)) (relevance_of_sort s)) ty.2 ty.1 :: ctx).
+    { rw closedn_ctx_cons ctx_closed andb_true_l. cbn [closed_decl test_decl decl_body decl_type].
+      rw !length_app in type_closed.
+      now replace (#|uniform| + #|preds| + #|ctx|) with (#|ctx| + (#|preds| + #|uniform|)) by lia. }
+    destruct (ih _ _ (method :: collected) eq_refl ctx' ctors_tail tail) as [ordered [eq scopes]].
+    exists (method :: ordered). split.
+    + cbn [List.rev]. now rw -app_assoc.
+    + constructor; assumption.
+Qed.
+
+Lemma prepare_eliminator_methods_closed kn mib u s params open_methods :
+  closed_inductive_decl mib ->
+  prepare_eliminator (fun ms m => m :: ms) [] kn u mib s = Some (params, open_methods) ->
+  All2i (method_scope (#|params.(elim_uniform)| + #|params.(elim_motives)|)
+    (context_assumptions params.(elim_nonuniform))) 0 (constructors mib) (List.rev open_methods).
+Proof.
+  move/andP => [params_closed bodies_closed].
+  unfold prepare_eliminator.
+  destruct (get_params_sep (count_uniform_parameters kn mib) mib u)
+    as [uniform nonuniform] eqn:split.
+  destruct (split_params_closed _ _ _ _ _ params_closed split)
+    as [uniform_closed [nonuniform_closed params_len]].
+  set (preds := make_pred_context kn u mib s uniform nonuniform).
+  have preds_len : #|preds| = #|mib.(ind_bodies)|.
+  { unfold preds, make_pred_context. now rw List.length_rev mapi_length. }
+  have preds_closed : closedn_ctx #|uniform| preds.
+  { unfold preds. apply make_pred_context_closed; [exact nonuniform_closed|].
+    apply Forall_forall. intros body member. unfold get_indices.
+    rw closedn_subst_instance_context params_len.
+    pose proof (scope := proj1 (forallb_forall _ _) bodies_closed body member).
+    unfold closed_inductive_body in scope.
+    move/andP: scope => [/andP [/andP [_ scoped] _] _]. exact scoped. }
+  have ctors_closed : Forall (fun '(_, _, ctor) => closed_ctor_args_indices (#|nonuniform| + #|uniform|) ctor)
+    (constructors mib).
+  { rw params_len. apply constructors_closed. apply Forall_forall.
+    intros body member.
+    pose proof (scope := proj1 (forallb_forall _ _) bodies_closed body member).
+    unfold closed_inductive_body in scope.
+    move/andP: scope => [/andP [_ ctors] _].
+    apply Forall_forall. intros ctor ctor_member.
+    pose proof (ctor_scope := proj1 (forallb_forall _ _) ctors ctor ctor_member).
+    unfold closed_constructor_body in ctor_scope.
+    move/andP: ctor_scope => [/andP [args indices] _]. now split. }
+  destruct (fold_eliminator_methods (fun ms m => m :: ms) kn u mib s uniform nonuniform
+    preds (constructors mib) 0 [] []) as [[methods reversed]|] eqn:generated;
+    cbn [obind]; [|discriminate].
+  intros [= <- <-].
+  destruct (fold_methods_closed kn u mib s uniform nonuniform preds (constructors mib) 0 [] [] methods reversed
+    uniform_closed nonuniform_closed preds_closed preds_len eq_refl eq_refl ctors_closed generated)
+    as [ordered [eq scoped]].
+  rewrite eq app_nil_r List.rev_involutive. exact scoped.
 Qed.
 
 End EliminatorClosure.
@@ -2397,16 +2340,18 @@ Lemma encode_fix_application_head Σ defs focus encoded :
 Proof.
   unfold encode_fix.
   destruct (PCUICFixPremGuard.check_common_result_sort defs); [|discriminate].
-  destruct (recover_encoding_inputs _ _) as [[[[[[kn mib] u] fixed] uniform] s]|]; cbn [bind]; [|discriminate].
-  destruct (map_option_out (map _ _)) as [motives|]; cbn [bind]; [|discriminate].
-  destruct (map_option_out (map2i _ _ _)) as [methods|]; cbn [bind]; [|discriminate].
-  unfold get_eliminator.
-  destruct (gen_elim_type _ _ _ _) as [ty|]; cbn [bind]; [|discriminate].
-  unfold gen_elim_term.
-  cbn [inductive_ind inductive_mind].
-  destruct (nth_error mib.(ind_bodies) focus); cbn [bind]; [|discriminate].
-  destruct (gen_elim_block _ _ _ _) as [elim_defs|]; cbn [bind]; [|discriminate].
-  destruct (apply_arguments_from_type _ _ _ _) as [out|] eqn:applied; cbn [bind]; [|discriminate].
+  destruct (recover_encoding_inputs _ _) as [[[[[[block mib] u] fixed] uniform] s]|];
+    cbn [obind]; [|discriminate].
+  destruct (prepare_eliminator _ _ _ _ _ _) as [[params open_methods]|]; cbn [obind]; [|discriminate].
+  destruct (map_option_out (map2i _ _ _)) as [sources|]; cbn [obind]; [|discriminate].
+  destruct (make_context_subst _ _ _) as [values|]; cbn [obind]; [|discriminate].
+  destruct (encode_methods _ _ _ _ _ _) as [methods|]; cbn [obind]; [|discriminate].
+  destruct (gen_elim_components_prepared _ _ _ _ _) as [components|];
+    cbn [obind]; [|discriminate].
+  destruct (nth_error (map (close_component #|mib.(ind_bodies)| s) components) focus)
+    as [selected_component|]; cbn [obind]; [|discriminate].
+  destruct (apply_arguments_from_type _ _ _ _) as [out|] eqn:applied;
+    cbn [obind]; [|discriminate].
   destruct (nth_error defs focus) as [source|]; cbn [bind]; [|discriminate].
   destruct (strip_prods_s _ _ _) as [[[ctx result] rs]|] eqn:strip; cbn [bind]; [|discriminate].
   intros done. injection done as <-.
@@ -2838,19 +2783,18 @@ Local Lemma encode_fix_uniform Σ defs focus t kn ninds npars refs :
 Proof.
   unfold encode_fix.
   destruct (PCUICFixPremGuard.check_common_result_sort defs); [|discriminate].
-  destruct (recover_encoding_inputs Σ.1 defs) as [[[[[[block mib] u] fixed] uniform] s]|];
+  destruct (recover_encoding_inputs _ _) as [[[[[[block mib] u] fixed] uniform] s]|];
     cbn [obind]; [|discriminate].
-  destruct (map_option_out (map (compute_motive_of_type _) defs)) as [motives|];
+  destruct (prepare_eliminator _ _ _ _ _ _) as [[params open_methods]|]; cbn [obind]; [|discriminate].
+  destruct (map_option_out (map2i _ _ _)) as [sources|]; cbn [obind]; [|discriminate].
+  destruct (make_context_subst _ _ _) as [values|]; cbn [obind]; [|discriminate].
+  destruct (encode_methods _ _ _ _ _ _) as [methods|]; cbn [obind]; [|discriminate].
+  destruct (gen_elim_components_prepared _ _ _ _ _) as [components|];
     cbn [obind]; [|discriminate].
-  destruct (map_option_out (map2i _ mib.(ind_bodies) defs)) as [methods|];
+  destruct (nth_error (map (close_component #|mib.(ind_bodies)| s) components) focus)
+    as [selected_component|]; cbn [obind]; [|discriminate].
+  destruct (apply_arguments_from_type _ _ _ _) as [compiled|] eqn:applied;
     cbn [obind]; [|discriminate].
-  unfold get_eliminator.
-  destruct (gen_elim_type _ _ _ _) as [elimty|]; cbn [obind]; [|discriminate].
-  unfold gen_elim_term. cbn [inductive_ind inductive_mind].
-  destruct (nth_error mib.(ind_bodies) focus) as [component|]; cbn [obind]; [|discriminate].
-  destruct (gen_elim_block _ _ _ _) as [generated|]; cbn [obind]; [|discriminate].
-  destruct (apply_arguments_from_type elimty (tFix generated focus) [] _)
-    as [compiled|] eqn:applied; cbn [obind]; [|discriminate].
   destruct (nth_error defs focus) as [selected|]; cbn [obind]; [|discriminate].
   destruct (strip_prods_s _ _ _) as [[[tel ty] rs]|]; cbn [obind]; [|discriminate].
   intros [= <-]. apply close_lambdas_uniform.
@@ -3443,6 +3387,52 @@ Proof.
   destruct (typed_case_constructor_layout _ _ _ _ _ _ _ _ _ _ _ _ _
     source_ind lookup component_at original_ctor_at br_source case_typed) as [context_size indices_size].
   now rw -br_length -ctor_args -ctor_indices -indices.
+Qed.
+
+(** The translated branch list stays aligned with the generated methods. *)
+Lemma translated_guarded_branch_count Σ_target Γ defs defs' kn mib mib' u prefix
+    j source' component' ci p c brs' lifts' :
+  recover_fixpoint_block Σ.1 (map skeleton_def defs) = Some (kn, mib, u, prefix) ->
+  check_annotated_block Σ.1 defs ->
+  @typed_fixpoint_block cf gc Σ Γ defs ->
+  translate_mfixpoint (translate_fixpoints encode_fix Σ_target) defs = Some defs' ->
+  translate_mutual_inductive_body (translate_fixpoints encode_fix Σ_target) mib = Some mib' ->
+  nth_error defs' j = Some source' ->
+  nth_error mib'.(ind_bodies) j = Some component' ->
+  decompose_entry (S source'.(rarg)) source'.(dbody) = Some (tCase ci p c brs', lifts') ->
+  #|brs'| = #|component'.(ind_ctors)|.
+Proof.
+  intros recovered shape block_typed members block selected member stripped.
+  destruct (translate_inductive_layout _ _ _ block) as [_ [_ components]].
+  destruct (All2_nth_error_Some_r j component' components member)
+    as [component [component_at [_ [_ constructors]]]].
+  unfold translate_mfixpoint in members. apply translate_list_as_All2 in members.
+  destruct (All2_nth_error_Some_r j source' members selected)
+    as [source [source_at translates]].
+  destruct (translate_def_layout _ _ _ translates) as [rarg body].
+  rw -rarg in stripped.
+  destruct (guarded_prefix_member_case _ _ _ _ _ _ _ _ _ recovered shape source_at component_at)
+    as (sk_ci & sk_pred & sk_c & sk_branches & source_ind & skeleton).
+  destruct (translate_decompose_entry_case_inv _ _ _ _ _ _ _ _ _ _ _ _ _
+    skeleton body stripped) as (source_p & source_c & source_brs & source_lifts & <- & source_strip & _ & _ & branches & _).
+  pose proof (typing_bodies := @typed_fixpoint_block_bodies _ _ _ _ _ block_typed).
+  destruct (nth_error_all source_at (All_def_body_of_c typing_bodies)) as [derivation _].
+  unfold on_def_body in derivation. cbn in derivation.
+  destruct (typed_decompose_entry _ _ _ _ _ _ derivation source_strip)
+    as [Δ [T case_typed]].
+  destruct (inversion_tCase (wfΣ := wfΣ) case_typed)
+    as (md & id & indices & ps & declared & ret & scrutinee & side & hbranches & result).
+  destruct (declared_inductive_to_gen (wfΣ := wfΣ) declared) as [seen component_seen].
+  cbn [declared_minductive_gen] in seen. rw source_ind in seen, component_seen.
+  cbn [inductive_mind inductive_ind] in seen, component_seen.
+  change (lookup_env Σ.1 kn = Some (InductiveDecl md)) in seen.
+  have lookup := recovered_shape_block_lookup _ _ _ _ _ _ recovered.
+  rw lookup in seen. injection seen as <-.
+  rw component_at in component_seen. injection component_seen as <-.
+  destruct hbranches as [branches_shape _].
+  unfold translate_branches in branches.
+  rw -(translate_list_length _ _ _ branches) -(All2_length constructors).
+  symmetry. exact (Forall2_length branches_shape).
 Qed.
 
 Lemma typed_source_branch_of_translation Σ_target Γ defs defs' kn mib mib' u prefix
@@ -7533,61 +7523,6 @@ Proof.
     now replace (S index + (#|ctx| - S index)) with #|ctx| by lia.
 Qed.
 
-Lemma instantiate_result_preserves_fields r field nfixed source depth args result s :
-  nfixed <= S source.(rarg) ->
-  #|args| = S source.(rarg) - nfixed ->
-  recursive_calls_use_fields r field source.(dtype) [] ->
-  All (fun t => recursive_calls_use_fields
-      (under_call_binders (depth+nfixed) None r)
-      (under_call_binders (depth+nfixed) false field) t []) args ->
-  instantiate_result nfixed source depth args = Some (result,s) ->
-  recursive_calls_use_fields
-    (under_call_binders (depth+nfixed) None r)
-    (under_call_binders (depth+nfixed) false field) result [].
-Proof.
-  intros bounds arg_count source_cert args_cert. unfold instantiate_result.
-  destruct (strip_prods_s (S source.(rarg)) source.(dtype) source.(dsort))
-    as [[[ctx residual] sort0]|] eqn:strip; cbn [bind]; [|discriminate].
-  intros [= <- <-].
-  have strip_body : forall count ty start ctx0 body0 sort1,
-    recursive_calls_use_fields r field ty [] ->
-    strip_prods_s count ty start = Some (ctx0,body0,sort1) ->
-    recursive_calls_use_fields (under_call_binders count None r)
-      (under_call_binders count false field) body0 [].
-  { (* Use the dedicated strip lemma when composing this proof. *)
-    clear -r field.
-    intros count. induction count in r, field |- *; intros ty start ctx0 body0 sort1 cert stripped.
-    - cbn [strip_prods_s] in stripped. injection stripped as <- <- <-.
-      eapply recursive_calls_map_ext; [ | |exact cert]; intro i; symmetry; apply recursive_call_binders_zero.
-    - cbn [strip_prods_s] in stripped.
-      (* The product view erases leading tUp only. *)
-      have strip_scope : recursive_calls_use_fields r field (strip_up ty) [].
-      { clear -cert. now induction ty; cbn [strip_up recursive_calls_use_fields] in *; auto. }
-      destruct (strip_up ty) eqn:product; try discriminate.
-      destruct (strip_prods_s count t2 sB) as [[[tail body1] tail_sort]|] eqn:recurse;
-        cbn [bind] in stripped; [|discriminate].
-      injection stripped as <- <- <-.
-      cbn [recursive_calls_use_fields] in strip_scope.
-      destruct strip_scope as [_ cod].
-      have inner := IHcount _ _ _ _ _ _ _ cod recurse.
-      eapply recursive_calls_map_ext; [ | | exact inner]; intro i;
-        rw recursive_call_binders_add Nat.add_comm; reflexivity. }
-  have residual_cert := strip_body _ _ _ _ _ _ source_cert strip.
-  apply recursive_calls_subst_values_zero.
-  - now apply All_rev.
-  - rw List.length_rev arg_count.
-    pose proof (lifted := recursive_calls_lift_prefix
-      (under_call_binders nfixed None r) (under_call_binders nfixed false field)
-      (S source.(rarg) - nfixed) depth residual).
-    have normalized : S source.(rarg) - nfixed + nfixed = S source.(rarg) by lia.
-    specialize (lifted ltac:(eapply recursive_calls_map_ext; [ | |exact residual_cert];
-      intro i; now rw recursive_call_binders_add normalized)).
-    eapply recursive_calls_map_ext; [ | |exact lifted]; intro i;
-      rw ?recursive_call_binders_add; f_equal; lia.
-Qed.
-
-
-
 Local Lemma ambient_strip_up_fields recursive_argument is_field t :
   recursive_calls_use_fields recursive_argument is_field t [] ->
   recursive_calls_use_fields recursive_argument is_field (strip_up t) [].
@@ -8344,63 +8279,6 @@ Proof.
     now replace (start + S j) with (S start + j) by lia.
 Qed.
 
-Local Lemma compute_methods_of_body_All kn u nup mib defs nfixed output_sort
-    uniform (P : term -> Type) i component source outputs :
-  (forall ci p branches lifts j ctor br method,
-    decompose_entry (S source.(rarg)) source.(dbody) =
-      Some (tCase ci p (tRel 0) branches, lifts) ->
-    nth_error component.(ind_ctors) j = Some ctor ->
-    nth_error branches j = Some br ->
-    compute_method_of_one_branch kn u nup mib defs nfixed output_sort uniform
-      source i j ctor (map_branch (apply_entry_lifts #|br.(bcontext)| lifts) id br) = Some method ->
-    P method) ->
-  compute_methods_of_body kn u nup mib defs nfixed output_sort uniform i component source =
-    Some outputs ->
-  All P outputs.
-Proof.
-  intros certify methods. unfold compute_methods_of_body in methods.
-  destruct (decompose_entry (S source.(rarg)) source.(dbody)) as [[core lifts]|];
-    cbn [obind] in methods; [|discriminate].
-  destruct core; try discriminate. destruct core; try discriminate.
-  destruct n as [|unexpected]; [|discriminate].
-  eapply map_option_out_map2i_rec_All; [|exact methods].
-  intros j ctor br method ctor_at branch_at method_at. cbn [Nat.add] in method_at.
-  exact (certify _ _ _ _ _ _ _ _ eq_refl ctor_at branch_at method_at).
-Qed.
-
-(** The branch certificate receives all four source lookups from the encoder:
-    the selected function, inductive component, constructor, and original
-    branch. The method is computed on the branch after wrapping its body
-    in the entry lifts. *)
-Lemma compute_all_methods_All kn u nup mib defs nfixed output_sort uniform
-    (P : term -> Type) outputs :
-  (forall i component source ci p branches lifts j ctor br method,
-    nth_error mib.(ind_bodies) i = Some component ->
-    nth_error defs i = Some source ->
-    decompose_entry (S source.(rarg)) source.(dbody) =
-      Some (tCase ci p (tRel 0) branches, lifts) ->
-    nth_error component.(ind_ctors) j = Some ctor ->
-    nth_error branches j = Some br ->
-    compute_method_of_one_branch kn u nup mib defs nfixed output_sort uniform
-      source i j ctor (map_branch (apply_entry_lifts #|br.(bcontext)| lifts) id br) = Some method ->
-    P method) ->
-  map_option_out (map2i (compute_methods_of_body kn u nup mib defs nfixed output_sort uniform)
-    mib.(ind_bodies) defs) = Some outputs ->
-  All P (concat outputs).
-Proof.
-  intros certify methods.
-  have per_member : All (All P) outputs.
-  { eapply map_option_out_map2i_rec_All; [|exact methods].
-    intros i component source member_methods component_at source_at methods_at.
-    cbn [Nat.add] in methods_at. eapply compute_methods_of_body_All; [|exact methods_at].
-    intros ci p branches lifts j ctor br method body ctor_at branch_at method_at.
-    eapply certify; eassumption. }
-  clear methods certify.
-  induction per_member; cbn; [constructor|].
-  now apply All_app_inv.
-Qed.
-
-
 Lemma on_free_vars_ambient_annotation P t :
   on_free_vars P t -> annotation_free_vars true P t.
 Proof.
@@ -8546,16 +8424,14 @@ Local Abbreviation under n := (recursive_calls_use_fields
   (under_call_binders n None recursive_argument)
   (under_call_binders n false is_field)).
 
-Lemma recursive_calls_motive nfixed source motive :
+Lemma recursive_calls_motive nfixed source ctx residual sort :
   nfixed <= S source.(rarg) ->
   exposed source.(dtype) [] ->
-  compute_motive_of_type nfixed source = Some motive ->
-  under nfixed motive [].
+  read_source_type source = Some (ctx, residual, sort) ->
+  under nfixed (make_motive (firstn (S source.(rarg) - nfixed) ctx) residual sort) [].
 Proof.
-  intros bound raw. unfold compute_motive_of_type.
-  destruct (strip_prods_s (S source.(rarg)) source.(dtype) source.(dsort))
-    as [[[ctx residual] sort]|] eqn:stripped; cbn [bind]; [|discriminate].
-  intros [= <-].
+  intros bound raw stripped. unfold read_source_type in stripped.
+  unfold make_motive.
   destruct (recursive_calls_strip_prods_s _ _ _ _ _ _ _ _ raw stripped)
     as [size [ctx_scope residual_scope]].
   set (varying := S source.(rarg) - nfixed).
@@ -8672,7 +8548,7 @@ Local Lemma strip_up_lift n k t :
   strip_up (lift n k t) = lift n k (strip_up t).
 Proof. induction t; cbn [strip_up lift]; auto; now destruct (k <=? n0). Qed.
 
-Local Lemma strip_prods_s_lift count ty s n k :
+Lemma strip_prods_s_lift count ty s n k :
   strip_prods_s count (lift n k ty) s =
   option_map (fun '(ctx, result, rs) =>
     (lift_context n k ctx, lift n (#|ctx| + k) result, rs)) (strip_prods_s count ty s).
@@ -8694,7 +8570,7 @@ Qed.
 
 
 
-Local Lemma apply_arguments_from_type_lift ty f values args n k :
+Lemma apply_arguments_from_type_lift ty f values args n k :
   apply_arguments_from_type (lift n (#|values| + k) ty) (lift n k f)
     (map (lift n k) values) (map (lift n k) args) =
   option_map (lift n k) (apply_arguments_from_type ty f values args).
@@ -8711,7 +8587,7 @@ Proof.
     exact (IHty3 f (subst0 values ty1 :: values) args).
 Qed.
 
-Local Lemma strip_prods_s_length count ty s ctx result rs :
+Lemma strip_prods_s_length count ty s ctx result rs :
   strip_prods_s count ty s = Some (ctx, result, rs) -> #|ctx| = count.
 Proof.
   induction count in ty, s, ctx, result, rs |- *.
@@ -8734,44 +8610,6 @@ Proof.
   now replace (Init.Nat.min count #|ctx| + (#|ctx| - count + k)) with (#|ctx| + k) by lia.
 Qed.
 
-Local Lemma compute_motive_of_type_lift nfixed d n k :
-  nfixed <= S d.(rarg) ->
-  compute_motive_of_type nfixed (map_def (lift n k) id d) =
-    option_map (lift n (nfixed + k)) (compute_motive_of_type nfixed d).
-Proof.
-  intros bound. unfold compute_motive_of_type.
-  cbn [map_def map_def_su dtype dsort rarg].
-  rw strip_prods_s_lift.
-  destruct (strip_prods_s _ _ _) as [[[ctx result] rs]|] eqn:strip; [|reflexivity].
-  pose proof (strip_prods_s_length _ _ _ _ _ _ strip) as ctx_size.
-  cbn [obind option_map]. rw lift_context_firstn_at lift_it_mkLambda_or_LetIn.
-  replace (#|ctx| - (S d.(rarg) - nfixed)) with nfixed by lia.
-  replace (#|firstn (S d.(rarg) - nfixed) ctx| + (nfixed + k)) with (#|ctx| + k)
-    by (rw length_firstn; lia).
-  reflexivity.
-Qed.
-
-Local Lemma instantiate_result_lift nfixed source depth args n k :
-  nfixed + #|args| = S source.(rarg) ->
-  instantiate_result nfixed (map_def (lift n k) id source) depth (map (lift n (depth + nfixed + k)) args) =
-  option_map (fun '(t, s) => (lift n (depth + nfixed + k) t, s))
-    (instantiate_result nfixed source depth args).
-Proof.
-  intros arity. unfold instantiate_result. cbn [map_def map_def_su dtype dsort rarg].
-  rw strip_prods_s_lift.
-  destruct (strip_prods_s _ _ _) as [[[ctx result] rs]|] eqn:strip; [|reflexivity].
-  pose proof (strip_prods_s_length _ _ _ _ _ _ strip) as ctx_size.
-  cbn [obind option_map].
-  f_equal. f_equal. rw -map_rev.
-  rw distr_lift_subst ?length_rev.
-  have cutoffs : #|List.rev args| + (depth + nfixed + k) = (#|ctx| + k) + depth.
-  { rw List.length_rev. lia. }
-  rw cutoffs.
-  have below : S source.(rarg) - nfixed <= #|ctx| + k by lia.
-  rw (permute_lift result n (#|ctx| + k) depth _ below).
-  reflexivity.
-Qed.
-
 Local Lemma exchange_fixed_arguments_lift nfix nfixed depth body n k :
   exchange_fixed_arguments nfix nfixed depth (lift n (depth + nfix + nfixed + k) body) =
   lift n (depth + nfix + nfixed + k) (exchange_fixed_arguments nfix nfixed depth body).
@@ -8783,36 +8621,6 @@ Proof.
 Qed.
 
 
-
-Local Lemma compute_parameter_substitution_length decls args values result :
-  compute_parameter_substitution decls args values = Some result ->
-  #|result| = #|decls| + #|values|.
-Proof.
-  induction decls as [|[na [value|] ty s] decls ih] in args, values |- *;
-    cbn [compute_parameter_substitution decl_body length].
-  - now intros [= <-].
-  - intro success. specialize (ih _ _ success). cbn [length] in ih. lia.
-  - destruct args as [|arg args]; [discriminate|].
-    intro success. specialize (ih _ _ success). cbn [length] in ih. lia.
-Qed.
-
-Local Lemma compute_parameter_substitution_lift decls args values n k :
-  alli (fun i d => closed_decl i d) #|values| decls ->
-  compute_parameter_substitution decls (map (lift n k) args) (map (lift n k) values) =
-  option_map (map (lift n k)) (compute_parameter_substitution decls args values).
-Proof.
-  induction decls as [|[na [value|] ty s] decls ih] in args, values |- *;
-    cbn [compute_parameter_substitution decl_body length alli].
-  - reflexivity.
-  - move/andP => [first rest]. move/andP: first => /= [value_closed _].
-    have val := lift_closed n (#|values| + k) value
-      (@closed_upwards #|values| value (#|values| + k) value_closed ltac:(lia)).
-    have rec := ih args (subst0 values value :: values) rest.
-    cbn [map] in rec. now rw distr_lift_subst val in rec.
-  - move/andP => [_ rest].
-    destruct args as [|arg args]; [reflexivity|].
-    exact (ih args (arg :: values) rest).
-Qed.
 
 Local Lemma instantiate_branch_binders_lift n k depth nfix replacements body :
   let assign (replacements : list term) i :=
@@ -9187,138 +8995,7 @@ Proof.
   now rw (closed_ctx_lift n _ _ extended).
 Qed.
 
-Local Lemma instantiate_indices_struct_lift kn u nup mib defs nfixed
-    uniform source component constructor ctor body n k :
-  let '(unif, nonunif) := get_params_sep nup mib u in
-  let '(raw_args, raw_indices) := get_args u ctor in
-  closedn_ctx 0 unif ->
-  closedn_ctx #|unif| nonunif ->
-  closedn_ctx (#|nonunif| + #|unif|) raw_args ->
-  closedn_ctx 0 (subst_instance u mib.(ind_params)) ->
-  forallb (closedn (#|raw_args| + #|subst_instance u mib.(ind_params)|)) raw_indices ->
-  nfixed + S (context_assumptions nonunif + #|raw_indices|) = S source.(rarg) ->
-  instantiate_indices_struct kn u nup mib (lift_mfixpoint n k defs) nfixed
-    (map (lift n (nfixed + k)) uniform) (map_def (lift n k) id source)
-    component constructor ctor (lift n (#|raw_args| + S source.(rarg) + #|defs| + k) body) =
-  option_map (fun '(nu, args, b, t, s) =>
-    let depth := #|args| + #|nu| in
-    (lift_context n (nfixed + k) nu, lift_context n (#|nu| + nfixed + k) args,
-     lift n (depth + #|defs| + nfixed + k) b, lift n (depth + #|defs| + nfixed + k) t, s))
-    (instantiate_indices_struct kn u nup mib defs nfixed uniform source component constructor ctor body).
-Proof.
-  unfold instantiate_indices_struct.
-  destruct (get_params_sep nup mib u) as [unif nonunif].
-  destruct (get_args u ctor) as [raw_args raw_indices].
-  intros closed_unif closed_nonunif closed_args closed_params closed_indices arity.
-  set base := nfixed + k.
-  have to_alli (ctx : context) : closedn_ctx 0 ctx -> alli (fun i d => closed_decl i d) 0 (List.rev ctx).
-  { intros closed. pose proof (fst (closedn_ctx_spec 0 ctx) (box closed)) as H.
-    revert H. generalize 0 at 1 2. induction (List.rev ctx) as [|d ds ih]; intros i H; [reflexivity|].
-    depelim H. cbn [alli]. apply/andP; split.
-    - exact (unbox b).
-    - exact (ih _ H). }
-  rw (compute_parameter_substitution_lift _ _ [] n base (to_alli _ closed_unif)).
-  destruct (compute_parameter_substitution (List.rev unif) uniform []) as [values|] eqn:uniform_subst;
-    cbn [obind option_map]; [|reflexivity].
-  have values_length : #|values| = #|unif|.
-  { pose proof (compute_parameter_substitution_length _ _ _ _ uniform_subst) as ->.
-    now rw List.length_rev Nat.add_0_r. }
-  have closed_nu : closedn_ctx (0 + #|values|) nonunif by now rw values_length.
-  have closed_fields : closedn_ctx (#|nonunif| + #|values|) raw_args by now rw values_length.
-  rw (lift_subst_context_closed n base 0 _ _ closed_nu)
-     (lift_subst_context_closed n base #|nonunif| _ _ closed_fields).
-  set nu := subst_context values 0 nonunif.
-  set args := subst_context values #|nonunif| raw_args.
-  have nu_len : #|nu| = #|nonunif| by apply subst_context_length.
-  have args_len : #|args| = #|raw_args| by apply subst_context_length.
-  have nu_assum : context_assumptions nu = context_assumptions nonunif by apply context_assumptions_subst_context.
-  cbn [Nat.add]. rw -nu_len.
-  rw !lift_context_length.
-  set depth := #|args| + #|nu|.
-  have uni_args :
-    map (lift0 depth) (map (lift n base) uniform) =
-    map (lift n (depth + base)) (map (lift0 depth) uniform).
-  { rw !map_map. apply map_ext. intro t.
-    rw (permute_lift t n base depth 0 ltac:(lia)). now rw (Nat.add_comm base depth). }
-  rw uni_args.
-  have local_args : forall (ctx : context) offset n' k' (ctx' : context),
-    ctx' = lift_context n' k' ctx -> context_arguments ctx' offset = context_arguments ctx offset.
-  { intros ctx offset n' k' ctx' ->.
-    apply context_arguments_lift. }
-  rw (local_args nu #|args| n base _ eq_refl).
-  rw (local_args args 0 n (#|nu| + base) _ eq_refl).
-  have below := lift_context_arguments_below nu #|args| n (depth + base) ltac:(unfold depth; lia).
-  rw -{1}below.
-  rw -map_app.
-  set parameters := map (lift0 depth) uniform ++ context_arguments nu #|args|.
-  rw (compute_parameter_substitution_lift _ _ [] n (depth + base) (to_alli _ closed_params)).
-  destruct (compute_parameter_substitution (List.rev (subst_instance u mib.(ind_params))) parameters [])
-    as [param_values|] eqn:parameter_subst; cbn [obind option_map]; [|reflexivity].
-  have param_values_length : #|param_values| = #|subst_instance u mib.(ind_params)|.
-  { pose proof (compute_parameter_substitution_length _ _ _ _ parameter_subst) as ->.
-    now rw List.length_rev Nat.add_0_r. }
-  have fields_below := lift_map_rels n (depth + base) #|args| ltac:(unfold depth; lia).
-  have indices :
-    map (subst (map tRel (seq 0 #|args|) ++ map (lift n (depth + base)) param_values) 0) raw_indices =
-    map (lift n (depth + base))
-      (map (subst (map tRel (seq 0 #|args|) ++ param_values) 0) raw_indices).
-  { rw -{1}fields_below -map_app map_map.
-    apply map_ext_in. intros t member. apply lift_subst_closed.
-    rw length_app length_map length_seq param_values_length args_len.
-    exact (proj1 (forallb_forall _ _) closed_indices t member). }
-  rw indices.
-  set lift_value := lift n (depth + base).
-  set field_indices := map (subst0 (map tRel (seq 0 #|args|) ++ param_values)) raw_indices.
-  set varying := context_arguments nu #|args| ++ field_indices.
-  set constructed := tConstruct (mkInd kn component) constructor u
-    (parameters ++ context_arguments args 0).
-  have constructor_fields : map lift_value (context_arguments args 0) = context_arguments args 0.
-  { apply lift_context_arguments_below. unfold depth. lia. }
-  have constructed_lift : lift_value constructed =
-    tConstruct (mkInd kn component) constructor u
-      ((map lift_value (map (lift0 depth) uniform) ++ context_arguments nu #|args|) ++
-        context_arguments args 0).
-  { unfold lift_value, constructed, parameters. cbn [lift].
-    now rw !map_app below constructor_fields. }
-  rw -constructed_lift.
-  have varying_lift :
-    context_arguments nu #|args| ++ map lift_value field_indices = map lift_value varying.
-  { unfold varying. now rw map_app below. }
-  rw !varying_lift.
-  change [lift_value constructed] with (map lift_value [constructed]).
-  rw -map_app.
-  have varying_size : #|varying| = context_assumptions nonunif + #|raw_indices|.
-  { unfold varying, field_indices. now rw length_app context_arguments_length nu_assum length_map. }
-  have actual_arity : nfixed + #|varying ++ [constructed]| = S source.(rarg).
-  { rw length_app varying_size. cbn. lia. }
-  unfold lift_value at 1.
-  have specialization := instantiate_result_lift nfixed source depth (varying ++ [constructed]) n k actual_arity.
-  replace (depth + nfixed + k) with (depth + base) in specialization by (unfold base; lia).
-  rw specialization.
-  destruct (instantiate_result nfixed source depth (varying ++ [constructed])) as [[result rs]|];
-    cbn [obind option_map map_def map_def_su rarg]; [|reflexivity].
-  unfold lift_mfixpoint. rw length_map.
-  set replacements := map tRel (seq 0 #|args|) ++ constructed :: List.rev varying.
-  have replacements_size : #|replacements| = #|args| + (S source.(rarg) - nfixed).
-  { unfold replacements. rw length_app length_map length_seq. cbn [length].
-    rw List.length_rev varying_size. lia. }
-  have replacements_lift :
-    map tRel (seq 0 #|args|) ++ lift_value constructed :: List.rev (map lift_value varying) =
-      map lift_value replacements.
-  { unfold replacements. now rw map_app fields_below /= map_rev. }
-  rw replacements_lift -replacements_size.
-  replace (#|raw_args| + S source.(rarg) + #|defs| + k)
-    with (#|replacements| + #|defs| + base) by (unfold base; lia).
-  have branch := instantiate_branch_binders_lift n base depth #|defs| replacements body.
-  cbn zeta in branch. rw length_map in branch. rw branch.
-  have cutoff : depth + #|defs| + base = depth + #|defs| + nfixed + k by (unfold base; lia).
-  rw -cutoff (Nat.add_assoc #|nu| nfixed k).
-  have bound : depth <= depth + base by lia.
-  rw (permute_lift result n (depth + base) #|defs| depth bound).
-  now replace (depth + base + #|defs|) with (depth + #|defs| + base) by lia.
-Qed.
-
-Local Lemma recovered_inductive_declared Σ defs kn mib u fixed uniform s :
+Lemma recovered_inductive_declared Σ defs kn mib u fixed uniform s :
   recover_encoding_inputs Σ defs = Some (kn, mib, u, fixed, uniform, s) ->
   declared_minductive Σ kn mib.
 Proof.
@@ -9342,7 +9019,7 @@ Proof.
   all: destruct r; cbn; auto.
 Qed.
 
-Local Lemma check_common_result_sort_lift defs n k :
+Lemma check_common_result_sort_lift defs n k :
   PCUICFixPremGuard.check_common_result_sort (lift_mfixpoint n k defs) = PCUICFixPremGuard.check_common_result_sort defs.
 Proof.
   unfold PCUICFixPremGuard.check_common_result_sort, lift_mfixpoint.
@@ -9354,64 +9031,6 @@ Proof.
   rewrite fix_result_sort_lift forallb_map.
   f_equal. apply forallb_ext. intro x.
   cbn [rarg dtype map_def map_def_su]. now rewrite fix_result_sort_lift.
-Qed.
-
-Local Lemma encode_fix_lift_from_methods {pc : PositivityCriterion} {cf : checker_flags}
-    {gc : GuardChecker} Σ defs focus n k kn mib u fixed uniform s :
-  recover_encoding_inputs Σ.1 defs = Some (kn, mib, u, fixed, uniform, s) ->
-  recover_encoding_inputs Σ.1 (lift_mfixpoint n k defs) =
-    Some (kn, mib, u, lift_context n k fixed, map (lift n (#|fixed| + k)) uniform, s) ->
-  Forall (fun (d : def sort term) => #|fixed| <= S d.(rarg)) defs ->
-  wf Σ.1 ->
-  map2i (compute_methods_of_body kn u #|uniform| mib (lift_mfixpoint n k defs) #|fixed| s
-    (map (lift n (#|fixed| + k)) uniform)) mib.(ind_bodies) (lift_mfixpoint n k defs) =
-  map (option_map (map (lift n (#|fixed| + k))))
-    (map2i (compute_methods_of_body kn u #|uniform| mib defs #|fixed| s uniform) mib.(ind_bodies) defs) ->
-  encode_fix Σ (lift_mfixpoint n k defs) focus = option_map (lift n k) (encode_fix Σ defs focus).
-Proof.
-  intros recovered recovered_lifted arities wf_env methods.
-  pose proof (recovered_inductive_declared _ _ _ _ _ _ _ _ recovered) as declared.
-  unfold encode_fix. rw check_common_result_sort_lift.
-  destruct (PCUICFixPremGuard.check_common_result_sort defs); [|reflexivity].
-  rw recovered recovered_lifted. cbn [obind].
-  rw lift_context_length length_map.
-  have motives :
-    map (compute_motive_of_type #|fixed|) (lift_mfixpoint n k defs) =
-      map (option_map (lift n (#|fixed| + k))) (map (compute_motive_of_type #|fixed|) defs).
-  { unfold lift_mfixpoint. rw !map_map.
-    apply map_ext_in. intros d member.
-    pose proof (proj1 (Forall_forall _ _) arities d member) as arity.
-    exact (compute_motive_of_type_lift _ d n k arity). }
-  rw motives !map_option_out_map_option_map methods map_option_out_map_option_map.
-  destruct (map_option_out (map (compute_motive_of_type #|fixed|) defs)) as [motives'|];
-    cbn [obind option_map]; [|reflexivity].
-  destruct (map_option_out (map2i _ mib.(ind_bodies) defs)) as [methods'|];
-    cbn [obind option_map]; [|reflexivity].
-  destruct (get_eliminator mib (mkInd kn focus) u s) as [[elimty elim]|] eqn:generated;
-    cbn [obind option_map]; [|reflexivity].
-  destruct (EliminatorClosure.get_eliminator_closed Σ mib (mkInd kn focus) u s elimty elim wf_env declared generated) as [closed_ty closed_elim].
-  have concat_map_lift entries :
-    concat (map (map (lift n (#|fixed| + k))) entries) =
-    map (lift n (#|fixed| + k)) (concat entries).
-  { induction entries as [|entry entries ih]; cbn; [reflexivity|]. now rw ih map_app. }
-  rw concat_map_lift -!map_app.
-  set cutoff := #|fixed| + k.
-  have ty_eq : lift n cutoff elimty = elimty.
-  { apply lift_closed. eapply closed_upwards; [exact closed_ty|lia]. }
-  have elim_eq : lift n cutoff elim = elim.
-  { apply lift_closed. eapply closed_upwards; [exact closed_elim|lia]. }
-  rw -{1}ty_eq -{1}elim_eq.
-  rw (apply_arguments_from_type_lift elimty elim [] _ n cutoff).
-  destruct (apply_arguments_from_type elimty elim [] (uniform ++ motives' ++ concat methods'))
-    as [encoded|]; cbn [obind option_map]; [|reflexivity].
-  unfold lift_mfixpoint. rw nth_error_map.
-  destruct (nth_error defs focus) as [source|] eqn:source_at;
-    cbn [obind option_map map_def map_def_su dtype dsort]; [|reflexivity].
-  rw strip_prods_s_lift.
-  destruct (strip_prods_s _ _ _) as [[[ctx result] rs]|] eqn:strip;
-    cbn [obind option_map]; [|reflexivity].
-  rw lift_it_mkLambda_or_LetIn (strip_prods_s_length _ _ _ _ _ _ strip).
-  reflexivity.
 Qed.
 
 Local Lemma strengthen_lift n k depth count t :
@@ -9465,1036 +9084,96 @@ Proof.
   inversion at_entry; cbn [fst]. lia.
 Qed.
 
-Local Lemma close_method_lift n k (defs : mfixpoint) (ctx : context) b result s :
+Local Lemma lift_subst_under_closed n k j values t :
+  closedn (j + #|values|) t ->
+  subst (map (lift n k) values) j t = lift n (j + k) (subst values j t).
+Proof.
+  intro closed. rw distr_lift_subst_rec. f_equal.
+  symmetry. apply lift_closed. eapply closed_upwards; [exact closed|lia].
+Qed.
+
+Lemma encode_method_lift defs nfixed s method values (source : nat * branch term) n k :
   0 < #|defs| ->
+  closedn_ctx #|values| method.(method_inputs) ->
+  closedn (#|method_inputs method| + #|values|) method.(method_result) ->
+  forallb (closedn (#|method_inputs method| + #|values|)) method.(method_motive_arguments) ->
+  Forall (fun position => position < #|method_inputs method|) method.(method_field_positions) ->
+  #|method_field_positions method| + #|method_motive_arguments method| = source.1 ->
+  let ctx := subst_context values 0 method.(method_inputs) in
   let depth := #|ctx| in
-  let rargs := mapi (fun i (d : def sort term) => (depth + (#|defs| - S i), d.(rarg))) defs in
-  let lower := shiftn depth (fun i => i - #|defs|) in
-  let allowed i := (i <? depth) || (depth + #|defs| <=? i) in
-  let replaced := substitute_reccall rargs (lift_context #|defs| 0 ctx) 0 b [] in
-  0 < k \/ PCUICFixPremGuard.annotation_free_vars true allowed replaced ->
-  PCUICFixPremGuard.annotation_free_vars true allowed result ->
-  it_mkLambda_or_LetIn (lift_context n k ctx)
-    (rename lower (lift n (depth + #|defs| + k) result)) s
-    (rename lower
-      (substitute_reccall rargs (lift_context #|defs| 0 (lift_context n k ctx)) 0
-        (lift n (depth + #|defs| + k) b) [])) =
-  lift n k (it_mkLambda_or_LetIn ctx (rename lower result) s (rename lower replaced)).
+  let specialize := subst values depth in
+  let replacements := map tRel method.(method_field_positions) ++
+    List.rev (map specialize method.(method_motive_arguments)) in
+  let body := inst (fun i =>
+    match nth_error replacements i with
+    | Some value => lift #|defs| depth value
+    | None => tRel (depth + (i - source.1))
+    end) (exchange_fixed_arguments #|defs| nfixed source.1 source.2.(bbody)) in
+  let rargs := mapi (fun i (def : def sort term) =>
+    (depth + (#|defs| - S i), def.(rarg))) defs in
+  (0 < nfixed + k \/
+   PCUICFixPremGuard.annotation_free_vars true
+     (fun i => (i <? depth) || (depth + #|defs| <=? i))
+     (substitute_reccall rargs (lift_context #|defs| 0 ctx) 0 body [])) ->
+  encode_method (lift_mfixpoint n k defs) nfixed s method
+    (map (lift n (nfixed + k)) values)
+    (source.1, map_branch (lift n (source.1 + #|defs| + nfixed + k)) id source.2) =
+  lift n (nfixed + k) (encode_method defs nfixed s method values source).
 Proof.
-  intros nonempty depth rargs lower allowed replaced body_scope type_scope.
-  rw lifted_method_context.
-  have bounded := recursive_arguments_bounded defs depth k nonempty.
-  have positive : 0 < #|defs| + k by lia.
-  have calls := substitute_reccall_lift n (#|defs| + k)
-    (lift_context #|defs| 0 ctx) 0 rargs b [] positive.
-  cbn [map Nat.add] in calls.
-  rw lift_context_length Nat.add_assoc in calls.
-  rw (calls bounded) lift_it_mkLambda_or_LetIn.
-  rw (strengthen_lift n k depth #|defs| result type_scope).
-  destruct body_scope as [above_cutoff|scoped].
-  - now rw (strengthen_lift_positive n k depth #|defs| replaced above_cutoff).
-  - now rw (strengthen_lift n k depth #|defs| replaced scoped).
-Qed.
-
-Definition recursive_hypothesis_arity kn nup (defs : mfixpoint) nfixed (original decl : context_decl) :=
-  forall ind levels parameters locals head head_sort ind' levels' args source,
-    original.(decl_body) = None ->
-    PCUICFixPremGuard.view_appplied_tInd
-      (let '(_, hd, _) := decompose_prod_decls original.(decl_type) original.(decl_sort) in hd) =
-      Some (ind, levels, parameters) ->
-    ind.(inductive_mind) = kn ->
-    decompose_prod_decls (lift0 1 decl.(decl_type)) decl.(decl_sort) = (locals, head, head_sort) ->
-    PCUICFixPremGuard.view_appplied_tInd head = Some (ind', levels', args) ->
-    nth_error defs ind.(inductive_ind) = Some source ->
-    nfixed + S #|skipn nup args| = S source.(rarg).
-
-Local Lemma compute_recursive_hypothesis_lift kn nup defs nfixed depth original decl n k :
-  recursive_hypothesis_arity kn nup defs nfixed original decl ->
-  compute_recursive_hypothesis kn nup (lift_mfixpoint n k defs) nfixed
-    (S depth) original (lift_decl n (depth + nfixed + k) decl) =
-  option_map (option_map (fun '(t, s) => (lift n (S depth + nfixed + k) t, s)))
-    (compute_recursive_hypothesis kn nup defs nfixed (S depth) original decl).
-Proof.
-  intro arity. unfold compute_recursive_hypothesis.
-  destruct original as [na [value|] ty s]; [reflexivity|].
-  destruct decl as [na' body ty' s'].
-  cbn [decl_body decl_type decl_sort lift_decl map_decl].
-  destruct (decompose_prod_decls ty s) as [[locals0 head0] head_sort0] eqn:original_view.
-  destruct (PCUICFixPremGuard.view_appplied_tInd head0)
-    as [[[ind u] params]|] eqn:original_head; [|reflexivity].
-  destruct (ind.(inductive_mind) == kn) eqn:recursive; [|reflexivity].
-  rw (permute_lift ty' n (depth + nfixed + k) 1 0 ltac:(lia)).
-  rw Nat.add_1_r.
-  pose proof (decompose_prod_decls_lift (lift0 1 ty') s' n (S (depth + nfixed + k))) as decomposed.
-  destruct (decompose_prod_decls (lift0 1 ty') s') as [[locals head] rs] eqn:view.
-  rw decomposed.
-  rw view_appplied_tInd_lift.
-  destruct (PCUICFixPremGuard.view_appplied_tInd head)
-    as [[[ind' u'] args]|] eqn:lifted_head; cbn [obind option_map]; [|reflexivity].
-  unfold lift_mfixpoint. rw nth_error_map.
-  destruct (nth_error defs ind.(inductive_ind)) as [source|] eqn:selected;
-    cbn [obind option_map]; [|reflexivity].
-  rw lift_context_length context_arguments_lift.
-  pose (cutoff := #|locals| + S depth + nfixed + k).
-  rw (permute_lift ty' n (depth + nfixed + k) (S #|locals|) 0 ltac:(lia)).
-  replace (depth + nfixed + k + S #|locals|) with cutoff by (unfold cutoff; lia).
-  replace (#|locals| + S (depth + nfixed + k)) with cutoff by (unfold cutoff; lia).
-  have local_bound : #|locals| < cutoff by (unfold cutoff; lia).
-  have Hrel : lift n cutoff (tRel #|locals|) = tRel #|locals|
-    by (cbn [lift]; now rw (proj2 (Nat.leb_gt _ _) local_bound)).
-  have Hargs := lift_context_arguments_below locals 0 n cutoff ltac:(lia).
-  pose proof (apply_arguments_from_type_lift (lift0 (S #|locals|) ty')
-    (tRel #|locals|) [] (context_arguments locals 0) n cutoff) as app_lift.
-  cbn [length Nat.add map] in app_lift. rw Hrel Hargs in app_lift.
-  rw app_lift.
-  destruct (apply_arguments_from_type (lift0 (S #|locals|) ty')
-    (tRel #|locals|) [] (context_arguments locals 0)) as [arg|] eqn:application;
-    cbn [obind option_map]; [|reflexivity].
-  have nargs : nfixed + #|skipn nup args ++ [arg]| = S source.(rarg).
-  { rw length_app. cbn [length].
-    apply eqb_eq in recursive.
-    unfold recursive_hypothesis_arity in arity. cbn [decl_type decl_sort] in arity.
-    rw original_view in arity.
-    have enough := arity ind u params locals head rs ind' u' args source
-      eq_refl original_head recursive view lifted_head selected.
-    lia. }
-  pose proof (instantiate_result_lift nfixed source (#|locals| + S depth)
-    (skipn nup args ++ [arg]) n k nargs) as result_lift.
-  fold cutoff in result_lift. rw map_app map_skipn in result_lift.
-  cbn [map] in result_lift.
-  change (instantiate_result nfixed (map_def (lift n k) (lift n (#|defs| + k)) source)
-    (#|locals| + S depth) (skipn nup (map (lift n cutoff) args) ++ [lift n cutoff arg]))
-    with (instantiate_result nfixed (map_def (lift n k) id source)
-    (#|locals| + S depth) (skipn nup (map (lift n cutoff) args) ++ [lift n cutoff arg])).
-  rw result_lift.
-  destruct (instantiate_result nfixed source (#|locals| + S depth)
-    (skipn nup args ++ [arg])) as [[result result_sort]|];
-    cbn [obind option_map]; [|reflexivity].
-  unfold close_prods. rw lift_it_mkProd_or_LetIn PCUICSyntacticPositivityEliminatorsCorrect.MotiveTyping.it_sort_of_prod_lift.
-  unfold cutoff. replace (#|locals| + S depth + nfixed + k) with (#|locals| + (S depth + nfixed + k)) by lia. reflexivity.
-Qed.
-
-Local Lemma relocate_fields_lift positions delta n k t :
-  Forall (fun i => i < delta + k) positions ->
-  relocate_fields positions delta (lift n (#|positions| + k) t) =
-  lift n (delta + k) (relocate_fields positions delta t).
-Proof.
-  intro bounded. unfold relocate_fields.
-  rw (permute_lift t n (#|positions| + k) delta #|positions| ltac:(lia)).
-  rw distr_lift_subst length_map.
-  replace (#|positions| + k + delta) with (#|positions| + (delta + k)) by lia.
-  suffices E : map (lift n (delta + k)) (map tRel positions) = map tRel positions by now rw E.
-  rw map_map. apply map_ext_in. intros i mem. cbn [lift].
-  apply Forall_forall with (x := i) in bounded; [|exact mem].
-  now rw (proj2 (Nat.leb_gt _ _) bounded).
-Qed.
-
-Local Lemma relocate_fields_decl_lift positions delta n k d :
-  Forall (fun i => i < delta + k) positions ->
-  map_decl (relocate_fields positions delta) (lift_decl n (#|positions| + k) d) =
-  lift_decl n (delta + k) (map_decl (relocate_fields positions delta) d).
-Proof.
-  intro bounded. unfold lift_decl. rw !compose_map_decl.
-  apply map_decl_ext. intro t. now apply relocate_fields_lift.
-Qed.
-
-Definition recursive_fields_have_arity kn nup defs nfixed
-    (args : list (context_decl * context_decl)) :=
-  Forall (fun '(original, arg) => forall refs delta,
-    recursive_hypothesis_arity kn nup defs nfixed
-      original (map_decl (relocate_fields refs delta) arg)) args.
-
-Local Lemma compute_method_context_lift kn nup defs nfixed s base args ctx refs n k :
-  base <= #|ctx| ->
-  Forall (fun i => i < #|ctx|) refs ->
-  recursive_fields_have_arity kn nup defs nfixed args ->
-  compute_method_context kn nup (lift_mfixpoint n k defs) nfixed s base
-    (mapi_rec (fun i '(original, arg) =>
-      (original, lift_decl n (i + (base + nfixed + k)) arg)) args #|refs|)
-    (lift_context n (nfixed + k) ctx) refs =
-  option_map (fun '(ctx', refs') => (lift_context n (nfixed + k) ctx', refs'))
-    (compute_method_context kn nup defs nfixed s base args ctx refs).
-Proof.
-  unfold compute_method_context. induction args as [|[original arg] args ih] in ctx, refs |- *;
-    intros base_bound refs_bound arities; [reflexivity|].
-  inversion arities as [|pair pairs head_arity tail_arity]; subst pair pairs.
-  cbn [mapi_rec interleave_induction_hypotheses].
-  rw lift_context_length.
-  have transported :=
-    relocate_fields_decl_lift refs (#|ctx| - base) n (base + nfixed + k) arg.
-  have moved_refs : Forall (fun i : nat => i < #|ctx| - base + (base + nfixed + k)) refs.
-  { eapply Forall_impl; [exact refs_bound|]. intros i hi. cbn in hi. lia. }
-  specialize (transported moved_refs).
-  replace (#|ctx| - base + (base + nfixed + k)) with (#|ctx| + nfixed + k) in transported by lia.
-  rw transported.
-  rw (compute_recursive_hypothesis_lift _ _ _ _ _ _ _ n k (head_arity refs (#|ctx| - base))).
-  set field := map_decl (relocate_fields refs (#|ctx| - base)) arg.
-  destruct (compute_recursive_hypothesis kn nup defs nfixed (S #|ctx|) original field)
-    as [[[hyp hyp_sort]|]|] eqn:created; cbn [obind option_map]; [| |reflexivity].
-  - have new_refs : Forall (fun i => i < #|vass (mkBindAnn nAnon (relevance_of_sort s)) hyp_sort hyp :: field :: ctx|)
-        (map S (0 :: map S refs)).
-    { cbn [map length]. constructor; [lia|].
-      apply Forall_map, Forall_map. eapply Forall_impl; [exact refs_bound|]. intros i hi. cbn in hi. lia. }
-    specialize (ih (vass (mkBindAnn nAnon (relevance_of_sort s)) hyp_sort hyp :: field :: ctx)
-      (map S (0 :: map S refs)) ltac:(cbn; lia) new_refs tail_arity).
-    rw !lift_context_snoc0 in ih.
-    cbn [length map snoc] in ih.
-    rw !length_map in ih.
-    cbn [fst snd].
-    replace (S #|ctx| + (nfixed + k)) with (S #|ctx| + nfixed + k) in ih by lia.
-    replace (#|ctx| + (nfixed + k)) with (#|ctx| + nfixed + k) in ih by lia.
-    exact ih.
-  - have new_refs : Forall (fun i => i < #|field :: ctx|) (0 :: map S refs).
-    { constructor; [cbn; lia|].
-      apply Forall_map. eapply Forall_impl; [exact refs_bound|]. intros i hi. cbn in hi |- *. lia. }
-    specialize (ih (field :: ctx) (0 :: map S refs) ltac:(cbn;lia) new_refs tail_arity).
-    rw lift_context_snoc0 in ih.
-    cbn [length] in ih. rw length_map in ih.
-    replace (#|ctx| + (nfixed + k)) with (#|ctx| + nfixed + k) in ih by lia.
-    exact ih.
-Qed.
-
-Local Lemma compute_method_context_layout kn nup defs nfixed s base args ctx refs result positions :
-  Forall (fun i => i < #|ctx|) refs ->
-  compute_method_context kn nup defs nfixed s base args ctx refs = Some (result, positions) ->
-  (#|ctx| + #|args| <= #|result|) ×
-  (#|positions| = #|refs| + #|args|) ×
-  Forall (fun i => i < #|result|) positions.
-Proof.
-  unfold compute_method_context.
-  induction args as [|[original arg] args ih] in ctx, refs |- *;
-    intros refs_bound computed; cbn [interleave_induction_hypotheses] in computed.
-  - injection computed as <- <-. cbn. split; [lia|]. split; [lia|exact refs_bound].
-  - set field := map_decl (relocate_fields refs (#|ctx| - base)) arg in computed.
-    destruct (compute_recursive_hypothesis kn nup defs nfixed (S #|ctx|) original field)
-      as [[[hyp hyp_sort]|]|] eqn:built; cbn [obind] in computed; try discriminate.
-    + have h :
-        Forall (fun i => i < S (S #|ctx|)) (map S (0 :: map S refs)).
-      { cbn [map]. constructor; [lia|].
-        apply Forall_map, Forall_map. eapply Forall_impl; [exact refs_bound|].
-        intros i hi. cbn in hi. lia. }
-      destruct (ih (vass (mkBindAnn nAnon (relevance_of_sort s)) hyp_sort hyp :: field :: ctx) _ h computed) as [sz [np bound]].
-      cbn [length] in sz, np. rw length_map in np. cbn [length] in np. rw length_map in np.
-      cbn [length]. split; [lia|]. split; [lia|exact bound].
-    + have h : Forall (fun i => i < S #|ctx|) (0 :: map S refs).
-      { constructor; [lia|]. apply Forall_map. eapply Forall_impl; [exact refs_bound|].
-        intros i hi. cbn in hi. lia. }
-      destruct (ih (field :: ctx) _ h computed) as [sz [np bound]].
-      cbn [length] in sz, np. rw length_map in np.
-      cbn [length]. split; [lia|]. split; [lia|exact bound].
-Qed.
-
-Local Lemma nth_error_seq_position start count index :
-  index < count -> nth_error (seq start count) index = Some (start + index).
-Proof.
-  induction count as [|count ih] in start, index |- *; intros within; [lia|].
-  destruct index; cbn [seq nth_error].
-  - now rw Nat.add_0_r.
-  - rw (ih (S start) index ltac:(lia)). f_equal. lia.
-Qed.
-
-Local Lemma instantiate_indices_struct_positions kn u nup mib defs nfixed uniform source component constructor ctor bbody
-    nu args body result result_sort :
-  S (context_assumptions nu + #|ctor.(cstr_indices)|) = S source.(rarg) - nfixed ->
-  instantiate_indices_struct kn u nup mib defs nfixed uniform source component constructor ctor bbody =
-    Some (nu,args,body,result,result_sort) ->
-  (#|args| = #|ctor.(cstr_args)|) ×
-  ∑ assignment, (body = inst assignment bbody) ×
-    (forall position, position < #|args| -> assignment position = tRel position) ×
-    (forall index, assignment (#|args| + (S source.(rarg) - nfixed) + index)%nat =
-        tRel (#|args| + #|nu| + index)%nat) ×
-    (forall index, RecursiveCallScope.outside_recursive_block #|defs|
-          (#|args| + (S source.(rarg) - nfixed))%nat index ->
-       PCUICFixPremGuard.annotation_free_vars true
-         (RecursiveCallScope.outside_recursive_block #|defs| (#|args| + #|nu|)%nat) (assignment index)).
-Proof.
-  unfold instantiate_indices_struct.
-  destruct (get_params_sep nup mib u) as [unif nonunif].
-  destruct (compute_parameter_substitution (List.rev unif) uniform []) as [uv|];
-    cbn [bind]; [|discriminate].
-  destruct (get_args u ctor) as [raw_args raw_indices] eqn:raw.
-  set (nu_ctx := subst_context uv 0 nonunif).
-  set (ctor_ctx := subst_context uv #|nonunif| raw_args).
-  set (depth := #|ctor_ctx| + #|nu_ctx|).
-  destruct (compute_parameter_substitution _ _ []) as [pvals|];
-    cbn [bind]; [|discriminate].
-  destruct (instantiate_result _ _ _ _) as [[rtype rsort]|];
-    cbn [bind]; [|discriminate].
-  intros arity out. inversion out; subst nu args body result result_sort; clear out.
-  split.
-  - unfold ctor_ctx. rw subst_context_length.
-    unfold get_args in raw. injection raw as <- _.
-    change (#|map (subst_instance u) (cstr_args ctor)| = #|cstr_args ctor|). apply length_map.
-  - set (original_depth := #|ctor_ctx| + (S source.(rarg) - nfixed)).
-    match goal with
-    | |- context [inst (fun _ => match nth_error ?replacements _ with _ => _ end) _] =>
-      set (branch_binders := replacements)
-    end.
-    have replacements_length : #|branch_binders| = original_depth.
-    { unfold branch_binders, original_depth. rw length_app length_map length_seq.
-      cbn [length]. rw List.length_rev length_app PCUICAnnotatedTerm.context_arguments_length length_map.
-      unfold get_args in raw. injection raw as _ <-. now rw length_map arity. }
-    have past_replacements k : nth_error branch_binders (original_depth + k) = None.
-    { apply nth_error_None. rw replacements_length. lia. }
-    eexists; split; [reflexivity|]. split.
-    + intros position field.
-      cbn beta. unfold branch_binders.
-      have within : position < #|map tRel (seq 0 #|ctor_ctx|)| by now rw length_map length_seq.
-      rw (nth_error_app1 _ _ within).
-      rw nth_error_map (nth_error_seq_position _ _ _ field). cbn [option_map Nat.add].
-      cbn [lift]. unfold depth.
-      destruct (_ <=? position) eqn:cmp; [|reflexivity].
-      apply Nat.leb_le in cmp. lia.
-    + split.
-      * intros index. cbn beta. rw past_replacements. f_equal. unfold depth. lia.
-      * intros index outside. cbn beta.
-        unfold RecursiveCallScope.outside_recursive_block in *.
-        destruct (nth_error branch_binders index) as [value|] eqn:at_index.
-        ** fold depth. apply annotation_scope_lift_interval.
-           rw !lift_rename !(rename_compose _ _ _). apply rename_ext.
-           intros i. unfold Basics.compose, lift_renaming.
-           repeat nat_compare_specs; lia.
-        ** apply nth_error_None in at_index. rw replacements_length in at_index.
-           move/orP: outside => [/Nat.ltb_lt early|/Nat.leb_le beyond]; [lia|].
-           cbn [PCUICFixPremGuard.annotation_free_vars].
-           apply/orP; right. apply Nat.leb_le. lia.
-
-Qed.
-
-Local Lemma insert_induction_hypotheses_positions kn nup defs nfixed output_sort
-    nu original_args args bbody result ctx bbody' result' :
-  #|original_args| = #|args| ->
-  insert_induction_hypotheses kn nup defs nfixed output_sort
-    nu original_args args bbody result = Some (ctx,bbody',result') ->
-  ∑ reindex,
-    (bbody' = rename reindex bbody) ×
-    (result' = rename reindex result) ×
-    (forall position, position < #|args| -> reindex position < #|ctx|) ×
-    (forall index, reindex (#|args| + #|nu| + index)%nat = (#|ctx| + index)%nat) ×
-    (forall count index, RecursiveCallScope.outside_recursive_block count #|ctx| (reindex index) =
-      RecursiveCallScope.outside_recursive_block count (#|args| + #|nu|)%nat index).
-Proof.
-  intros same_length.
-  unfold insert_induction_hypotheses.
-  destruct (compute_method_context _ _ _ _ _ _ _ _ []) as [[out positions]|]
-    eqn:interleaved; cbn [obind]; [|discriminate].
-  intros [= <- <- <-].
-  destruct (compute_method_context_layout _ _ _ _ _ _ _ _ _ _ _
-    (Forall_nil _) interleaved) as [enough [count bounded]].
-  rw List.length_rev length_combine same_length Nat.min_id in enough, count.
-  cbn [length Nat.add] in count.
-  eexists; repeat split.
-  - intros position within. cbn beta.
-    destruct (nth_error positions position) eqn:located.
-    + exact (proj1 (Forall_forall _ _) bounded n (nth_error_In _ _ located)).
-    + apply nth_error_None in located. lia.
-  - intros index. cbn beta.
-    have past_fields : nth_error positions (#|args| + #|nu| + index) = None
-      by apply nth_error_None; lia.
-    rw past_fields. lia.
-  - intros count_fix index. cbn beta. unfold RecursiveCallScope.outside_recursive_block.
-    destruct (nth_error positions index) eqn:located.
-    + have old : index < #|args| by rw -count; apply nth_error_Some; rw located; discriminate.
-      have new := proj1 (Forall_forall _ _) bounded n (nth_error_In _ _ located).
-      now rw (proj2 (Nat.ltb_lt _ _) new) (proj2 (Nat.ltb_lt index (#|args| + #|nu|)) ltac:(lia)).
-    + repeat nat_compare_specs; try reflexivity; lia.
-
-Qed.
-
-(** Branch specialization and IH insertion give one instantiation map.
-    It relocates constructor fields and keeps the order of the recursive block. *)
-Local Lemma instantiate_method_body kn u nup mib defs uniform source component constructor ctor bbody
-    nu args body result result_sort output_sort ctx final final_result :
-  S (context_assumptions nu + #|ctor.(cstr_indices)|) = S source.(rarg) ->
-  instantiate_indices_struct kn u nup mib defs 0 uniform source component constructor ctor bbody =
-    Some (nu,args,body,result,result_sort) ->
-  insert_induction_hypotheses kn nup defs 0 output_sort nu (get_args u ctor).1 args body result =
-    Some (ctx,final,final_result) ->
-  let depth := (#|ctor.(cstr_args)| + S source.(rarg))%nat in
-  ∑ assignment, (final = inst assignment bbody) ×
-    (forall index, index < #|ctor.(cstr_args)| ->
-      exists field, field < #|ctx| /\ assignment index = tRel field) ×
-    (forall index, assignment (depth + index)%nat = tRel (#|ctx| + index)%nat) ×
-    (forall index, RecursiveCallScope.outside_recursive_block #|defs| depth index ->
-       PCUICFixPremGuard.annotation_free_vars true
-         (RecursiveCallScope.outside_recursive_block #|defs| #|ctx|) (assignment index)).
-Proof.
-  intros arity instantiated inserted depth.
-  have arity0 : S (context_assumptions nu + #|ctor.(cstr_indices)|) = S source.(rarg) - 0 by lia.
-  destruct (instantiate_indices_struct_positions kn u nup mib defs 0 uniform source component constructor ctor bbody
-    nu args body result result_sort arity0 instantiated)
-    as [args_length (assign & specialized & fields & recursive & outside)].
-  have original_length : #|(get_args u ctor).1| = #|args|.
-  { unfold get_args. cbn [fst]. now rw length_map args_length. }
-  destruct (insert_induction_hypotheses_positions kn nup defs 0 output_sort nu (get_args u ctor).1 args body result
-    ctx final final_result original_length inserted)
-    as (reindex & relocated & _ & field_position & recursive_position & outside_position).
-  exists (fun index => rename reindex (assign index)).
-  split.
-  - rw relocated specialized (rename_inst reindex (inst assign bbody)) inst_rename_assoc.
-    apply inst_ext. intro index. cbn. symmetry. apply rename_inst.
-  - split.
-    + intros index within. have bound : index < #|args| by now rw args_length.
-      exists (reindex index); split; [now apply field_position|]. now rw (fields index bound).
-    + split.
-      * intros index.
-        replace depth with (#|args| + (S source.(rarg) - 0)) by (unfold depth; lia).
-        cbn beta. rw recursive. cbn [rename]. now rw recursive_position.
-      * intros index free. rw annotation_vars_rename.
-        erewrite annotation_vars_ext; [apply outside|exact (outside_position #|defs|)].
-        unfold depth in free. now rw Nat.sub_0_r args_length.
-Qed.
-
-Local Lemma instantiated_method_body_relocation kn u nup mib defs uniform source component constructor ctor bbody
-    tags nu args body result result_sort output_sort ctx final final_result :
-  #|tags| = (#|ctor.(cstr_args)| + S source.(rarg))%nat ->
-  (forall j decl, nth_error tags j = Some (decl, PCUICFixPremGuard.StrictSubterm) ->
-    j < #|ctor.(cstr_args)|) ->
-  S (context_assumptions nu + #|ctor.(cstr_indices)|) = S source.(rarg) ->
-  instantiate_indices_struct kn u nup mib defs 0 uniform source component constructor ctor bbody =
-    Some (nu,args,body,result,result_sort) ->
-  insert_induction_hypotheses kn nup defs 0 output_sort nu (get_args u ctor).1 args body result =
-    Some (ctx,final,final_result) ->
-  ∑ assignment, (final = inst assignment bbody) ×
-    RecursiveCallScope.recursive_binder_relocation #|defs| #|tags| #|ctx| assignment ×
-    RecursiveCallScope.constructor_field_relocation tags ctx 0 assignment.
-Proof.
-  intros depth strict arity instantiated inserted.
-  destruct (instantiate_method_body kn u nup mib defs uniform source component constructor ctor bbody
-    nu args body result result_sort output_sort ctx final final_result arity instantiated inserted)
-    as (assignment & method_eq & relocated_fields & recursion & outside).
-  exists assignment; split; [exact method_eq|]. split.
-  - constructor.
-    + intros index within.
-      replace index with (#|ctor.(cstr_args)| + S source.(rarg) + (index - #|tags|))
-        at 1 by lia.
-      apply recursion.
-    + intros index is_outside. apply outside. now rw -depth.
-  - constructor. intros index decl field.
-    destruct (relocated_fields _ (strict _ _ field)) as (j & bound & found).
-    exists j; split; [exact found|]. lia.
-Qed.
-
-Local Lemma combine_mapi_snd {A B C} (f : nat -> B -> C) (xs : list A) (ys : list B) i :
-  combine xs (mapi_rec f ys i) =
-  mapi_rec (fun j '(x, y) => (x, f j y)) (combine xs ys) i.
-Proof. induction xs in ys, i |- *; destruct ys; cbn; try reflexivity. now rw IHxs. Qed.
-
-Local Lemma rev_combine_lift_context n k (original args : context) :
-  #|original| = #|args| ->
-  List.rev (combine original (lift_context n k args)) =
-  mapi (fun i '(d, a) => (d, lift_decl n (i + k) a)) (List.rev (combine original args)).
-Proof.
-  intro len. rw lift_context_alt.
-  rw mapi_rev.
-  unfold mapi. rw combine_mapi_snd.
-  f_equal. apply mapi_rec_ext. intros i [d a] member. cbn.
-  rw length_combine len Nat.min_id. replace (Nat.pred #|args| - i) with (#|args| - S i) by lia. reflexivity.
-Qed.
-
-Local Lemma rename_relocated_fields_lift n k input_depth output_depth positions t :
-  #|positions| <= input_depth ->
-  input_depth <= output_depth ->
-  Forall (fun i => i < output_depth) positions ->
-  let reindex i := match nth_error positions i with
-    | Some position => position
-    | None => output_depth - input_depth + i
-    end in
-  rename reindex (lift n (input_depth + k) t) =
-  lift n (output_depth + k) (rename reindex t).
-Proof.
-  intros len bound indices. cbn zeta.
-  rw !lift_rename !(rename_compose _ _ _). apply rename_ext. intro i.
-  unfold Basics.compose, lift_renaming.
-  destruct (Nat.leb_spec (input_depth + k) i).
-  - have away : nth_error positions i = None by apply nth_error_None; lia.
-    have beyond : nth_error positions (n + i) = None by apply nth_error_None; lia.
-    rw away beyond (proj2 (Nat.leb_le (output_depth + k) (output_depth - input_depth + i)) ltac:(lia)). lia.
-  - destruct (nth_error positions i) as [j|] eqn:lookup.
-    + pose proof (proj1 (Forall_forall _ _) indices j (nth_error_In _ _ lookup)) as local.
-      cbn in local.
-      now rw (proj2 (Nat.leb_gt (output_depth + k) j) ltac:(lia)).
-    + now rw (proj2 (Nat.leb_gt (output_depth + k) (output_depth - input_depth + i)) ltac:(lia)).
-Qed.
-
-Local Lemma insert_induction_hypotheses_lift kn nup defs nfixed s nfix
-    uctx original_args args body result n k :
-  #|original_args| = #|args| ->
-  recursive_fields_have_arity kn nup defs nfixed (List.rev (combine original_args args)) ->
-  insert_induction_hypotheses kn nup (lift_mfixpoint n k defs) nfixed s
-    (lift_context n (nfixed + k) uctx) original_args (lift_context n (#|uctx| + nfixed + k) args)
-    (lift n (#|uctx| + #|args| + nfix + nfixed + k) body)
-    (lift n (#|uctx| + #|args| + nfix + nfixed + k) result) =
-  option_map (fun '(ctx, b, t) =>
-    (lift_context n (nfixed + k) ctx, lift n (#|ctx| + nfix + nfixed + k) b,
-     lift n (#|ctx| + nfix + nfixed + k) t))
-    (insert_induction_hypotheses kn nup defs nfixed s uctx original_args args body result).
-Proof.
-  intros sizes arities.
-  unfold insert_induction_hypotheses.
-  rw !lift_context_length (rev_combine_lift_context n _ original_args args sizes).
-  rw (compute_method_context_lift _ _ _ _ _ _ _ _ [] n k (Nat.le_refl _) (Forall_nil _) arities).
-  destruct (compute_method_context kn nup defs nfixed s #|uctx|
-    (List.rev (combine original_args args)) uctx []) as [[ctx refs]|] eqn:computed;
-    cbn [obind option_map]; [|reflexivity].
-  rw lift_context_length.
-  destruct (compute_method_context_layout _ _ _ _ _ _ _ _ _ _ _
-    (Forall_nil _) computed) as [bound [len positions]].
-  rw List.length_rev length_combine sizes Nat.min_id in bound, len.
-  cbn [length Nat.add] in len.
-  have reindex t := rename_relocated_fields_lift n (nfix + nfixed + k)
-    (#|uctx| + #|args|) #|ctx| refs t ltac:(lia) bound positions.
-  rw !Nat.add_assoc in reindex.
-  rw !reindex.
-  reflexivity.
-Qed.
-
-Local Lemma view_appplied_tInd_rename f t :
-  PCUICFixPremGuard.view_appplied_tInd (rename f t) =
-  option_map (fun '(ind, u, args) => (ind, u, map (rename f) args))
-    (PCUICFixPremGuard.view_appplied_tInd t).
-Proof.
-  induction t; cbn [PCUICFixPremGuard.view_appplied_tInd rename]; try reflexivity.
-  rw IHt3.
-  destruct (PCUICFixPremGuard.view_appplied_tInd t3) as [[[ind u] args]|];
-    cbn [option_map obind]; [|reflexivity].
-  now rw map_app.
-Qed.
-
-Definition recursive_field_signature t s : option (inductive * nat) :=
-  let '(_, head, _) := decompose_prod_decls t s in
-  option_map (fun '(ind, _, args) => (ind, #|args|)) (PCUICFixPremGuard.view_appplied_tInd head).
-
-Local Lemma recursive_field_signature_rename t s f :
-  recursive_field_signature (rename f t) s = recursive_field_signature t s.
-Proof.
-  have view_signature_rename f0 t0 :
-    option_map (fun '(ind, _, args) => (ind, #|args|))
-      (PCUICFixPremGuard.view_appplied_tInd (rename f0 t0)) =
-    option_map (fun '(ind, _, args) => (ind, #|args|))
-      (PCUICFixPremGuard.view_appplied_tInd t0).
-  { rw view_appplied_tInd_rename.
-    now destruct (PCUICFixPremGuard.view_appplied_tInd t0)
-      as [[[ind u] args]|]; cbn [option_map]; rw ?length_map. }
-  induction t in s, f |- *; try reflexivity;
-    try solve [apply view_signature_rename].
-  - exact (IHt s0 f).
-  - specialize (IHt2 sB (shiftn 1 f)).
-    unfold recursive_field_signature in *. cbn [rename decompose_prod_decls].
-    destruct (decompose_prod_decls (rename (shiftn 1 f) t2) sB) as [[ctx' head'] s'];
-      destruct (decompose_prod_decls t2 sB) as [[ctx head] out]; exact IHt2.
-  - specialize (IHt3 s (shiftn 1 f)).
-    unfold recursive_field_signature in *. cbn [rename decompose_prod_decls].
-    destruct (decompose_prod_decls (rename (shiftn 1 f) t3) s) as [[ctx' head'] s'];
-      destruct (decompose_prod_decls t3 s) as [[ctx head] out]; exact IHt3.
-  - exact (view_signature_rename f (tApp na sA sB t1 t2 t3 t4)).
-  - exact (view_signature_rename f (tInd ind ui args)).
-Qed.
-
-Lemma recursive_fields_have_arity_of_signatures kn nup defs nfixed pairs :
-  Forall (fun '(original, arg) =>
-    forall ind arg_ind count source,
-      original.(decl_body) = None ->
-      (exists n, recursive_field_signature original.(decl_type) original.(decl_sort) = Some (ind, n)) ->
-      recursive_field_signature arg.(decl_type) arg.(decl_sort) = Some (arg_ind, count) ->
-      ind.(inductive_mind) = kn ->
-      nth_error defs ind.(inductive_ind) = Some source ->
-      nfixed + S (count - nup) = S source.(rarg)) pairs ->
-  recursive_fields_have_arity kn nup defs nfixed pairs.
-Proof.
-  unfold recursive_fields_have_arity. intro fields.
-  eapply Forall_impl; [exact fields|]. intros [original arg] arity refs delta.
-  intros ind levels parameters locals head head_sort ind' levels' args source
-    assumption_field original_head block scoped_head argument_head selected.
-  have original_sig : recursive_field_signature original.(decl_type) original.(decl_sort) =
-    Some (ind, #|parameters|).
-  { unfold recursive_field_signature.
-    destruct (decompose_prod_decls original.(decl_type) original.(decl_sort)) as [[local0 h0] r0].
-    now rw original_head. }
-  have arg_sig : recursive_field_signature
-    (lift0 1 (relocate_fields refs delta arg.(decl_type))) arg.(decl_sort) = Some (ind', #|args|).
-  { unfold recursive_field_signature.
-    cbn [map_decl decl_type decl_sort] in scoped_head.
-    now rw scoped_head argument_head. }
-  rw lift0_rename recursive_field_signature_rename
-     PCUICSyntacticPositivityEliminatorsCorrect.FieldRenaming.relocate_fields_rename
-     recursive_field_signature_rename in arg_sig.
-  rw length_skipn.
-  exact (arity ind ind' #|args| source assumption_field (ex_intro _ #|parameters| original_sig)
-    arg_sig block selected).
-Qed.
-
-Local Lemma view_appplied_tInd_same_block_occurs kn t ind u args :
-  PCUICFixPremGuard.view_appplied_tInd t = Some (ind, u, args) ->
-  ind.(inductive_mind) = kn -> no_ind_occ kn t = false.
-Proof.
-  induction t in args |- *; cbn [PCUICFixPremGuard.view_appplied_tInd]; try discriminate.
-  - destruct (PCUICFixPremGuard.view_appplied_tInd t3) as [[[i v] xs]|] eqn:head;
-      cbn [obind]; [|discriminate].
-    intros [= <- <- <-] block. cbn [no_ind_occ]. now rw (IHt3 _ eq_refl block).
-  - intros [= <- <- <-] <-. cbn [no_ind_occ]. now rw eqb_refl.
-Qed.
-
-Local Lemma recursive_field_signature_prod na sA sB A B s :
-  recursive_field_signature (tProd na sA sB A B) s = recursive_field_signature B sB.
-Proof.
-  unfold recursive_field_signature. cbn [decompose_prod_decls].
-  now destruct (decompose_prod_decls B sB) as [[ctx hd] r].
-Qed.
-
-Local Lemma recursive_field_signature_let na sA value A body cod s :
-  recursive_field_signature (tLetIn na sA value A body cod) s = recursive_field_signature body s.
-Proof.
-  unfold recursive_field_signature. cbn [decompose_prod_decls].
-  now destruct (decompose_prod_decls body s) as [[ctx hd] r].
-Qed.
-
-Local Lemma recursive_field_signature_occurs kn t s ind count :
-  recursive_field_signature t s = Some (ind, count) ->
-  ind.(inductive_mind) = kn -> no_ind_occ kn t = false.
-Proof.
-  induction t in s |- *; try solve [intro H; discriminate H].
-  - exact (IHt s0).
-  - rw recursive_field_signature_prod. intros found block.
-    cbn [no_ind_occ]. rw (IHt2 _ found block). apply Bool.andb_false_r.
-  - rw recursive_field_signature_let. intros found block.
-    cbn [no_ind_occ]. rw (IHt3 _ found block). apply Bool.andb_false_r.
-  - unfold recursive_field_signature; cbn [decompose_prod_decls];
-    destruct (PCUICFixPremGuard.view_appplied_tInd _) as [[[i u] xs]|] eqn:view;
-    cbn [option_map]; try discriminate;
-    intros [= <- <-] block; exact (view_appplied_tInd_same_block_occurs _ _ _ _ _ view block).
-  - unfold recursive_field_signature; cbn [decompose_prod_decls];
-    destruct (PCUICFixPremGuard.view_appplied_tInd _) as [[[i u] xs]|] eqn:view;
-    cbn [option_map]; try discriminate;
-    intros [= <- <-] block; exact (view_appplied_tInd_same_block_occurs _ _ _ _ _ view block).
-Qed.
-
-Local Lemma positive_recursive_field_signature kn ninds t s ind count :
-  positive_argument kn ninds t ->
-  recursive_field_signature t s = Some (ind, count) ->
-  ind.(inductive_mind) = kn ->
-  PCUICSyntacticPositivityEliminatorsCorrect.recursive_signature t = Some (ind, count).
-Proof.
-  induction t in s |- *; try solve [intros _ H; discriminate H].
-  all: intros positive found block; cbn [positive_argument] in positive;
-    rw (recursive_field_signature_occurs _ _ _ _ _ found block) in positive;
-    cbn [PCUICSyntacticPositivityEliminatorsCorrect.recursive_signature] in *.
-  - exact (IHt s0 positive found block).
-  - rw recursive_field_signature_prod in found.
-    move/andP: positive => [_ positive]. exact (IHt2 sB positive found block).
-  - rw recursive_field_signature_let in found.
-    move/andP: positive => [_ positive]. exact (IHt3 s positive found block).
-  - discriminate.
-  - exact found.
-Qed.
-
-Local Lemma direct_recursive_field_signature_inst t s σ ind count :
-  PCUICSyntacticPositivityEliminatorsCorrect.recursive_signature t = Some (ind, count) ->
-  recursive_field_signature (inst σ t) s = Some (ind, count).
-Proof.
-  induction t in s, σ |- *;
-    cbn [PCUICSyntacticPositivityEliminatorsCorrect.recursive_signature]; try discriminate.
-  - exact (IHt s0 σ).
-  - cbn [inst]. rw recursive_field_signature_prod. exact (IHt2 sB _).
-  - cbn [inst]. rw recursive_field_signature_let. exact (IHt3 s _).
-  - intros [= <- <-]. cbn [inst recursive_field_signature decompose_prod_decls
-      PCUICFixPremGuard.view_appplied_tInd option_map]. now rw length_map.
-Qed.
-
-
-Lemma recursive_field_arity_from_typing {cf : checker_flags} {gc : GuardChecker}
-    Σ Γ kn ninds nup (defs : mfixpoint) nfixed (original : context_decl) σ ind arg_ind count source :
-  @typing cf gc Σ Γ original.(decl_type) (tSort original.(decl_sort)) ->
-  positive_argument kn ninds original.(decl_type) ->
-  (exists raw_count,
-    recursive_field_signature original.(decl_type) original.(decl_sort) = Some (ind, raw_count)) ->
-  recursive_field_signature (inst σ original.(decl_type)) original.(decl_sort) = Some (arg_ind, count) ->
-  ind.(inductive_mind) = kn ->
-  nth_error defs ind.(inductive_ind) = Some source ->
-  (forall mib component,
-    declared_inductive Σ ind mib component ->
-    nfixed + S ((context_assumptions mib.(ind_params) + context_assumptions component.(ind_indices)) - nup) =
-      S source.(rarg)) ->
-  nfixed + S (count - nup) = S source.(rarg).
-Proof.
-  intros typed positive [raw_count original_head] instantiated_head block selected arity.
-  pose proof (signature := positive_recursive_field_signature _ _ _ _ _ _ positive original_head block).
-  rw (direct_recursive_field_signature_inst _ _ σ _ _ signature) in instantiated_head.
-  injection instantiated_head as <- <-.
-  destruct (PCUICSyntacticPositivityEliminatorsCorrect.typed_recursive_signature _ _ _ _ _ _ typed signature)
-    as (mib & component & declared & argument_count).
-  now rw argument_count; apply arity with (mib := mib) (component := component).
-Qed.
-
-Lemma recursive_fields_have_arity_subst_context kn nup (defs : mfixpoint) nfixed raw values offset :
-  (forall j original ind count source,
-    nth_error raw j = Some original ->
-    original.(decl_body) = None ->
-    recursive_field_signature original.(decl_type) original.(decl_sort) = Some (ind, count) ->
-    ind.(inductive_mind) = kn ->
-    nth_error defs ind.(inductive_ind) = Some source ->
-    PCUICSyntacticPositivityEliminatorsCorrect.recursive_signature original.(decl_type) = Some (ind, count) /\
-    nfixed + S (count - nup) = S source.(rarg)) ->
-  recursive_fields_have_arity kn nup defs nfixed
-    (List.rev (combine raw (subst_context values offset raw))).
-Proof.
-  intro arity. apply recursive_fields_have_arity_of_signatures. apply Forall_forall.
-  intros [original arg] member.
-  apply in_rev in member. apply In_nth_error in member. destruct member as [j paired].
-  destruct (nth_error_combine_Some _ _ _ _ _ paired) as [field inst_field].
-  rw nth_error_subst_context field in inst_field.
-  injection inst_field as <-.
-  intros ind arg_ind count source assumption_field [raw_count signature]
-    instantiated block selected.
-  destruct (arity j original _ _ _ field assumption_field signature block selected) as [raw_head argument_count].
-  cbn [subst_decl map_decl decl_type decl_sort] in instantiated.
-  rw subst_inst_aux (direct_recursive_field_signature_inst _ _ _ _ _ raw_head) in instantiated.
-  now injection instantiated as <- <-.
-Qed.
-
-
-Local Lemma recursive_field_signature_instance t s u :
-  recursive_field_signature (subst_instance u t) (subst_instance_sort u s) =
-  recursive_field_signature t s.
-Proof.
-  unfold recursive_field_signature.
-  rw PCUICFixElimGuardCorrect.PCUICFixElimGuardUniverses.decompose_prod_decls_subst_instance.
-  destruct (decompose_prod_decls t s) as [[ctx hd] r].
-  rw PCUICFixPremGuardLemmas.Prefix.prefix_inductive_view_instance.
-  now destruct (PCUICFixPremGuard.view_appplied_tInd hd) as [[[ind levels] args]|];
-    cbn [option_map]; rw ?length_map.
-Qed.
-
-Lemma recursive_fields_have_arity_from_constructor {cf : checker_flags} {gc : GuardChecker}
-    Σ kn mib ctor u nup (defs : mfixpoint) nfixed values offset :
-  NoDup (map fst Σ.1.(declarations)) ->
-  lookup_env Σ.1 kn = Some (InductiveDecl mib) ->
-  All_local_env (lift_typing1 (@typing cf gc Σ)) (mib.(ind_params) ,,, ctor.(cstr_args)) ->
-  forallb (fun d => match d.(decl_body) with
-    | None => positive_argument kn #|mib.(ind_bodies)| d.(decl_type)
-    | Some _ => true end) ctor.(cstr_args) ->
-  (forall j component source,
-    nth_error mib.(ind_bodies) j = Some component ->
-    nth_error defs j = Some source ->
-    nfixed + S ((context_assumptions mib.(ind_params) + context_assumptions component.(ind_indices)) - nup)
-      = S source.(rarg)) ->
-  recursive_fields_have_arity kn nup defs nfixed
-    (List.rev (combine (subst_instance u ctor.(cstr_args))
-      (subst_context values offset (subst_instance u ctor.(cstr_args))))).
-Proof.
-  intros names lookup wf fields arities.
-  apply recursive_fields_have_arity_subst_context.
-  intros j original ind count source original_at assumption_field signature block selected.
-  change (nth_error (map (subst_instance u) ctor.(cstr_args)) j = Some original) in original_at.
-  rw nth_error_map in original_at.
-  destruct (nth_error ctor.(cstr_args) j) as [d|] eqn:field; cbn [option_map] in original_at; [|discriminate].
-  injection original_at as <-.
-  destruct d as [na [value|] ty s]; [discriminate|].
-  cbn [decl_type decl_sort] in signature.
-  change (recursive_field_signature (subst_instance u ty) (subst_instance_sort u s) = Some (ind, count))
-    in signature. rw recursive_field_signature_instance in signature.
-  apply forallb_forall with (x := vass na s ty) in fields; [|eapply nth_error_In; exact field].
-  cbn [vass decl_body decl_type] in fields.
-  pose proof (direct := positive_recursive_field_signature _ _ _ _ _ _ fields signature block).
-  split.
-  - change (PCUICSyntacticPositivityEliminatorsCorrect.recursive_signature (subst_instance u ty) = Some (ind, count)).
-    now rw PCUICSyntacticPositivityEliminatorsCorrect.recursive_signature_instance.
-  - have declaration : nth_error (mib.(ind_params) ,,, ctor.(cstr_args)) j = Some (vass na s ty).
-    { unfold app_context. have bound : j < #|ctor.(cstr_args)| by apply nth_error_Some; rw field.
-      now rw (nth_error_app1 _ _ bound). }
-    pose proof (typed := All_local_env_nth_error wf declaration).
-    destruct typed as [_ [field_sort [typed [[sort_eq _]]]]].
-    cbn [j_univ decl_sort vass option_default] in sort_eq. subst field_sort.
-    cbn [j_typ decl_type vass] in typed.
-    destruct (PCUICSyntacticPositivityEliminatorsCorrect.typed_recursive_signature _ _ _ _ _ _
-      typed direct) as (found & component & declared & count_eq).
-    rw count_eq.
-    destruct declared as [found_lookup component_at].
-    change (In (ind.(inductive_mind), InductiveDecl found) Σ.1.(declarations)) in found_lookup.
-    have seen : lookup_env Σ.1 ind.(inductive_mind) = Some (InductiveDecl found).
-    { unfold lookup_env. apply lookup_global_Some_iff_In_NoDup; assumption. }
-    rw block lookup in seen. injection seen as <-.
-    exact (arities _ _ _ component_at selected).
-Qed.
-
-Section MethodConstruction.
-
-Local Existing Instance syntactic_positivity_criterion.
-Local Existing Instance syntactic_positivity_stable.
-
-Section MethodConstructorInputs.
-Context {cf : checker_flags} {gc : GuardChecker} {gcc : @GuardCheckerCorrect cf gc}
-  {Σ : global_env_ext} (wfΣ : wf Σ).
-
-Lemma method_constructor_instantiation_arity kn mib component ctor i j u nup nfixed (source : def sort term) :
-  declared_constructor Σ (mkInd kn i, j) mib component ctor ->
-  nup = count_uniform_parameters kn mib ->
-  nfixed + (mib.(ind_npars) - nup + context_assumptions component.(ind_indices)) = source.(rarg) ->
-  let '(_, nonuniform) := get_params_sep nup mib u in
-  let '(_, raw_indices) := get_args u ctor in
-  nfixed + S (context_assumptions nonuniform + #|raw_indices|) = S source.(rarg).
-Proof.
-  intros declared count arity.
-  pose proof (params := declared_minductive_ind_npars (wfΣ := wfΣ) (proj1 (proj1 declared))).
-  pose proof (indices := declared_constructor_indices_length (wfΣ := wfΣ) declared).
-  destruct (get_params_sep nup mib u) as [uniform nonuniform] eqn:split.
-  unfold get_args. rw length_map.
-  destruct (get_params_sep_counts nup mib u uniform nonuniform (eq_sym params)
-    ltac:(rw count; apply count_uniform_parameters_bound) split).
-  lia.
-Qed.
-
-Lemma instantiated_constructor_fields kn mib component ctor i j u nup defs nfixed
-    uniform source bbody :
-  declared_constructor Σ (mkInd kn i, j) mib component ctor ->
-  nup = count_uniform_parameters kn mib ->
-  (forall c idecl d,
-    nth_error mib.(ind_bodies) c = Some idecl ->
-    nth_error defs c = Some d ->
-    nfixed + (mib.(ind_npars) - nup + context_assumptions idecl.(ind_indices)) = d.(rarg)) ->
-  forall nu args body result rs,
-    instantiate_indices_struct kn u nup mib defs nfixed uniform source i j ctor bbody =
-      Some (nu, args, body, result, rs) ->
-    #|(get_args u ctor).1| = #|args| /\
-    recursive_fields_have_arity kn nup defs nfixed (List.rev (combine (get_args u ctor).1 args)).
-Proof.
-  intros declared uniform_count arities nu args body result rs instantiated.
-  pose proof (formed := on_declared_minductive wfΣ (proj1 (proj1 declared))).
-  pose proof (params := declared_minductive_ind_npars (wfΣ := wfΣ) (proj1 (proj1 declared))).
-  pose proof (fields := conv_boundary_cstr_telescope_decl (wfΣ := wfΣ) declared).
-  pose proof (positive := PCUICSyntacticPositivityEliminatorsCorrect.local_constructor_fields_positive
-    _ _ _ formed _ _ _ _ (proj2 (proj1 declared)) (proj2 declared)).
-  have names : NoDup (map fst Σ.1.(declarations)).
-  { destruct wfΣ as [_ decls]. eapply NoDup_on_global_decls; exact decls. }
-  have lookup : lookup_env Σ.1 kn = Some (InductiveDecl mib).
-  { unfold lookup_env. apply lookup_global_Some_iff_In_NoDup; [exact names|exact (proj1 (proj1 declared))]. }
-  have bounds : nup <= mib.(ind_npars) by (rw uniform_count; apply count_uniform_parameters_bound).
-  unfold instantiate_indices_struct in instantiated.
-  destruct (get_params_sep nup mib u) as [unif nonunif].
-  destruct (compute_parameter_substitution (List.rev unif) uniform []) as [values|]; [|discriminate].
-  unfold get_args in instantiated.
-  destruct (compute_parameter_substitution _ _ []) as [parameter_values|]; [|discriminate].
-  destruct (instantiate_result _ _ _ _) as [[res s]|]; [|discriminate].
-  injection instantiated as _ <- _ _ _.
-  cbn [get_args fst]. split.
-  - now rw subst_context_length.
-  - apply (recursive_fields_have_arity_from_constructor
-      (Σ.1, mib.(ind_universes)) kn mib ctor u nup defs nfixed values #|nonunif|
-      names lookup fields positive).
-    intros c idecl d comp_at def_at. specialize (arities _ _ _ comp_at def_at).
-    lia.
-Qed.
-
-End MethodConstructorInputs.
-
-End MethodConstruction.
-
-Local Lemma instantiated_method_arity kn u nup mib defs nfixed uniform source component constructor ctor bbody
-    nu args body result result_sort :
-  (let '(_, nonuniform) := get_params_sep nup mib u in
-   let '(_, raw_indices) := get_args u ctor in
-   nfixed + S (context_assumptions nonuniform + #|raw_indices|) = S source.(rarg)) ->
-  instantiate_indices_struct kn u nup mib defs nfixed uniform source component constructor ctor bbody =
-    Some (nu,args,body,result,result_sort) ->
-  S (context_assumptions nu + #|ctor.(cstr_indices)|) = S source.(rarg) - nfixed.
-Proof.
-  unfold instantiate_indices_struct.
-  destruct (get_params_sep nup mib u) as [unif nonunif].
-  unfold get_args.
-  intros arity. cbn [fst snd] in arity. rw length_map in arity.
-  destruct (compute_parameter_substitution (List.rev unif) uniform []) as [values|];
-    cbn [obind]; [|discriminate].
-  destruct (compute_parameter_substitution _ _ []) as [parameter_values|];
-    cbn [obind]; [|discriminate].
-  destruct (instantiate_result _ _ _ _) as [[res s]|]; cbn [obind]; [|discriminate].
-  intros [= <- _ _ _ _]. rw context_assumptions_subst_context. lia.
-Qed.
-
-Local Lemma instantiated_method_result kn u nup mib defs nfixed uniform source
-    component constructor ctor exchanged nu args b result rs :
-  instantiate_indices_struct kn u nup mib defs nfixed uniform source component constructor ctor exchanged =
-    Some (nu, args, b, result, rs) ->
-  exists residual, result = lift #|defs| (#|args| + #|nu|) residual.
-Proof.
-  unfold instantiate_indices_struct.
-  destruct (get_params_sep nup mib u) as [unif nonunif].
-  destruct (compute_parameter_substitution (List.rev unif) uniform []) as [values|]; [|discriminate].
-  destruct (get_args u ctor) as [raw_args raw_indices]. cbn [obind].
-  match goal with
-  | |- context [compute_parameter_substitution ?decls ?parameters []] =>
-       destruct (compute_parameter_substitution decls parameters []) as [parameter_values|]; [|discriminate]
-  end.
-  cbn [obind].
-  match goal with
-  | |- context [instantiate_result ?nf ?d ?depth ?actual] =>
-       destruct (instantiate_result nf d depth actual) as [[residual residual_sort]|]; [|discriminate]
-  end.
-  cbn [obind]. intros [= <- <- _ <- _]. now exists residual.
-Qed.
-
-Local Lemma inserted_result_scope kn nup defs nfixed s nu original args body result ctx b t :
-#|original| = #|args| ->
-  insert_induction_hypotheses kn nup defs nfixed s nu original args body
-    (lift #|defs| (#|args| + #|nu|) result) = Some (ctx, b, t) ->
-  PCUICFixPremGuard.annotation_free_vars true
-    (fun i => (i <? #|ctx|) || (#|ctx| + #|defs| <=? i)) t.
-Proof.
-  intro same_length. unfold insert_induction_hypotheses.
-  destruct (compute_method_context kn nup defs nfixed s #|nu| (List.rev (combine original args)) nu [])
-    as [[ct refs]|] eqn:built; cbn [obind]; [|discriminate].
-  intros [= <- _ <-].
-  destruct (compute_method_context_layout _ _ _ _ _ _ _ _ _ _ _ (Forall_nil _) built)
-    as [growth [_ refs_bounded]].
-  rw List.length_rev length_combine same_length Nat.min_id in growth.
-  rw lift_rename !PCUICFixPremGuardLemmas.AnnotationScopes.annotation_vars_rename.
-  transitivity (PCUICFixPremGuard.annotation_free_vars true xpredT result).
-  - apply PCUICFixPremGuardLemmas.AnnotationScopes.annotation_vars_ext. intro i.
-    unfold Basics.compose, lift_renaming.
-    destruct (Nat.leb_spec (#|args| + #|nu|) i) as [ambient|bound].
-    + destruct (nth_error refs (#|defs| + i)) as [pos|] eqn:entry.
-      * move: refs_bounded => /Forall_forall all_bounded.
-        have below : (pos <? #|ct|) = true by
-          (apply Nat.ltb_lt; apply all_bounded; eapply nth_error_In; exact entry).
-        now rw below.
-      * apply/orP; right. apply Nat.leb_le. lia.
-    + destruct (nth_error refs i) as [pos|] eqn:entry.
-      * move: refs_bounded => /Forall_forall all_bounded.
-        have below : (pos <? #|ct|) = true by
-          (apply Nat.ltb_lt; apply all_bounded; eapply nth_error_In; exact entry).
-        now rw below.
-      * apply/orP; left. apply Nat.ltb_lt. lia.
-  - apply PCUICFixPremGuardLemmas.AnnotationScopes.annotation_vars_all.
-Qed.
-
-Local Lemma method_declaration_scope {pc : PositivityCriterion} {cf : checker_flags}
-    {gc : GuardChecker} {Σ : global_env_ext} {wf_env : wf Σ.1}
-    kn mib component ind constructor ctor nup u :
-  declared_constructor Σ.1 (mkInd kn component, constructor) mib ind ctor ->
-  let '(unif, nonunif) := get_params_sep nup mib u in
-  let '(raw_args, raw_indices) := get_args u ctor in
-  closedn_ctx 0 unif /\
-  closedn_ctx #|unif| nonunif /\
-  closedn_ctx (#|nonunif| + #|unif|) raw_args /\
-  closedn_ctx 0 (subst_instance u mib.(ind_params)) /\
-  forallb (closedn (#|raw_args| + #|subst_instance u mib.(ind_params)|)) raw_indices.
-Proof.
-  intros declared.
-  have params_closed : closed_ctx (subst_instance u mib.(ind_params)).
-  { rw closedn_subst_instance_context.
-    exact (declared_inductive_closed_params (wfΣ := wf_env) (proj1 declared)). }
-  destruct (get_params_sep nup mib u) as [unif nonunif] eqn:split_params.
-  have partition := get_params_sep_partition _ _ _ _ _ split_params.
-  have split_closed := params_closed.
-  rw partition closedn_ctx_app in split_closed.
-  move/andP: split_closed => [unif_closed nonunif_closed].
-  have parameter_count : #|nonunif| + #|unif| = #|mib.(ind_params)|.
-  { have partition_size := f_equal (@length context_decl) partition.
-    cbn [app_context] in partition_size.
-    rw length_map length_app in partition_size. lia. }
-  unfold get_args.
-  split; [exact unif_closed|].
-  split; [exact nonunif_closed|].
-  split.
-  - rw parameter_count closedn_subst_instance_context.
-    exact (declared_constructor_closed_args (wfΣ := wf_env) declared).
-  - split; [exact params_closed|].
-    change #|subst_instance u mib.(ind_params)| with (#|map (subst_instance u) mib.(ind_params)|).
-    change #|subst_instance u ctor.(cstr_args)| with (#|map (subst_instance u) ctor.(cstr_args)|).
-    rw !length_map forallb_map.
-    eapply forallb_impl with (p := closedn (#|mib.(ind_params)| + #|ctor.(cstr_args)|)).
-    + intros t member h. rw closedn_subst_instance Nat.add_comm. exact h.
-    + exact (declared_constructor_closed_indices (wfΣ := wf_env) declared).
-Qed.
-
-Local Lemma compute_method_of_one_branch_lift kn u nup mib defs nfixed
-    s uniform source component constructor ctor br n k :
-  let '(unif, nonunif) := get_params_sep nup mib u in
-  let '(raw_args, raw_indices) := get_args u ctor in
-  closedn_ctx 0 unif ->
-  closedn_ctx #|unif| nonunif ->
-  closedn_ctx (#|nonunif| + #|unif|) raw_args ->
-  closedn_ctx 0 (subst_instance u mib.(ind_params)) ->
-  forallb (closedn (#|raw_args| + #|subst_instance u mib.(ind_params)|)) raw_indices ->
-  nfixed + S (context_assumptions nonunif + #|raw_indices|) = S source.(rarg) ->
-  #|br.(bcontext)| = #|ctor.(cstr_args)| ->
-  0 < #|defs| ->
-  let depth := #|ctor.(cstr_args)| + (S source.(rarg) - nfixed) in
-  let exchanged := exchange_fixed_arguments #|defs| nfixed depth br.(bbody) in
-  (forall nu args body result rs,
-      instantiate_indices_struct kn u nup mib defs nfixed uniform source component constructor ctor exchanged =
-        Some (nu, args, body, result, rs) ->
-      #|raw_args| = #|args| ×
-      recursive_fields_have_arity kn nup defs nfixed (List.rev (combine raw_args args)) ×
-      forall ctx b t,
-        insert_induction_hypotheses kn nup defs nfixed s nu raw_args args body result = Some (ctx, b, t) ->
-        let depth := #|ctx| in
-        let rargs := mapi (fun i (d : def sort term) => (depth + (#|defs| - S i), d.(rarg))) defs in
-        ((0 < nfixed + k) +
-         RecursiveCallScope.recursive_calls_exposed ctx #|defs| rargs 0 b [])%type) ->
-  compute_method_of_one_branch kn u nup mib (lift_mfixpoint n k defs) nfixed s
-    (map (lift n (nfixed + k)) uniform) (map_def (lift n k) id source)
-    component constructor ctor
-    (map_branch_k (lift n) id (S source.(rarg) + #|defs| + k) br) =
-  option_map (lift n (nfixed + k))
-    (compute_method_of_one_branch kn u nup mib defs nfixed s uniform
-       source component constructor ctor br).
-Proof.
-  unfold compute_method_of_one_branch.
-  destruct (get_params_sep nup mib u) as [unif nonunif] eqn:params.
-  destruct (get_args u ctor) as [raw_args raw_indices] eqn:fields.
-  intros hunif hnonunif hargs hparams hindices arity br_size nonempty scoped.
-  set (depth := #|ctor.(cstr_args)| + (S source.(rarg) - nfixed)) in *.
-  set (exchanged := exchange_fixed_arguments #|defs| nfixed depth br.(bbody)) in *.
-  have fields_length : #|raw_args| = #|ctor.(cstr_args)|.
-  { unfold get_args in fields. injection fields as <- _. apply length_map. }
-  cbn [map_branch_k map_def map_def_su bbody rarg].
-  have defs_length : #|lift_mfixpoint n k defs| = #|defs| by apply length_map.
-  rw defs_length br_size.
-  replace (#|ctor.(cstr_args)| + (S source.(rarg) + #|defs| + k))
-    with (depth + #|defs| + nfixed + k) by (unfold depth; lia).
+  intros nonempty closed_ctx closed_result closed_args field_bounds arity.
+  intros ctx depth specialize replacements body rargs scoped.
+  unfold encode_method. destruct source as [original_depth br].
+  cbn [fst snd map_branch bbody] in *.
+  change (#|lift_mfixpoint n k defs|) with (#|map (map_def (lift n k) (lift n (#|defs| + k))) defs|).
+  rw length_map.
   rw exchange_fixed_arguments_lift.
-  fold exchanged.
-  have instantiated_depth : #|ctor.(cstr_args)| + (S source.(rarg) - nfixed) + #|defs| + nfixed + k =
-    #|raw_args| + S source.(rarg) + #|defs| + k by lia.
-  rw instantiated_depth.
-  have specialized := instantiate_indices_struct_lift kn u nup mib defs nfixed
-    uniform source component constructor ctor exchanged n k.
-  rw params fields in specialized.
-  rw (specialized hunif hnonunif hargs hparams hindices arity).
-  destruct (instantiate_indices_struct kn u nup mib defs nfixed uniform source component constructor ctor exchanged)
-    as [[[[[nu args] body] result] rs]|] eqn:instantiated; cbn [obind option_map]; [|reflexivity].
-  destruct (scoped _ _ _ _ _ eq_refl) as [args_length [field_arities scope]].
-  have inserted := insert_induction_hypotheses_lift kn nup defs nfixed s #|defs|
-    nu raw_args args body result n k args_length field_arities.
-  replace (#|args| + #|nu| + #|defs| + nfixed + k)
-    with (#|nu| + #|args| + #|defs| + nfixed + k) by lia.
-  rw inserted.
-  destruct (insert_induction_hypotheses kn nup defs nfixed s nu raw_args args body result)
-    as [[[ctx b] t]|] eqn:ihs; cbn [obind option_map]; [|reflexivity].
-  have body_scope : 0 < nfixed + k \/
-    PCUICFixPremGuard.annotation_free_vars true
-      (fun i => (i <? #|ctx|) || (#|ctx| + #|defs| <=? i))
-      (substitute_reccall
-        (mapi (fun i (d : def sort term) => (#|ctx| + (#|defs| - S i), d.(rarg))) defs)
-        (lift_context #|defs| 0 ctx) 0 b []).
-  { destruct (scope _ _ _ eq_refl) as [positive|calls]; [now left|right].
-    exact (RecursiveCallScope.substitute_reccall_avoids_block _ _ _ _ _ []
-      eq_refl calls). }
-  have result_scope : PCUICFixPremGuard.annotation_free_vars true
-    (fun i => (i <? #|ctx|) || (#|ctx| + #|defs| <=? i)) t.
-  { destruct (instantiated_method_result _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ instantiated)
-      as [residual result_eq].
-    rw result_eq in ihs.
-    eapply inserted_result_scope; eassumption. }
-  rw lift_context_length.
-  have rargs :
-    mapi (fun i (d : def sort term) => (#|ctx| + (#|defs| - S i), d.(rarg)))
-      (lift_mfixpoint n k defs) =
-    mapi (fun i (d : def sort term) => (#|ctx| + (#|defs| - S i), d.(rarg))) defs.
-  { unfold lift_mfixpoint. now rw mapi_map. }
-  rw rargs.
-  replace (#|ctx| + #|defs| + nfixed + k) with (#|ctx| + #|defs| + (nfixed + k)) by lia.
-  now rw (close_method_lift n (nfixed + k) defs ctx b t rs nonempty body_scope result_scope).
+  pose cutoff := nfixed + k.
+  have ctx_lift : subst_context (map (lift n cutoff) values) 0 (method_inputs method) =
+      lift_context n cutoff ctx
+    by apply lift_subst_context_closed.
+  rw ctx_lift lift_context_length.
+  have depth_eq : depth = #|method_inputs method| by unfold depth, ctx; apply subst_context_length.
+  have lift_result := lift_subst_under_closed n cutoff depth values (method_result method).
+  rw depth_eq in lift_result. rw -depth_eq in lift_result.
+  rw (lift_result ltac:(now rw depth_eq)).
+  have lift_args : map (subst (map (lift n cutoff) values) depth) (method_motive_arguments method) =
+    map (lift n (depth + cutoff)) (map specialize (method_motive_arguments method)).
+  { rw map_map. apply map_ext_in. intros arg member.
+    apply lift_subst_under_closed. rw depth_eq.
+    exact (proj1 (forallb_forall _ _) closed_args _ member). }
+  have fields : map (lift n (depth + cutoff)) (map tRel (method_field_positions method)) =
+    map tRel (method_field_positions method).
+  { rw map_map. apply map_ext_in. intros position member. cbn [lift].
+    have lt := proj1 (Forall_forall _ _) field_bounds position member.
+    destruct (Nat.leb_spec (depth + cutoff) position); [lia|reflexivity]. }
+  have replacement_len : #|replacements| = original_depth.
+  { unfold replacements. now rw length_app !length_map List.length_rev length_map. }
+  have lift_replacements : map tRel (method_field_positions method) ++
+    List.rev (map (subst (map (lift n cutoff) values) depth) (method_motive_arguments method)) =
+    map (lift n (depth + cutoff)) replacements.
+  { unfold replacements. now rw lift_args map_app fields map_rev. }
+  rw lift_replacements.
+  have rename_body := instantiate_branch_binders_lift n cutoff depth #|defs| replacements
+    (exchange_fixed_arguments #|defs| nfixed original_depth br.(bbody)).
+  cbv zeta in rename_body. rw length_map replacement_len in rename_body.
+  fold body in rename_body.
+  replace (original_depth + #|defs| + nfixed + k)
+    with (original_depth + #|defs| + cutoff) by (unfold cutoff; lia).
+  rw rename_body.
+  have args_stable :
+    mapi (fun i (d : def sort term) => (depth + (#|defs| - S i), d.(rarg)))
+      (lift_mfixpoint n k defs) = rargs.
+  { unfold rargs, lift_mfixpoint. now rw mapi_map. }
+  rw args_stable lifted_method_context.
+  have calls := substitute_reccall_lift n (#|defs| + cutoff)
+    (lift_context #|defs| 0 ctx) 0 rargs body [] ltac:(lia).
+  cbn [map Nat.add] in calls. rw lift_context_length Nat.add_assoc in calls.
+  have bounds := recursive_arguments_bounded defs depth cutoff nonempty.
+  rw (calls bounds).
+  rw lift_it_mkLambda_or_LetIn.
+  destruct scoped as [positive|scoped].
+  - now rw (strengthen_lift_positive n cutoff depth #|defs|).
+  - now rw (strengthen_lift n cutoff depth #|defs|).
 Qed.
 
 Local Lemma map2i_translate_right {A B C D E}
@@ -10513,98 +9192,9 @@ Proof.
   exact (pointwise (S j) _ _ at_ctor at_br).
 Qed.
 
-Local Lemma compute_methods_of_body_lift kn u nup mib defs nfixed s uniform
-    component idecl source n k :
-  let cutoff := S source.(rarg) + #|defs| + k in
-  let lift_branch := map_branch_k (lift n) id cutoff in
-  let new_source := map_def (lift n k) (lift n (#|defs| + k)) source in
-  let new_uniform := map (lift n (nfixed + k)) uniform in
-  (forall ci p branches lifts constructor ctor br,
-     decompose_entry (S source.(rarg)) source.(dbody) = Some (tCase ci p (tRel 0) branches, lifts) ->
-     nth_error idecl.(ind_ctors) constructor = Some ctor ->
-     nth_error branches constructor = Some br ->
-     compute_method_of_one_branch kn u nup mib (lift_mfixpoint n k defs) nfixed s new_uniform
-       new_source component constructor ctor
-       (lift_branch (map_branch (apply_entry_lifts #|br.(bcontext)| lifts) id br)) =
-     option_map (lift n (nfixed + k))
-       (compute_method_of_one_branch kn u nup mib defs nfixed s uniform
-          source component constructor ctor
-          (map_branch (apply_entry_lifts #|br.(bcontext)| lifts) id br))) ->
-  compute_methods_of_body kn u nup mib (lift_mfixpoint n k defs) nfixed s new_uniform
-    component idecl new_source =
-  option_map (map (lift n (nfixed + k)))
-    (compute_methods_of_body kn u nup mib defs nfixed s uniform component idecl source).
-Proof.
-  intros cutoff lift_branch new_source new_uniform points.
-  unfold compute_methods_of_body. subst new_source. cbn [map_def map_def_su dbody rarg].
-  rw decompose_entry_lift.
-  destruct (decompose_entry _ _) as [[core lifts]|] eqn:strip;
-    cbn [obind option_map]; [|reflexivity].
-  fold cutoff. destruct core; cbn [lift]; try reflexivity.
-  destruct core; cbn [lift]; try reflexivity.
-  destruct n0 as [|j].
-  - cbn [Nat.leb]. unfold map_branches_k. fold new_uniform.
-    rw (Nat.add_assoc (S source.(rarg)) #|defs| k). fold lift_branch.
-    have adjusted : forall i ctor br,
-      nth_error idecl.(ind_ctors) i = Some ctor -> nth_error brs i = Some br ->
-      compute_method_of_one_branch kn u nup mib (lift_mfixpoint n k defs) nfixed s new_uniform
-        (map_def (lift n k) (lift n (#|defs| + k)) source) component i ctor
-        (map_branch (apply_entry_lifts #|br.(bcontext)|
-          (map (fun '(arity, target) => (lift n cutoff arity, target)) lifts)) id (lift_branch br)) =
-      option_map (lift n (nfixed + k))
-        (compute_method_of_one_branch kn u nup mib defs nfixed s uniform source component i ctor
-          (map_branch (apply_entry_lifts #|br.(bcontext)| lifts) id br)).
-    { intros i ctor br at_ctor at_br.
-      unfold lift_branch. rewrite map_branch_apply_entry_lifts_lift.
-      exact (points _ _ _ _ _ _ _ eq_refl at_ctor at_br). }
-    unfold map2i.
-    rewrite (map2i_translate_right
-      (fun i ctor br => compute_method_of_one_branch kn u nup mib (lift_mfixpoint n k defs) nfixed s new_uniform
-        (map_def (lift n k) (lift n (#|defs| + k)) source) component i ctor
-        (map_branch (apply_entry_lifts #|br.(bcontext)|
-          (map (fun '(arity,target) => (lift n cutoff arity,target)) lifts)) id br))
-      (fun i ctor br => compute_method_of_one_branch kn u nup mib defs nfixed s uniform source component i ctor
-        (map_branch (apply_entry_lifts #|br.(bcontext)| lifts) id br))
-      lift_branch (option_map (lift n (nfixed+k))) (ind_ctors idecl) brs 0 adjusted).
-    have zero_cmp : (S source.(rarg) + #|defs| + k <=? 0) = false
-      by (apply Nat.leb_gt; lia).
-    rw zero_cmp. apply map_option_out_map_option_map.
-  - destruct (S (rarg source) + (#|defs| + k) <=? S j); [now rw Nat.add_succ_r|reflexivity].
-Qed.
-
-Local Lemma all_methods_lift kn u mib defs nfixed uniform s n k :
-  (forall component idecl source ci p branches lifts constructor ctor br,
-     nth_error mib.(ind_bodies) component = Some idecl ->
-     nth_error defs component = Some source ->
-     decompose_entry (S source.(rarg)) source.(dbody) = Some (tCase ci p (tRel 0) branches, lifts) ->
-     nth_error idecl.(ind_ctors) constructor = Some ctor ->
-     nth_error branches constructor = Some br ->
-     compute_method_of_one_branch kn u #|uniform| mib (lift_mfixpoint n k defs) nfixed s
-       (map (lift n (nfixed + k)) uniform)
-       (map_def (lift n k) (lift n (#|defs| + k)) source)
-       component constructor ctor
-       (map_branch_k (lift n) id (S source.(rarg) + #|defs| + k)
-          (map_branch (apply_entry_lifts #|br.(bcontext)| lifts) id br)) =
-     option_map (lift n (nfixed + k))
-       (compute_method_of_one_branch kn u #|uniform| mib defs nfixed s uniform
-          source component constructor ctor
-          (map_branch (apply_entry_lifts #|br.(bcontext)| lifts) id br))) ->
-  map2i (compute_methods_of_body kn u #|uniform| mib (lift_mfixpoint n k defs) nfixed s
-    (map (lift n (nfixed + k)) uniform)) mib.(ind_bodies) (lift_mfixpoint n k defs) =
-  map (option_map (map (lift n (nfixed + k))))
-    (map2i (compute_methods_of_body kn u #|uniform| mib defs nfixed s uniform) mib.(ind_bodies) defs).
-Proof.
-  intro branches. unfold map2i. unfold lift_mfixpoint at 2.
-  apply map2i_translate_right.
-  intros component idecl source body_at source_at. cbn [Nat.add].
-  apply compute_methods_of_body_lift.
-  intros ci p brs lifts constructor ctor br stripped ctor_at br_at.
-  exact (branches _ _ _ _ _ _ _ _ _ _ body_at source_at stripped ctor_at br_at).
-Qed.
-
 Import PCUICFixPremGuard.
 
-Local Lemma recovered_guarded_layout Σ Σ' Γ source source_tail target target_tail
+Lemma recovered_guarded_layout Σ Σ' Γ source source_tail target target_tail
     kn mib u fixed uniform s :
   translated_declarations (translate_fixpoints encode_fix) Σ Σ' ->
   check_fix Σ Γ (source :: source_tail) ->
@@ -10643,7 +9233,7 @@ Proof.
   - rw length_map length_firstn. now apply Nat.min_l.
 Qed.
 
-Local Lemma guarded_target_arities Σ Σ' defs defs' kn mib mib' u prefix :
+Lemma guarded_target_arities Σ Σ' defs defs' kn mib mib' u prefix :
   recover_fixpoint_block Σ (map skeleton_def defs) = Some (kn, mib, u, prefix) ->
   check_annotated_block Σ defs ->
   translate_mfixpoint (translate_fixpoints encode_fix Σ') defs = Some defs' ->
@@ -10704,392 +9294,6 @@ Proof.
   - destruct (f input) as [output|] eqn:computed; [|discriminate].
     destruct (map_option_out (map f inputs)) as [tail|] eqn:outputs_at; [|discriminate].
     intros [= <-]. constructor; [now apply step|now apply ih].
-Qed.
-
-Local Lemma raw_fields_encode_fix_result {cf : checker_flags} {gc : GuardChecker}
-    {pc : PositivityCriterion} (Σ : global_env_ext) (wfΣ : @wf pc cf gc Σ.1)
-    r field defs focus compiled :
-  ambient_block_fields r field defs ->
-  (forall kn mib u fixed uniform s,
-    recover_encoding_inputs Σ.1 defs = Some (kn,mib,u,fixed,uniform,s) ->
-    All (fun d => #|fixed| <= S d.(rarg)) defs ×
-    All (fun t => recursive_calls_use_fields (under_call_binders #|fixed| None r)
-      (under_call_binders #|fixed| false field) t []) uniform ×
-    forall methods,
-      map_option_out (map2i (compute_methods_of_body kn u #|uniform| mib defs
-        #|fixed| s uniform) mib.(ind_bodies) defs) = Some methods ->
-      All (fun t => recursive_calls_use_fields (under_call_binders #|fixed| None r)
-        (under_call_binders #|fixed| false field) t []) (List.concat methods)) ->
-  encode_fix Σ defs focus = Some compiled ->
-  recursive_calls_use_fields r field compiled [].
-Proof.
-  intros scoped layout. unfold encode_fix.
-  destruct (PCUICFixPremGuard.check_common_result_sort defs); [|discriminate].
-  destruct (recover_encoding_inputs Σ.1 defs) as [[[[[[kn mib] u] fixed] uniform] s]|]
-    eqn:recovered; cbn [bind]; [|discriminate].
-  destruct (layout _ _ _ _ _ _ eq_refl) as [arities [uniform_scope method_scope]].
-  destruct (map_option_out (map (compute_motive_of_type #|fixed|) defs)) as [motives|]
-    eqn:made_motives; cbn [bind]; [|discriminate].
-  destruct (map_option_out (map2i (compute_methods_of_body kn u #|uniform| mib defs
-    #|fixed| s uniform) mib.(ind_bodies) defs)) as [methods|]
-    eqn:made_methods; cbn [bind]; [|discriminate].
-  destruct (get_eliminator mib (mkInd kn focus) u s) as [[eliminator_type eliminator]|]
-    eqn:generated; cbn [bind]; [|discriminate].
-  destruct (apply_arguments_from_type eliminator_type eliminator []
-    (uniform ++ motives ++ List.concat methods)) as [applied|] eqn:application;
-    cbn [bind]; [|discriminate].
-  destruct (nth_error defs focus) as [source|] eqn:source_at; cbn [bind]; [|discriminate].
-  destruct (strip_prods_s #|fixed| source.(dtype) source.(dsort)) as [[[ctx result] result_sort]|]
-    eqn:stripped; cbn [bind]; [|discriminate].
-  intros [= <-].
-  have bodies := list_scope_All _ _ scoped.
-  have motive_scope : All (fun t => recursive_calls_use_fields (under_call_binders #|fixed| None r)
-      (under_call_binders #|fixed| false field) t []) motives.
-  { eapply all_option_outputs_fields; [|exact made_motives].
-    eapply All_impl; [eapply All_prod; [exact arities|exact bodies]|].
-    intros [na ty body rarg sort] [arity [raw_ty raw_body]] m computed.
-    exact (recursive_calls_motive r field #|fixed| _ _ arity raw_ty computed). }
-  have declared := recovered_inductive_declared _ _ _ _ _ _ _ _ recovered.
-  destruct (EliminatorClosure.get_eliminator_closed Σ mib (mkInd kn focus) u s eliminator_type
-    eliminator wfΣ declared generated) as [type_closed term_closed].
-  have raw_type : recursive_calls_use_fields r field source.(dtype) [].
-  { destruct source. exact (fst (nth_error_all source_at bodies)). }
-  destruct (recursive_calls_strip_prods_s _ _ _ _ _ _ _ _ raw_type stripped)
-    as [count [fixed_scope result_scope]].
-  apply abstract_recursive_calls; [exact fixed_scope|now rewrite count|].
-  rewrite count.
-  set (keys := under_call_binders #|fixed| None r).
-  set (fields := under_call_binders #|fixed| false field).
-  eapply (recursive_calls_apply_arguments keys fields eliminator_type eliminator []);
-    [apply fields_at_zero; now apply closed_term_uses_no_fields|now apply closed_term_uses_no_fields|
-      constructor| |exact application].
-  apply All_app_inv; [exact uniform_scope|].
-  apply All_app_inv; [exact motive_scope|now apply method_scope].
-Qed.
-
-Lemma recursive_context_append r field outer inner :
-  recursive_context_fields r field outer ->
-  recursive_context_fields (under_call_binders #|outer| None r)
-    (under_call_binders #|outer| false field) inner ->
-  recursive_context_fields r field (inner ++ outer).
-Proof.
-  induction inner as [|[name [value|] ty sort] ctx ih]; cbn [recursive_context_fields].
-  - now intros H _.
-  - intros outer_scope [[ty_scope value_scope] ctx_scope]. split; [|now apply ih].
-    unfold recursive_declaration_fields. cbn [decl_type decl_body]. rw length_app.
-    split.
-    + eapply recursive_calls_map_ext; [ | | exact ty_scope]; apply recursive_call_binders_add.
-    + eapply recursive_calls_map_ext; [ | | exact value_scope]; apply recursive_call_binders_add.
-  - intros outer_scope [[ty_scope _] ctx_scope]. split; [|now apply ih].
-    unfold recursive_declaration_fields. cbn [decl_type decl_body]. rw length_app.
-    split; [|exact tt].
-    eapply recursive_calls_map_ext; [ | | exact ty_scope]; apply recursive_call_binders_add.
-Qed.
-
-Lemma recursive_calls_decompose_prod r field ty s ctx body sort :
-  recursive_calls_use_fields r field ty [] ->
-  decompose_prod_decls ty s = (ctx,body,sort) ->
-  recursive_context_fields r field ctx ×
-  recursive_calls_use_fields (under_call_binders #|ctx| None r)
-    (under_call_binders #|ctx| false field) body [].
-Proof.
-  induction ty in r, field, s, ctx, body, sort |- *; intros cert decomposed;
-    cbn [decompose_prod_decls] in decomposed;
-    try solve [injection decomposed as <- <- <-; split; [exact tt|];
-      exact (recursive_calls_map_ext r _ field _ _ []
-        (fun i => eq_sym (recursive_call_binders_zero None r i))
-        (fun i => eq_sym (recursive_call_binders_zero false field i)) cert)];
-    try solve [eapply IHty; eassumption].
-  - cbn [recursive_calls_use_fields] in cert. destruct cert as [domain codomain].
-    destruct (decompose_prod_decls ty2 sB) as [[inner result] final_sort] eqn:next.
-    injection decomposed as <- <- <-.
-    destruct (IHty2 _ _ _ _ _ _ codomain next) as [locals residual].
-    split.
-    + apply recursive_context_append with (outer := [vass na sA ty1]); [|exact locals].
-      cbn [recursive_context_fields recursive_declaration_fields decl_type decl_body].
-      split; [|exact tt]. split; [|exact tt].
-      eapply recursive_calls_map_ext; [ | | exact domain]; intro i; symmetry; apply recursive_call_binders_zero.
-    + rw length_app. cbn [length].
-      eapply recursive_calls_map_ext; [ | | exact residual]; apply recursive_call_binders_add.
-  - cbn [recursive_calls_use_fields] in cert.
-    destruct cert as [value [domain [codomain _]]].
-    destruct (decompose_prod_decls ty3 s) as [[inner result] final_sort] eqn:next.
-    injection decomposed as <- <- <-.
-    destruct (IHty3 _ _ _ _ _ _ codomain next) as [locals residual].
-    split.
-    + apply recursive_context_append with (outer := [vdef na sB ty1 ty2]); [|exact locals].
-      cbn [recursive_context_fields recursive_declaration_fields decl_type decl_body].
-      split; [|exact tt]. split.
-      * eapply recursive_calls_map_ext; [ | |exact domain]; intro i; symmetry; apply recursive_call_binders_zero.
-      * eapply recursive_calls_map_ext; [ | |exact value]; intro i; symmetry; apply recursive_call_binders_zero.
-    + rw length_app. cbn [length].
-      eapply recursive_calls_map_ext; [ | | exact residual]; apply recursive_call_binders_add.
-Qed.
-
-Lemma recursive_calls_close_products r field ctx s body :
-  recursive_context_fields r field ctx ->
-  recursive_calls_use_fields (under_call_binders #|ctx| None r)
-    (under_call_binders #|ctx| false field) body [] ->
-  recursive_calls_use_fields r field (close_prods ctx s body).1 [].
-Proof.
-  induction ctx as [|[name [value|] ty sort] ctx ih] in s, body |- *.
-  - intros _ body_scope. cbn [close_prods].
-    eapply recursive_calls_map_ext; [apply recursive_call_binders_zero|apply recursive_call_binders_zero|exact body_scope].
-  - intros [[ht hv] ctx_scope] body_scope.
-    unfold close_prods in *. cbn [fst]. rw PCUICUnivSubst.it_mkProd_or_LetIn_cons.
-    apply ih; [exact ctx_scope|].
-    cbn [mkProd_or_LetIn recursive_calls_use_fields decl_type decl_body decl_name decl_sort].
-    repeat split; try eassumption;
-      eapply recursive_calls_map_ext; [ | | exact body_scope];
-      intro i; symmetry; apply (recursive_call_binders_add 1).
-  - intros [[ht _] ctx_scope] body_scope.
-    unfold close_prods in *. cbn [fst]. rw PCUICUnivSubst.it_mkProd_or_LetIn_cons.
-    apply ih; [exact ctx_scope|].
-    cbn [mkProd_or_LetIn recursive_calls_use_fields decl_type decl_body decl_name decl_sort].
-    split; [exact ht|].
-    eapply recursive_calls_map_ext; [ | | exact body_scope];
-      intro i; symmetry; apply (recursive_call_binders_add 1).
-Qed.
-
-Lemma context_arguments_exposed r field ctx offset cutoff :
-  offset + #|ctx| <= cutoff ->
-  All (fun t => recursive_calls_use_fields (under_call_binders cutoff None r)
-    (under_call_binders cutoff false field) t []) (context_arguments ctx offset).
-Proof.
-  induction ctx as [|[name [value|] ty s] ctx ih] in offset |- *; intros bounds.
-  - constructor.
-  - unfold context_arguments in *. rw to_extended_list_k_cons. cbn [decl_body].
-    apply ih. cbn [length] in bounds. lia.
-  - unfold context_arguments in *. rw to_extended_list_k_cons. cbn [decl_body].
-    apply All_app_inv.
-    + apply ih. cbn [length] in bounds. lia.
-    + constructor; [|constructor]. cbn [recursive_calls_use_fields].
-      unfold under_call_binders. cbn [length] in bounds.
-      now rw (proj2 (Nat.ltb_lt offset cutoff) ltac:(lia)).
-Qed.
-
-Lemma recursive_calls_view_ind_args r field term ind u args spine :
-  PCUICFixPremGuard.view_appplied_tInd term = Some (ind,u,args) ->
-  recursive_calls_use_fields r field term spine ->
-  All (fun t => recursive_calls_use_fields r field t []) args.
-Proof.
-  induction term in spine, args |- *; cbn [PCUICFixPremGuard.view_appplied_tInd recursive_calls_use_fields];
-    try discriminate.
-  - destruct (PCUICFixPremGuard.view_appplied_tInd term3) as [[[i u'] arguments]|] eqn:head;
-      cbn [bind]; [|discriminate].
-    intros [= <- <- <-] [_ [_ [arg fn]]].
-    apply All_app_inv; [exact (IHterm3 arguments _ eq_refl fn)|].
-    now constructor.
-  - intros [= <- <- <-]. apply list_scope_All.
-Qed.
-
-Lemma compute_recursive_hypothesis_preserves_fields r field kn nup defs nfixed
-    depth original decl hyp hyp_sort :
-  All (fun d => recursive_calls_use_fields r field d.(dtype) []) defs ->
-  recursive_calls_use_fields
-    (under_call_binders (depth+nfixed) None r)
-    (under_call_binders (depth+nfixed) false field) decl.(decl_type) [] ->
-  recursive_hypothesis_arity kn nup defs nfixed original decl ->
-  compute_recursive_hypothesis kn nup defs nfixed (S depth) original decl =
-    Some (Some (hyp,hyp_sort)) ->
-  recursive_calls_use_fields
-    (under_call_binders (S depth+nfixed) None r)
-    (under_call_binders (S depth+nfixed) false field) hyp [].
-Proof.
-  intros defs_cert decl_cert arity. unfold compute_recursive_hypothesis.
-  destruct original as [na [value|] ty s]; [discriminate|].
-  destruct decl as [na' body ty' s'].
-  cbn [decl_body decl_type decl_sort] in *.
-  destruct (decompose_prod_decls ty s) as [[locals0 head0] head_sort0] eqn:original_view.
-  destruct (PCUICFixPremGuard.view_appplied_tInd head0)
-    as [[[ind instance] params]|] eqn:original_head; [|discriminate].
-  destruct (ind.(inductive_mind) == kn) eqn:recursive; [|discriminate].
-  destruct (decompose_prod_decls (lift0 1 ty') s') as [[locals head] rs] eqn:view.
-  destruct (PCUICFixPremGuard.view_appplied_tInd head)
-    as [[[ind' instance'] args]|] eqn:head_view; cbn [obind]; [|discriminate].
-  destruct (nth_error defs ind.(inductive_ind)) as [source|] eqn:selected;
-    cbn [obind]; [|discriminate].
-  destruct (apply_arguments_from_type (lift0 (S #|locals|) ty')
-    (tRel #|locals|) [] (context_arguments locals 0)) as [arg|] eqn:application;
-    cbn [obind]; [|discriminate].
-  destruct (instantiate_result nfixed source (#|locals| + S depth)
-    (skipn nup args ++ [arg])) as [[result result_sort]|] eqn:instantiated;
-    cbn [obind]; [|discriminate].
-  intro built. inversion built; subst hyp hyp_sort.
-  have nargs : nfixed + #|skipn nup args ++ [arg]| = S source.(rarg).
-  { rw length_app. cbn [length].
-    apply eqb_eq in recursive.
-    unfold recursive_hypothesis_arity in arity. cbn [decl_type decl_sort] in arity.
-    rw original_view in arity.
-    have enough := arity ind instance params locals head rs ind' instance' args source
-      eq_refl original_head recursive view head_view selected.
-    lia. }
-  have raised := recursive_calls_below_weakening _ _ _ 1 decl_cert.
-  have raised_one :
-    recursive_calls_use_fields (under_call_binders (S depth+nfixed) None r)
-      (under_call_binders (S depth+nfixed) false field) (lift0 1 ty') [].
-  { eapply recursive_calls_map_ext; [ | | exact raised];
-      apply (recursive_call_binders_add 1). }
-  destruct (recursive_calls_decompose_prod _ _ _ _ _ _ _
-    raised_one view) as [locals_cert head_cert].
-  have actuals := recursive_calls_view_ind_args _ _ _ _ _ _ [] head_view head_cert.
-  have argument :
-    recursive_calls_use_fields (under_call_binders (#|locals| + S depth + nfixed) None r)
-      (under_call_binders (#|locals| + S depth + nfixed) false field) arg [].
-  { eapply recursive_calls_apply_arguments with (values := []);
-      try exact application.
-    - cbn [length]. eapply recursive_calls_map_ext; [ | |].
-      + intro i. symmetry. apply recursive_call_binders_zero.
-      + intro i. symmetry. apply recursive_call_binders_zero.
-      + have shifted := recursive_calls_below_weakening _ _ _ (S #|locals|) decl_cert.
-        eapply recursive_calls_map_ext; [ | |exact shifted]; intro i;
-          rw recursive_call_binders_add; f_equal; lia.
-    - cbn [recursive_calls_use_fields]. unfold under_call_binders.
-      now rw (proj2 (Nat.ltb_lt #|locals| (#|locals| + S depth + nfixed)) ltac:(lia)).
-    - constructor.
-    - apply context_arguments_exposed. lia. }
-  apply recursive_calls_close_products; [exact locals_cert|].
-  eapply recursive_calls_map_ext; [intro i; symmetry; apply recursive_call_binders_add|
-    intro i; symmetry; apply recursive_call_binders_add|].
-  replace (#|locals| + (S depth+nfixed)) with ((#|locals|+S depth)+nfixed) by lia.
-  eapply instantiate_result_preserves_fields; try exact instantiated; try lia.
-  - exact (nth_error_all selected defs_cert).
-  - apply All_app_inv; [|now constructor].
-    apply All_skipn.
-    eapply All_impl; [exact actuals|].
-    intros t t_cert. eapply recursive_calls_map_ext; [ | | exact t_cert];
-      intro i; rw recursive_call_binders_add; f_equal; lia.
-Qed.
-
-Fixpoint recursive_field_declarations r field depth
-    (args : list (context_decl * context_decl)) : Type :=
-  match args with
-  | [] => unit
-  | (_, arg) :: rest =>
-    recursive_declaration_fields (under_call_binders depth None r)
-      (under_call_binders depth false field) arg ×
-    recursive_field_declarations r field (S depth) rest
-  end.
-
-Lemma relocate_field_preserves_calls r field refs base depth t :
-  base <= depth ->
-  Forall (fun index => index < depth) refs ->
-  recursive_calls_use_fields (under_call_binders (base + #|refs|) None r)
-    (under_call_binders (base + #|refs|) false field) t [] ->
-  recursive_calls_use_fields (under_call_binders depth None r)
-    (under_call_binders depth false field) (relocate_fields refs (depth - base) t) [].
-Proof.
-  intros bound refs_bound scope. unfold relocate_fields.
-  apply recursive_calls_subst_values_zero.
-  - apply All_map. eapply Forall_All; [|exact refs_bound].
-    intros i lt. cbn [recursive_calls_use_fields].
-    unfold under_call_binders. now rw (proj2 (Nat.ltb_lt i depth) lt).
-  - rw length_map.
-    have adjusted : recursive_calls_use_fields
-      (under_call_binders #|refs| None (under_call_binders base None r))
-      (under_call_binders #|refs| false (under_call_binders base false field)) t [].
-    { eapply recursive_calls_map_ext; [ | | exact scope]; intro i;
-        rw recursive_call_binders_add; f_equal; lia. }
-    have raised := recursive_calls_lift_prefix _ _ #|refs| (depth-base) t adjusted.
-    eapply recursive_calls_map_ext; [ | | exact raised]; intro i;
-      rw !recursive_call_binders_add; f_equal; lia.
-Qed.
-
-Lemma recursive_context_interleave r field kn nup defs nfixed output_sort
-    base args ctx refs result positions :
-  base <= #|ctx| ->
-  Forall (fun index => index < #|ctx|) refs ->
-  All (fun d => recursive_calls_use_fields r field d.(dtype) []) defs ->
-  recursive_fields_have_arity kn nup defs nfixed args ->
-  recursive_field_declarations (under_call_binders nfixed None r)
-    (under_call_binders nfixed false field) (base + #|refs|) args ->
-  recursive_context_fields (under_call_binders nfixed None r)
-    (under_call_binders nfixed false field) ctx ->
-  compute_method_context kn nup defs nfixed output_sort base args ctx refs =
-    Some (result, positions) ->
-  recursive_context_fields (under_call_binders nfixed None r)
-    (under_call_binders nfixed false field) result.
-Proof.
-  intros base_bound refs_bound defs_cert.
-  unfold compute_method_context.
-  induction args as [|[original arg] args ih] in ctx, refs, base_bound, refs_bound |- *;
-    intros arities fields ctx_scope computed;
-    cbn [interleave_induction_hypotheses] in computed.
-  - now injection computed as <- <-.
-  - pose proof (head_arity := Forall_inv arities).
-    pose proof (tail_arity := Forall_inv_tail arities).
-    cbn [recursive_field_declarations] in fields.
-    destruct fields as [field_cert rest].
-    set relocated := map_decl (relocate_fields refs (#|ctx| - base)) arg in computed.
-    have relocated_cert : recursive_declaration_fields
-      (under_call_binders #|ctx| None (under_call_binders nfixed None r))
-      (under_call_binders #|ctx| false (under_call_binders nfixed false field)) relocated.
-    { destruct arg as [na [value|] ty s]; cbn [relocated recursive_declaration_fields map_decl decl_type decl_body] in *;
-        destruct field_cert as [ty_cert value_cert].
-      - split; now apply relocate_field_preserves_calls.
-      - split; [now apply relocate_field_preserves_calls|exact tt]. }
-    destruct (compute_recursive_hypothesis kn nup defs nfixed (S #|ctx|) original relocated)
-      as [[[hyp hyp_sort]|]|] eqn:built; cbn [obind] in computed; try discriminate.
-    + have h : Forall (fun i => i < S (S #|ctx|)) (map S (0 :: map S refs)).
-      { cbn [map]. constructor; [lia|].
-        apply Forall_map, Forall_map. eapply Forall_impl; [exact refs_bound|].
-        intros i hi. cbn in hi. lia. }
-      have decl_ty : recursive_calls_use_fields
-        (under_call_binders (#|ctx|+nfixed) None r)
-        (under_call_binders (#|ctx|+nfixed) false field) relocated.(decl_type) [].
-      { eapply recursive_calls_map_ext; [ | | exact relocated_cert.1]; apply recursive_call_binders_add. }
-      have hyp_scope := compute_recursive_hypothesis_preserves_fields _ _ _ _ _ _ _ _ _ _ _
-        defs_cert decl_ty (head_arity refs (#|ctx| - base)) built.
-      eapply (ih
-        (vass (mkBindAnn nAnon (relevance_of_sort output_sort)) hyp_sort hyp :: relocated :: ctx)
-        (map S (0 :: map S refs))); cbn [length]; try lia; try exact h;
-        try exact tail_arity; try exact computed.
-      * rw !length_map. cbn [length]. rw length_map.
-        now replace (base + S #|refs|) with (S (base + #|refs|)) by lia.
-      * cbn [recursive_context_fields recursive_declaration_fields decl_body decl_type].
-        split; [|exact (relocated_cert, ctx_scope)]. split; [|exact tt].
-        eapply recursive_calls_map_ext; [ | | exact hyp_scope]; intro i; symmetry; apply recursive_call_binders_add.
-    + have h : Forall (fun i => i < S #|ctx|) (0 :: map S refs).
-      { constructor; [lia|]. apply Forall_map.
-        eapply Forall_impl; [exact refs_bound|]. intros i hi. cbn in hi. lia. }
-      eapply (ih (relocated :: ctx) (0 :: map S refs)); cbn [length];
-        try lia; try exact h; try exact tail_arity; try exact computed.
-      * rw length_map. now replace (base + S #|refs|) with (S (base + #|refs|)) by lia.
-      * exact (relocated_cert, ctx_scope).
-Qed.
-
-Lemma recursive_field_declarations_snoc r field base args original arg :
-  recursive_field_declarations r field base args ->
-  recursive_declaration_fields (under_call_binders (base + #|args|) None r)
-    (under_call_binders (base + #|args|) false field) arg ->
-  recursive_field_declarations r field base (args ++ [(original,arg)]).
-Proof.
-  induction args as [|[o a] rest ih] in base |- *; intros cert decl;
-    cbn [recursive_field_declarations].
-  - rw Nat.add_0_r in decl. exact (decl, tt).
-  - destruct cert as [head tail]. split; [exact head|].
-    apply ih; [exact tail|].
-    replace (S base + #|rest|) with (base + S #|rest|) by lia. exact decl.
-Qed.
-
-Lemma recursive_field_declarations_context r field base original args :
-  #|original| = #|args| ->
-  recursive_context_fields (under_call_binders base None r)
-    (under_call_binders base false field) args ->
-  recursive_field_declarations r field base (List.rev (combine original args)).
-Proof.
-  induction args as [|arg args ih] in original |- *; destruct original as [|orig original];
-    cbn [length]; try discriminate.
-  - intros _ _. exact tt.
-  - intros [= lengths] [arg_cert args_cert]. cbn [combine List.rev].
-    apply recursive_field_declarations_snoc; [now apply ih|].
-    rw List.length_rev length_combine lengths Nat.min_id Nat.add_comm.
-    destruct arg as [na [value|] ty s]; cbn [recursive_declaration_fields decl_type decl_body] in *.
-    + destruct arg_cert as [ty_scope value_scope]. split.
-      * eapply recursive_calls_map_ext; [ | | exact ty_scope]; apply recursive_call_binders_add.
-      * eapply recursive_calls_map_ext; [ | | exact value_scope]; apply recursive_call_binders_add.
-    + destruct arg_cert as [ty_scope _]. split; [|exact tt].
-      eapply recursive_calls_map_ext; [ | | exact ty_scope]; apply recursive_call_binders_add.
 Qed.
 
 Lemma recursive_method_replace_and_lower r field defs ctx body result :
@@ -11196,12 +9400,12 @@ Lemma parameter_substitution_uses_fields r field decls args values result :
   alli (fun i d => closed_decl i d) #|values| decls ->
   All (fun t => recursive_calls_use_fields r field t []) args ->
   All (fun t => recursive_calls_use_fields r field t []) values ->
-  compute_parameter_substitution decls args values = Some result ->
+  make_context_subst decls args values = Some result ->
   All (fun t => recursive_calls_use_fields r field t []) result.
 Proof.
   induction decls as [|[na [value|] ty s] decls ih] in args, values |- *;
-    cbn [compute_parameter_substitution decl_body length alli].
-  - now intros _ _ all_values [= <-].
+    cbn [make_context_subst decl_body length alli].
+  - destruct args; [now intros _ _ all_values [= <-]|discriminate].
   - move/andP=> [/andP [value_closed _] closed_decls] all_args all_values computed.
     eapply (ih args (subst0 values value :: values)); [exact closed_decls|exact all_args| |exact computed].
     constructor; [|exact all_values]. apply recursive_calls_subst_values_zero; [exact all_values|].
@@ -11227,7 +9431,7 @@ Qed.
 Lemma closed_parameter_substitution_uses_fields r field ctx args result :
   closedn_ctx 0 ctx ->
   All (fun t => recursive_calls_use_fields r field t []) args ->
-  compute_parameter_substitution (List.rev ctx) args [] = Some result ->
+  make_context_subst (List.rev ctx) args [] = Some result ->
   All (fun t => recursive_calls_use_fields r field t []) result.
 Proof.
   intros closed args_scope computed.
@@ -11297,307 +9501,206 @@ Proof.
   all: intro i; unfold under_call_binders; destruct (i <? #|tail|); auto.
 Qed.
 
-(** Scope of the constructor telescope and all values substituted into the
-    method. The ambient maps are already shifted under the fixed prefix. *)
-Lemma constructor_prefix_uses_fields r field ind constructor u
-    unif nonunif raw_args raw_indices params uniform uniform_values parameter_values :
-  closedn_ctx 0 unif ->
-  closedn_ctx #|unif| nonunif ->
-  closedn_ctx (#|nonunif| + #|unif|) raw_args ->
-  closedn_ctx 0 params ->
-  forallb (closedn (#|raw_args| + #|params|)) raw_indices ->
-  All (fun t => recursive_calls_use_fields r field t []) uniform ->
-  compute_parameter_substitution (List.rev unif) uniform [] = Some uniform_values ->
-  let nu := subst_context uniform_values 0 nonunif in
-  let args := subst_context uniform_values #|nonunif| raw_args in
-  let depth := #|args| + #|nu| in
-  let parameters := map (lift0 depth) uniform ++ context_arguments nu #|args| in
-  compute_parameter_substitution (List.rev params) parameters [] = Some parameter_values ->
-  let field_indices := map (subst (map tRel (seq 0 #|args|) ++ parameter_values) 0) raw_indices in
-  let varying := context_arguments nu #|args| ++ field_indices in
-  let constructed := tConstruct ind constructor u (parameters ++ context_arguments args 0) in
-  let scope := fun t => recursive_calls_use_fields (under_call_binders depth None r)
-    (under_call_binders depth false field) t [] in
-  recursive_context_fields r field nu ×
-  recursive_context_fields (under_call_binders #|nu| None r)
-    (under_call_binders #|nu| false field) args ×
-  All scope (varying ++ [constructed]) ×
-  All scope (map tRel (seq 0 #|args|) ++ constructed :: List.rev varying).
+Definition lift_source n k nfixed nfix (source : encoding_source) : encoding_source :=
+  {| source_motive := lift n (nfixed + k) source.(source_motive);
+     source_branches := map (fun '(depth, br) =>
+       (depth, map_branch (lift n (depth + nfix + nfixed + k)) id br)) source.(source_branches) |}.
+
+Local Lemma prepare_source_lift n k nfixed nfix idecl source :
+  nfixed <= S source.(rarg) ->
+  (let* (ctx, result, s) := read_source_type
+     (map_def (lift n k) (lift n (nfix + k)) source) in
+   prepare_source nfixed idecl (map_def (lift n k) (lift n (nfix + k)) source)
+     (firstn (S source.(rarg) - nfixed) ctx) result s) =
+  option_map (lift_source n k nfixed nfix)
+  (let* (ctx, result, s) := read_source_type source in
+   prepare_source nfixed idecl source (firstn (S source.(rarg) - nfixed) ctx) result s).
 Proof.
-  intros unif_closed nonunif_closed fields_closed params_closed indices_closed uniform_scope
-    uniform_at nu args depth parameters params_at field_indices varying constructed scope.
-  have values_scope := closed_parameter_substitution_uses_fields _ _ _ _ _ unif_closed uniform_scope uniform_at.
-  have values_length : #|uniform_values| = #|unif|.
-  { rw (compute_parameter_substitution_length _ _ _ _ uniform_at) List.length_rev Nat.add_0_r. reflexivity. }
-  have nu_length : #|nu| = #|nonunif| by apply subst_context_length.
-  have args_length : #|args| = #|raw_args| by apply subst_context_length.
-  have nu_scope : recursive_context_fields r field nu.
-  { apply (recursive_context_fields_map_ext (under_call_binders 0 None r) _
-      (under_call_binders 0 false field) _);
-      [apply recursive_call_binders_zero|apply recursive_call_binders_zero|].
-    apply subst_closed_schema_uses_fields; [exact values_scope|].
-    now rw Nat.add_0_l values_length. }
-  have args_scope : recursive_context_fields (under_call_binders #|nu| None r)
-      (under_call_binders #|nu| false field) args.
-  { rw nu_length. apply subst_closed_schema_uses_fields; [exact values_scope|].
-    now rw values_length. }
-  have nonuniform_scope : All scope (context_arguments nu #|args|).
-  { apply context_arguments_use_fields. reflexivity. }
-  have params_scope : All scope parameters.
-  { apply All_app_inv; [|exact nonuniform_scope].
-    apply All_map. eapply All_impl; [exact uniform_scope|].
-    intros t valid. now apply recursive_calls_below_weakening. }
-  have param_values_scope := closed_parameter_substitution_uses_fields _ _ _ _ _
-    params_closed params_scope params_at.
-  have param_values_length : #|parameter_values| = #|params|.
-  { rw (compute_parameter_substitution_length _ _ _ _ params_at) List.length_rev Nat.add_0_r. reflexivity. }
-  have arg_variables : All scope (map tRel (seq 0 #|args|)).
-  { apply All_map. apply In_All. intros index member. apply in_seq in member.
-    apply recursive_calls_of_closedn. cbn [closedn]. apply Nat.ltb_lt. unfold depth. lia. }
-  have original_values_scope : All scope (map tRel (seq 0 #|args|) ++ parameter_values).
-  { now apply All_app_inv. }
-  have index_scope : All scope field_indices.
-  { unfold field_indices. apply All_map, In_All. intros idx member.
-    unfold scope. apply recursive_calls_subst_values_zero; [exact original_values_scope|].
-    apply recursive_calls_of_closedn.
-    rw length_app length_map length_seq param_values_length args_length.
-    now apply (proj1 (forallb_forall _ _) indices_closed). }
-  have varying_scope : All scope varying by now apply All_app_inv.
-  have constructed_scope : scope constructed.
-  { unfold scope, constructed. cbn [recursive_calls_use_fields]. apply list_scope_of_All.
-    apply All_app_inv; [exact params_scope|].
-    apply context_arguments_use_fields. unfold depth. lia. }
-  split; [exact nu_scope|]. split; [exact args_scope|]. split.
-  - apply All_app_inv; [exact varying_scope|now constructor; [|constructor]].
-  - apply All_app_inv; [exact arg_variables|].
-    constructor; [exact constructed_scope|now apply All_rev].
+  intro bound. unfold read_source_type. cbn [map_def map_def_su dtype dsort rarg].
+  rw strip_prods_s_lift.
+  destruct (strip_prods_s _ source.(dtype) source.(dsort)) as [[[ctx result] s]|] eqn:strip;
+    cbn [obind option_map]; [|reflexivity].
+  have ctx_size := strip_prods_s_length _ _ _ _ _ _ strip.
+  rw lift_context_firstn_at ctx_size.
+  replace (S source.(rarg) - (S source.(rarg) - nfixed) + k)
+    with (nfixed + k) by lia.
+  unfold prepare_source. cbn [map_def map_def_su dbody rarg].
+  rw decompose_entry_lift.
+  destruct (decompose_entry _ _) as [[core lifts]|]; cbn [obind option_map]; [|reflexivity].
+  destruct core; cbn [lift]; try reflexivity.
+  destruct core; cbn [lift]; try reflexivity.
+  destruct n0 as [|j].
+  - cbn [Nat.leb]. unfold map_branches_k, lift_source, make_motive.
+    cbn [source_motive source_branches].
+    have zero_cmp : (S source.(rarg) + (nfix + k) <=? 0) = false by apply Nat.leb_gt; lia.
+    rw zero_cmp. cbn [option_map source_motive source_branches].
+    rw lift_it_mkLambda_or_LetIn length_firstn ctx_size.
+    replace (min (S source.(rarg) - nfixed) (S source.(rarg)) + (nfixed + k))
+      with (S source.(rarg) + k) by lia.
+    f_equal. f_equal.
+    rw firstn_map.
+    generalize (firstn #|ind_ctors idecl| brs) as branches.
+    intros branches. induction branches as [|[ctx0 body] branches ih];
+      cbn [map map_branches_k map_branch_k map_branch bcontext bbody]; [reflexivity|].
+    rw ih. f_equal.
+    unfold map_branch, map_branch_k, id. cbn [bcontext bbody].
+    replace (#|ctx0| + (S source.(rarg) - nfixed) + nfix + nfixed + k)
+      with (#|ctx0| + (S source.(rarg) + (nfix + k))) by lia.
+    now rw apply_entry_lifts_lift.
+  - destruct (S (rarg source) + (nfix + k) <=? S j); [now rw Nat.add_succ_r|reflexivity].
 Qed.
 
-Lemma recursive_calls_specialize_method r field kn u nup mib defs nfixed
-    uniform source component constructor ctor bbody nu args body result result_sort :
-  let '(unif, nonunif) := get_params_sep nup mib u in
-  let '(raw_args, raw_indices) := get_args u ctor in
-  closedn_ctx 0 unif ->
-  closedn_ctx #|unif| nonunif ->
-  closedn_ctx (#|nonunif| + #|unif|) raw_args ->
-  closedn_ctx 0 (subst_instance u mib.(ind_params)) ->
-  forallb (closedn (#|raw_args| + #|subst_instance u mib.(ind_params)|)) raw_indices ->
-  nfixed + S (context_assumptions nonunif + #|raw_indices|) = S source.(rarg) ->
-  recursive_calls_use_fields r field source.(dtype) [] ->
-  All (fun t => recursive_calls_use_fields (under_call_binders nfixed None r)
-    (under_call_binders nfixed false field) t []) uniform ->
-  recursive_calls_use_fields
-    (under_call_binders (#|raw_args| + (S source.(rarg)-nfixed) + #|defs|)
-      None (under_call_binders nfixed None r))
-    (under_call_binders (#|raw_args| + (S source.(rarg)-nfixed) + #|defs|)
-      false (under_call_binders nfixed false field)) bbody [] ->
-  instantiate_indices_struct kn u nup mib defs nfixed uniform source component constructor ctor bbody =
-    Some (nu,args,body,result,result_sort) ->
-  recursive_context_fields (under_call_binders nfixed None r)
-    (under_call_binders nfixed false field) nu ×
-  recursive_context_fields (under_call_binders #|nu| None (under_call_binders nfixed None r))
-    (under_call_binders #|nu| false (under_call_binders nfixed false field)) args ×
-  recursive_calls_use_fields
-    (under_call_binders (#|args|+#|nu|+#|defs|) None (under_call_binders nfixed None r))
-    (under_call_binders (#|args|+#|nu|+#|defs|) false (under_call_binders nfixed false field)) body [] ×
-  recursive_calls_use_fields
-    (under_call_binders (#|args|+#|nu|+#|defs|) None (under_call_binders nfixed None r))
-    (under_call_binders (#|args|+#|nu|+#|defs|) false (under_call_binders nfixed false field)) result [].
+Definition lift_method_branch n k nfixed nfix (source : nat * branch term) :=
+  let '(depth, br) := source in
+  (depth, map_branch (lift n (depth + nfix + nfixed + k)) id br).
+
+Lemma encode_methods_lift defs nfixed s base previous methods branches values n k :
+  #|values| = base + previous ->
+  All2i (fun previous method source => forall values, #|values| = base + previous ->
+    encode_method (lift_mfixpoint n k defs) nfixed s method
+      (map (lift n (nfixed + k)) values) (lift_method_branch n k nfixed #|defs| source) =
+    lift n (nfixed + k) (encode_method defs nfixed s method values source)) previous methods branches ->
+  encode_methods (lift_mfixpoint n k defs) nfixed s methods
+    (map (lift_method_branch n k nfixed #|defs|) branches)
+    (map (lift n (nfixed + k)) values) =
+  option_map (map (lift n (nfixed + k))) (encode_methods defs nfixed s methods branches values).
 Proof.
-  unfold instantiate_indices_struct.
-  destruct (get_params_sep nup mib u) as [unif nonunif].
-  destruct (get_args u ctor) as [raw_args raw_indices].
-  intros hunif hnonunif hargs hparams hindices arity source_scope uniform_scope body_scope.
-  destruct (compute_parameter_substitution (List.rev unif) uniform []) as [uniform_values|] eqn:uniform_at;
-    cbn [obind]; [|discriminate].
-  set (nu' := subst_context uniform_values 0 nonunif).
-  set (args' := subst_context uniform_values #|nonunif| raw_args).
-  set (depth := #|args'| + #|nu'|).
-  set (parameters := map (lift0 depth) uniform ++ context_arguments nu' #|args'|).
-  destruct (compute_parameter_substitution (List.rev (subst_instance u mib.(ind_params))) parameters [])
-    as [parameter_values|] eqn:params_at; cbn [obind]; [|discriminate].
-  pose proof (scopes := constructor_prefix_uses_fields
-    (under_call_binders nfixed None r) (under_call_binders nfixed false field)
-    (mkInd kn component) constructor u unif nonunif raw_args raw_indices
-    (subst_instance u mib.(ind_params)) uniform uniform_values parameter_values
-    hunif hnonunif hargs hparams hindices uniform_scope uniform_at params_at).
-  cbn zeta in scopes. fold nu' args' depth parameters in scopes.
-  destruct scopes as [nu_scope [args_scope [varying_scope branch_values_scope]]].
-  set (indices := map (subst (map tRel (seq 0 #|args'|) ++ parameter_values) 0) raw_indices) in *.
-  set (constructed := tConstruct (mkInd kn component) constructor u
-    (parameters ++ context_arguments args' 0)) in *.
-  set (varying := context_arguments nu' #|args'| ++ indices) in *.
-  destruct (instantiate_result nfixed source depth (varying ++ [constructed]))
-    as [[res s]|] eqn:result_at; cbn [obind]; [|discriminate].
-  intros [= <- <- <- <- <-].
-  split; [exact nu_scope|]. split; [exact args_scope|].
-  have raw_args_length : #|args'| = #|raw_args| by apply subst_context_length.
-  have varying_length : #|varying| = context_assumptions nonunif + #|raw_indices|.
-  { unfold varying, indices, nu'. now rw length_app context_arguments_length context_assumptions_subst_context length_map. }
-  have declared_depth : S #|varying| = S source.(rarg) - nfixed by lia.
-  split.
-  - set (values := map tRel (seq 0 #|args'|) ++ constructed :: List.rev varying) in *.
-    set (local := #|args'| + (S source.(rarg)-nfixed)).
-    have values_length : #|values| = local.
-    { unfold values, local. rw length_app length_map length_seq. cbn [length].
-      now rw List.length_rev declared_depth. }
-    eapply recursive_calls_inst_prefix with (cutoff := local+#|defs|) (cutoff' := depth+#|defs|).
-    + intros i local_i. destruct (nth_error values i) as [value|] eqn:value_at.
-      * apply recursive_calls_lift_prefix. exact (nth_error_all value_at branch_values_scope).
-      * apply nth_error_None in value_at. cbn [recursive_calls_use_fields].
-        unfold under_call_binders at 1.
-        rw (proj2 (Nat.ltb_lt (depth + (i-local)) (depth+#|defs|)) ltac:(lia)). exact I.
-    + intro i. rw (proj2 (nth_error_None values (local + #|defs| + i)) ltac:(lia)).
-      f_equal. lia.
-    + unfold local. now rw raw_args_length.
-  - fold depth. apply recursive_calls_lift_prefix.
-    have proof_result := instantiate_result_preserves_fields r field nfixed source depth
-      (varying ++ [constructed]) res s ltac:(lia) ltac:(rw length_app; cbn [length]; lia) source_scope.
-    eapply recursive_calls_map_ext; [intro i; symmetry; apply recursive_call_binders_add |
-      intro i; symmetry; apply recursive_call_binders_add |].
-    eapply proof_result; [ |exact result_at].
-    eapply All_impl; [exact varying_scope|].
-    intros t t_scope. eapply recursive_calls_map_ext; [ | | exact t_scope]; apply recursive_call_binders_add.
+  intros len related.
+  induction related as [j|j method source methods branches next tail ih] in values, len |- *.
+  - reflexivity.
+  - cbn [map encode_methods]. rw (next values len).
+    change (lift n (nfixed + k) (encode_method defs nfixed s method values source) ::
+      map (lift n (nfixed + k)) values) with
+      (map (lift n (nfixed + k)) (encode_method defs nfixed s method values source :: values)).
+    have len' : #|encode_method defs nfixed s method values source :: values| = base + S j by cbn; lia.
+    rw (ih _ len').
+    now destruct (encode_methods defs nfixed s methods branches
+      (encode_method defs nfixed s method values source :: values)).
 Qed.
 
-Local Lemma ambient_insert_induction_hypotheses r field kn nup defs nfixed output_sort
-    nu original_args args body result ctx body' result' :
-  #|original_args| = #|args| ->
-  recursive_fields_have_arity kn nup defs nfixed (List.rev (combine original_args args)) ->
-  All (fun d => recursive_calls_use_fields r field d.(dtype) []) defs ->
-  recursive_context_fields (under_call_binders nfixed None r)
-    (under_call_binders nfixed false field) nu ->
-  recursive_context_fields (under_call_binders #|nu| None (under_call_binders nfixed None r))
-    (under_call_binders #|nu| false (under_call_binders nfixed false field)) args ->
-  let r_fixed := under_call_binders nfixed None r in
-  let fields_fixed := under_call_binders nfixed false field in
-  recursive_calls_use_fields (under_call_binders (#|args|+#|nu|+#|defs|) None r_fixed)
-    (under_call_binders (#|args|+#|nu|+#|defs|) false fields_fixed) body [] ->
-  recursive_calls_use_fields (under_call_binders (#|args|+#|nu|+#|defs|) None r_fixed)
-    (under_call_binders (#|args|+#|nu|+#|defs|) false fields_fixed) result [] ->
-  insert_induction_hypotheses kn nup defs nfixed output_sort nu original_args args body result =
-    Some (ctx,body',result') ->
-  recursive_context_fields r_fixed fields_fixed ctx ×
-  recursive_calls_use_fields (under_call_binders (#|ctx|+#|defs|) None r_fixed)
-    (under_call_binders (#|ctx|+#|defs|) false fields_fixed) body' [] ×
-  recursive_calls_use_fields (under_call_binders (#|ctx|+#|defs|) None r_fixed)
-    (under_call_binders (#|ctx|+#|defs|) false fields_fixed) result' [].
+Lemma make_context_subst_length decls args values result :
+  make_context_subst decls args values = Some result ->
+  #|result| = #|decls| + #|values|.
 Proof.
-  intros len arity defs_scope nu_scope args_scope r_fixed fields_fixed body_scope result_scope inserted.
-  destruct (insert_induction_hypotheses_positions _ _ _ _ _ _ _ _ _ _ _ _ _
-    len inserted) as (reindex & body_reindexed & result_reindexed & _ & same & outside).
+  induction decls as [|[na [value|] ty s] decls ih] in args, values |- *;
+    cbn [make_context_subst decl_body length].
+  - destruct args; [now intros [= <-]|discriminate].
+  - intro success. specialize (ih _ _ success). cbn [length] in ih. lia.
+  - destruct args as [|arg args]; [discriminate|].
+    intro success. specialize (ih _ _ success). cbn [length] in ih. lia.
+Qed.
+
+Lemma make_context_subst_lift decls args values n k :
+  alli (fun i d => closed_decl i d) #|values| decls ->
+  make_context_subst decls (map (lift n k) args) (map (lift n k) values) =
+  option_map (map (lift n k)) (make_context_subst decls args values).
+Proof.
+  induction decls as [|[na [value|] ty s] decls ih] in args, values |- *;
+    cbn [make_context_subst decl_body length alli].
+  - now destruct args.
+  - move/andP => [first rest]. move/andP: first => /= [value_closed _].
+    have val := lift_closed n (#|values| + k) value
+      (@closed_upwards #|values| value (#|values| + k) value_closed ltac:(lia)).
+    have rec := ih args (subst0 values value :: values) rest.
+    cbn [map] in rec. now rw distr_lift_subst val in rec.
+  - move/andP => [_ rest].
+    destruct args as [|arg args]; [reflexivity|].
+    exact (ih args (arg :: values) rest).
+Qed.
+
+Lemma collect_sources_lift defs idecls nfixed n k :
+  Forall (fun (member : def sort term) => nfixed <= S member.(rarg)) defs ->
+  map_option_out (map2i (fun _ idecl source =>
+    let* (ctx, result, s) := read_source_type source in
+    prepare_source nfixed idecl source (firstn (S source.(rarg) - nfixed) ctx) result s)
+    idecls (lift_mfixpoint n k defs)) =
+  option_map (map (lift_source n k nfixed #|defs|))
+    (map_option_out (map2i (fun _ idecl source =>
+      let* (ctx, result, s) := read_source_type source in
+      prepare_source nfixed idecl source (firstn (S source.(rarg) - nfixed) ctx) result s)
+      idecls defs)).
+Proof.
+  intro arities.
+  unfold lift_mfixpoint, map2i.
+  generalize #|defs| as nfix. intros nfix.
+  generalize 0 as i.
+  induction arities as [|d defs arity more ih] in idecls |- *;
+    intros i; destruct idecls as [|idecl idecls];
+    cbn [map map2i_rec map_option_out]; try reflexivity.
+  have hd := prepare_source_lift n k nfixed nfix idecl d arity.
+  cbn [map_def map_def_su rarg] in hd. rw hd.
+  have tl := ih idecls (S i).
+  rw tl.
+  destruct (read_source_type d) as [[[ctx result] s]|]; [|reflexivity].
+  cbn [obind option_map]. destruct (prepare_source _ _ _ _ _ _); [|reflexivity].
+  now destruct (map_option_out (map2i_rec _ (S i) idecls defs)).
+Qed.
+
+End EncodingLift.
+
+(** The replacement list moves the constructor fields into the generated
+    telescope and leaves the recursive block intact until call replacement. *)
+Local Lemma generated_method_assignment_relocation (method : eliminator_method)
+    (values : list term) old_depth nfix :
+  let ctx := subst_context values 0 method.(method_inputs) in
+  let depth := #|ctx| in
+  let replacements := map tRel method.(method_field_positions) ++
+    List.rev (map (subst values depth) method.(method_motive_arguments)) in
+  let assign i :=
+    match nth_error replacements i with
+    | Some value => lift nfix depth value
+    | None => tRel (depth + (i - old_depth))
+    end in
+  #|method.(method_field_positions)| + #|method.(method_motive_arguments)| = old_depth ->
+  Forall (fun i => i < #|method.(method_inputs)|) method.(method_field_positions) ->
+  (forall i, old_depth <= i < old_depth + nfix ->
+    assign i = tRel (depth + (i - old_depth))) /\
+  (forall i, (i <? old_depth) || (old_depth + nfix <=? i) ->
+    PCUICFixPremGuard.annotation_free_vars true
+      (fun j => (j <? depth) || (depth + nfix <=? j)) (assign i)) /\
+  (forall i, i < #|method.(method_field_positions)| ->
+    exists j, assign i = tRel j /\ j < depth).
+Proof.
+  intros ctx depth replacements assign arity bounded.
+  have count : #|replacements| = old_depth.
+  { unfold replacements. now rw length_app !length_map List.length_rev length_map. }
   split.
-  - unfold insert_induction_hypotheses in inserted.
-    destruct (compute_method_context _ _ _ _ _ _ _ _ []) as [[ct refs]|] eqn:built;
-      cbn [obind] in inserted; [|discriminate].
-    injection inserted as <- _ _.
-    eapply (recursive_context_interleave r field kn nup defs nfixed output_sort #|nu| _ nu [] ct refs); [lia|exact (Forall_nil _)|exact defs_scope|
-      exact arity| |exact nu_scope|exact built].
-    cbn [length]. rw Nat.add_0_r.
-    now apply recursive_field_declarations_context.
+  - intros i [lo hi]. unfold assign.
+    have beyond : nth_error replacements i = None by apply nth_error_None; lia.
+    now rw beyond.
   - split.
-    + rw body_reindexed. eapply recursive_calls_relocate_method_fields; eassumption.
-    + rw result_reindexed. eapply recursive_calls_relocate_method_fields; eassumption.
+    + intros i outside. unfold assign.
+      destruct (nth_error replacements i) as [value|] eqn:at_index.
+      * rw lift_rename PCUICFixPremGuardLemmas.AnnotationScopes.annotation_vars_rename.
+        erewrite PCUICFixPremGuardLemmas.AnnotationScopes.annotation_vars_ext;
+          [apply PCUICFixPremGuardLemmas.AnnotationScopes.annotation_vars_all|].
+        intro j. unfold Basics.compose, lift_renaming.
+        destruct (Nat.leb_spec depth j) as [above|below].
+        -- cbn [Nat.add]. apply/orP; right. apply Nat.leb_le. lia.
+        -- apply/orP; left. now apply Nat.ltb_lt.
+      * apply nth_error_None in at_index.
+        rw count in at_index.
+        cbn [PCUICFixPremGuard.annotation_free_vars].
+        move/orP: outside => [/Nat.ltb_lt early|/Nat.leb_le beyond]; [lia|].
+        apply/orP; right. apply Nat.leb_le. lia.
+    + intros i field. unfold assign, replacements.
+      have within : i < #|map tRel method.(method_field_positions)| by now rw length_map.
+      rw (nth_error_app1 _ _ within) nth_error_map.
+      destruct (nth_error method.(method_field_positions) i) as [j|] eqn:at_index.
+      * have j_bound : j < depth.
+        { unfold depth, ctx. rw subst_context_length.
+          apply (proj1 (Forall_forall _ _) bounded j). exact (nth_error_In _ _ at_index). }
+        exists j. split; [|exact j_bound].
+        cbn [option_map lift]. destruct (Nat.leb_spec depth j); [lia|reflexivity].
+      * apply nth_error_None in at_index. lia.
 Qed.
-
-Local Lemma compute_method_of_one_branch_preserves_fields r field kn u nup mib defs nfixed
-    s uniform source component constructor ctor br method :
-  let '(unif, nonunif) := get_params_sep nup mib u in
-  let '(raw_args, raw_indices) := get_args u ctor in
-  closedn_ctx 0 unif ->
-  closedn_ctx #|unif| nonunif ->
-  closedn_ctx (#|nonunif| + #|unif|) raw_args ->
-  closedn_ctx 0 (subst_instance u mib.(ind_params)) ->
-  forallb (closedn (#|raw_args| + #|subst_instance u mib.(ind_params)|)) raw_indices ->
-  nfixed + S (context_assumptions nonunif + #|raw_indices|) = S source.(rarg) ->
-  #|br.(bcontext)| = #|raw_args| ->
-  r 0 = None ->
-  All (fun d => recursive_calls_use_fields r field d.(dtype) []) defs ->
-  recursive_calls_use_fields r field source.(dtype) [] ->
-  All (fun t => recursive_calls_use_fields (under_call_binders nfixed None r)
-    (under_call_binders nfixed false field) t []) uniform ->
-  recursive_calls_use_fields
-    (under_call_binders (#|br.(bcontext)|+S source.(rarg)+#|defs|) None r)
-    (under_call_binders (#|br.(bcontext)|+S source.(rarg)+#|defs|) false field) br.(bbody) [] ->
-  (forall nu args body result result_sort,
-    instantiate_indices_struct kn u nup mib defs nfixed uniform source component constructor ctor
-      (exchange_fixed_arguments #|defs| nfixed (#|ctor.(cstr_args)| + (S source.(rarg)-nfixed)) br.(bbody)) =
-      Some (nu,args,body,result,result_sort) ->
-    #|raw_args| = #|args| ×
-    recursive_fields_have_arity kn nup defs nfixed (List.rev (combine raw_args args))) ->
-  compute_method_of_one_branch kn u nup mib defs nfixed s uniform source component constructor ctor br =
-    Some method ->
-  recursive_calls_use_fields (under_call_binders nfixed None r)
-    (under_call_binders nfixed false field) method [].
-Proof.
-  unfold compute_method_of_one_branch.
-  destruct (get_params_sep nup mib u) as [unif nonunif] eqn:params.
-  destruct (get_args u ctor) as [raw_args raw_indices] eqn:fields.
-  intros hunif hnonunif hargs hparams hindices arity br_len gap defs_scope type_scope uniform_scope branch_scope valid.
-  set (exchanged := exchange_fixed_arguments #|defs| nfixed
-    (#|ctor.(cstr_args)| + (S source.(rarg)-nfixed)) br.(bbody)) in *.
-  destruct (instantiate_indices_struct kn u nup mib defs nfixed uniform source component constructor ctor exchanged)
-    as [[[[[nu args] body] result] result_sort]|] eqn:instantiated; cbn [obind]; [|discriminate].
-  destruct (insert_induction_hypotheses kn nup defs nfixed s nu raw_args args body result)
-    as [[[ctx body'] result']|] eqn:inserted; cbn [obind]; [|discriminate].
-  intros [= <-].
-  have raw_count : #|raw_args| = #|ctor.(cstr_args)|.
-  { unfold get_args in fields. injection fields as <- _. apply length_map. }
-  have exchanged_scope :
-    recursive_calls_use_fields
-      (under_call_binders (#|raw_args| + (S source.(rarg)-nfixed) + #|defs|) None (under_call_binders nfixed None r))
-      (under_call_binders (#|raw_args| + (S source.(rarg)-nfixed) + #|defs|) false (under_call_binders nfixed false field)) exchanged [].
-  { unfold exchanged. rewrite raw_count.
-    eapply recursive_calls_map_ext; [ | |apply exchange_fixed_arguments_preserves_fields];
-      try (intro i; symmetry; apply recursive_call_binders_add).
-    rw br_len raw_count in branch_scope.
-    replace (#|ctor.(cstr_args)| + (S source.(rarg)-nfixed) + #|defs| + nfixed)
-      with (#|ctor.(cstr_args)| + S source.(rarg) + #|defs|) by lia.
-    exact branch_scope. }
-  have specialized := recursive_calls_specialize_method r field kn u nup mib defs nfixed
-    uniform source component constructor ctor exchanged nu args body result result_sort.
-  rewrite params fields in specialized.
-  destruct (specialized hunif hnonunif hargs hparams hindices arity type_scope uniform_scope exchanged_scope
-    instantiated) as [nu_scope [args_scope [body_scope result_scope]]].
-  destruct (valid _ _ _ _ _ eq_refl) as [args_len rec_arity].
-  destruct (ambient_insert_induction_hypotheses r field kn nup defs nfixed s
-    nu raw_args args body result ctx body' result' args_len rec_arity defs_scope
-    nu_scope args_scope body_scope result_scope inserted) as [ctx_scope [method_scope method_result_scope]].
-  have fixed_gap : under_call_binders nfixed None r 0 = None.
-  { destruct nfixed; [exact gap|reflexivity]. }
-  destruct (recursive_method_replace_and_lower _ _ defs ctx body' result'
-    fixed_gap ctx_scope method_scope method_result_scope) as [replacement result_reindexed].
-  exact (abstract_recursive_calls _ _ ctx _ _ _ ctx_scope result_reindexed replacement).
-Qed.
-
-Section GuardedMethodLift.
-Import PCUICFixPremGuard.
+Section GuardedMethodBranchScope.
+Import PCUICFixPremGuard RecursiveCallScope EncodingSourceLayout.
 Local Existing Instance syntactic_positivity_criterion.
 Local Existing Instance syntactic_positivity_stable.
-Context {cf : checker_flags} {gc_source gc_target : GuardChecker}
+Context {cf : checker_flags} {gc_source : GuardChecker}
   {source_correct : @GuardCheckerCorrect cf gc_source}
-  {target_correct : @GuardCheckerCorrect cf gc_target}
-  (Σ Σ' : global_env_ext) (wf_source : @wf syntactic_positivity_criterion cf gc_source Σ.1)
-  (wf_target : @wf syntactic_positivity_criterion cf gc_target Σ'.1).
-
-Local Definition method_calls_exposed kn mib' u (defs' : mfixpoint)
-    nfixed uniform s : Type :=
-  forall component idecl source ci p branches lifts constructor ctor br nu args body result rs,
-      nth_error defs' component = Some source ->
-      nth_error mib'.(ind_bodies) component = Some idecl ->
-      decompose_entry (S source.(rarg)) source.(dbody) = Some (tCase ci p (tRel 0) branches, lifts) ->
-      nth_error idecl.(ind_ctors) constructor = Some ctor ->
-      nth_error branches constructor = Some br ->
-      let depth := #|ctor.(cstr_args)| + (S source.(rarg) - nfixed) in
-      let exchanged := exchange_fixed_arguments #|defs'| nfixed depth (apply_entry_lifts #|br.(bcontext)| lifts br.(bbody)) in
-      instantiate_indices_struct kn u #|uniform| mib' defs' nfixed uniform source component constructor ctor exchanged =
-        Some (nu, args, body, result, rs) ->
-      forall ctx b t,
-        insert_induction_hypotheses kn #|uniform| defs' nfixed s nu (get_args u ctor).1 args body result =
-          Some (ctx, b, t) ->
-        let depth := #|ctx| in
-        let rargs := mapi (fun i (d : def sort term) => (depth + (#|defs'| - S i), d.(rarg))) defs' in
-        RecursiveCallScope.recursive_calls_exposed ctx #|defs'| rargs 0 b [].
+  (Σ Σ' : global_env_ext) (wf_source : @wf syntactic_positivity_criterion cf gc_source Σ.1).
 
 Local Lemma translate_residual_field_certificates
   (nested : forall Δ block i, @typed_fixpoint_block cf gc_source Σ Δ block ->
@@ -11632,11 +9735,10 @@ Proof.
     intros block i [local_context block_typed]. exact (nested local_context block i block_typed).
 Qed.
 
-(** Recover the source typing and guard checks for the selected branch and
-    expose the instantiation used to build its translated method body. *)
+(** Recover the guard certificate for an entry branch after nested
+    compilation and after transferring the entry lifts. *)
 Local Lemma guarded_method_branch_origin Γ defs defs' kn mib mib' u prefix
-    uniform output_sort i component source ci p branches lifts j ctor br nu args body result result_sort
-    ctx method_body method_result
+    i component source ci p branches lifts j ctor br
     (nested : forall Δ block i, @typed_fixpoint_block cf gc_source Σ Δ block ->
     ambient_fixpoint_translation Σ' block i) :
   recover_fixpoint_block Σ.1 (map skeleton_def defs) = Some (kn,mib,u,prefix) ->
@@ -11644,27 +9746,20 @@ Local Lemma guarded_method_branch_origin Γ defs defs' kn mib mib' u prefix
   @typed_fixpoint_block cf gc_source Σ Γ defs ->
   translate_mfixpoint (translate_fixpoints encode_fix Σ') defs = Some defs' ->
   translate_mutual_inductive_body (translate_fixpoints encode_fix Σ') mib = Some mib' ->
-  declared_minductive Σ'.1 kn mib' ->
   prefix.(prefix_nfixed) = 0 ->
-  #|uniform| = count_uniform_parameters kn mib' ->
   nth_error defs' i = Some source ->
   nth_error mib'.(ind_bodies) i = Some component ->
   decompose_entry (S source.(rarg)) source.(dbody) = Some (tCase ci p (tRel 0) branches, lifts) ->
   nth_error component.(ind_ctors) j = Some ctor ->
   nth_error branches j = Some br ->
-  instantiate_indices_struct kn u #|uniform| mib' defs' 0 uniform source i j ctor (apply_entry_lifts #|br.(bcontext)| lifts br.(bbody)) =
-    Some (nu,args,body,result,result_sort) ->
-  insert_induction_hypotheses kn #|uniform| defs' 0 output_sort nu (get_args u ctor).1 args body result =
-    Some (ctx,method_body,method_result) ->
-  ∑ tags assignment,
+  ∑ tags, (#|tags| = (#|br.(bcontext)| + S source.(rarg))%nat) ×
+    (forall position decl, nth_error tags position = Some (decl, StrictSubterm) ->
+      position < #|ctor.(cstr_args)|) ×
     recursive_calls_use_fields (recursive_argument_position (map rarg defs) #|tags|)
-      (strict_constructor_field tags) (apply_entry_lifts #|br.(bcontext)| lifts br.(bbody)) [] ×
-    (method_body = inst assignment (apply_entry_lifts #|br.(bcontext)| lifts br.(bbody))) ×
-    RecursiveCallScope.recursive_binder_relocation #|defs| #|tags| #|ctx| assignment ×
-    RecursiveCallScope.constructor_field_relocation tags ctx 0 assignment.
+      (strict_constructor_field tags) (apply_entry_lifts #|br.(bcontext)| lifts br.(bbody)) [].
 Proof.
-  intros recovered guarded typed members block declared fixed_eq uniform_eq source_at component_at
-    stripped ctor_at br_at instantiated inserted.
+  intros recovered guarded typed members block fixed_eq source_at component_at
+    stripped ctor_at br_at.
   have shape : check_annotated_block Σ.1 defs by exact guarded.
   destruct (typed_source_branch_of_translation wf_source Σ' Γ defs defs' kn mib mib' u prefix
     i source component ci p (tRel 0) branches lifts j br
@@ -11686,27 +9781,10 @@ Proof.
      ci p0 c0 branches0 source_lifts j br0 recovered shape source0_at component0_at source_strip branch0_at)
     as [tags [class [tags_size [strict branch_guard]]]].
   rw fixed_eq in branch_guard.
-  have translated_recargs := translated_mfixpoint_recargs Σ' defs defs' members.
-  have source_count : #|defs'| = #|defs|.
-  { have length_eq := f_equal (@length nat) translated_recargs. now rw !length_map in length_eq. }
-  have declared_ctor : declared_constructor Σ'.1 (mkInd kn i, j) mib' component ctor.
-  { split; [split; assumption|exact ctor_at]. }
-  destruct (translated_guarded_prefix_member_layout _ _ _ _ _ _ _ _ _ _ _ _
-    recovered shape members block source_at component_at) as [source_layout _].
-  rw fixed_eq -uniform_eq in source_layout.
-  have constructor_arity := method_constructor_instantiation_arity wf_target kn mib' component ctor i j u
-    #|uniform| 0 source declared_ctor uniform_eq source_layout.
-  specialize (constructor_arity target_correct).
-  have arity := instantiated_method_arity kn u #|uniform| mib' defs' 0 uniform source i j ctor (apply_entry_lifts #|br.(bcontext)| lifts br.(bbody))
-    nu args body result result_sort constructor_arity instantiated.
-  rw Nat.sub_0_r in arity.
-  have target_depth : #|tags| = (#|ctor.(cstr_args)| + S source.(rarg))%nat
-    by now rw tags_size branch_size fields_count same_rarg.
+  have target_depth : #|tags| = (#|br.(bcontext)| + S source.(rarg))%nat
+    by now rw tags_size branch_size same_rarg.
   have strict_target index decl : nth_error tags index = Some (decl, StrictSubterm) -> index < #|ctor.(cstr_args)|.
   { intros tagged. rw -fields_count -branch_size. exact (strict _ _ tagged). }
-  destruct (instantiated_method_body_relocation kn u #|uniform| mib' defs' uniform source i j ctor (apply_entry_lifts #|br.(bcontext)| lifts br.(bbody))
-    tags nu args body result result_sort output_sort ctx method_body method_result
-    target_depth strict_target arity instantiated inserted) as (assignment & emitted & moved_rec & moved_fields).
   have typed_bodies := @typed_fixpoint_block_bodies _ _ _ _ _ typed.
   destruct (nth_error_all source0_at (All_def_body_of_c typed_bodies)) as [original_body_typed _].
   unfold on_def_body in original_body_typed. cbn in original_body_typed.
@@ -11739,7 +9817,7 @@ Proof.
       (recursive_argument_position (map rarg defs) (S source0.(rarg))) j' = keys j'.
   { intro j'. unfold keys. rewrite tags_size branch_size.
     apply recursive_argument_position_under. }
-  exists tags, assignment. split.
+  exists tags. split; [exact target_depth|]. split; [exact strict_target|].
   - eapply recursive_calls_map_ext; [exact keys_under|reflexivity|].
     eapply (recursive_calls_apply_entry_lifts_with_fields
       (recursive_argument_position (map rarg defs) (S source0.(rarg)))
@@ -11749,110 +9827,935 @@ Proof.
       destruct (j' <? #|br.(bcontext)|) in no_field; discriminate.
     + eapply recursive_calls_map_ext; [|reflexivity|exact branch_fields].
       intro j'. symmetry. exact (keys_under j').
-  - split; [exact emitted|]. split; [now rw -source_count|exact moved_fields].
 Qed.
 
-Local Lemma guarded_method_calls_from_translation Γ defs defs' kn mib mib' u prefix uniform s :
+(** The generated assignment satisfies the same relocation conditions as
+    the one used by the guard's branch certificate. *)
+Local Lemma guarded_generated_method_calls Γ defs defs' kn mib mib' u prefix
+    i component source ci p branches lifts j ctor br
+    (method : eliminator_method) values
+    (nested : forall Δ block i, @typed_fixpoint_block cf gc_source Σ Δ block ->
+    ambient_fixpoint_translation Σ' block i) :
   recover_fixpoint_block Σ.1 (map skeleton_def defs) = Some (kn,mib,u,prefix) ->
   check_fix Σ Γ defs ->
   @typed_fixpoint_block cf gc_source Σ Γ defs ->
   translate_mfixpoint (translate_fixpoints encode_fix Σ') defs = Some defs' ->
   translate_mutual_inductive_body (translate_fixpoints encode_fix Σ') mib = Some mib' ->
-  declared_minductive Σ'.1 kn mib' ->
   prefix.(prefix_nfixed) = 0 ->
-  #|uniform| = count_uniform_parameters kn mib' ->
-  (forall Δ block i, @typed_fixpoint_block cf gc_source Σ Δ block ->
-    ambient_fixpoint_translation Σ' block i) ->
-  method_calls_exposed kn mib' u defs' 0 uniform s.
+  nth_error defs' i = Some source ->
+  nth_error mib'.(ind_bodies) i = Some component ->
+  decompose_entry (S source.(rarg)) source.(dbody) = Some (tCase ci p (tRel 0) branches, lifts) ->
+  nth_error component.(ind_ctors) j = Some ctor ->
+  nth_error branches j = Some br ->
+  #|method.(method_field_positions)| = #|ctor.(cstr_args)| ->
+  Forall (fun index => index < #|method.(method_inputs)|) method.(method_field_positions) ->
+  #|method.(method_field_positions)| + #|method.(method_motive_arguments)| =
+    #|br.(bcontext)| + S source.(rarg) ->
+  let ctx := subst_context values 0 method.(method_inputs) in
+  let depth := #|ctx| in
+  let replacements := map tRel method.(method_field_positions) ++
+    List.rev (map (subst values depth) method.(method_motive_arguments)) in
+  let assign index :=
+    match nth_error replacements index with
+    | Some value => lift #|defs'| depth value
+    | None => tRel (depth + (index - (#|br.(bcontext)| + S source.(rarg))))
+    end in
+  let body := inst assign (apply_entry_lifts #|br.(bcontext)| lifts br.(bbody)) in
+  let rargs := mapi (fun idx (d : def sort term) => (depth + (#|defs'| - S idx), d.(rarg))) defs' in
+  recursive_calls_exposed ctx #|defs'| rargs 0 body [].
 Proof.
-  intros recovered guarded typed members block declared fixed_eq uniform_eq nested.
-  intros i component source ci p branches lifts j ctor br nu args body result result_sort
-    source_at component_at stripped ctor_at br_at depth exchanged instantiated ctx b t inserted.
-  cbn [exchange_fixed_arguments] in instantiated.
-  destruct (guarded_method_branch_origin Γ defs defs' kn mib mib' u prefix uniform s
-    i component source ci p branches lifts j ctor br nu args body result result_sort ctx b t nested
-    recovered guarded typed members block declared fixed_eq uniform_eq source_at component_at stripped
-    ctor_at br_at instantiated inserted) as (tags & assignment & raw & method_inst & moved_recursion & moved_fields).
-  have exposed := relocated_branch_calls_exposed defs tags ctx assignment _
-    moved_recursion moved_fields raw.
-  change (RecursiveCallScope.recursive_calls_exposed ctx #|defs'|
-    (mapi (fun i (d : def sort term) => (#|ctx| + (#|defs'| - S i), d.(rarg))) defs') 0 b []).
+  intros recovered guarded typed members block fixed_eq source_at component_at
+    stripped ctor_at br_at field_count field_bounds arity ctx depth replacements assign body rargs.
+  destruct (guarded_method_branch_origin Γ defs defs' kn mib mib' u prefix
+    i component source ci p branches lifts j ctor br nested recovered guarded typed members
+    block fixed_eq source_at component_at stripped ctor_at br_at) as (tags & tags_depth & strict & raw).
+  destruct (generated_method_assignment_relocation method values (#|br.(bcontext)| + S source.(rarg))
+    #|defs'| arity field_bounds) as (recursive & outside & fields).
+  change (forall idx, #|br.(bcontext)| + S source.(rarg) <= idx <
+    #|br.(bcontext)| + S source.(rarg) + #|defs'| ->
+    assign idx = tRel (depth + (idx - (#|br.(bcontext)| + S source.(rarg))))) in recursive.
   have same_rargs : map rarg defs' = map rarg defs.
   { exact (translated_mfixpoint_recargs _ _ _ members). }
   have same_length : #|defs'| = #|defs|.
-  { have count := f_equal (@length nat) same_rargs.
-    now rw !length_map in count |- *. }
-  rw method_inst same_length.
-  unfold RecursiveCallScope.method_recursive_arguments in exposed.
+  { have count := f_equal (@length nat) same_rargs. now rw !length_map in count. }
+  have moved_recursion : recursive_binder_relocation #|defs| #|tags| depth assign.
+  { constructor.
+    - now rw tags_depth -same_length.
+    - unfold outside_recursive_block. now rw tags_depth -same_length. }
+  have moved_fields : constructor_field_relocation tags ctx 0 assign.
+  { constructor. intros index decl tagged.
+    have index_bound := strict index decl tagged. rw -field_count in index_bound.
+    destruct (fields index index_bound) as (position & mapped & bound).
+    exists position; split; [exact mapped|].
+    split; [apply Nat.le_0_l|exact bound]. }
+  have exposed := relocated_branch_calls_exposed defs tags ctx assign _
+    moved_recursion moved_fields raw.
+  unfold method_recursive_arguments in exposed.
   rw -same_rargs length_map same_length mapi_map in exposed.
+  unfold rargs. rw same_length.
   exact exposed.
 Qed.
+End GuardedMethodBranchScope.
 
-Local Lemma guarded_methods_lift Γ defs defs' kn mib mib' u prefix
-    nfixed uniform s n k :
-  recover_fixpoint_block Σ.1 (map skeleton_def defs) = Some (kn, mib, u, prefix) ->
+(** The source of a prepared method, in the constructor order chosen by
+    [constructors]. The source branch is retained before entry lifts. *)
+Definition method_branch_origin (defs : mfixpoint) (mib : mutual_inductive_body)
+    (nfixed : nat) (entry : nat * nat * constructor_body)
+    (prepared : nat * branch term) : Type :=
+  let '(i, j, ctor) := entry in
+  ∑ (component : one_inductive_body) (source : def sort term)
+    (ci : case_info) (p : predicate term) (branches : list (branch term))
+    (lifts : list (term * sort)) (br : branch term),
+    (nth_error mib.(ind_bodies) i = Some component) ×
+    (nth_error defs i = Some source) ×
+    (nth_error component.(ind_ctors) j = Some ctor) ×
+    (decompose_entry (S source.(rarg)) source.(dbody) =
+      Some (tCase ci p (tRel 0) branches, lifts)) ×
+    (nth_error branches j = Some br) ×
+    (prepared = ((#|br.(bcontext)| + (S source.(rarg) - nfixed))%nat,
+      map_branch (apply_entry_lifts #|br.(bcontext)| lifts) id br)).
+
+Local Lemma prepare_source_branches_origin defs mib nfixed i component source shape result s
+    prepared :
+  nth_error mib.(ind_bodies) i = Some component ->
+  nth_error defs i = Some source ->
+  (forall ci p branches lifts,
+    decompose_entry (S source.(rarg)) source.(dbody) = Some (tCase ci p (tRel 0) branches, lifts) ->
+    #|branches| = #|component.(ind_ctors)|) ->
+  prepare_source nfixed component source shape result s = Some prepared ->
+  All2 (method_branch_origin defs mib nfixed)
+    (mapi (fun j ctor => (i, j, ctor)) component.(ind_ctors))
+    prepared.(source_branches).
+Proof.
+  intros component_at source_at branch_count built.
+  unfold prepare_source in built.
+  destruct (decompose_entry (S source.(rarg)) source.(dbody))
+    as [[entry lifts]|] eqn:strip; [|discriminate].
+  destruct entry; try discriminate.
+  match type of built with context [match ?c with tRel _ => _ | _ => _ end] =>
+    destruct c; try discriminate
+  end.
+  match type of built with context [match ?n with 0 => _ | S _ => _ end] =>
+    destruct n; try discriminate
+  end.
+  cbn [obind] in built.
+  injection built as <-.
+  cbn [source_branches].
+  have count := branch_count _ _ _ _ eq_refl.
+  rw -count firstn_all.
+  apply All2_from_nth_error.
+  - now rw mapi_length length_map.
+  - intros j selected passed _ ctor_at br_at.
+    rw nth_error_mapi in ctor_at.
+    rw nth_error_map in br_at.
+    destruct (nth_error component.(ind_ctors) j) as [ctor|] eqn:at_ctor; [|discriminate].
+    match type of br_at with
+    | context [option_map _ (nth_error ?brs j)] =>
+      destruct (nth_error brs j) as [br|] eqn:at_br; [|discriminate]
+    end.
+    injection ctor_at as <-. injection br_at as <-.
+    cbn [method_branch_origin].
+    do 7 eexists. repeat split; eassumption.
+Qed.
+
+(** Prepare each component in the same order used to enumerate constructors. *)
+Lemma prepare_sources_method_branch_origins defs mib nfixed sources :
+  #|mib.(ind_bodies)| = #|defs| ->
+  (forall i component source ci p branches lifts,
+    nth_error mib.(ind_bodies) i = Some component ->
+    nth_error defs i = Some source ->
+    decompose_entry (S source.(rarg)) source.(dbody) = Some (tCase ci p (tRel 0) branches, lifts) ->
+    #|branches| = #|component.(ind_ctors)|) ->
+  map_option_out (map2i (fun _ component source =>
+      let* (shape, residual, s) := read_source_type source in
+      prepare_source nfixed component source (firstn (S source.(rarg) - nfixed) shape) residual s)
+    mib.(ind_bodies) defs) = Some sources ->
+  All2 (method_branch_origin defs mib nfixed)
+    (constructors mib) (List.concat (map source_branches sources)).
+Proof.
+  intros count branch_count prepared.
+  set prepare := fun (_ : nat) component source =>
+    let* (shape, residual, s) := read_source_type source in
+    prepare_source nfixed component source (firstn (S source.(rarg) - nfixed) shape) residual s.
+  change (map_option_out (map2i prepare mib.(ind_bodies) defs) = Some sources) in prepared.
+  unfold constructors, mapi, map2i in *.
+  cut (forall components members i out,
+    #|components| = #|members| ->
+    (forall j comp, nth_error components j = Some comp ->
+      nth_error mib.(ind_bodies) (i + j) = Some comp) ->
+    (forall j src, nth_error members j = Some src -> nth_error defs (i + j) = Some src) ->
+    map_option_out (map2i_rec prepare i components members) = Some out ->
+    All2 (method_branch_origin defs mib nfixed)
+      (List.concat (mapi_rec
+        (fun i component => mapi (fun j ctor => (i, j, ctor)) component.(ind_ctors)) components i))
+      (List.concat (map source_branches out))).
+  { intros H. exact (H mib.(ind_bodies) defs 0 sources count (fun _ _ h => h) (fun _ _ h => h) prepared). }
+  induction components as [|component components ih]; destruct members as [|source members];
+    intros i out len at_components at_members ready; cbn [length] in len; try discriminate.
+  - cbn [map2i_rec map_option_out] in ready. injection ready as <-. constructor.
+  - cbn [map2i_rec map_option_out] in ready.
+    destruct (prepare i component source) as [head|] eqn:head_at; [|discriminate].
+    destruct (map_option_out (map2i_rec prepare (S i) components members)) as [tail|] eqn:tail_at;
+      [|discriminate].
+    injection ready as <-.
+    cbn [mapi_rec map List.concat].
+    apply All2_app.
+    + have selected_component : nth_error mib.(ind_bodies) i = Some component.
+      { have e := at_components 0 component eq_refl. now rw Nat.add_0_r in e. }
+      have selected_source : nth_error defs i = Some source.
+      { have e := at_members 0 source eq_refl. now rw Nat.add_0_r in e. }
+      unfold prepare in head_at.
+      destruct (read_source_type source) as [[[shape result] s]|]; [|discriminate].
+      eapply prepare_source_branches_origin; [eassumption|eassumption| |exact head_at].
+      intros ci p branches lifts stripped.
+      exact (branch_count i _ _ _ _ _ _ selected_component selected_source stripped).
+    + apply (ih members (S i) tail); [lia| | |exact tail_at].
+      * intros j comp lookup. replace (S i + j) with (i + S j) by lia.
+        exact (at_components (S j) comp lookup).
+      * intros j src lookup. replace (S i + j) with (i + S j) by lia.
+        exact (at_members (S j) src lookup).
+Qed.
+
+(** The generated split and the guarded member prefix count the same
+    non-uniform arguments, including when parameters contain lets. *)
+Lemma prepared_nonuniform_assumptions kn u mib s open_methods params :
+  context_assumptions mib.(ind_params) = mib.(ind_npars) ->
+  prepare_eliminator (fun methods method => method :: methods) [] kn u mib s =
+    Some (params, open_methods) ->
+  context_assumptions params.(elim_nonuniform) =
+    mib.(ind_npars) - count_uniform_parameters kn mib.
+Proof.
+  intros pars built.
+  unfold prepare_eliminator in built.
+  destruct (get_params_sep (count_uniform_parameters kn mib) mib u)
+    as [uniform nonuniform] eqn:split.
+  destruct (fold_eliminator_methods _ _ _ _ _ _ _ _ _ _ _ _) as [[ctx methods]|];
+    [|discriminate].
+  injection built as <- _. cbn [elim_nonuniform].
+  destruct (get_params_sep_counts _ _ _ _ _ pars (count_uniform_parameters_bound kn mib) split).
+  lia.
+Qed.
+
+Import EliminatorClosure.
+
+(** The facts used to lift one method under the fixed prefix. The substitution
+    contains the eliminator's shared inputs and the preceding methods. *)
+Definition method_lift_inputs (defs : mfixpoint) (nfixed base previous : nat)
+    (method : eliminator_method) (source : nat * branch term) : Type :=
+  let outer := base + previous in
+  closedn_ctx outer method.(method_inputs) ×
+  closedn (#|method.(method_inputs)| + outer) method.(method_result) ×
+  forallb (closedn (#|method.(method_inputs)| + outer)) method.(method_motive_arguments) ×
+  Forall (fun index => index < #|method.(method_inputs)|) method.(method_field_positions) ×
+  (#|method.(method_field_positions)| + #|method.(method_motive_arguments)| = source.1)%nat ×
+  (nfixed = 0 -> forall values,
+    let ctx := subst_context values 0 method.(method_inputs) in
+    let depth := #|ctx| in
+    let replacements := map tRel method.(method_field_positions) ++
+      List.rev (map (subst values depth) method.(method_motive_arguments)) in
+    let body := inst (fun index =>
+      match nth_error replacements index with
+      | Some value => lift #|defs| depth value
+      | None => tRel (depth + (index - source.1))
+      end) (exchange_fixed_arguments #|defs| nfixed source.1 source.2.(bbody)) in
+    let rargs := mapi (fun idx (d : def sort term) => (depth + (#|defs| - S idx), d.(rarg))) defs in
+    PCUICFixPremGuard.annotation_free_vars true
+      (fun i => (i <? depth) || (depth + #|defs| <=? i))
+      (substitute_reccall rargs (lift_context #|defs| 0 ctx) 0 body [])).
+
+Section GuardedMethodLiftInputs.
+Import PCUICFixPremGuard RecursiveCallScope EncodingSourceLayout.
+Local Existing Instance syntactic_positivity_criterion.
+Local Existing Instance syntactic_positivity_stable.
+Context {cf : checker_flags} {gc_source : GuardChecker}
+  {source_correct : @GuardCheckerCorrect cf gc_source}
+  (Σ Σ' : global_env_ext) (wf_source : @wf syntactic_positivity_criterion cf gc_source Σ.1).
+
+Lemma guarded_method_lift_inputs Γ defs defs' kn mib mib' u prefix
+    nfixed base nnonuniform previous entries methods prepared :
+  recover_fixpoint_block Σ.1 (map skeleton_def defs) = Some (kn,mib,u,prefix) ->
+  check_fix Σ Γ defs ->
+  @typed_fixpoint_block cf gc_source Σ Γ defs ->
+  translate_mfixpoint (translate_fixpoints encode_fix Σ') defs = Some defs' ->
+  translate_mutual_inductive_body (translate_fixpoints encode_fix Σ') mib = Some mib' ->
+  prefix.(prefix_nfixed) = nfixed ->
+  nnonuniform = mib'.(ind_npars) - count_uniform_parameters kn mib' ->
+  (forall Δ block i, @typed_fixpoint_block cf gc_source Σ Δ block ->
+    ambient_fixpoint_translation Σ' block i) ->
+  All2i (method_scope base nnonuniform) previous entries methods ->
+  All2 (method_branch_origin defs' mib' nfixed) entries prepared ->
+  All2i (method_lift_inputs defs' nfixed base) previous methods prepared.
+Proof.
+  intros recovered guarded typed members block fixed_eq nonuniform_eq nested scopes.
+  have shape : check_annotated_block Σ.1 defs by exact guarded.
+  induction scopes as [previous|previous entry method entries methods scoped scopes ih]
+    in prepared |- *; intros origins; dependent destruction origins; [constructor|].
+  constructor; [|exact (ih _ origins)].
+  destruct entry as [[i j] ctor].
+  match goal with
+  | source_origin : method_branch_origin _ _ _ _ _ |- _ =>
+    cbn [method_branch_origin] in source_origin;
+    destruct source_origin as
+      (component & source & ci & p & branches & lifts & br &
+       component_at & source_at & ctor_at & strip & branch_at & ->)
+  end.
+  destruct (translated_guarded_constructor_layout wf_source Σ' Γ defs defs' kn mib mib' u prefix
+     i source component ci p (tRel 0) branches lifts j ctor br
+     recovered shape typed members block source_at component_at strip ctor_at branch_at)
+    as [_ [fields_count indices_count]].
+  destruct (translated_guarded_prefix_member_layout Σ.1 Σ' defs defs' kn mib mib' u prefix i source component
+    recovered shape members block source_at component_at) as [source_layout _].
+  unfold method_scope in scoped. cbn [snd] in scoped.
+  destruct scoped as (closed_ctx & closed_result & closed_args & positions_bound & positions_count & motive_count).
+  have arity : (#|method.(method_field_positions)| + #|method.(method_motive_arguments)|)%nat
+    = (#|br.(bcontext)| + (S source.(rarg) - nfixed))%nat.
+  { rw positions_count motive_count fields_count indices_count nonuniform_eq.
+    rw fixed_eq in source_layout.
+    lia. }
+  cbn [method_lift_inputs fst snd].
+  split; [exact closed_ctx|]. split; [exact closed_result|]. split; [exact closed_args|].
+  split; [exact positions_bound|]. split; [exact arity|].
+  intros zero values. rw zero in arity |- *.
+  cbn [exchange_fixed_arguments map_branch bbody id].
+  have scoped := guarded_generated_method_calls (source_correct := source_correct) Σ Σ' wf_source Γ defs defs' kn mib mib' u prefix
+    i component source ci p branches lifts j ctor br method values nested recovered guarded typed members
+    block (eq_trans fixed_eq zero) source_at component_at strip ctor_at branch_at positions_count positions_bound arity.
+  exact (substitute_reccall_avoids_block _ _ _ 0 _ [] eq_refl scoped).
+Qed.
+
+End GuardedMethodLiftInputs.
+
+Lemma encode_guarded_methods_lift defs nfixed s base previous methods branches values n k :
+  0 < #|defs| ->
+  #|values| = base + previous ->
+  All2i (method_lift_inputs defs nfixed base) previous methods branches ->
+  encode_methods (lift_mfixpoint n k defs) nfixed s methods
+    (map (lift_method_branch n k nfixed #|defs|) branches)
+    (map (lift n (nfixed + k)) values) =
+  option_map (map (lift n (nfixed + k))) (encode_methods defs nfixed s methods branches values).
+Proof.
+  intros nonempty len inputs.
+  apply (encode_methods_lift defs nfixed s base previous methods branches values n k len).
+  clear len values.
+  induction inputs as [previous|previous method src methods branches scoped rest ih].
+  - constructor.
+  - constructor; [|exact ih]. intros method_values count.
+    destruct src as [depth br].
+    destruct scoped as (closed_ctx & closed_result & closed_args & positions_bound & arity & zero_scope).
+    cbn [lift_method_branch].
+    apply (encode_method_lift defs nfixed s method method_values (depth, br) n k);
+      [exact nonempty|now rw count|now rw count|now rw count|exact positions_bound|exact arity|].
+    destruct (Nat.eq_dec nfixed 0) as [zero|positive].
+    + right. exact (zero_scope zero method_values).
+    + left. lia.
+Qed.
+
+Section AmbientEncoder.
+Import RecursiveCallScope EncodingSourceLayout.
+
+(** The generated application has a closed head and a closed function type. *)
+Lemma prepared_eliminator_closed {pc : PositivityCriterion} {cf : checker_flags}
+    {gc : GuardChecker} (Σ : global_env_ext) kn mib u s params components focus selected :
+  wf Σ.1 ->
+  declared_minductive Σ.1 kn mib ->
+  make_eliminator_parameters kn u mib s = Some params ->
+  gen_elim_components_prepared mib kn u s params = Some components ->
+  let block := map (close_component #|mib.(ind_bodies)| s) components in
+  nth_error block focus = Some selected ->
+  closedn 0 selected.(dtype) × closedn 0 (tFix block focus).
+Proof.
+  intros wfΣ declared prepared generated block chosen.
+  have component_count : #|components| = #|mib.(ind_bodies)|.
+  { unfold gen_elim_components_prepared in generated.
+    destruct (map_option_out (mapi _ _)) as [signatures|]; cbn [bind obind] in generated; [|discriminate].
+    apply map_option_out_length in generated. now rw mapi_length in generated. }
+  have focus_bound := nth_error_Some_length chosen.
+  unfold block in focus_bound. rw length_map component_count in focus_bound.
+  have built : gen_elim_term mib (mkInd kn focus) u s = Some (tFix block focus).
+  { unfold gen_elim_term, gen_elim_block, gen_elim_components.
+    cbn [inductive_mind inductive_ind] in *.
+    destruct (nth_error mib.(ind_bodies) focus) eqn:body_at.
+    - cbn [bind obind]. now rw prepared generated.
+    - apply nth_error_None in body_at. lia. }
+  have closed := EliminatorClosure.gen_elim_term_closed Σ mib (mkInd kn focus) u s
+    (tFix block focus) wfΣ declared built.
+  split; [|exact closed].
+  cbn [closedn] in closed. apply forallb_forall with (x := selected) in closed.
+  - unfold test_def in closed. now move/andP: closed => [h _].
+  - exact (nth_error_In _ _ chosen).
+Qed.
+
+Local Abbreviation use_fields := recursive_calls_use_fields.
+Local Abbreviation beneath k r f t :=
+  (use_fields (under_call_binders k None r) (under_call_binders k false f) t []).
+
+Local Lemma use_fields_under_appended n k r f t :
+  beneath (n + k) r f t ->
+  beneath n (under_call_binders k None r) (under_call_binders k false f) t.
+Proof.
+  intro scoped. eapply recursive_calls_map_ext; [ | | exact scoped];
+    intro i; symmetry; apply recursive_call_binders_add.
+Qed.
+
+Local Lemma ambient_schema_term r f values depth term :
+  All (fun t => use_fields r f t []) values ->
+  closedn (depth + #|values|) term ->
+  beneath depth r f (subst values depth term).
+Proof.
+  intros scoped closed.
+  apply recursive_calls_subst_values; [exact scoped|now apply recursive_calls_of_closedn].
+Qed.
+
+(** Scope of the generated schema and the corresponding source branch. This
+    fact is independent of the particular ambient substitution. *)
+Definition ambient_method_schema base (method : eliminator_method)
+    (source : nat * branch term) : Type :=
+  let depth := #|method.(method_inputs)| in
+  closedn_ctx base method.(method_inputs) ×
+  closedn (depth + base) method.(method_result) ×
+  forallb (closedn (depth + base)) method.(method_motive_arguments) ×
+  Forall (fun position => position < depth) method.(method_field_positions) ×
+  #|method.(method_field_positions)| + #|method.(method_motive_arguments)| = source.1.
+
+Local Definition ambient_method_inputs r f nfixed nfix base (method : eliminator_method)
+    (source : nat * branch term) : Type :=
+  ambient_method_schema base method source ×
+  beneath (source.1 + nfix + nfixed) r f source.2.(bbody).
+
+Local Lemma ambient_encode_method r f defs nfixed s base method source values :
+  r 0 = None ->
+  #|values| = base ->
+  All (fun t => beneath nfixed r f t) values ->
+  ambient_method_inputs r f nfixed #|defs| base method source ->
+  beneath nfixed r f (encode_method defs nfixed s method values source).
+Proof.
+  intros gap <- vals [[ctx_closed [result_closed [arguments_closed [positions arity]]]] body_scope].
+  unfold encode_method.
+  set keys := under_call_binders nfixed None r.
+  set fields := under_call_binders nfixed false f.
+  set ctx := subst_context values 0 method.(method_inputs).
+  set depth := #|ctx|.
+  set specialize := subst values depth.
+  set replacements := map tRel method.(method_field_positions) ++
+    List.rev (map specialize method.(method_motive_arguments)).
+  set exchanged := exchange_fixed_arguments #|defs| nfixed source.1 source.2.(bbody).
+  have depth_eq : depth = #|method_inputs method| by unfold depth, ctx; apply subst_context_length.
+  have key_gap : keys 0 = None by unfold keys; destruct nfixed.
+  have result_scope : beneath depth keys fields (specialize method.(method_result)).
+  { apply ambient_schema_term; [exact vals|now rw depth_eq]. }
+  have ctx_scope : recursive_context_fields keys fields ctx.
+  { unfold ctx. change (recursive_context_fields keys fields (subst_context values 0 (method_inputs method))) with
+      (recursive_context_fields keys fields (subst_context values 0 (method_inputs method))).
+    eapply recursive_context_fields_map_ext.
+    - apply recursive_call_binders_zero.
+    - apply recursive_call_binders_zero.
+    - apply subst_closed_schema_uses_fields; [exact vals|exact ctx_closed]. }
+  have replacements_scope : All (fun t => beneath depth keys fields t) replacements.
+  { unfold replacements. apply All_app_inv.
+    - apply In_All. intros t member. apply recursive_calls_of_closedn.
+      apply in_map_iff in member as [i [<- found]]. cbn [closedn].
+      rewrite depth_eq. apply Nat.ltb_lt.
+      exact (proj1 (Forall_forall _ _) positions i found).
+    - apply All_rev. apply All_map, In_All. intros t member.
+      apply ambient_schema_term; [exact vals|].
+      rewrite depth_eq. exact (proj1 (forallb_forall _ _) arguments_closed t member). }
+  have count : #|replacements| = source.1.
+  { unfold replacements. now rw length_app !length_map List.length_rev length_map. }
+  set assign := fun i =>
+    match nth_error replacements i with
+    | Some value => lift #|defs| depth value
+    | None => tRel (depth + (i - source.1))
+    end.
+  have body_under : beneath (depth + #|defs|) keys fields (inst assign exchanged).
+  { eapply recursive_calls_inst_prefix with (cutoff := source.1 + #|defs|).
+    - intros i local. unfold assign. destruct (nth_error replacements i) as [value|] eqn:at_i.
+      + apply recursive_calls_lift_prefix. exact (nth_error_all at_i replacements_scope).
+      + apply nth_error_None in at_i. rw count in at_i.
+        cbn [recursive_calls_use_fields]. unfold under_call_binders at 1.
+        rewrite (proj2 (Nat.ltb_lt (depth + (i - source.1)) (depth + #|defs|)) ltac:(lia)).
+        exact I.
+    - intro i. unfold assign.
+      have none : nth_error replacements (source.1 + #|defs| + i) = None.
+      { apply nth_error_None. lia. }
+      rw none. f_equal. lia.
+    - apply use_fields_under_appended. now apply exchange_fixed_arguments_preserves_fields. }
+  apply abstract_recursive_calls; [exact ctx_scope|exact result_scope|].
+  exact (fst (recursive_method_replace_and_lower keys fields defs ctx
+    (inst assign exchanged) (inst assign exchanged) key_gap ctx_scope body_under body_under)).
+Qed.
+
+Local Lemma ambient_encode_methods r f defs nfixed s base methods sources values compiled :
+  r 0 = None ->
+  #|values| = base ->
+  All (fun t => beneath nfixed r f t) values ->
+  All2i (ambient_method_inputs r f nfixed #|defs|) base methods sources ->
+  encode_methods defs nfixed s methods sources values = Some compiled ->
+  All (fun t => beneath nfixed r f t) compiled.
+Proof.
+  intros gap values_length vals scoped.
+  induction scoped as [base|base method source methods sources step scoped ih] in compiled, values, values_length, vals |- *.
+  - cbn [encode_methods]. now intros [= <-]; constructor.
+  - cbn [encode_methods].
+    set (encoded := encode_method defs nfixed s method values source).
+    have method_scope := ambient_encode_method r f defs nfixed s _ method source values
+      gap values_length vals step.
+    destruct (encode_methods defs nfixed s methods sources (encoded :: values)) as [tail|] eqn:built;
+      cbn [option_map]; [|discriminate].
+    intros [= <-]. constructor; [exact method_scope|].
+    eapply ih with (values := encoded :: values); [now cbn; rw values_length|now constructor|exact built].
+Qed.
+
+(** Preparing entry branches preserves the scope of ambient calls. *)
+Local Definition ambient_source_fields r f nfixed nfix (source : encoding_source) : Type :=
+  beneath nfixed r f source.(source_motive) ×
+  All (fun br => beneath (br.1 + nfix + nfixed) r f br.2.(bbody)) source.(source_branches).
+
+Local Lemma ambient_prepare_source r f nfixed nfix idecl source prepared :
+  nfixed <= S source.(rarg) ->
+  use_fields r f source.(dtype) [] ->
+  beneath nfix r f source.(dbody) ->
+  (let* (ctx, result, sort) := read_source_type source in
+    prepare_source nfixed idecl source
+      (firstn (S source.(rarg) - nfixed) ctx) result sort) = Some prepared ->
+  ambient_source_fields r f nfixed nfix prepared.
+Proof.
+  intros bound typed body.
+  destruct (read_source_type source) as [[[ctx result] sort]|] eqn:signature;
+    cbn [obind]; [|discriminate].
+  unfold prepare_source.
+  destruct (decompose_entry (S source.(rarg)) source.(dbody)) as [[core lifts]|]
+    eqn:entry; cbn [obind]; [|discriminate].
+  destruct core; try discriminate. destruct core; try discriminate.
+  destruct n; [|discriminate].
+  intros [= <-]. unfold ambient_source_fields. cbn [source_motive source_branches].
+  split.
+  - exact (recursive_calls_motive r f nfixed source ctx result sort bound typed signature).
+  - destruct (recursive_calls_decompose_entry _ _ _ _ _ _ body entry) as [opened lifts_scope].
+    cbn [recursive_calls_use_fields] in opened.
+    destruct opened as [_ [_ [_ [_ branches_cert]]]].
+    apply All_map, All_firstn.
+    eapply All_impl; [exact (list_scope_All _ _ branches_cert)|].
+    intros [brctx brbody] branch.
+    pose proof (wrapped := recursive_calls_apply_entry_lifts _ _ _ _ _ lifts_scope branch).
+    eapply recursive_calls_map_ext; [ | |exact wrapped];
+      intro i; cbn [fst snd bcontext]; rewrite !recursive_call_binders_add;
+      f_equal; lia.
+Qed.
+
+Local Lemma ambient_prepare_sources r f nfixed nfix start bodies defs prepared :
+  All (fun d => ((nfixed <= S d.(rarg)) × use_fields r f d.(dtype) [] × beneath nfix r f d.(dbody))%type) defs ->
+  map_option_out (map2i_rec (fun _ idecl source =>
+    let* (ctx, result, result_sort) := read_source_type source in
+    prepare_source nfixed idecl source (firstn (S source.(rarg) - nfixed) ctx) result result_sort)
+    start bodies defs) = Some prepared ->
+  All (ambient_source_fields r f nfixed nfix) prepared.
+Proof.
+  intro scoped. induction scoped as [|source defs [bound [typed body]] scoped ih]
+    in start, bodies, prepared |- *; destruct bodies as [|idecl bodies];
+    cbn [map2i_rec map_option_out]; try solve [intros [= <-]; constructor].
+  destruct (let* (ctx, result, result_sort) := read_source_type source in
+    prepare_source nfixed idecl source (firstn (S source.(rarg) - nfixed) ctx) result result_sort)
+    as [head|] eqn:made; [|discriminate].
+  destruct (map_option_out (map2i_rec _ (S start) bodies defs)) as [tail|] eqn:rest; [|discriminate].
+  intros [= <-]. constructor.
+  - exact (ambient_prepare_source r f nfixed nfix idecl source head bound typed body made).
+  - exact (ih _ _ _ rest).
+Qed.
+
+Local Lemma ambient_collect_branches r f nfixed nfix sources :
+  All (ambient_source_fields r f nfixed nfix) sources ->
+  All (fun br => beneath (br.1 + nfix + nfixed) r f br.2.(bbody))
+    (concat (map source_branches sources)).
+Proof.
+  induction 1 as [|source sources head tail ih]; cbn [map concat]; [constructor|].
+  apply All_app_inv; [exact (snd head)|exact ih].
+Qed.
+
+Local Lemma ambient_method_pairing r f nfixed nfix methods sources base :
+  All2i ambient_method_schema base methods sources ->
+  All (fun br => beneath (br.1 + nfix + nfixed) r f br.2.(bbody)) sources ->
+  All2i (ambient_method_inputs r f nfixed nfix) base methods sources.
+Proof.
+  induction 1 as [base|base method source methods sources step rest ih];
+    intro scoped; [constructor|].
+  inversion scoped; subst. constructor; [now split|now apply ih].
+Qed.
+
+(** Scope preservation for the assembly of the encoded application. The
+    declaration-specific obligations are only the correspondence of method
+    schemas with branches and the scope of the common argument telescope. *)
+Local Lemma raw_fields_encode_fix_result {cf : checker_flags} {gc : GuardChecker}
+    {pc : PositivityCriterion} (Σ : global_env_ext) (wfΣ : @wf pc cf gc Σ.1)
+    r f defs focus compiled :
+  r 0 = None ->
+  ambient_block_fields r f defs ->
+  (forall kn mib u fixed uniform s,
+    recover_encoding_inputs Σ.1 defs = Some (kn,mib,u,fixed,uniform,s) ->
+    declared_minductive Σ.1 kn mib ×
+    All (fun d => #|fixed| <= S d.(rarg)) defs ×
+    All (fun t => beneath #|fixed| r f t) uniform ×
+    forall params open_methods sources,
+      prepare_eliminator (fun ms m => m :: ms) [] kn u mib s = Some (params,open_methods) ->
+      map_option_out (map2i (fun _ idecl source =>
+        let* (ctx, result, result_sort) := read_source_type source in
+        prepare_source #|fixed| idecl source
+          (firstn (S source.(rarg) - #|fixed|) ctx) result result_sort)
+        mib.(ind_bodies) defs) = Some sources ->
+      closedn_ctx 0 (params.(elim_motives) ++ params.(elim_uniform)) ×
+      All2i ambient_method_schema #|params.(elim_motives) ++ params.(elim_uniform)|
+        (List.rev open_methods) (concat (map source_branches sources))) ->
+  encode_fix Σ defs focus = Some compiled ->
+  use_fields r f compiled [].
+Proof.
+  intros gap scoped layout.
+  unfold encode_fix.
+  destruct (PCUICFixPremGuard.check_common_result_sort defs); [|discriminate].
+  destruct (recover_encoding_inputs Σ.1 defs) as [[[[[[kn mib] u] fixed] uniform] s]|]
+    eqn:recovered; cbn [bind obind]; [|discriminate].
+  destruct (layout _ _ _ _ _ _ eq_refl) as [declared [arities [uniform_scope schemas]]].
+  destruct (prepare_eliminator (fun ms m => m :: ms) [] kn u mib s) as [[params methods]|]
+    eqn:prepared; cbn [bind obind]; [|discriminate].
+  destruct (map_option_out (map2i _ _ _)) as [sources|] eqn:made;
+    cbn [bind obind]; [|discriminate].
+  destruct (schemas _ _ _ eq_refl eq_refl) as [closed_prefix paired].
+  set (prefix := params.(elim_motives) ++ params.(elim_uniform)) in *.
+  set (motives := map source_motive sources) in *.
+  destruct (make_context_subst (List.rev prefix) (uniform ++ motives) []) as [values|]
+    eqn:initial; cbn [bind obind]; [|discriminate].
+  destruct (encode_methods defs #|fixed| s (List.rev methods) (concat (map source_branches sources)) values)
+    as [compiled_methods|] eqn:translated_methods; cbn [bind obind]; [|discriminate].
+  destruct (gen_elim_components_prepared mib kn u s params) as [components|] eqn:generated;
+    cbn [bind obind]; [|discriminate].
+  set (block := map (close_component #|mib.(ind_bodies)| s) components) in *.
+  destruct (nth_error block focus) as [selected|] eqn:selected_at; cbn [bind obind]; [|discriminate].
+  destruct (apply_arguments_from_type selected.(dtype) (tFix block focus) []
+    (uniform ++ motives ++ compiled_methods)) as [applied|] eqn:application;
+    cbn [bind obind]; [|discriminate].
+  destruct (nth_error defs focus) as [source|] eqn:source_at; cbn [bind obind]; [|discriminate].
+  destruct (strip_prods_s #|fixed| source.(dtype) source.(dsort)) as [[[ctx result] result_sort]|]
+    eqn:stripped; cbn [bind obind]; [|discriminate].
+  intros [= <-].
+  have bodies := list_scope_All _ _ scoped.
+  have scoped_sources : All (ambient_source_fields r f #|fixed| #|defs|) sources.
+  { eapply ambient_prepare_sources; [|exact made].
+    eapply All_impl; [eapply All_prod; [exact arities|exact bodies]|].
+    intros [na ty body rarg sort] [arity [raw_ty raw_body]]. exact (arity,(raw_ty,raw_body)). }
+  have motives_scope : All (fun t => beneath #|fixed| r f t) motives.
+  { apply All_map. eapply All_impl; [exact scoped_sources|]. intros src [h _]. exact h. }
+  have values_scope : All (fun t => beneath #|fixed| r f t) values.
+  { eapply closed_parameter_substitution_uses_fields; [exact closed_prefix| |exact initial].
+    now apply All_app_inv. }
+  have values_length : #|values| = #|prefix|.
+  { apply make_context_subst_spec in initial. rw List.rev_involutive in initial.
+    symmetry. exact (context_subst_length initial). }
+  have methods_scope : All (fun t => beneath #|fixed| r f t) compiled_methods.
+  { eapply ambient_encode_methods; [exact gap|exact values_length|exact values_scope| |exact translated_methods].
+    apply ambient_method_pairing; [exact paired|now apply ambient_collect_branches]. }
+  have prepared_params : make_eliminator_parameters kn u mib s = Some params.
+  { rw make_eliminator_parameters_equation
+      -(prepare_eliminator_parameters (fun ms m => m :: ms) []).
+    now rw prepared. }
+  destruct (prepared_eliminator_closed Σ kn mib u s params components focus selected
+    wfΣ declared prepared_params generated selected_at) as [type_closed term_closed].
+  have raw_type : use_fields r f source.(dtype) [].
+  { destruct source. exact (fst (nth_error_all source_at bodies)). }
+  destruct (recursive_calls_strip_prods_s _ _ _ _ _ _ _ _ raw_type stripped)
+    as [count [fixed_scope result_scope]].
+  apply abstract_recursive_calls; [exact fixed_scope|now rewrite count|].
+  rewrite count.
+  set (keys := under_call_binders #|fixed| None r).
+  set (fields := under_call_binders #|fixed| false f).
+  eapply (recursive_calls_apply_arguments keys fields selected.(dtype) (tFix block focus) []);
+    [apply fields_at_zero; now apply closed_term_uses_no_fields|now apply closed_term_uses_no_fields|
+      constructor| |exact application].
+  apply All_app_inv; [exact uniform_scope|].
+  now apply All_app_inv.
+Qed.
+
+(** A typed source provides the fixed-prefix and uniform-argument layout
+    used when preserving calls to enclosing fixpoints. *)
+Lemma guarded_ambient_fixpoint_translation {cf : checker_flags}
+    {gc_source gc_target : GuardChecker} (Σ Σ' : global_env_ext)
+    (wf_target : @wf syntactic_positivity_criterion cf gc_target Σ'.1)
+    (env : translated_declarations (translate_fixpoints encode_fix) Σ Σ')
+    (source_guard : forall Γ defs, @fix_guard gc_source Σ Γ defs -> PCUICFixPremGuard.check_fix Σ Γ defs)
+    Γ defs focus :
+  @typed_fixpoint_block cf gc_source Σ Γ defs ->
+  (forall defs' kn mib_source mib u prefix (fixed : context) (uniform : list term) s params open_methods sources,
+    translate_mfixpoint (translate_fixpoints encode_fix Σ') defs = Some defs' ->
+    PCUICFixPremGuard.recover_fixpoint_block Σ.1 (map skeleton_def defs) = Some (kn,mib_source,u,prefix) ->
+    translate_mutual_inductive_body (translate_fixpoints encode_fix Σ') mib_source = Some mib ->
+    declared_minductive Σ'.1 kn mib ->
+    #|fixed| = prefix.(PCUICFixPremGuard.prefix_nfixed) ->
+    #|uniform| = count_uniform_parameters kn mib ->
+    prepare_eliminator (fun ms m => m :: ms) [] kn u mib s = Some (params,open_methods) ->
+    map_option_out (map2i (fun _ idecl source =>
+      let* (ctx, result, result_sort) := read_source_type source in
+      prepare_source #|fixed| idecl source
+        (firstn (S source.(rarg) - #|fixed|) ctx) result result_sort)
+      mib.(ind_bodies) defs') = Some sources ->
+    All2i ambient_method_schema #|params.(elim_motives) ++ params.(elim_uniform)|
+      (List.rev open_methods) (concat (map source_branches sources))) ->
+  ambient_fixpoint_translation Σ' defs focus.
+Proof.
+  intros typed schemas defs' compiled r f translated successful gap source_scoped scoped.
+  have guarded := source_guard _ _ (@typed_fixpoint_block_guard cf gc_source Σ Γ defs typed).
+  have shape : PCUICFixPremGuard.check_annotated_block Σ.1 defs by exact guarded.
+  refine (@raw_fields_encode_fix_result cf gc_target syntactic_positivity_criterion
+    Σ' wf_target r f defs' focus compiled gap scoped _ successful).
+  intros kn mib u fixed uniform s recovered.
+  destruct defs as [|source source_tail].
+  { cbn [translate_mfixpoint translate_list map map_option_out] in translated.
+    injection translated as <-. discriminate recovered. }
+  destruct defs' as [|target target_tail]; [discriminate recovered|].
+  have translated_head : translate_def (translate_fixpoints encode_fix Σ') source = Some target.
+  { unfold translate_mfixpoint in translated. apply translate_list_as_All2 in translated.
+    now inversion translated. }
+  have raw_ty : use_fields r f target.(dtype) [].
+  { destruct target. exact (fst (fst scoped)). }
+  have fits := fun ind instance args component view lookup selected =>
+    guarded_translated_recovery_fits Σ Σ' Γ source source_tail target
+      env guarded translated_head ind instance args mib component view lookup selected.
+  destruct (recover_encoding_inputs_preserves_fields r f Σ'.1
+    (target :: target_tail) target kn mib u fixed uniform s
+    eq_refl raw_ty gap fits recovered) as [_ uniform_scope].
+  have layout := recovered_guarded_layout _ _ _ _ _ _ _ _ _ _ _ _ _
+    env guarded translated_head recovered.
+  destruct (PCUICFixPremGuard.recover_fixpoint_block Σ.1
+    (map skeleton_def (source :: source_tail)))
+    as [[[[kn0 mib_source] u0] prefix]|] eqn:source_recovered.
+  2: { exfalso. destruct layout as (? & ? & impossible & _). discriminate impossible. }
+  have agrees : kn0 = kn /\ u0 = u /\
+    translate_mutual_inductive_body (translate_fixpoints encode_fix Σ') mib_source = Some mib /\
+    #|fixed| = prefix.(PCUICFixPremGuard.prefix_nfixed) /\ #|uniform| = count_uniform_parameters kn mib.
+  { destruct layout as (? & ? & matched & rest).
+    inversion matched. subst. now repeat split. }
+  destruct agrees as (-> & -> & block & fixed_count & uniform_count).
+  have declared := recovered_inductive_declared _ _ _ _ _ _ _ _ recovered.
+  have arities : Forall (fun (member : def sort term) => #|fixed| <= S member.(rarg))
+      (target :: target_tail).
+  { rw fixed_count.
+    exact (guarded_target_arities _ _ _ _ _ _ _ _ _ source_recovered shape translated block). }
+  split; [exact declared|].
+  split; [eapply Forall_All; [|exact arities]; auto|].
+  split; [exact uniform_scope|].
+  intros params methods sources prepared made.
+  have param_context : make_eliminator_parameters kn u mib s = Some params.
+  { rw make_eliminator_parameters_equation
+      -(prepare_eliminator_parameters (fun ms m => m :: ms) []).
+    now rw prepared. }
+  have param_scope := EliminatorClosure.make_eliminator_parameters_closed kn mib u s params
+    (declared_minductive_closed (wfΣ := wf_target) declared) param_context.
+  have shared_closed := EliminatorClosure.eliminator_shared_closed _ _ param_scope.
+  split.
+  - unfold shared_inputs in shared_closed.
+    change (is_true (closedn_ctx 0 ((params.(elim_motives) ++ params.(elim_uniform)) ,,, params.(elim_methods))))
+      in shared_closed.
+    rw closedn_ctx_app in shared_closed.
+    now move/andP: shared_closed => [closed_prefix _].
+  - exact (schemas _ _ _ _ _ _ _ _ _ _ _ _ translated eq_refl block declared
+      fixed_count uniform_count prepared made).
+Qed.
+
+End AmbientEncoder.
+
+Section GuardedAmbientEncoding.
+Import PCUICFixPremGuard RecursiveCallScope EncodingSourceLayout.
+Local Existing Instance syntactic_positivity_criterion.
+Local Existing Instance syntactic_positivity_stable.
+Context {cf : checker_flags} {gc_source gc_target : GuardChecker}
+  {source_correct : @GuardCheckerCorrect cf gc_source}
+  (Σ Σ' : global_env_ext)
+  (wf_source : @wf syntactic_positivity_criterion cf gc_source Σ.1)
+  (wf_target : @wf syntactic_positivity_criterion cf gc_target Σ'.1)
+  (env : translated_declarations (translate_fixpoints encode_fix) Σ Σ')
+  (source_guard : forall Γ defs, @fix_guard gc_source Σ Γ defs -> check_fix Σ Γ defs).
+
+Local Lemma ambient_schemas_of_origins Γ defs defs' kn mib mib' u prefix
+    nfixed base nnonuniform previous entries methods prepared :
+  recover_fixpoint_block Σ.1 (map skeleton_def defs) = Some (kn,mib,u,prefix) ->
   check_annotated_block Σ.1 defs ->
   @typed_fixpoint_block cf gc_source Σ Γ defs ->
   translate_mfixpoint (translate_fixpoints encode_fix Σ') defs = Some defs' ->
   translate_mutual_inductive_body (translate_fixpoints encode_fix Σ') mib = Some mib' ->
-  declared_minductive Σ'.1 kn mib' ->
-  nfixed = prefix.(prefix_nfixed) ->
-  #|uniform| = count_uniform_parameters kn mib' ->
-  0 < #|defs'| ->
-  ((0 < nfixed + k) + method_calls_exposed kn mib' u defs' nfixed uniform s)%type ->
-  map2i (compute_methods_of_body kn u #|uniform| mib' (lift_mfixpoint n k defs') nfixed s
-    (map (lift n (nfixed + k)) uniform)) mib'.(ind_bodies) (lift_mfixpoint n k defs') =
-  map (option_map (map (lift n (nfixed + k))))
-    (map2i (compute_methods_of_body kn u #|uniform| mib' defs' nfixed s uniform) mib'.(ind_bodies) defs').
+  prefix.(prefix_nfixed) = nfixed ->
+  nnonuniform = mib'.(ind_npars) - count_uniform_parameters kn mib' ->
+  All2i (method_scope base nnonuniform) previous entries methods ->
+  All2 (method_branch_origin defs' mib' nfixed) entries prepared ->
+  All2i ambient_method_schema (base + previous) methods prepared.
 Proof.
-  intros recovered shape block_typed members block declared fixed_eq uniform_eq nonempty exposed.
-  apply all_methods_lift.
-  intros i component source ci p branches lifts j ctor br component_at source_at stripped ctor_at br_at.
-  have layouts : forall c idecl d,
-    nth_error mib'.(ind_bodies) c = Some idecl ->
-    nth_error defs' c = Some d ->
-    nfixed + (mib'.(ind_npars) - #|uniform| + context_assumptions idecl.(ind_indices)) = d.(rarg).
-  { intros c idecl d comp_at def_at. rw fixed_eq uniform_eq.
-    eapply (proj1 (translated_guarded_prefix_member_layout _ _ _ _ _ _ _ _ _ _ _ _
-       recovered shape members block def_at comp_at)). }
-  have declared_ctor : declared_constructor Σ'.1 (mkInd kn i, j) mib' component ctor.
-  { split; [split; assumption|exact ctor_at]. }
-  pose proof (branch_layout := translated_guarded_constructor_layout wf_source
-    Σ' Γ defs defs' kn mib mib' u prefix i source component ci p (tRel 0) branches lifts j ctor br
-    recovered shape block_typed members block source_at component_at stripped ctor_at br_at).
-  destruct branch_layout as [_ [branch_context_length _]].
-  have constructor_scope := method_declaration_scope (wf_env := wf_target) kn mib' i component j ctor #|uniform| u declared_ctor.
-  have constructor_arity := method_constructor_instantiation_arity wf_target kn mib' component ctor i j u
-    #|uniform| nfixed source declared_ctor uniform_eq (layouts i component source component_at source_at).
-  destruct (get_params_sep #|uniform| mib' u) as [unif nonunif] eqn:split.
-  destruct (get_args u ctor) as [raw_args raw_indices] eqn:raw.
-  specialize (constructor_arity target_correct).
-  destruct constructor_scope as [unif_scope [nonunif_scope [fields_scope [params_scope indices_scope]]]].
-  set (wrapped := map_branch (apply_entry_lifts #|br.(bcontext)| lifts) id br).
-  have wrapped_length : #|wrapped.(bcontext)| = #|ctor.(cstr_args)| by exact branch_context_length.
-  change (compute_method_of_one_branch kn u #|uniform| mib' (lift_mfixpoint n k defs') nfixed s
-    (map (lift n (nfixed + k)) uniform) (map_def (lift n k) id source) i j ctor
-    (map_branch_k (lift n) id (S source.(rarg) + #|defs'| + k) wrapped) =
-    option_map (lift n (nfixed + k))
-      (compute_method_of_one_branch kn u #|uniform| mib' defs' nfixed s uniform source i j ctor wrapped)).
-  have branch_lift := compute_method_of_one_branch_lift kn u #|uniform| mib' defs' nfixed s uniform source i j ctor wrapped n k.
-  rw split raw in branch_lift.
-  apply branch_lift; try assumption.
-  intros nu args body result rs instantiated.
-  have field_info := instantiated_constructor_fields wf_target kn mib' component ctor i j u #|uniform| defs'
-    nfixed uniform source _ declared_ctor uniform_eq layouts _ _ _ _ _ instantiated.
-  specialize (field_info target_correct).
-  rw raw in field_info. cbn [fst] in field_info.
-  destruct field_info as [length_fields arities]. split; [exact length_fields|].
-  split; [exact arities|].
-  intros ctx b t inserted.
-  destruct exposed as [cutoff|exposed]; [now left|right].
-  eapply (exposed _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ source_at component_at stripped ctor_at br_at instantiated).
-  now rw raw.
+  intros recovered shape typed members block fixed_eq nonuniform_eq scopes.
+  induction scopes as [previous|previous entry method entries methods scoped scopes ih]
+    in prepared |- *; intros origins; dependent destruction origins; [constructor|].
+  constructor.
+  - destruct entry as [[i j] ctor].
+    match goal with
+    | source_origin : method_branch_origin _ _ _ _ _ |- _ =>
+      cbn [method_branch_origin] in source_origin;
+      destruct source_origin as
+        (component & source & ci & p & branches & lifts & br &
+         component_at & source_at & ctor_at & strip & branch_at & ->)
+    end.
+    destruct (translated_guarded_constructor_layout wf_source Σ' Γ defs defs' kn mib mib' u prefix
+      i source component ci p (tRel 0) branches lifts j ctor br
+      recovered shape typed members block source_at component_at strip ctor_at branch_at)
+      as [_ [fields_count indices_count]].
+    destruct (translated_guarded_prefix_member_layout Σ.1 Σ' defs defs' kn mib mib' u prefix
+      i source component recovered shape members block source_at component_at) as [source_layout _].
+    unfold method_scope in scoped. cbn [snd] in scoped.
+    destruct scoped as (closed_ctx & closed_result & closed_args & positions_bound & positions_count & motive_count).
+    have arity : (#|method.(method_field_positions)| + #|method.(method_motive_arguments)|)%nat
+      = (#|br.(bcontext)| + (S source.(rarg) - nfixed))%nat.
+    { rw positions_count motive_count fields_count indices_count nonuniform_eq.
+      rw fixed_eq in source_layout. lia. }
+    cbn [ambient_method_schema fst].
+    exact (closed_ctx, (closed_result, (closed_args, (positions_bound, arity)))).
+  - replace (S (base + previous)) with (base + S previous) by lia.
+    exact (ih _ origins).
 Qed.
-(** The local lift equation follows from the branch call certificates and
-    preservation of the uniform arguments' scope. *)
-Lemma encode_fix_lift_with_scope Γ defs defs' focus compiled n k :
+
+(** Calls to an enclosing fixpoint remain exposed after translating a typed,
+    guarded block. Generator and source layouts agree constructor by constructor. *)
+Lemma guarded_encoding_ambient Γ defs focus :
+  @typed_fixpoint_block cf gc_source Σ Γ defs ->
+  ambient_fixpoint_translation Σ' defs focus.
+Proof.
+  intros typed.
+  refine (guarded_ambient_fixpoint_translation Σ Σ' wf_target env source_guard Γ defs focus typed _).
+  intros defs' kn mib mib' u prefix fixed uniform s params methods sources
+    translated recovered block declared fixed_eq uniform_eq generated prepared.
+  have guarded := source_guard _ _ (@typed_fixpoint_block_guard cf gc_source Σ Γ defs typed).
+  have shape : check_annotated_block Σ.1 defs by exact guarded.
+  have members_count : #|mib'.(ind_bodies)| = #|defs'|.
+  { have original_count : #|defs| = #|mib.(ind_bodies)|.
+    { unfold check_annotated_block in shape.
+      have recovery : recover_fixpoint_block Σ.1 (map (map_def annotation_skeleton id) defs) =
+        recover_fixpoint_block Σ.1 (map skeleton_def defs) by destruct defs as [|[] defs].
+      rw recovery recovered in shape. move/andP: shape => [_ shape].
+      pose proof (forallb2_length _ _ _ shape) as len. now rw mapi_length in len. }
+    destruct (translate_inductive_layout _ _ _ block) as [_ [_ components]].
+    unfold translate_mfixpoint in translated.
+    rw -(translate_list_length _ _ _ translated) original_count.
+    symmetry. exact (All2_length components). }
+  have origins := prepare_sources_method_branch_origins defs' mib' #|fixed| sources members_count
+    (fun i component source ci p branches lifts component_at source_at stripped =>
+      translated_guarded_branch_count wf_source Σ' Γ defs defs' kn mib mib' u prefix
+        i source component ci p (tRel 0) branches lifts recovered shape typed translated block
+        source_at component_at stripped) prepared.
+  have scopes := prepare_eliminator_methods_closed kn mib' u s params methods
+    (declared_minductive_closed (wfΣ := wf_target) declared) generated.
+  have nonuniform := prepared_nonuniform_assumptions kn u mib' s methods params
+    (eq_sym (declared_minductive_ind_npars (wfΣ := wf_target) declared)) generated.
+  rewrite length_app Nat.add_comm.
+  rewrite -(Nat.add_0_r (#|params.(elim_uniform)| + #|params.(elim_motives)|)).
+  exact (ambient_schemas_of_origins Γ defs defs' kn mib mib' u prefix #|fixed|
+    (#|params.(elim_uniform)| + #|params.(elim_motives)|) _ 0 _ _ _
+    recovered shape typed translated block (eq_sym fixed_eq) nonuniform scopes (origins syntactic_positivity_stable source_correct)).
+Qed.
+
+End GuardedAmbientEncoding.
+
+Import TypedTermLift EncodingSourceLayout RecursiveCallScope EliminatorClosure.
+
+Local Lemma encode_fix_lift_from_methods {pc : PositivityCriterion} {cf : checker_flags}
+    {gc : GuardChecker} Σ defs focus n k kn mib u fixed uniform s :
+  recover_encoding_inputs Σ.1 defs = Some (kn, mib, u, fixed, uniform, s) ->
+  recover_encoding_inputs Σ.1 (lift_mfixpoint n k defs) =
+    Some (kn, mib, u, lift_context n k fixed, map (lift n (#|fixed| + k)) uniform, s) ->
+  Forall (fun (d : def sort term) => #|fixed| <= S d.(rarg)) defs ->
+  wf Σ.1 ->
+  (forall params open_methods sources,
+    prepare_eliminator (fun ms m => m :: ms) [] kn u mib s = Some (params, open_methods) ->
+    map_option_out (map2i (fun _ idecl source =>
+      let* (ctx, result, rs) := read_source_type source in
+      prepare_source #|fixed| idecl source (firstn (S source.(rarg) - #|fixed|) ctx) result rs)
+      mib.(ind_bodies) defs) = Some sources ->
+    All2i (method_lift_inputs defs #|fixed| (#|params.(elim_uniform)| + #|params.(elim_motives)|))
+      0 (List.rev open_methods) (concat (map source_branches sources))) ->
+  encode_fix Σ (lift_mfixpoint n k defs) focus = option_map (lift n k) (encode_fix Σ defs focus).
+Proof.
+  intros recovered recovered_lifted arities wf_env method_inputs.
+  have declared := recovered_inductive_declared _ _ _ _ _ _ _ _ recovered.
+  have nonempty : 0 < #|defs| by destruct defs; [discriminate recovered|cbn; lia].
+  unfold encode_fix. rw check_common_result_sort_lift.
+  destruct (PCUICFixPremGuard.check_common_result_sort defs); [|reflexivity].
+  rw recovered recovered_lifted. cbn [obind].
+  rw lift_context_length.
+  destruct (prepare_eliminator (fun ms m => m :: ms) [] kn u mib s)
+    as [[params open_methods]|] eqn:prepared; cbn [obind]; [|reflexivity].
+  rw (collect_sources_lift _ _ _ _ _ arities).
+  destruct (map_option_out (map2i _ mib.(ind_bodies) defs)) as [sources|] eqn:collected;
+    cbn [obind option_map]; [|reflexivity].
+  have scopes := method_inputs _ _ _ eq_refl eq_refl.
+  have parameters : make_eliminator_parameters kn u mib s = Some params.
+  { rw make_eliminator_parameters_equation.
+    rw -(prepare_eliminator_parameters (fun ms m => m :: ms) []). now rw prepared. }
+  set cutoff := #|fixed| + k.
+  have motives : map source_motive (map (lift_source n k #|fixed| #|defs|) sources) =
+    map (lift n cutoff) (map source_motive sources) by now rw !map_map.
+  have branches : forall srcs,
+    concat (map source_branches (map (lift_source n k #|fixed| #|defs|) srcs)) =
+    map (lift_method_branch n k #|fixed| #|defs|) (concat (map source_branches srcs)).
+  { induction srcs; cbn [map concat]; [reflexivity|]. now rw map_app IHsrcs. }
+  rw motives branches -!map_app.
+  have closed_prefix : closedn_ctx 0 (params.(elim_motives) ++ params.(elim_uniform)).
+  { pose proof (EliminatorClosure.make_eliminator_parameters_closed kn mib u s params
+      (declared_minductive_closed (wfΣ := wf_env) declared) parameters) as scope.
+    have closed := EliminatorClosure.eliminator_shared_closed _ _ scope.
+    unfold shared_inputs in closed. rw closedn_ctx_app in closed.
+    now move/andP: closed => [prefix _]. }
+  have prepared_ctx : alli (fun j d => closed_decl j d) 0
+    (List.rev (params.(elim_motives) ++ params.(elim_uniform))).
+  { pose proof (fst (closedn_ctx_spec 0 _) (box closed_prefix)) as H.
+    revert H. generalize 0 at 1 2. induction (List.rev (elim_motives params ++ elim_uniform params))
+      as [|d ds ih]; intros i H; [reflexivity|].
+    depelim H. cbn [alli]. apply/andP; split.
+    - exact (unbox b).
+    - exact (ih _ H). }
+  rw (make_context_subst_lift _ _ [] _ _ prepared_ctx).
+  destruct (make_context_subst (List.rev (params.(elim_motives) ++ params.(elim_uniform)))
+    (uniform ++ map source_motive sources) []) as [values|] eqn:substituted; cbn [obind option_map]; [|reflexivity].
+  have len := make_context_subst_length _ _ _ _ substituted.
+  rw List.length_rev length_app in len.
+  cbn [length] in len.
+  have len' : #|values| = #|params.(elim_uniform)| + #|params.(elim_motives)| + 0 by lia.
+  rw (encode_guarded_methods_lift _ _ _ _ _ _ _ _ _ _ nonempty len' scopes).
+  destruct (encode_methods _ _ _ _ _ _) as [methods|]; cbn [obind option_map]; [|reflexivity].
+  destruct (gen_elim_components_prepared mib kn u s params) as [components|] eqn:generated;
+    cbn [obind option_map]; [|reflexivity].
+  set block := map (close_component #|mib.(ind_bodies)| s) components.
+  destruct (nth_error block focus) as [selected|] eqn:selected_at; cbn [obind option_map]; [|reflexivity].
+  destruct (prepared_eliminator_closed Σ kn mib u s params components focus selected
+    wf_env declared parameters generated selected_at) as [closed_ty closed_elim].
+  rw -!map_app.
+  have ty_eq : lift n cutoff selected.(dtype) = selected.(dtype).
+  { apply lift_closed. eapply closed_upwards; [exact closed_ty|lia]. }
+  have elim_eq : lift n cutoff (tFix block focus) = tFix block focus.
+  { apply lift_closed. eapply closed_upwards; [exact closed_elim|lia]. }
+  rw -{1}ty_eq -{1}elim_eq.
+  rw (apply_arguments_from_type_lift selected.(dtype) (tFix block focus) [] _ n cutoff).
+  destruct (apply_arguments_from_type selected.(dtype) (tFix block focus) []
+    (uniform ++ map source_motive sources ++ methods)) as [encoded|];
+    cbn [obind option_map]; [|reflexivity].
+  unfold lift_mfixpoint. rw nth_error_map.
+  destruct (nth_error defs focus) as [source|];
+    cbn [obind option_map map_def map_def_su dtype dsort]; [|reflexivity].
+  rw strip_prods_s_lift.
+  destruct (strip_prods_s _ _ _) as [[[ctx result] rs]|] eqn:strip;
+    cbn [obind option_map]; [|reflexivity].
+  rw lift_it_mkLambda_or_LetIn (strip_prods_s_length _ _ _ _ _ _ strip).
+  reflexivity.
+Qed.
+Section GuardedMethodLift.
+Import PCUICFixPremGuard.
+Local Existing Instance syntactic_positivity_criterion.
+Local Existing Instance syntactic_positivity_stable.
+Context {cf : checker_flags} {gc_source gc_target : GuardChecker}
+  {source_correct : @GuardCheckerCorrect cf gc_source}
+  (Σ Σ' : global_env_ext) (wf_source : @wf syntactic_positivity_criterion cf gc_source Σ.1)
+  (wf_target : @wf syntactic_positivity_criterion cf gc_target Σ'.1).
+
+Local Lemma encode_fix_lift_with_scope Γ defs defs' focus compiled n k :
   translated_declarations (translate_fixpoints encode_fix) Σ Σ' ->
   check_fix Σ Γ defs ->
   @typed_fixpoint_block cf gc_source Σ Γ defs ->
@@ -11867,12 +10770,11 @@ Lemma encode_fix_lift_with_scope Γ defs defs' focus compiled n k :
     translate_fixpoints encode_fix Σ' arg = Some arg' ->
     forall cutoff, translate_fixpoints encode_fix Σ' (lift 1 cutoff arg) =
       Some (lift 1 cutoff arg')) ->
-  (forall kn mib u fixed uniform s,
-    recover_encoding_inputs Σ'.1 defs' = Some (kn, mib, u, fixed, uniform, s) ->
-    ((0 < #|fixed| + k) + method_calls_exposed kn mib u defs' #|fixed| uniform s)%type) ->
+  (forall Δ block i, @typed_fixpoint_block cf gc_source Σ Δ block ->
+    ambient_fixpoint_translation Σ' block i) ->
   encode_fix Σ' (lift_mfixpoint n k defs') focus = Some (lift n k compiled).
 Proof.
-  intros env guarded typed translated encoded uniform_scope method_scope.
+  intros env guarded typed translated encoded uniform_scope nested.
   have shape : check_annotated_block Σ.1 defs by exact guarded.
   have recovered : exists kn mib u fixed uniform s,
     recover_encoding_inputs Σ'.1 defs' = Some (kn, mib, u, fixed, uniform, s).
@@ -11918,264 +10820,36 @@ Proof.
   { rw fixed_count.
     exact (guarded_target_arities _ _ _ _ _ _ _ _ _ source_recovered shape translated block). }
   have declared := recovered_inductive_declared _ _ _ _ _ _ _ _ recovered.
-  have methods := guarded_methods_lift Γ (source :: source_tail) (target :: target_tail) kn mib_source mib u prefix #|fixed| uniform s n k
-    source_recovered shape typed translated block declared fixed_count uniform_count
-    ltac:(cbn [length]; lia) (method_scope _ _ _ _ _ _ recovered).
   have result := encode_fix_lift_from_methods _ _ focus n k _ _ _ _ _ _
-    recovered lifted arities wf_target methods.
-  now rw encoded in result.
+    recovered lifted arities wf_target.
+  rw encoded in result. apply result.
+  intros params open_methods sources generated prepared.
+  have members_count : #|mib.(ind_bodies)| = #|target :: target_tail|.
+  { have original_count : #|source :: source_tail| = #|mib_source.(ind_bodies)|.
+    { unfold check_annotated_block in shape.
+      have recovery :
+        recover_fixpoint_block Σ.1 (map (map_def annotation_skeleton id) (source :: source_tail)) =
+        recover_fixpoint_block Σ.1 (map skeleton_def (source :: source_tail)) by reflexivity.
+      rw recovery source_recovered in shape. move/andP: shape => [_ shape].
+      pose proof (forallb2_length _ _ _ shape) as len. now rw mapi_length in len. }
+    destruct (translate_inductive_layout _ _ _ block) as [_ [_ components]].
+    unfold translate_mfixpoint in translated.
+    rw -(translate_list_length _ _ _ translated) original_count.
+    symmetry. exact (All2_length components). }
+  have origins := prepare_sources_method_branch_origins _ _ #|fixed| sources members_count
+    (fun i component member ci p branches lifts component_at source_at stripped =>
+      translated_guarded_branch_count wf_source Σ' Γ _ _ kn mib_source mib u prefix
+        i member component ci p (tRel 0) branches lifts source_recovered shape typed translated block
+        source_at component_at stripped) prepared.
+  have scopes := prepare_eliminator_methods_closed kn mib u s params open_methods
+    (declared_minductive_closed (wfΣ := wf_target) declared) generated.
+  have nonuniform := prepared_nonuniform_assumptions kn u mib s open_methods params
+    (eq_sym (declared_minductive_ind_npars (wfΣ := wf_target) declared)) generated.
+  exact (guarded_method_lift_inputs (source_correct := source_correct) Σ Σ' wf_source Γ _ _
+    kn mib_source mib u prefix #|fixed| _ _ 0 _ _ _
+    source_recovered guarded typed translated block (eq_sym fixed_count) nonuniform
+    nested scopes (origins syntactic_positivity_stable source_correct)).
 Qed.
-
-Local Lemma guarded_method_calls_from_branch_proof
-  (env : translated_declarations (translate_fixpoints encode_fix) Σ Σ')
-  Γ defs defs' kn mib u fixed uniform s :
-  check_fix Σ Γ defs ->
-  @typed_fixpoint_block cf gc_source Σ Γ defs ->
-  translate_mfixpoint (translate_fixpoints encode_fix Σ') defs = Some defs' ->
-  recover_encoding_inputs Σ'.1 defs' = Some (kn, mib, u, fixed, uniform, s) ->
-  #|fixed| = 0 ->
-  (forall Δ block i, @typed_fixpoint_block cf gc_source Σ Δ block ->
-    ambient_fixpoint_translation Σ' block i) ->
-  method_calls_exposed kn mib u defs' #|fixed| uniform s.
-Proof.
-  intros guarded typed translated recovered no_fixed nested.
-  destruct defs as [|source source_tail].
-  { cbn [translate_mfixpoint translate_list map map_option_out] in translated.
-    injection translated as <-. discriminate recovered. }
-  destruct defs' as [|target target_tail]; [discriminate recovered|].
-  have translated_head : translate_def (translate_fixpoints encode_fix Σ') source = Some target.
-  { unfold translate_mfixpoint in translated. apply translate_list_as_All2 in translated.
-    now inversion translated. }
-  have layout := recovered_guarded_layout _ _ _ _ _ _ _ _ _ _ _ _ _
-    env guarded translated_head recovered.
-  destruct (recover_fixpoint_block Σ.1 (map skeleton_def (source :: source_tail)))
-    as [[[[kn0 mib_source] u0] prefix]|] eqn:source_recovered.
-  2: { exfalso. destruct layout as (? & ? & impossible & _). discriminate impossible. }
-  have layout_agrees : kn0 = kn /\ u0 = u /\
-    translate_mutual_inductive_body (translate_fixpoints encode_fix Σ') mib_source = Some mib /\
-    #|fixed| = prefix.(prefix_nfixed) /\ #|uniform| = count_uniform_parameters kn mib.
-  { destruct layout as (? & ? & matched & rest).
-    inversion matched. subst. now repeat split. }
-  destruct layout_agrees as (-> & -> & block & fixed_count & uniform_count).
-  have declared := recovered_inductive_declared _ _ _ _ _ _ _ _ recovered.
-  rewrite no_fixed.
-  exact (guarded_method_calls_from_translation Γ (source :: source_tail)
-    (target :: target_tail) kn mib_source mib u prefix uniform s
-    source_recovered guarded typed translated block declared
-    (eq_trans (eq_sym fixed_count) no_fixed) uniform_count nested).
-Qed.
-
-Local Lemma ambient_block_type_fields r field defs :
-  ambient_block_fields r field defs ->
-  All (fun d => recursive_calls_use_fields r field d.(dtype) []) defs.
-Proof.
-  intro scoped. eapply All_impl; [exact (list_scope_All _ _ scoped)|].
-  intros [name ty body arg sort] [ty_scope _]. exact ty_scope.
-Qed.
-
-Local Lemma guarded_ambient_constructor_inputs Γ defs defs' rarg_of is_field kn mib mib' u prefix
-    (fixed : context) (uniform : list term) i component source ci p branches lifts j ctor br :
-  @typed_fixpoint_block cf gc_source Σ Γ defs ->
-  check_annotated_block Σ.1 defs ->
-  translate_mfixpoint (translate_fixpoints encode_fix Σ') defs = Some defs' ->
-  ambient_block_fields rarg_of is_field defs' ->
-  recover_fixpoint_block Σ.1 (map skeleton_def defs) = Some (kn,mib,u,prefix) ->
-  translate_mutual_inductive_body (translate_fixpoints encode_fix Σ') mib = Some mib' ->
-  declared_minductive Σ'.1 kn mib' ->
-  #|fixed| = prefix.(prefix_nfixed) ->
-  #|uniform| = count_uniform_parameters kn mib' ->
-  nth_error mib'.(ind_bodies) i = Some component ->
-  nth_error defs' i = Some source ->
-  decompose_entry (S source.(rarg)) source.(dbody) =
-    Some (tCase ci p (tRel 0) branches, lifts) ->
-  nth_error component.(ind_ctors) j = Some ctor ->
-  nth_error branches j = Some br ->
-  (#|br.(bcontext)| = #|ctor.(cstr_args)|) ×
-  declared_constructor Σ'.1 (mkInd kn i, j) mib' component ctor ×
-  (forall c idecl d,
-    nth_error mib'.(ind_bodies) c = Some idecl ->
-    nth_error defs' c = Some d ->
-    #|fixed| + (mib'.(ind_npars) - #|uniform| + context_assumptions idecl.(ind_indices)) = d.(rarg)) ×
-  recursive_calls_use_fields
-    (under_call_binders (#|ctor.(cstr_args)| + S source.(rarg) + #|defs'|) None rarg_of)
-    (under_call_binders (#|ctor.(cstr_args)| + S source.(rarg) + #|defs'|) false is_field)
-    (apply_entry_lifts #|br.(bcontext)| lifts br.(bbody)) [].
-Proof.
-  intros typed shape translated raw recovered translated_block declared fixed_count uniform_count
-    component_at source_at stripped ctor_at br_at.
-  destruct (translated_guarded_constructor_layout wf_source Σ' Γ defs defs' kn mib mib' u prefix
-     i source component ci p (tRel 0) branches lifts j ctor br recovered shape typed translated translated_block
-     source_at component_at stripped ctor_at br_at) as [_ [branch_size _]].
-  split; [exact branch_size|].
-  split; [split; [now split|exact ctor_at]|].
-  split.
-  - intros c idecl d comp_at def_at. rewrite fixed_count uniform_count.
-    exact (proj1 (translated_guarded_prefix_member_layout Σ.1 Σ' defs defs' kn mib mib' u prefix c d idecl
-      recovered shape translated translated_block def_at comp_at)).
-  - rewrite -branch_size.
-    exact (recursive_calls_inner_branch _ _ _ _ _ _ _ _ _ _ _ raw source_at stripped br_at).
-Qed.
-
-
-
-(** Successful nested encoding preserves ambient calls when each generated
-    method preserves them. Recover the method layout from the checked source
-    block and the translated declaration used by the encoder. *)
-Local Lemma guarded_ambient_encode_fix_fields
-  (env : translated_declarations (translate_fixpoints encode_fix) Σ Σ')
-  (source_guard : forall Γ defs, @fix_guard gc_source Σ Γ defs -> check_fix Σ Γ defs)
-  Γ defs defs' focus compiled rarg_of is_field :
-  @typed_fixpoint_block cf gc_source Σ Γ defs ->
-  translate_mfixpoint (translate_fixpoints encode_fix Σ') defs = Some defs' ->
-  ambient_block_fields rarg_of is_field defs' ->
-  rarg_of 0 = None ->
-  (forall kn mib_source mib u prefix fixed uniform result_sort,
-    recover_fixpoint_block Σ.1 (map skeleton_def defs) = Some (kn,mib_source,u,prefix) ->
-    translate_mutual_inductive_body (translate_fixpoints encode_fix Σ') mib_source = Some mib ->
-    declared_minductive Σ'.1 kn mib ->
-    #|fixed| = prefix.(prefix_nfixed) ->
-    #|uniform| = count_uniform_parameters kn mib ->
-    Forall (fun (member : def sort term) => #|fixed| <= S member.(rarg)) defs' ->
-    recursive_context_fields rarg_of is_field fixed ->
-    All (fun t => recursive_calls_use_fields (under_call_binders #|fixed| None rarg_of)
-      (under_call_binders #|fixed| false is_field) t []) uniform ->
-    forall i component source ci p branches lifts j ctor br method,
-      nth_error mib.(ind_bodies) i = Some component ->
-      nth_error defs' i = Some source ->
-      decompose_entry (S source.(rarg)) source.(dbody) =
-        Some (tCase ci p (tRel 0) branches, lifts) ->
-      nth_error component.(ind_ctors) j = Some ctor ->
-      nth_error branches j = Some br ->
-      compute_method_of_one_branch kn u #|uniform| mib defs' #|fixed| result_sort
-        uniform source i j ctor (map_branch (apply_entry_lifts #|br.(bcontext)| lifts) id br) = Some method ->
-      recursive_calls_use_fields (under_call_binders #|fixed| None rarg_of)
-        (under_call_binders #|fixed| false is_field) method []) ->
-  encode_fix Σ' defs' focus = Some compiled ->
-  recursive_calls_use_fields rarg_of is_field compiled [].
-Proof.
-  intros typed translated scoped gap method_fields successful.
-  have guarded := source_guard _ _ (@typed_fixpoint_block_guard cf gc_source Σ Γ defs typed).
-  have shape : check_annotated_block Σ.1 defs by exact guarded.
-  refine (@raw_fields_encode_fix_result cf gc_target syntactic_positivity_criterion
-    Σ' wf_target rarg_of is_field defs' focus compiled scoped _ successful).
-  intros kn mib u fixed uniform result_sort recovered.
-  destruct defs as [|source source_tail].
-  { cbn [translate_mfixpoint translate_list map map_option_out] in translated.
-    injection translated as <-. discriminate recovered. }
-  destruct defs' as [|target target_tail]; [discriminate recovered|].
-  have translated_head : translate_def (translate_fixpoints encode_fix Σ') source = Some target.
-  { unfold translate_mfixpoint in translated. apply translate_list_as_All2 in translated.
-    now inversion translated. }
-  have raw_ty : recursive_calls_use_fields rarg_of is_field target.(dtype) [].
-  { destruct target. exact (fst (fst scoped)). }
-  have fits := fun ind instance args component view lookup selected =>
-    guarded_translated_recovery_fits Σ Σ' Γ source source_tail target
-      env guarded translated_head ind instance args mib component view lookup selected.
-  destruct (recover_encoding_inputs_preserves_fields rarg_of is_field Σ'.1
-    (target :: target_tail) target kn mib u fixed uniform result_sort
-    eq_refl raw_ty gap fits recovered) as [fixed_scope uniform_scope].
-  have layout := recovered_guarded_layout _ _ _ _ _ _ _ _ _ _ _ _ _
-    env guarded translated_head recovered.
-  destruct (recover_fixpoint_block Σ.1 (map skeleton_def (source :: source_tail)))
-    as [[[[kn0 mib_source] u0] prefix]|] eqn:source_recovered.
-  2: { exfalso. destruct layout as (? & ? & impossible & _). discriminate impossible. }
-  have agrees : kn0 = kn /\ u0 = u /\
-    translate_mutual_inductive_body (translate_fixpoints encode_fix Σ') mib_source = Some mib /\
-    #|fixed| = prefix.(prefix_nfixed) /\ #|uniform| = count_uniform_parameters kn mib.
-  { destruct layout as (? & ? & matched & rest).
-    inversion matched. subst. now repeat split. }
-  destruct agrees as (-> & -> & block & fixed_count & uniform_count).
-  have declared := recovered_inductive_declared _ _ _ _ _ _ _ _ recovered.
-  have arities : Forall (fun (member : def sort term) => #|fixed| <= S member.(rarg))
-      (target :: target_tail).
-  { rw fixed_count.
-    exact (guarded_target_arities _ _ _ _ _ _ _ _ _ source_recovered shape translated block). }
-  split; [eapply Forall_All; [|exact arities]; auto|].
-  split; [exact uniform_scope|].
-  intros methods methods_at.
-  eapply compute_all_methods_All; [|exact methods_at].
-  exact (method_fields kn mib_source mib u prefix fixed uniform result_sort
-    eq_refl block declared fixed_count uniform_count arities fixed_scope uniform_scope).
-Qed.
-
-Local Lemma guarded_method_calls_from_nested_encoding
-  (env : translated_declarations (translate_fixpoints encode_fix) Σ Σ')
-  (source_guard : forall Γ defs, @fix_guard gc_source Σ Γ defs -> check_fix Σ Γ defs)
-  (nested : forall Δ block i, @typed_fixpoint_block cf gc_source Σ Δ block ->
-    ambient_fixpoint_translation Σ' block i)
-  Γ defs defs' kn mib u fixed uniform s :
-  @typed_fixpoint_block cf gc_source Σ Γ defs ->
-  translate_mfixpoint (translate_fixpoints encode_fix Σ') defs = Some defs' ->
-  recover_encoding_inputs Σ'.1 defs' = Some (kn, mib, u, fixed, uniform, s) ->
-  #|fixed| = 0 ->
-  method_calls_exposed kn mib u defs' #|fixed| uniform s.
-Proof.
-  intros typed translated recovered no_fixed.
-  eapply (guarded_method_calls_from_branch_proof env Γ defs defs');
-    [exact (source_guard _ _ (@typed_fixpoint_block_guard cf gc_source Σ Γ defs typed))|
-     exact typed|exact translated|exact recovered|exact no_fixed|exact nested].
-Qed.
-
-(** A nested encoding can copy an outer call into a generated annotation.
-    For an empty fixed prefix, its translated methods must still expose
-    each outer recursive call and its structural field before replacement. *)
-Local Lemma guarded_method_calls_exposed
-  (env : translated_declarations (translate_fixpoints encode_fix) Σ Σ')
-  (source_guard : forall Γ defs, @fix_guard gc_source Σ Γ defs -> check_fix Σ Γ defs) :
-  forall Γ defs defs' kn mib u fixed uniform s,
-    @typed_fixpoint_block cf gc_source Σ Γ defs ->
-    translate_mfixpoint (translate_fixpoints encode_fix Σ') defs = Some defs' ->
-    recover_encoding_inputs Σ'.1 defs' = Some (kn, mib, u, fixed, uniform, s) ->
-    #|fixed| = 0 ->
-    method_calls_exposed kn mib u defs' #|fixed| uniform s.
-Proof.
-  intros Γ defs defs' kn mib u fixed uniform s typed translated recovered no_fixed.
-  refine (guarded_method_calls_from_nested_encoding env source_guard _
-    Γ defs defs' kn mib u fixed uniform s typed translated recovered no_fixed).
-  intros Δ block index block_typed target_block compiled keys fields
-    members built gap source_raw target_raw.
-  refine (guarded_ambient_encode_fix_fields env source_guard Δ block target_block
-    index compiled keys fields block_typed members target_raw gap _ built).
-  intros nested_kn nested_mib nested_mib' nested_u prefix fixed_ctx parameters sort
-    source_recovered translated_mib declared fixed_count parameter_count
-    arities fixed_raw parameters_raw i component source ci p branches lifts j ctor branch method
-    component_at source_at stripped ctor_at br_at computed.
-  have guarded := source_guard _ _ (@typed_fixpoint_block_guard cf gc_source Σ Δ block block_typed).
-  have shape : check_annotated_block Σ.1 block by exact guarded.
-  destruct (guarded_ambient_constructor_inputs Δ block target_block keys fields nested_kn nested_mib nested_mib' nested_u prefix
-    fixed_ctx parameters i component source ci p branches lifts j ctor branch block_typed shape members
-    target_raw source_recovered translated_mib declared fixed_count parameter_count component_at
-    source_at stripped ctor_at br_at) as [branch_size [declared_ctor [member_layout branch_raw]]].
-  set (wrapped := map_branch (apply_entry_lifts #|branch.(bcontext)| lifts) id branch).
-  have declarations := method_declaration_scope (wf_env := wf_target) nested_kn nested_mib' i component j ctor
-    #|parameters| nested_u declared_ctor.
-  have constructor_arity := @method_constructor_instantiation_arity cf gc_target target_correct
-    Σ' wf_target nested_kn nested_mib' component ctor i j nested_u #|parameters| #|fixed_ctx| source
-    declared_ctor parameter_count (member_layout i component source component_at source_at).
-  have field_arity := @instantiated_constructor_fields cf gc_target target_correct
-    Σ' wf_target nested_kn nested_mib' component ctor i j nested_u #|parameters| target_block #|fixed_ctx|.
-  specialize (field_arity parameters source
-    (exchange_fixed_arguments #|target_block| #|fixed_ctx|
-      (#|ctor.(cstr_args)| + (S source.(rarg) - #|fixed_ctx|)) wrapped.(bbody))
-    declared_ctor parameter_count member_layout).
-  have def_types := ambient_block_type_fields _ _ _ target_raw.
-  have source_scope := nth_error_all source_at def_types.
-  have method_preserves := compute_method_of_one_branch_preserves_fields keys fields nested_kn nested_u #|parameters|
-    nested_mib' target_block #|fixed_ctx| sort parameters source i j ctor wrapped method.
-  destruct (get_params_sep #|parameters| nested_mib' nested_u) as [uniform_telescope nonuniform_telescope]
-    eqn:parameters_at.
-  destruct (get_args nested_u ctor) as [raw_args raw_indices] eqn:args_at.
-  cbn [fst] in field_arity.
-  rewrite -branch_size in branch_raw.
-  destruct declarations as [uniform_closed [nonuniform_closed [args_closed [params_closed indices_closed]]]].
-  refine (method_preserves uniform_closed nonuniform_closed args_closed params_closed indices_closed constructor_arity
-    _ gap def_types source_scope parameters_raw branch_raw _ computed).
-  - unfold get_args in args_at. injection args_at as <- _. now rw length_map.
-  - intros nu args body result result_sort specialized.
-    destruct (field_arity _ _ _ _ _ specialized) as [same_size arity].
-    exact (same_size, arity).
-Qed.
-
 
 (** Encoding commutes with debruijn lifting of a translated, typed block. *)
 Lemma encode_fix_lift
@@ -12198,19 +10872,13 @@ Proof.
       exact (@translate_typed_term_lift_below syntactic_positivity_criterion cf gc_source encode_fix Σ'
         (compilation_term_size (tFix defs focus)) source_reject_cofix Σ wf_source Δ arg A arg_type
         smaller (IH _ small) 1 cutoff arg' arg_translation).
-    - intros kn mib u fixed uniform s recovered.
-      destruct (Nat.eq_dec (#|fixed| + k) 0).
-      + right. eapply (guarded_method_calls_exposed env source_guard Γ defs defs');
-          try eassumption; lia.
-      + left. lia. }
+    - exact (guarded_encoding_ambient Σ Σ' wf_source wf_target env source_guard). }
   intros Γ defs defs' focus compiled n k typed translated successful.
   exact (below (S (compilation_term_size (tFix defs focus))) Γ defs defs' focus compiled n k
     (Nat.lt_succ_diag_r _) typed translated successful).
 Qed.
 
 End GuardedMethodLift.
-
-End EncodingLift.
 
 (** The debruijn lift clause of [FixpointCompilationSpecification] for
     the PremGuard to ElimGuard compiler. *)
@@ -12229,7 +10897,6 @@ Proof.
   refine (@encode_fix_lift cf PCUICFixPremGuard.prem_guard_checker
     PCUICFixElimGuard.elim_guard_checker
     (@PCUICFixPremGuardCorrect.prem_guard_checker_correct cf)
-    (@PCUICFixElimGuardCorrect.elim_guard_checker_correct cf)
     Σ Σ' wf_source wf_target env _ _).
   - intros Γ defs guarded. exact guarded.
   - intros Σ_local Γ defs guarded. exact guarded.

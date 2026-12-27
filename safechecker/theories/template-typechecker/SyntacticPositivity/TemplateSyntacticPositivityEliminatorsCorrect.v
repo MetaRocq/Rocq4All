@@ -1479,7 +1479,7 @@ Proof.
   { unfold trans_minductive_body in erased.
     destruct (map_option_out _) as [bodies|]; [|discriminate].
     injection erased as <-. reflexivity. }
-  unfold P.make_type_ctor, T.make_type_ctor.
+  unfold P.make_type_ctor, P.make_eliminator_method, P.close_method, T.make_type_ctor.
   rw (trans_get_args _ _ _ _ _ erased instance_identity).
   cbn [P.get_args]. rw lengths !trans_local_length.
   rw -trans_lift_context -trans_context_arguments.
@@ -1565,8 +1565,8 @@ Lemma trans_make_ctor_context
     previous (trans_local ctx) = Some (trans_local out).
 Proof.
   induction ctors as [|[[i j] ctor] ctors ih] in previous, ctx, out, positive, valid |- *.
-  - cbn [P.make_ctor_context T.make_ctor_context map]. intros [= <-]. reflexivity.
-  - cbn [P.make_ctor_context T.make_ctor_context map].
+  - rw P.make_ctor_context_nil. cbn [T.make_ctor_context map]. intros [= <-]. reflexivity.
+  - rw P.make_ctor_context_cons. cbn [T.make_ctor_context map].
     destruct (P.make_type_ctor _ _ _ _ _ _ _ _ _ _ _) as [ty|] eqn:generated;
       [|discriminate].
     rw (trans_make_type_ctor kn u mib raw s i j ctor uparams nuparams previous

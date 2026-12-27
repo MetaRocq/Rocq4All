@@ -249,9 +249,43 @@ Definition lifted_type_code_function body : def sort term :=
 Definition type_code_lambda body :=
   tLambda test_name test_sort (Sort.super test_sort) nat_type (tSort test_sort) body.
 
+(** Inspect the method arguments of the actual encoded application. *)
+Definition encoded_nat_methods (defs : mfixpoint) : option (list term) :=
+  match PE.encode_fix test_env defs 0 with
+  | Some encoded =>
+      let '(head, arguments) := decompose_app encoded in
+      match head with
+      | tFix _ 0 => Some (map aa_arg (skipn 1 arguments))
+      | _ => None
+      end
+  | None => None
+  end.
+
+Example generated_nat_method_annotations_use_the_motive :
+  match direct_encoding with
+  | Some encoded =>
+      match snd (decompose_app encoded) with
+      | [motive; _; successor] =>
+          match successor.(aa_arg) with
+          | tLambda _ _ _ _ (tProd _ _ _ ih result) _ =>
+              let '(ih_head, ih_args) := decompose_app ih in
+              let '(result_head, result_args) := decompose_app result in
+              eqb ih_head (lift0 1 motive.(aa_arg)) &&
+              eqb result_head (lift0 2 motive.(aa_arg)) &&
+              match map aa_arg ih_args, map aa_arg result_args with
+              | [tRel 0], [tConstruct _ 1 _ [tRel 1]] => true
+              | _, _ => false
+              end
+          | _ => false
+          end
+      | _ => false
+      end
+  | None => false
+  end = true.
+Proof. vm_compute. reflexivity. Qed.
+
 Definition check_lifted_type_code_methods (d : def sort term) :=
-  match PE.compute_methods_of_body nat_name Instance.empty 0 nat_block [d]
-      0 (Sort.super Sort.type1) [] 0 nat_body d with
+  match encoded_nat_methods [d] with
   | Some [tUp _ _ _; tLambda _ _ _ _ _ (tLambda _ _ _ _ _ (tUp _ _ _))] => true
   | _ => false
   end.
@@ -276,8 +310,7 @@ Proof. vm_compute. repeat split; reflexivity. Qed.
 Example recursive_call_in_annotation_uses_hypothesis :
   let d := GuardedAnnotations.with_application_codomain (GuardedAnnotations.annotated_call 1) in
   PCUICFixPremGuard.check_fix test_env [] [d] = true /\
-  match PE.compute_methods_of_body nat_name Instance.empty 0 nat_block [d]
-      0 test_sort [] 0 nat_body d with
+  match encoded_nat_methods [d] with
   | Some [_; tLambda _ _ _ _ _ (tLambda _ _ _ _ _ (tApp _ _ _ _ (tRel 1) _ _))] => true
   | _ => false
   end = true.
@@ -377,8 +410,7 @@ Example nested_encoding_replaces_outer_calls_in_annotations :
 Proof. vm_compute. reflexivity. Qed.
 
 Example nested_recursive_fixpoint_uses_inner_hypothesis :
-  match PE.compute_methods_of_body nat_name Instance.empty 0 nat_block
-    [recursive_inner_fixpoint] 0 test_sort [] 0 nat_body recursive_inner_fixpoint with
+  match EncodingTests.encoded_nat_methods [recursive_inner_fixpoint] with
   | Some [_; tLambda _ _ _ _ _ (tLambda _ _ _ _ _ (tRel 0))] => true
   | _ => false
   end = true.
@@ -394,8 +426,7 @@ Proof. vm_compute. reflexivity. Qed.
 Example nested_recursive_fixpoint_uses_outer_hypothesis_in_annotation :
   match translate_mfixpoint compile_nested_fixpoints [outer_with_recursive_inner] with
   | Some ([outer] as defs) =>
-      match PE.compute_methods_of_body nat_name Instance.empty 0 nat_block
-        defs 0 test_sort [] 0 nat_body outer with
+      match EncodingTests.encoded_nat_methods defs with
       | Some [_; tLambda _ _ _ _ _ (tLambda _ _ _ _ _ body)] =>
           annotation_free_vars false (fun index => negb (index =? 0)) body
       | _ => true

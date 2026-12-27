@@ -120,10 +120,19 @@ Definition make_args_and_rec_calls kn mib (s : sort) n_uparams pred_offset base
   interleave_induction_hypotheses build_hypothesis s 0
     (map (fun arg => (arg, arg)) args) ctx relocated_arg_indices.
 
+(** A constructor method under the uniform parameters, motives and preceding
+    methods. The arguments to the motive are scoped under [method_inputs]. *)
+Record eliminator_method := {
+  method_inputs : context;
+  method_field_positions : list nat;
+  method_motive_arguments : list term;
+  method_result : term
+}.
+
 (** Constructor premises have non-uniform parameters and interleaved fields
     and hypotheses. [outer] contains U, P and the preceding premises. *)
-Definition make_type_ctor kn u (mib : mutual_inductive_body) s
-    component constructor ctor uparams nuparams previous outer : option (term * sort) :=
+Definition make_eliminator_method kn u (mib : mutual_inductive_body) s
+    component constructor ctor uparams nuparams previous outer : option eliminator_method :=
   let '(args, indices) := get_args u ctor in
   let extra := #|mib.(ind_bodies)| + previous in
   let nuparams' := lift_context extra 0 nuparams in
@@ -139,26 +148,74 @@ Definition make_type_ctor kn u (mib : mutual_inductive_body) s
   let cst := tConstruct (mkInd kn component) constructor u (params ++ values) in
   let indices := map (fun t => relocate_fields positions depth
     (lift extra (#|args| + #|nuparams|) t)) indices in
+  let varying := context_arguments nuparams depth in
   let* result := make_pred (fields ++ base)
     (depth + #|nuparams| + previous + (#|mib.(ind_bodies)| - S component))
-    (context_arguments nuparams depth) indices cst in
-  Some (close_prods (fields ++ nuparams') s result.(annotated_value)).
+    varying indices cst in
+  Some {| method_inputs := fields ++ nuparams';
+          method_field_positions := positions;
+          method_motive_arguments := varying ++ indices ++ [cst];
+          method_result := result.(annotated_value) |}.
+
+Definition close_method s method : term * sort :=
+  close_prods method.(method_inputs) s method.(method_result).
+
+Definition make_type_ctor kn u mib s component constructor ctor uparams nuparams previous outer :=
+  option_map (close_method s)
+    (make_eliminator_method kn u mib s component constructor ctor uparams nuparams previous outer).
 
 (** Enumerate constructors in block order with their component and constructor indices. *)
 Definition constructors (mib : mutual_inductive_body) :=
   concat (mapi (fun i ind => mapi (fun j ctor => (i, j, ctor)) ind.(ind_ctors)) mib.(ind_bodies)).
 
-(** Build the method context in constructor order, typing each method under the preceding binders. *)
-Fixpoint make_ctor_context kn u mib s uparams nuparams preds
-    (ctors : list (nat * nat * constructor_body)) previous (ctx : context) : option context :=
+(** Build each method under the preceding method declarations. The accumulator
+    lets consumers retain the open methods in the same traversal. *)
+Fixpoint fold_eliminator_methods {A : Type} (collect : A -> eliminator_method -> A)
+    kn u mib s uparams nuparams preds
+    (ctors : list (nat * nat * constructor_body)) previous (ctx : context) (acc : A)
+    : option (context * A) :=
   match ctors with
-  | [] => Some ctx
-  | (i, j, ctor) :: ctors =>
-    let* ty := make_type_ctor kn u mib s i j ctor uparams nuparams previous
+  | [] => Some (ctx, acc)
+  | (i, j, ctor) :: rest =>
+    let* method := make_eliminator_method kn u mib s i j ctor uparams nuparams previous
       (ctx ++ preds ++ uparams) in
-    make_ctor_context kn u mib s uparams nuparams preds ctors (S previous)
+    let ty := close_method s method in
+    fold_eliminator_methods collect kn u mib s uparams nuparams preds rest (S previous)
       (vass (mkBindAnn (nNamed ctor.(cstr_name)) (relevance_of_sort s)) ty.2 ty.1 :: ctx)
+      (collect acc method)
   end.
+
+Definition make_ctor_context kn u mib s uparams nuparams preds ctors previous ctx : option context :=
+  option_map fst (fold_eliminator_methods (fun (_ : unit) _ => tt)
+    kn u mib s uparams nuparams preds ctors previous ctx tt).
+
+Lemma make_ctor_context_nil kn u mib s uparams nuparams preds previous ctx :
+  make_ctor_context kn u mib s uparams nuparams preds [] previous ctx = Some ctx.
+Proof. reflexivity. Qed.
+
+Lemma make_ctor_context_cons kn u mib s uparams nuparams preds i j ctor rest previous ctx :
+  make_ctor_context kn u mib s uparams nuparams preds ((i, j, ctor) :: rest) previous ctx =
+  (let* ty := make_type_ctor kn u mib s i j ctor uparams nuparams previous
+      (ctx ++ preds ++ uparams) in
+    make_ctor_context kn u mib s uparams nuparams preds rest (S previous)
+      (vass (mkBindAnn (nNamed ctor.(cstr_name)) (relevance_of_sort s)) ty.2 ty.1 :: ctx)).
+Proof.
+  unfold make_ctor_context, make_type_ctor. cbn [fold_eliminator_methods].
+  destruct make_eliminator_method; reflexivity.
+Qed.
+
+Lemma fold_eliminator_methods_context {A} (collect : A -> eliminator_method -> A)
+    kn u mib s uparams nuparams preds ctors previous ctx acc :
+  option_map fst (fold_eliminator_methods collect kn u mib s uparams nuparams preds
+    ctors previous ctx acc) =
+  make_ctor_context kn u mib s uparams nuparams preds ctors previous ctx.
+Proof.
+  induction ctors as [|[[i j] ctor] rest IH] in previous, ctx, acc |- *.
+  - reflexivity.
+  - rewrite make_ctor_context_cons.
+    unfold make_type_ctor. cbn [fold_eliminator_methods].
+    destruct make_eliminator_method; cbn [option_map]; auto.
+Qed.
 
 (** ** Parameters shared by the mutual block *)
 
@@ -174,18 +231,49 @@ Record eliminator_parameters := {
 }.
 
 (** Split the parameters once and build the motives before their methods. *)
-Definition make_eliminator_parameters kn u (mib : mutual_inductive_body) s
-    : option eliminator_parameters :=
+Definition prepare_eliminator {A : Type} (collect : A -> eliminator_method -> A)
+    (acc : A) kn u (mib : mutual_inductive_body) s : option (eliminator_parameters * A) :=
   let n := count_uniform_parameters kn mib in
   let '(uniform, nonuniform) := get_params_sep n mib u in
   let motives := make_pred_context kn u mib s uniform nonuniform in
-  let* methods := make_ctor_context kn u mib s uniform nonuniform motives
-    (constructors mib) 0 [] in
-  Some {| elim_uniform_count := n;
-          elim_uniform := uniform;
-          elim_nonuniform := nonuniform;
-          elim_motives := motives;
-          elim_methods := methods |}.
+  let* (methods, acc) := fold_eliminator_methods collect kn u mib s uniform nonuniform motives
+    (constructors mib) 0 [] acc in
+  Some ({| elim_uniform_count := n;
+           elim_uniform := uniform;
+           elim_nonuniform := nonuniform;
+           elim_motives := motives;
+           elim_methods := methods |}, acc).
+
+Definition make_eliminator_parameters kn u mib s : option eliminator_parameters :=
+  option_map fst (prepare_eliminator (fun (_ : unit) _ => tt) tt kn u mib s).
+
+Lemma prepare_eliminator_parameters {A} (collect : A -> eliminator_method -> A)
+    acc kn u mib s :
+  option_map fst (prepare_eliminator collect acc kn u mib s) =
+  (let n := count_uniform_parameters kn mib in
+   let '(uniform, nonuniform) := get_params_sep n mib u in
+   let motives := make_pred_context kn u mib s uniform nonuniform in
+   let* methods := make_ctor_context kn u mib s uniform nonuniform motives
+     (constructors mib) 0 [] in
+   Some {| elim_uniform_count := n; elim_uniform := uniform;
+           elim_nonuniform := nonuniform; elim_motives := motives; elim_methods := methods |}).
+Proof.
+  unfold prepare_eliminator.
+  destruct get_params_sep.
+  rewrite <- fold_eliminator_methods_context with (collect := collect) (acc := acc).
+  destruct fold_eliminator_methods as [[methods result]|]; reflexivity.
+Qed.
+
+Lemma make_eliminator_parameters_equation kn u mib s :
+  make_eliminator_parameters kn u mib s =
+  (let n := count_uniform_parameters kn mib in
+   let '(uniform, nonuniform) := get_params_sep n mib u in
+   let motives := make_pred_context kn u mib s uniform nonuniform in
+   let* methods := make_ctor_context kn u mib s uniform nonuniform motives
+     (constructors mib) 0 [] in
+   Some {| elim_uniform_count := n; elim_uniform := uniform;
+           elim_nonuniform := nonuniform; elim_motives := motives; elim_methods := methods |}).
+Proof. apply prepare_eliminator_parameters. Qed.
 
 (** The prefix of every component's input telescope, innermost binder first. *)
 Definition shared_inputs (p : eliminator_parameters) : context :=
@@ -354,9 +442,8 @@ Definition make_fix_context (signatures : list eliminator_signature) : context :
 
 (** Generate all signatures before constructing the cases, since any
     branch can recursively call another component of the block. *)
-Definition gen_elim_components (mib : mutual_inductive_body) (kn : kername)
-    (u : Instance.t) (s : sort) : option (list eliminator_component) :=
-  let* p := make_eliminator_parameters kn u mib s in
+Definition gen_elim_components_prepared (mib : mutual_inductive_body) (kn : kername)
+    (u : Instance.t) (s : sort) (p : eliminator_parameters) : option (list eliminator_component) :=
   let* signatures := map_option_out (mapi (make_signature kn u mib s p) mib.(ind_bodies)) in
   let fix_ctx := make_fix_context signatures in
   let ninds := #|mib.(ind_bodies)| in
@@ -366,6 +453,10 @@ Definition gen_elim_components (mib : mutual_inductive_body) (kn : kername)
     let* value := make_case kn u mib s i body p.(elim_uniform) p.(elim_nonuniform)
       #|p.(elim_methods)| shared (component_body_context ninds sg ++ fix_ctx) in
     Some {| component_signature := sg; component_case := value |}) mib.(ind_bodies)).
+
+Definition gen_elim_components mib kn u s : option (list eliminator_component) :=
+  let* p := make_eliminator_parameters kn u mib s in
+  gen_elim_components_prepared mib kn u s p.
 
 (** Close the type outside the recursive block and abstract the case over
     the same inputs inside the block. *)
@@ -456,7 +547,8 @@ Lemma gen_elim_type_equation (mib : mutual_inductive_body) (ind : inductive)
     uparams nuparams #|preds| #|ctors| outer in
   Some (close_prods outer result.2 result.1).1).
 Proof.
-  unfold gen_elim_type, make_eliminator_parameters.
+  unfold gen_elim_type.
+  rewrite make_eliminator_parameters_equation. cbv zeta.
   destruct (nth_error _ _) as [b|]; [|reflexivity].
   destruct (get_params_sep _ _ _) as [un nu].
   destruct (make_ctor_context _ _ _ _ _ _ _ _ _ _) as [cs|]; [|reflexivity].
@@ -583,7 +675,8 @@ Lemma gen_elim_block_equation (mib : mutual_inductive_body) (kn : kername)
       dbody := (close_lambdas shared (close_lambdas ctx value)).(annotated_value);
       rarg := context_assumptions outer + ((mib.(ind_npars) - n_uparams) + #|context_arguments body.(ind_indices) 0|) |}) mib.(ind_bodies))).
 Proof.
-  unfold gen_elim_block, gen_elim_components, make_eliminator_parameters.
+  unfold gen_elim_block, gen_elim_components, gen_elim_components_prepared.
+  rewrite make_eliminator_parameters_equation. cbv zeta.
   destruct (get_params_sep _ _ _) as [un nu].
   destruct (make_ctor_context _ _ _ _ _ _ _ _ _ _) as [cs|]; [|reflexivity].
   exact (blocks_equal mib kn u s
