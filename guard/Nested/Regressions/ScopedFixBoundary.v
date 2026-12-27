@@ -186,7 +186,6 @@ End Kernel.
 
 Module Boundary (Import Z : IZFU) (C : ChoiceOp Z).
 Module M := B.Boundary Z C.
-Module F := M.F.
 Module D := M.D.
 Import D D.L BasicAst.
 Section Flags.
@@ -226,7 +225,7 @@ Qed.
 (** Reuse the model of the two inductive declarations. All constants
     already denote the empty set there. [alias_empty] supplies the delta
     equation required for the new constant. *)
-Lemma environment : guard_environment Σ g.
+Lemma old_environment : guard_environment_facts Σ g.
 Proof.
   pose (E := M.environment (cf:=cf)).
   have mind : forall kn md, declared_minductive Σ kn md -> declared_minductive B.Σ kn md.
@@ -348,23 +347,35 @@ Proof.
   destruct bad.
 Qed.
 
-(** Isolate exactly the fixpoint projection, with no reference to
-    [sgs_cofix] and no spine assumption. *)
-Theorem no_scoped_fix_soundness :
-    F.fixes cf ScopedDescent.policy (@pcuic_positivity_criterion cf ScopedDescent.policy) false -> False.
+(** Keep the negative regression at the original interface. Neither
+    cofixpoint exclusion nor spine induction enters this argument. *)
+Definition old_fixes (pc : PositivityCriterion) : Type :=
+  forall (E : global_env_ext) h, @wf pc cf ScopedDescent.policy E.1 ->
+    guard_environment_facts (cf:=cf) E h ->
+    guard_spine_induction_when false E.1 h ->
+    @guard_solutions cf E h ScopedDescent.policy.
+
+Theorem no_old_scoped_fix_soundness :
+    old_fixes (@pcuic_positivity_criterion cf ScopedDescent.policy) -> False.
 Proof.
-  intro sound. apply no_fix_solutions. apply sound; [exact well|exact environment|discriminate].
+  intro sound. apply no_fix_solutions. apply sound; [exact well|exact old_environment|discriminate].
 Qed.
 
-Theorem no_postel_fix_soundness :
-    F.fixes cf ScopedDescent.policy postel_positivity_criterion false -> False.
+Theorem no_old_postel_fix_soundness :
+    old_fixes postel_positivity_criterion -> False.
 Proof.
-  intro sound. apply no_fix_solutions. apply sound; [exact (wf_postel _ well)|exact environment|discriminate].
+  intro sound. apply no_fix_solutions. apply sound; [exact (wf_postel _ well)|exact old_environment|discriminate].
 Qed.
 
-Corollary no_guard_solves_from_fix :
-    @GuardSolves cf ScopedDescent.policy postel_positivity_criterion false -> False.
-Proof. intro h. exact (no_postel_fix_soundness (F.project_fix _ _ _ _ h)). Qed.
+(** The strengthened interface rules out the declarations themselves,
+    independently of the chosen interpretation or any replay theorem. *)
+Theorem excluded h : guard_environment (cf:=cf) Σ h -> False.
+Proof.
+  intro env.
+  have decl : declared_constant Σ alias_key alias by left.
+  have bad := (proj2 (ge_wfm _ _ env _ _ decl)) redex eq_refl.
+  vm_compute in bad. discriminate.
+Qed.
 
 End Flags.
 End Boundary.

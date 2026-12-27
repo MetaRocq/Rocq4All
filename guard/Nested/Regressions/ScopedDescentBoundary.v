@@ -11,7 +11,7 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateStaged TemplateGuardSpecification
   TemplateConversionFoundations TemplateDirectCheckEliminations TemplateConversionDeltaHeightSoundness.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard PCUICGuardCorrectProofs.
-From MetaRocq.SetModel Require Import GuardInst RecursorView ScopedDescent LeanGuardBoundary ReadbackSolves.
+From MetaRocq.SetModel Require Import GuardInst RecursorView ScopedDescent LeanGuardBoundary ScopedFixSoundness.
 Import TemplateConversionContexts TemplateStaged.
 Set Default Goal Selector "!".
 
@@ -20,7 +20,7 @@ Set Default Goal Selector "!".
     The guard environment must rule out that interpretation even when
     the executable asks for no obligations. *)
 Module ScopedDescentBoundary (Import Z : IZFU) (Import C : ChoiceOp Z).
-Module S := ReadbackSolves.ReadbackSolves Z C.
+Module S := ScopedFixSoundness.Independent Z C.
 Module D := S.D.
 Module A := LeanGuardBoundary.
 Import D D.L BasicAst.
@@ -177,10 +177,9 @@ Lemma scoped_solution g' (env : guard_environment Σ g')
     Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g' v γ [] ->
       exS (list ZFSet) (uniqueS (fix_sol #|mf| (fix_tys g' v γ mf) (fix_bods g' v γ mf)))).
 Proof.
-  refine (S.independent_alias_solution Σ g' env [] f hp eq_refl
-    g_name g_sort g_sort A.U name alias A.U g_inst eq_refl _ eq_refl _).
-  - left. reflexivity.
-  - apply eqb_eq. vm_compute. reflexivity.
+  apply (S.replay_solution Σ g' env [] mf hp eq_refl).
+  intros d [<-|[]]. constructor. exists f.(dbody).
+  exact (@identity_typed structural_guard_checker [] localenv_nil).
 Qed.
 
 (** Reconstruct the fixpoint premises from the three semantic typing

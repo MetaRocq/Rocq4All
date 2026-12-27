@@ -1260,12 +1260,6 @@ Proof.
   - exact (gm_prim_free _ _ _ hm).
 Qed.
 
-Definition guard_solutions (Σ : global_env_ext) (g : genv)
-    (other : GuardChecker) : Type :=
-  forall Γ mfix, @fix_prems cf other Σ g Γ mfix ->
-    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
-      exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix)))).
-
 Lemma gm_ind_fix_solutions_prems (Σ : global_env) (g : genv) φ (Σ0 : global_env) :
   genv_model Sp Σ g -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
   forall (other : GuardChecker), guard_solutions (Σ, φ) g other ->
@@ -1315,6 +1309,12 @@ Lemma gm_guard_environment (Σ : global_env) (g : genv) φ (Σ0 : global_env) :
   guard_environment (cf:=cf) (Σ, φ) g.
 Proof.
   intros hm wf0 e. constructor.
+  2: exact (gm_wfm _ _ _ hm).
+  2: { intros other solve reject.
+       exact (model_sound_rec _ _ (gm_ok _ _ _ hm) (gm_const_interp Σ g φ hm)
+         (gm_decl_facts Σ g φ hm)
+         (gm_ind_fix_solutions_prems Σ g φ Σ0 hm wf0 e other solve reject)). }
+  constructor.
   - exact (gm_ok _ _ _ hm).
   - exact (gm_const_interp Σ g φ hm).
   - intros ind k md id u v args hd.
@@ -3154,7 +3154,7 @@ Proof.
       { destruct hpf as [hle hp]. split; [exact hle|].
         exact (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (fstS ha)) (fun _ => eqS_refl _) hp). }
       destruct (gm_ind _ _ _ IH φ ind m idecl u v args hd' hinf hu hv hpf') as [h]. exact h. }
-  assert (henv : guard_environment (cf:=cf) (Σa, φ) gA).
+  assert (henv : guard_environment_facts (cf:=cf) (Σa, φ) gA).
   { constructor.
     - exact (gV_ok _ kn mdecl (block_base_ok _ kn _ (gm_ok _ _ _ IH)) _ hXi).
     - exact constants.
@@ -3242,72 +3242,81 @@ Proof.
           tsat gA v (List.rev idecl.(ind_indices)) (penv gA v m pv) iv) ei _).
         exact (tsat_agree _ _ _ _ _ _ _ _
           (tagree_tclosed _ _ _ _ _ _ hra (gm_idxcl _ _ _ IH ind m idecl hd')) ep hi). }
-  apply (model_sound_par).
-  - exact (gV_ok _ kn mdecl (block_base_ok _ kn _ ((gm_ok _ _ _ IH))) _ hXi).
-  - exact (ci_const _ _ constants).
-  - exact (ci_delta _ _ constants).
-  - exact (ci_quot _ _ constants).
-  - exact (ci_quot_ty _ _ constants).
-  - exact (ci_quot_lift _ _ constants).
-  - exact hindA.
-  - exact hsubA.
-  - intros ind m idecl u v args hd hni hu hv hpf.
-    destruct (hcases ind m idecl hd) as [[em ->]|[hne hd']].
-    + destruct hd as [_ hn]. cbn in hn. rw nth_error_map in hn.
-      destruct (nth_error (ind_bodies mdecl) (inductive_ind ind)) as [idecl0|] eqn:e0; [|discriminate].
-      injection hn as <-. cbn. rw em eqb_refl.
-      destruct (Sort.is_propositional (ind_sort idecl0)) eqn:hprop.
-      * rw interp_sort_prop; [rw is_propositional_subst_instance; exact hprop|].
-        apply ZFinpower. intros x hx.
-        apply ZFincomp in hx. destruct hx as [hx _]. unfold bbnd in hx. rw e0 hprop in hx. exact hx.
-      * rw interp_sort_relevant; [rw is_propositional_subst_instance; exact hprop|].
-        rw lvl_subst_instance. exact (hX u v _ idecl0 args hu hv e0 hprop hpf).
-    + have ha := hagr ind m idecl (subst_instance_valuation u v) hd'.
-      rw (hgi ind u v args hne).
-      assert (hpf' : pars_fit (g) m (subst_instance_valuation u v) args).
-      { destruct hpf as [hle hp]. split; [exact hle|].
-        exact (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (fstS ha)) (fun _ => eqS_refl _) hp). }
-      destruct (gm_empty _ _ _ IH ind m idecl u v args hd' hni hpf') as [h]. exact h.
-  - exact hctorA.
-  - exact hbranchA.
-  - exact (gm_closed _ _ _ hma).
-  - exact (ge_small _ _ henv).
-  - exact (gm_single_ctors _ _ _ hma).
-  - intros ind m idecl s cdecl u v pv iv bs hd hip hs hel hk hu hv hpv hf hbl hbs hbi.
-    exact (hsingle_argsA ind m idecl s cdecl u v pv iv bs hd hip hs hel hk hu hv hpv hf hbl hbs hbi).
-  - exact (gm_irr _ _ _ hma).
-  - exact (gm_proj_rec _ _ _ hma).
-  - intros ind m idecl cdecl u v pv bs hd hne hk hu hv hpv hf hbl hbs j hj hjs.
-    destruct (hcases ind m idecl hd) as [[em ->]|[hne' hd']].
-    + exfalso. destruct hd as [_ hn]. cbn in hn. rw nth_error_map in hn.
-      destruct (nth_error (ind_bodies mdecl) _); [|discriminate]. injection hn as <-. now apply hne.
-    + have ha := hagr ind m idecl (subst_instance_valuation u v) hd'.
-      destruct ha as [hp hc]. destruct (hc 0 cdecl hk) as [ht _].
-      pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ hp) (fun i => eqS_refl _) hf) as hfr.
-      pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ ht)
-                    (fun i => sym (penv_agree _ _ _ _ _ _ hp i)) hbs) as hbr.
-      have hv' := instance_valuation_satisfies (pst:=pst) (mk_global_env univs rest retro) (mk_global_env univs rest retro)
-                    φ _ u v wfr eq_refl (gm_udecl _ _ _ IH _ _ (proj1 hd')) hu hv.
-      destruct (gm_field_prop _ _ _ IH ind m idecl cdecl _ pv bs hd' hne hk hv' hpv hfr hbl hbr j hj hjs) as [h].
-      exact h.
-  - exact (solve henv).
-  - exact reject.
-  - exact (gm_uniq _ _ _ hma).
-  - exact (gm_prim_free _ _ _ hma).
-  - intros ind m idecl vr u u' v args hd hvr hu hu' hv hag hpf hpf'.
-    destruct (hcases ind m idecl hd) as [[em ->]|[hne hd']].
-    + discriminate hvr.
-    + rw (hgi ind u v args hne). rw (hgi ind u' v args hne).
-      have ha := hagr ind m idecl (subst_instance_valuation u v) hd'.
-      have ha' := hagr ind m idecl (subst_instance_valuation u' v) hd'.
-      assert (hq : pars_fit g m (subst_instance_valuation u v) args).
-      { destruct hpf as [hle hp]. split; [exact hle|].
-        exact (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (fstS ha)) (fun _ => eqS_refl _) hp). }
-      assert (hq' : pars_fit g m (subst_instance_valuation u' v) args).
-      { destruct hpf' as [hle hp]. split; [exact hle|].
-        exact (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (fstS ha')) (fun _ => eqS_refl _) hp). }
-      destruct (gm_var _ _ _ IH φ ind m idecl vr u u' v args hd' hvr hu hu' hv hag hq hq') as [h].
-      exact h.
+  assert (replay : forall other, @guard_solutions cf (Σa, φ) gA other ->
+    (forall Γ mf, @cofix_prems cf other (Σa, φ) gA Γ mf -> False) ->
+    @sound_par cf other (Σa, φ) gA).
+  { intros other solutions rejects.
+    apply (model_sound_par).
+    - exact (gV_ok _ kn mdecl (block_base_ok _ kn _ ((gm_ok _ _ _ IH))) _ hXi).
+    - exact (ci_const _ _ constants).
+    - exact (ci_delta _ _ constants).
+    - exact (ci_quot _ _ constants).
+    - exact (ci_quot_ty _ _ constants).
+    - exact (ci_quot_lift _ _ constants).
+    - exact hindA.
+    - exact hsubA.
+    - intros ind m idecl u v args hd hni hu hv hpf.
+      destruct (hcases ind m idecl hd) as [[em ->]|[hne hd']].
+      + destruct hd as [_ hn]. cbn in hn. rw nth_error_map in hn.
+        destruct (nth_error (ind_bodies mdecl) (inductive_ind ind)) as [idecl0|] eqn:e0; [|discriminate].
+        injection hn as <-. cbn. rw em eqb_refl.
+        destruct (Sort.is_propositional (ind_sort idecl0)) eqn:hprop.
+        * rw interp_sort_prop; [rw is_propositional_subst_instance; exact hprop|].
+          apply ZFinpower. intros x hx.
+          apply ZFincomp in hx. destruct hx as [hx _]. unfold bbnd in hx. rw e0 hprop in hx. exact hx.
+        * rw interp_sort_relevant; [rw is_propositional_subst_instance; exact hprop|].
+          rw lvl_subst_instance. exact (hX u v _ idecl0 args hu hv e0 hprop hpf).
+      + have ha := hagr ind m idecl (subst_instance_valuation u v) hd'.
+        rw (hgi ind u v args hne).
+        assert (hpf' : pars_fit (g) m (subst_instance_valuation u v) args).
+        { destruct hpf as [hle hp]. split; [exact hle|].
+          exact (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (fstS ha)) (fun _ => eqS_refl _) hp). }
+        destruct (gm_empty _ _ _ IH ind m idecl u v args hd' hni hpf') as [h]. exact h.
+    - exact hctorA.
+    - exact hbranchA.
+    - exact (gm_closed _ _ _ hma).
+    - exact (ge_small _ _ henv).
+    - exact (gm_single_ctors _ _ _ hma).
+    - intros ind m idecl s cdecl u v pv iv bs hd hip hs hel hk hu hv hpv hf hbl hbs hbi.
+      exact (hsingle_argsA ind m idecl s cdecl u v pv iv bs hd hip hs hel hk hu hv hpv hf hbl hbs hbi).
+    - exact (gm_irr _ _ _ hma).
+    - exact (gm_proj_rec _ _ _ hma).
+    - intros ind m idecl cdecl u v pv bs hd hne hk hu hv hpv hf hbl hbs j hj hjs.
+      destruct (hcases ind m idecl hd) as [[em ->]|[hne' hd']].
+      + exfalso. destruct hd as [_ hn]. cbn in hn. rw nth_error_map in hn.
+        destruct (nth_error (ind_bodies mdecl) _); [|discriminate]. injection hn as <-. now apply hne.
+      + have ha := hagr ind m idecl (subst_instance_valuation u v) hd'.
+        destruct ha as [hp hc]. destruct (hc 0 cdecl hk) as [ht _].
+        pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ hp) (fun i => eqS_refl _) hf) as hfr.
+        pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ ht)
+                      (fun i => sym (penv_agree _ _ _ _ _ _ hp i)) hbs) as hbr.
+        have hv' := instance_valuation_satisfies (pst:=pst) (mk_global_env univs rest retro) (mk_global_env univs rest retro)
+                      φ _ u v wfr eq_refl (gm_udecl _ _ _ IH _ _ (proj1 hd')) hu hv.
+        destruct (gm_field_prop _ _ _ IH ind m idecl cdecl _ pv bs hd' hne hk hv' hpv hfr hbl hbr j hj hjs) as [h].
+        exact h.
+    - exact solutions.
+    - exact rejects.
+    - exact (gm_uniq _ _ _ hma).
+    - exact (gm_prim_free _ _ _ hma).
+    - intros ind m idecl vr u u' v args hd hvr hu hu' hv hag hpf hpf'.
+      destruct (hcases ind m idecl hd) as [[em ->]|[hne hd']].
+      + discriminate hvr.
+      + rw (hgi ind u v args hne). rw (hgi ind u' v args hne).
+        have ha := hagr ind m idecl (subst_instance_valuation u v) hd'.
+        have ha' := hagr ind m idecl (subst_instance_valuation u' v) hd'.
+        assert (hq : pars_fit g m (subst_instance_valuation u v) args).
+        { destruct hpf as [hle hp]. split; [exact hle|].
+          exact (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (fstS ha)) (fun _ => eqS_refl _) hp). }
+        assert (hq' : pars_fit g m (subst_instance_valuation u' v) args).
+        { destruct hpf' as [hle hp]. split; [exact hle|].
+          exact (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (fstS ha')) (fun _ => eqS_refl _) hp). }
+        destruct (gm_var _ _ _ IH φ ind m idecl vr u u' v args hd' hvr hu hu' hv hag hq hq') as [h].
+        exact h. }
+  refine (replay gc _ reject).
+  apply solve. constructor.
+  - exact henv.
+  - exact (gm_wfm _ _ _ hma).
+  - exact replay.
 Qed.
 
 Lemma arities_rec_sound_source_par {cf : checker_flags} (completed : bool) univs retro kn mdecl rest φ (X : vfam) :

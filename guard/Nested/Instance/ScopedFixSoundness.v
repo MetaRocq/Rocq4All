@@ -8,6 +8,7 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversionFoundations.
 From MetaRocq.SetModel Require Import SetTheory SetLogic ModelSets GuardPositivity
   NestedMatchesDirect ScopedDescent ScopedIndependence Nonrecursive.
+From MetaRocq.SetModel Require ScopedReplay.
 Import TemplateConversionContexts.
 Set Default Goal Selector "!".
 
@@ -82,5 +83,32 @@ Theorem scoped_outer_iff g v γ (Σ : global_env) mf
 Proof.
   exact (independent_outer_iff g v γ mf
     (ScopedIndependence.family_free _ _ _ _ family free)).
+Qed.
+
+Module Replay := ScopedReplay.ScopedReplay Z C D.
+
+(** The typed witnesses can differ from the actual bodies. First type
+    the latter in the resulting recursive context, then use independence
+    to erase that context from their interpretation. *)
+Theorem replay_solution {cf : checker_flags} (Σ : global_env_ext) g
+    (env : guard_environment (cf:=cf) Σ g) Γ mf
+    (hp : @fix_prems cf ScopedDescent.policy Σ g Γ mf)
+    (free : Nonrecursive.free mf = true)
+    (terms : Replay.witnesses (cf:=cf) Σ Γ mf) :
+    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+      exS (list ZFSet) (uniqueS (fix_sol #|mf| (fix_tys g v γ mf) (fix_bods g v γ mf)))).
+Proof.
+  constructor. intros v γ hv hγ.
+  apply (sndS (independent_outer_iff g v γ mf free)).
+  destruct (Replay.replay_vector Σ g env Γ mf terms v γ hv hγ) as [l [size mem]].
+  apply (eqS_nat_elim _ _ _ size). intros len d hd.
+  destruct (In_nth_error _ _ hd) as [k sel].
+  have typed := typed_fix_bodies Σ g Γ mf hp.2.2.2.1 v γ hv hγ l len mem k
+    (nth_error_Some_length sel).
+  unfold fdbody, fdty in typed. rw sel in typed.
+  refine (transpS (fun x => x ∈ _) _ typed).
+  apply (N.independent_eq g v 0 #|mf|).
+  - intros i outside. replace i with (#|mf| + (i - #|mf|)) by lia. now rw !ctx_env_after.
+  - unfold Nonrecursive.free in free. move/forallb_forall: free => free. exact (free d hd).
 Qed.
 End Independent.

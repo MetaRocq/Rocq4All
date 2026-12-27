@@ -19,7 +19,7 @@ Import L.
 
 (** The semantic information available both for completed declarations and
     while checking constructors against temporary arities. *)
-Record guard_environment {cf : checker_flags} (Σ : global_env_ext) (g : genv) : Type := {
+Record guard_environment_facts {cf : checker_flags} (Σ : global_env_ext) (g : genv) : Type := {
   ge_ok : genv_ok g;
   (** A fixpoint signature may unfold a global definition even when the
       recursive context has no satisfying valuation. Supply the same
@@ -111,6 +111,28 @@ Record guard_environment {cf : checker_flags} (Σ : global_env_ext) (g : genv) :
     tsat g v (ctel cdecl) (penv g v mdecl pv) bs ->
     Box (tsat g v (List.rev idecl.(ind_indices))
            (penv g v mdecl pv) (cindices g v mdecl cdecl pv bs))
+}.
+
+Definition guard_solutions {cf : checker_flags} (Σ : global_env_ext) (g : genv)
+    (other : GuardChecker) : Type :=
+  forall Γ mfix, @fix_prems cf other Σ g Γ mfix ->
+    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+      exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix)))).
+
+(** Global definitions must belong to the fragment interpreted by the
+    model, including bodies which may be unfolded during conversion.
+    [ge_replay] lets us interpret an independent derivation under a
+    different guard. The caller must supply that guard's solutions and
+    its exclusion of cofixpoints. In particular this gives no solutions
+    for the guard currently being verified. *)
+Record guard_environment {cf : checker_flags} (Σ : global_env_ext) (g : genv) : Type := {
+  ge_facts :> guard_environment_facts (cf:=cf) Σ g;
+  ge_wfm : forall c cb, declared_constant Σ c cb ->
+    wfm (declared_name Σ) 0 cb.(cst_type) /\
+    forall b, cb.(cst_body) = Some b -> wfm (declared_name Σ) 0 b;
+  ge_replay : forall other, @guard_solutions cf Σ g other ->
+    (forall Γ mf, @cofix_prems cf other Σ g Γ mf -> False) ->
+    @sound_par cf other Σ g
 }.
 
 (** ** Constructor induction *)

@@ -554,10 +554,20 @@ also needs a unique solution for each accepted fixpoint block. The
 import/export proof does not establish this property or termination of
 the partial checker.
 
-The set model supplies `guard_environment.ge_constants` at both completed
-and pending inductive declarations. Its `ci_delta` field states that a
-constant with a body denotes the interpretation of that body at the
-given universe instance.
+[The guard environment](../setmodel/theories/SetModelGuardSpecification.v)
+contains the original `guard_environment_facts` and two additional
+properties. Both completed declarations and temporary arities supply
+these properties in [ModelGlobal](../setmodel/theories/Inductive/ModelGlobal.v).
+
+- `ge_constants` in the original facts includes `ci_delta`. A constant
+  with a body denotes the interpretation of that body at the given
+  universe instance.
+- `ge_wfm` carries the model's existing `gm_wfm` invariant. Every declared
+  constant type and body belongs to the fragment the model interprets.
+- `ge_replay` interprets a derivation under another guard once the caller
+  proves that guard's fixpoint solutions and cofixpoint exclusion in the
+  same environment. The two model constructions derive this from the
+  soundness proof with its recursive cases supplied separately.
 
 [ScopedDescentBoundary](Nested/Regressions/ScopedDescentBoundary.v)
 exercises this equation on the identity function of type
@@ -586,9 +596,9 @@ the original scoped guard and no additional typing obligations.
 `independent_alias_solution` proves uniqueness for any independent
 single definition of type `A → Alias` where the instantiated body of
 `Alias` is `A`. The identity supplies an initial value even when the
-actual body differs. The regression applies this lemma to the original
-`ScopedDescent.policy` and constructs the full model for the example
-(`scoped_in_model`).
+actual body differs. The `scoped_in_model` regression now proves the
+ordinary alias case using the general replay theorem below. It supplies
+the structural typing derivation of the identity in the outer context.
 
 [ScopedStreamBoundary](Nested/Regressions/ScopedStreamBoundary.v)
 proves that `ScopedDescent.policy` cannot satisfy the full
@@ -613,10 +623,10 @@ no typing premises. `scoped_outer_iff` transports the criterion from
 the independence test on the exposed source.
 
 [ScopedFixBoundary](Nested/Regressions/ScopedFixBoundary.v) refutes
-even this fixpoint-only interface for `ScopedDescent.policy` at
-`spines = false`, for arbitrary checker flags and both positivity
-criteria. The example uses an axiom-free environment with the stream
-above and one constant.
+the previous fixpoint-only interface (`old_fixes`) for
+`ScopedDescent.policy` at `spines = false`, for arbitrary checker flags
+and both positivity criteria. The example uses an axiom-free environment
+with the stream above and one constant.
 
 ```text
 Alias := (fun _ : Stream => Bit) repeat
@@ -627,17 +637,33 @@ The kernel unfolds `Alias` and reduces the application to `Bit`.
 The identity passes the executable guard and typechecks both inside
 and outside the recursive context. In the set model the lambda's
 graph has empty domain. Applying it yields the empty set, so the
-empty interpretation of `Alias` satisfies `ci_delta` and the full
-`guard_environment`. No function from the inhabited bit set to this
+empty interpretation of `Alias` satisfies `ci_delta` and all of
+`guard_environment_facts`. No function from the inhabited bit set to this
 empty set exists. The recursive body judgment holds vacuously, but
 there is no solution.
 
 The cofixpoint occurs only in the global constant body. That body
-fails `wfm` even though the environment passes `direct_okb`. Thus
-dropping `sgs_cofix` alone leaves unsupported declarations in scope.
-The outer semantic obligation of `RecursorView` excludes this example
-(`recursor_excludes_model`). The counterexample concerns the set-model
-interface. It establishes no failure of syntactic descent.
+fails `wfm` even though the environment passes `direct_okb`. The theorem
+`excluded` uses `ge_wfm` alone to rule out this environment for every
+interpretation. The outer semantic obligation of `RecursorView` also
+excludes this example (`recursor_excludes_model`).
+
+[ScopedReplay](Nested/Instance/ScopedReplay.v) uses `ge_replay` with
+the structural guard. Any term with the right structural typing
+derivation in the ambient context supplies a member of its signature.
+`replay_vector` assembles simultaneous starting values. The witnesses
+can differ from the actual recursive functions. For independent
+blocks, `Independent.replay_solution` applies semantic body typing at
+this assignment and removes the recursive slots using independence.
+For recursive blocks, `local_solution` combines these values with the
+source certificate, representations and locality. Neither proof uses
+spine induction.
+
+`candidates` tries the body with recursive binders removed and each
+fieldless branch of a leading case, rebuilding the enclosing lambdas.
+`checked_witnesses` proves that successful type checks against the
+full signatures suffice. These are optional proof procedures. They
+leave the executable guard and its obligations unchanged.
 
 [ReadbackSolves.original_recursor_solves](Nested/Instance/ReadbackSolves.v)
 proves `GuardSolves` for the executable `RecursorView.checker` in the
@@ -820,6 +846,29 @@ then supplies strict descent. These proofs add no executable checks.
   for every `X`. The test checks kernel typing, rejection of a call on
   the root and unique solvability through the scoped transformations.
 
+[ScopedFieldReplay](Nested/Instance/ScopedFieldReplay.v) checks the
+`ScopedFields` data flow on the inspected source. It tracks ordinary
+binder levels separately from recursive fields, including under local
+callbacks and curried calls. `checked_solution` combines this check,
+the original descent certificate and closed candidates checked at the
+final signatures. For closed blocks, `checked_prems` replays the
+annotation checks under both policies. This gives kernel typing under
+the scoped policy and semantic typing from the structural derivations.
+When exposure leaves the erased bodies unchanged, `checked_evidence`
+derives the conversion witnesses by reflexivity. `checked_block`
+combines these results with the scoped scan, so the remaining premises
+besides the guard environment depend only on declarations and syntax.
+
+In [ScopedFieldsTests](Nested/Regressions/ScopedFieldsTests.v),
+`replay_mutual` recovers two constant functions and `replay_accumulator`
+recovers the initial accumulator. Each proves unique solvability in
+every guard environment for the example's declarations. Both derive
+the fixpoint premises internally. `Concrete.mutual_in_model` and
+`Concrete.accumulator_in_model` verify the declarations and construct
+their production environments with the structural guard before applying
+the scoped solutions. `reject_payload` confirms that the label between
+the children cannot serve as a recursive child.
+
 [ModelListCallback](Nested/Tests/ModelListCallback.v) proves coverage
 and stability for a tree traversal using a declared fold. The proof derives
 finite representations by mutual induction, reconstructs the recursive
@@ -834,10 +883,11 @@ context. `transported_solution` tracks the binary operation through
 substitutions and needs its type only for callbacks containing a join.
 When the output unfolds to computational inductive data, `data_solution`
 derives the callback result type from the final block's ordinary typing
-premises. Extending these results to more scans requires representations
-and typed traces, or locality and signature inhabitation. The latter
-cannot hold for all environments allowed by the original scoped
-interface, as shown by `ScopedFixBoundary`.
+premises. Unrestricted `FixSoundness.fixes` for `ScopedDescent.policy`
+with the strengthened environment remains open. The field and witness
+tests give sufficient conditions. General scans still need representations
+and typed traces, or locality and signature inhabitation. The stream
+counterexample to the separate cofixpoint field continues to apply.
 
 The separate fixpoint-only policies `ReadbackSolves.recursor` and
 `ReadbackSolves.scoped` retain the original fixpoint predicates and

@@ -1,20 +1,25 @@
 (* Distributed under the terms of the MIT license. *)
 From Stdlib Require Import ssreflect ssrbool Lia.
 From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.Common Require Import config BasicAst Universes Kernames EnvironmentTyping.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuard
-  PCUICLiftSubst PCUICFixObligation PCUICCumulativitySpec.
+  PCUICLiftSubst PCUICFixObligation PCUICCumulativitySpec PCUICAstUtils
+  PCUICWfUniverses PCUICPositivityDefault PCUICReflect.
 From MetaRocq.SafeChecker Require Import TemplateStaged TemplateGuardSpecification TemplateConversionFoundations
   TemplateDirectCheckEliminations TemplateConversionDeltaHeightSoundness.
-From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuardTests.
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuardTests
+  PCUICStructuralGuard PCUICGuardCorrectProofs.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SetModel Require Import SetTheory SetLogic ModelSets SetModelGuardSpecification
+From MetaRocq.SetModel Require Import SetTheory SetLogic ModelSets GuardPositivity GuardInst ScopedFieldReplay
+  ReplayObligations LeanGuardBoundary
   CandidateTyping ReadbackEnvironmentTests ScopedDescent ScopedFields.
 Import EnvironmentTests TemplateConversionContexts.
 
 Module MutualFields (Import Z : IZFU).
-Module D := SetModelGuardSpecification.SetModelGuardSpecification Z.
-Module F := ScopedFields.ScopedFields Z D.
+Module C := NoChoice Z.
+Module D := GuardPositivity.GuardPositivityF Z C.
+Module R := ScopedFieldReplay.ScopedFieldReplay Z C D.
+Module F := R.F.
 Local Existing Instance sprop_checker_flags.
 Local Existing Instance ScopedDescent.policy.
 (** Reuse the monomorphic test names, with two fields in the
@@ -56,14 +61,10 @@ Proof. vm_compute. split; reflexivity. Qed.
 
 Lemma evidence : ScopedDescent.evidence Fix Σ.1 ds (alternate 1).
 Proof.
-  exists 0. split; [vm_compute; reflexivity|]. split.
-  - exists sprop_checker_flags, ScopedDescent.policy, [], Monomorphic_ctx. split; [reflexivity|].
-    destruct (@CandidateTyping.block_sound sprop_checker_flags Σ ScopedDescent.policy [] (alternate 1)
-      ltac:(constructor) ltac:(vm_compute; reflexivity)) as [_ bodies].
-    inversion bodies as [|? ? h1 rest]. inversion rest as [|? ? h2 _].
-    constructor. constructor; [exact (rewrites_refl _ _ _ h1.1)|].
-    constructor; [exact (rewrites_refl _ _ _ h2.1)|constructor].
-  - apply ScopedDescent.certify. exact (proj1 descent).
+  apply (R.checked_evidence Σ ds (alternate 1)).
+  - vm_compute. reflexivity.
+  - reflexivity.
+  - exact (proj1 descent).
 Qed.
 
 Lemma accepted : fix_guard Σ [] (alternate 1).
@@ -119,6 +120,20 @@ Proof.
   - reflexivity.
   - reflexivity.
   - reflexivity.
+Qed.
+
+(** Both members have a closed leaf branch. The replay proof
+    synthesizes a constant function for each, without using the
+    identity or the endomorphism hypothesis. *)
+Example replay_mutual g (env : guard_environment Σ g) :
+    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ [] ->
+      exS (list ZFSet) (uniqueS (fix_sol 2 (fix_tys g v γ (alternate 1)) (fix_bods g v γ (alternate 1))))).
+Proof.
+  refine (R.checked_block Σ g env nat_kn binary data _ eq_refl eq_refl eq_refl eq_refl eq_refl
+    ds (alternate 1) _ eq_refl _ eq_refl _ _ _).
+  1: left.
+  2: constructor; apply staged_translation_completed.
+  all: vm_compute; reflexivity.
 Qed.
 
 (** The recursive slots in [fork_context] are separated by a natural
@@ -189,13 +204,15 @@ Proof. vm_compute. reflexivity. Qed.
 
 Lemma accumulator_evidence : ScopedDescent.evidence Fix Σ.1 ds (accumulate 2).
 Proof.
-  exists 0. split; [vm_compute; reflexivity|]. split.
-  - exists sprop_checker_flags, ScopedDescent.policy, [], Monomorphic_ctx. split; [reflexivity|].
-    destruct (CandidateTyping.block_sound Σ [] (accumulate 2)
-      ltac:(constructor) accumulator_bodies) as [_ bodies].
-    inversion bodies as [|? ? h _]. constructor.
-    constructor; [exact (rewrites_refl _ _ _ h.1)|constructor].
-  - apply ScopedDescent.certify. exact (proj1 (proj2 (proj2 accumulator_checks))).
+  exact (R.checked_evidence Σ ds (accumulate 2) accumulator_bodies eq_refl
+    (proj1 (proj2 (proj2 accumulator_checks)))).
+Qed.
+
+Lemma accumulator_accepted : fix_guard Σ [] (accumulate 2).
+Proof.
+  exists Σ.1, (accumulate 2), ds. split.
+  - constructor. apply staged_translation_completed. vm_compute. reflexivity.
+  - split; [exact accumulator_evidence|constructor].
 Qed.
 
 Example accumulator_typed : Σ ⨾ [] ⊢ tFix (accumulate 2) 0 : accumulator_type.
@@ -204,51 +221,18 @@ Proof.
   destruct (CandidateTyping.block_sound Σ [] (accumulate 2) local accumulator_bodies)
     as [sigs bodies].
   apply (type_Fix Σ [] (accumulate 2) 0 (nth 0 (accumulate 2) (member zero)));
-    [exact local| |reflexivity|exact (All_def_type_c_of sigs)|
+    [exact local|exact accumulator_accepted|reflexivity|exact (All_def_type_c_of sigs)|
      exact (All_def_body_c_of bodies)|reflexivity|constructor].
-  exists Σ.1, (accumulate 2), ds. split.
-  - constructor. apply staged_translation_completed. vm_compute. reflexivity.
-  - split; [exact accumulator_evidence|constructor].
 Qed.
 
 Example payload_position :
     F.payloads acc_kn 4 (ctor "fork" fork_context) = [5].
 Proof. vm_compute. reflexivity. Qed.
 
-Lemma visit_reads x acc (child_index : x = 0 \/ x = 2)
-    (arg : F.reads_at acc_kn data 1 [5;3;2;1] 7 acc) :
-    F.reads_at acc_kn data 1 [5;3;2;1] 7 (visit x acc).
-Proof.
-  eapply F.continue; [reflexivity| |exact arg].
-  eapply F.continue; [reflexivity| |].
-  - eapply F.continue; [reflexivity| |].
-    + apply F.call; cbn; intuition lia.
-    + apply F.independent. intros q lo hi. replace q with 7 by lia. reflexivity.
-  - apply F.independent. intros q lo hi. replace q with 7 by lia. reflexivity.
-Qed.
-
 Lemma accumulator_shape :
     forall d, In d (F.I.inspected (accumulate 2)) ->
       F.shape acc_kn data (F.I.inspected (accumulate 2)) d.
-Proof.
-  intros d [<-|[]]. split; [reflexivity|]. split.
-  - exists g_name, g_sort, poly_sort, polymorphic. split; reflexivity.
-  - exists g_name, g_sort, poly_sort, polymorphic. eexists. split; [reflexivity|].
-    apply F.abstraction; [intros; reflexivity|].
-    apply F.abstraction; [intros q lo hi; cbn in hi; replace q with 2 by lia; reflexivity|].
-    apply F.abstraction; [intros q lo hi; cbn in hi; replace q with 3 by lia; reflexivity|].
-    apply F.select; [reflexivity|reflexivity|reflexivity|reflexivity|lia|cbn; intuition lia| |].
-    + intros [|[|[|k]]] c e; cbn in e; try discriminate; injection e as <-;
-        eexists; split; reflexivity.
-    + intros [|[|[|k]]] c b hc hb; cbn in hc,hb; try discriminate;
-        injection hc as <-; injection hb as <-.
-      * apply F.independent. intros q lo hi. cbn in lo, hi. replace q with 4 by lia. reflexivity.
-      * apply visit_reads; [now right|].
-        eapply F.continue; [reflexivity| |].
-        -- apply F.independent. intros q lo hi. replace q with 7 by lia. reflexivity.
-        -- apply visit_reads; [now left|].
-           apply F.independent. intros q lo hi. replace q with 7 by lia. reflexivity.
-Qed.
+Proof. apply R.fields_ok. vm_compute. reflexivity. Qed.
 
 Theorem accumulator_solution g (env : guard_environment Σ g) Γ final
     (hp : @fix_prems sprop_checker_flags ScopedDescent.policy Σ g Γ final)
@@ -270,5 +254,114 @@ Proof.
     eapply F.parameter with (j:=0) (d:=vass g_name g_sort (tRel 1)). reflexivity.
 Qed.
 
+(** The leaf returns the accumulator under four binders. *)
+Example replay_accumulator g (env : guard_environment Σ g) :
+    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ [] ->
+      exS (list ZFSet) (uniqueS (fix_sol 1 (fix_tys g v γ (accumulate 2)) (fix_bods g v γ (accumulate 2))))).
+Proof.
+  refine (R.checked_block Σ g env acc_kn binary data _ eq_refl eq_refl eq_refl eq_refl eq_refl
+    ds (accumulate 2) _ eq_refl _ eq_refl _ _ _).
+  1: left.
+  2: constructor; apply staged_translation_completed.
+  all: vm_compute; reflexivity.
+Qed.
+
+(** Reading the label as a subtree fails even though the same child
+    position works on either side of it. *)
+Example reject_payload :
+    R.fields acc_kn data (F.I.inspected (accumulate 1)) = false.
+Proof. vm_compute. reflexivity. Qed.
+
 End Labelled.
+
+Module Concrete.
+Local Existing Instance structural_guard_checker.
+Local Abbreviation base := (empty_ext empty_global_env).
+Local Abbreviation nums := (empty_ext (add_global_decl empty_global_env (nat_kn,InductiveDecl numbers))).
+
+(** The three declarations have a nullary constructor and a constructor
+    with a telescope of direct recursive or previously declared fields. *)
+Ltac binder_context :=
+  first [solve [constructor] |
+    constructor; [binder_context|apply ReplayObligations.checked_binder; [reflexivity|];
+      apply (ReplayObligations.check_sound _ 4); [binder_context|vm_compute; reflexivity]]].
+Ltac sorted_fields :=
+  first [exact tt |
+    split; [sorted_fields|split; [|constructor; reflexivity];
+      apply ReplayObligations.checked_binder; [reflexivity|];
+      apply (ReplayObligations.check_sound _ 4); [binder_context|vm_compute; reflexivity]]].
+Ltac check_ctor :=
+  constructor;
+  [reflexivity|reflexivity|split; [exact tt|]; exists g_sort; split;
+    [apply (ReplayObligations.check_sound _ 12); [constructor|vm_compute; reflexivity]
+    |constructor; split; [exact I|reflexivity]]
+  |sorted_fields|constructor|exact I].
+Ltac check_data sorts idecl :=
+  refine {| onInductives := _; onParams := _; onNpars := _; onVariance := _; onNparsRec := _ |};
+  [constructor; [|constructor]; refine {| ind_cunivs := [[];sorts] |};
+    [reflexivity|reflexivity
+    |split; [exact tt|]; exists (Sort.super g_sort); split;
+       [apply type_Sort; [constructor|apply wf_sort_type0]|constructor; split; reflexivity]
+    |constructor; [check_ctor|constructor; [check_ctor|constructor]]
+    |exact tt
+    |split; constructor; try (left; reflexivity); repeat first [right; apply leq_sort_refl | constructor]
+    |reflexivity]
+  |constructor|reflexivity|reflexivity|constructor|exact (bodies_sorts_uniform_singleton _)
+  |reflexivity
+  |right; constructor; [|constructor]; constructor; [apply cpc_outer_conclusion; constructor|];
+    constructor; [|constructor]; repeat apply cpc_outer_product;
+    first [apply cpa_closed; reflexivity
+      |apply cpa_recursive with (body:=idecl); [reflexivity|constructor|split; reflexivity]
+      |apply cpc_outer_conclusion; constructor]
+  |repeat constructor].
+
+Lemma tree_decl : on_inductive (lift_typing typing) base nat_kn binary.
+Proof. check_data [g_sort;g_sort] data. Qed.
+Lemma nat_decl : on_inductive (lift_typing typing) base nat_kn numbers.
+Proof. check_data [g_sort] (hd data numbers.(ind_bodies)). Qed.
+Lemma labelled_decl : on_inductive (lift_typing typing) nums acc_kn Labelled.binary.
+Proof. check_data [g_sort;g_sort;g_sort] Labelled.data. Qed.
+
+Lemma tree_wf : wf Σ.1.
+Proof.
+  split; [exact (LeanGuardBoundary.environment_wf (gc:=structural_guard_checker)).1|].
+  constructor; [constructor|]. constructor; [constructor|exact LeanGuardBoundary.empty_udecl|exact tree_decl].
+Qed.
+Lemma labelled_wf : wf Labelled.Σ.1.
+Proof.
+  split; [exact tree_wf.1|]. constructor.
+  - constructor; [constructor|]. constructor; [constructor|exact LeanGuardBoundary.empty_udecl|exact nat_decl].
+  - constructor; [constructor; [discriminate|constructor]|exact LeanGuardBoundary.empty_udecl|exact labelled_decl].
+Qed.
+
+(** Construct the interpretation of the declarations independently
+    with the structural guard, then solve the scoped equations in it. *)
+Ltac build_environment E well :=
+  let full := fresh "full" in
+  assert (full : @TypingModel sprop_checker_flags structural_guard_checker E) by
+    (refine (@production_typing_model sprop_checker_flags structural_guard_checker false
+       shape_guard_solves E eq_refl _ _ _ _);
+     [split; [exact well|constructor; exact LeanGuardBoundary.empty_udecl]
+     |repeat constructor|vm_compute; reflexivity|discriminate]);
+  destruct full as [model _];
+  exact (@gm_guard_environment sprop_checker_flags structural_guard_checker postel_positivity_criterion
+    postel_positivity_stable _ (fun _ _ _ _ => Logic.I) E.1 _ Monomorphic_ctx E.1
+    (env_gm _ model) (wf_postel _ well) eq_refl).
+
+Definition trees := genv_of Σ.1.(declarations).
+Definition labelled := genv_of Labelled.Σ.1.(declarations).
+
+Example mutual_in_model :
+    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx trees v γ [] ->
+      exS (list ZFSet) (uniqueS (fix_sol 2 (fix_tys trees v γ (alternate 1))
+        (fix_bods trees v γ (alternate 1))))).
+Proof. apply replay_mutual. build_environment Σ tree_wf. Qed.
+
+Example accumulator_in_model :
+    Box (forall v γ, satisfies v (global_ext_constraints Labelled.Σ) -> sat_ctx labelled v γ [] ->
+      exS (list ZFSet) (uniqueS (fix_sol 1 (fix_tys labelled v γ (Labelled.accumulate 2))
+        (fix_bods labelled v γ (Labelled.accumulate 2))))).
+Proof. apply Labelled.replay_accumulator. build_environment Labelled.Σ labelled_wf. Qed.
+
+End Concrete.
 End MutualFields.
