@@ -12,7 +12,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
   PCUICWfUniverses PCUICConversionChain PCUICConversionBoundary
   PCUICAnnotatedCumulTyping PCUICAnnotatedSpine PCUICTelescopeWf PCUICContextSubst PCUICCtxInst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormalCertificate
-  PCUICNormalSound PCUICNormalSoundVariance PCUICNormalComplete PCUICChainCollapse PCUICIndMovable
+  PCUICNormalSound PCUICNormalSyntax PCUICNormalSoundVariance PCUICNormalComplete PCUICChainCollapse PCUICIndMovable
   PCUICNormalComparisonInduction PCUICNormalInjectivity PCUICNormalStructuralComplete
   PCUICComputationalNormalSound.
 From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp PCUICWeakeningTyp PCUICContextConversionTyp.
@@ -60,17 +60,17 @@ Lemma chain_sort_kind {Γ A B s s'} :
   Chain Σ Γ A B -> Σ ⨾ Γ ⊢ A : tSort s -> Σ ⨾ Γ ⊢ B : tSort s' ->
   sort_kind s = sort_kind s'.
 Proof.
-  intro ch. induction ch as [A|A X B [r st] ch IH|A s0 s1 B h wu l ch IH
-    |A s0 s1 B h wu l ch IH] in s, s' |- *; intros hA hB.
+  intro ch. induction ch as [A|A X B [r st] ch IH|A s0 s1 B cumulative h wu l ch IH
+    |A s0 s1 B cumulative h wu l ch IH] in s, s' |- *; intros hA hB.
   - exact (compare_sort_kind (sort_of_type_compare w norm inj hA hB)).
   - destruct (conv_typing w Γ  _ _ _ st) as [hAr hXr].
     rewrite (compare_sort_kind (sort_of_type_compare w norm inj hA hAr)).
     exact (IH _ _ hXr hB).
-  - pose proof (type_Up _ _ _ _ _ h wu l) as hU.
+  - pose proof (type_Up _ _ _ _ _ cumulative h wu l) as hU.
     rewrite (compare_sort_kind (sort_of_type_compare w norm inj hA h)).
     rewrite (leq_sort_kind _ l).
     exact (IH _ _ hU hB).
-  - pose proof (type_Up _ _ _ _ _ h wu l) as hU.
+  - pose proof (type_Up _ _ _ _ _ cumulative h wu l) as hU.
     rewrite (compare_sort_kind (sort_of_type_compare w norm inj hA hU)).
     rewrite <- (leq_sort_kind _ l).
     exact (IH _ _ h hB).
@@ -88,15 +88,17 @@ Proof.
 Defined.
 
 Lemma chain_up_left {Γ c s X0 Z} :
+  use_cumulativity = true ->
   Σ ⨾ Γ ⊢ X0 : tSort c -> wf_sort Σ s -> leq_sort (global_ext_constraints Σ) c s ->
   Chain Σ Γ X0 Z -> Chain Σ Γ (tUp c s X0) Z.
-Proof. intros h ws l ch. exact (chain_lower h ws l ch). Defined.
+Proof. intros cumulative h ws l ch. exact (chain_lower cumulative h ws l ch). Defined.
 
 Lemma chain_up_right {Γ c s Y0 Z} :
+  use_cumulativity = true ->
   Σ ⨾ Γ ⊢ Y0 : tSort c -> wf_sort Σ s -> leq_sort (global_ext_constraints Σ) c s ->
   Chain Σ Γ Z Y0 -> Chain Σ Γ Z (tUp c s Y0).
 Proof.
-  intros h ws l ch. exact (chain_trans ch (chain_raise h ws l (chain_nil _ _ _))).
+  intros cumulative h ws l ch. exact (chain_trans ch (chain_raise cumulative h ws l (chain_nil _ _ _))).
 Defined.
 
 Lemma product_type_sort sa u : { v & Sort.sort_of_product sa (sType u) = sType v }.
@@ -313,14 +315,14 @@ Lemma chain_core_left {Γ W Z S} :
   Σ ⨾ Γ ⊢ W : tSort S -> Chain Σ Γ (lift_core W) Z -> Chain Σ Γ W Z.
 Proof.
   intros h ch. destruct W; cbn [lift_core] in ch; try exact ch.
-  destruct (inversion_tUp h) as [h0 [ws l]]. exact (chain_up_left h0 ws l ch).
+  destruct (inversion_tUp h) as [h0 [ws l]]. exact (chain_up_left (typing_tUp_cumulative h) h0 ws l ch).
 Qed.
 
 Lemma chain_core_right {Γ W Z S} :
   Σ ⨾ Γ ⊢ Z : tSort S -> Chain Σ Γ W (lift_core Z) -> Chain Σ Γ W Z.
 Proof.
   intros h ch. destruct Z; cbn [lift_core] in ch; try exact ch.
-  destruct (inversion_tUp h) as [h0 [ws l]]. exact (chain_up_right h0 ws l ch).
+  destruct (inversion_tUp h) as [h0 [ws l]]. exact (chain_up_right (typing_tUp_cumulative h) h0 ws l ch).
 Qed.
 
 (** Refutations of a chain between weak-head normal types. *)
@@ -380,8 +382,8 @@ Proof.
   destruct (chain_cores tl wl wr eq_refl tX tY (chain_cons (S; c) (chain_nil _ _ _))) as [[e cv]|hv];
     [left|right; exact hv].
   split; [split; [exact e|]|exact cv].
-  pose proof (sort_of_type_compare w norm inj (type_Up _ _ _ _ _ tX ws' ls) tl) as c1.
-  pose proof (sort_of_type_compare w norm inj (type_Up _ _ _ _ _ tY wt' lt) tr) as c2.
+  pose proof (sort_of_type_compare w norm inj (type_Up _ _ _ _ _ (typing_tUp_cumulative tl) tX ws' ls) tl) as c1.
+  pose proof (sort_of_type_compare w norm inj (type_Up _ _ _ _ _ (typing_tUp_cumulative tr) tY wt' lt) tr) as c2.
   apply normal_sort_eqb_spec. cbn in c1, c2.
   etransitivity; [exact c1|symmetry; exact c2].
 Qed.
@@ -415,7 +417,10 @@ Proof.
     assert (eSB : eq_sort Σ  sb sb') by now apply normal_sort_eqb_spec.
     exact (chain_step_left (conv_Prod typing Σ Γ  na na' A A' B B' sa sa' sb sb'
       annots eSA wsa' eSB wsb' hj domains cB) (chain_nil _ _ _)).
-  - pose proof (chain_sort_kind codomains tCod hB') as kinds.
+  - destruct use_cumulativity eqn:cumulative.
+    2:{ destruct (chain_noncumulative_conv w cumulative codomains tCod) as [c _].
+        rewrite (conv_sorts_agree w norm inj tCod hB' c) in eb. discriminate. }
+    pose proof (chain_sort_kind codomains tCod hB') as kinds.
     destruct sb as [| |u], sb' as [| |u']; cbn in kinds; try discriminate kinds.
     1,2: rewrite normal_sort_eqb_refl in eb; discriminate eb.
     destruct (product_type_sort sa u) as [v ev].
@@ -434,36 +439,31 @@ Proof.
     assert (lsbU' : leq_sort (global_ext_constraints Σ) (sType u') U)
       by (transitivity (Sort.sort_of_product sa' (sType u')); assumption).
     pose proof (chain_conversion_at_sort w norm inj hComp
-      (chain_up_left tCod wU lsbU (chain_up_right hB' wU lsbU' codomains))
-      (type_Up _ _ _ _ _ tCod wU lsbU) (type_Up _ _ _ _ _ hB' wU lsbU')
+      (chain_up_left cumulative tCod wU lsbU (chain_up_right cumulative hB' wU lsbU' codomains))
+      (type_Up _ _ _ _ _ cumulative tCod wU lsbU) (type_Up _ _ _ _ _ cumulative hB' wU lsbU')
       (normal_sort_eqb_refl _ _)) as cCodU.
     pose proof (type_Prod _ _ _ _ _ _ _ hj tCod) as tPiP.
     pose proof (type_Prod _ _ _ _ _ _ _ hj' tCod') as tPiP'.
-    pose proof (conv_up_Prod typing Σ Γ  na A B sa (sType u) U hj tCod wU lPU) as cL.
-    pose proof (conv_up_Prod typing Σ Γ  na' A' B' sa' (sType u') U hj' tCod' wU lPU') as cR.
+    pose proof (conv_up_Prod typing Σ Γ  na A B sa (sType u) U cumulative hj tCod wU lPU) as cL.
+    pose proof (conv_up_Prod typing Σ Γ  na' A' B' sa' (sType u') U cumulative hj' tCod' wU lPU') as cR.
     pose proof (conv_Prod typing Σ Γ  na na' A A'
       (tUp (sType u) U B) (tUp (sType u') U B') sa sa' U U annots eSA wsa'
       (eq_sort_refl U) wU hj domains cCodU) as cMid.
     pose proof (conversion_retype w cMid (conv_typing w _  _ _ _ cL).2) as cMidU.
-    apply (chain_raise tPiP wU lPU).
+    apply (chain_raise cumulative tPiP wU lPU).
     apply (chain_cons (existT _ U cL)).
     apply (chain_cons (existT _ U cMidU)).
     apply (chain_cons (existT _ U (conv_Sym typing Σ Γ  _ _ _ cR))).
-    apply (chain_lower tPiP' wU lPU').
+    apply (chain_lower cumulative tPiP' wU lPU').
     apply chain_nil.
 Qed.
 
 (** Two types related by a chain lie above a common sort, and their lifts to
     any common upper sort are convertible: the lift erasing comparison of
     their normal forms is complete along chains and sound up to lifts. *)
-Lemma chain_upper_conversion {Γ A B s s'} :
+Lemma chain_comparison_result {Γ A B s s'} :
   Chain Σ Γ A B -> Σ ⨾ Γ ⊢ A : tSort s -> Σ ⨾ Γ ⊢ B : tSort s' ->
-  (∑ c, leq_sort (global_ext_constraints Σ) c s ×
-    leq_sort (global_ext_constraints Σ) c s') ×
-  (forall U, wf_sort Σ U ->
-    leq_sort (global_ext_constraints Σ) s U ->
-    leq_sort (global_ext_constraints Σ) s' U ->
-    conv Γ (tUp s U A) (tUp s' U B) (tSort U)).
+  type_comparison_result Σ Γ A B s s'.
 Proof.
   intros chain hA hB.
   pose proof (type_Sort Σ Γ s (typing_wf_local hA) (typing_wf_sort w hA)) as hS.
@@ -483,6 +483,21 @@ Proof.
     Γ Γ A B nB s s' bridge left' right' el).
 Qed.
 
+Lemma chain_upper_conversion {Γ A B s s'} :
+  use_cumulativity = true ->
+  Chain Σ Γ A B -> Σ ⨾ Γ ⊢ A : tSort s -> Σ ⨾ Γ ⊢ B : tSort s' ->
+  (∑ c, leq_sort (global_ext_constraints Σ) c s ×
+    leq_sort (global_ext_constraints Σ) c s') ×
+  (forall U, wf_sort Σ U ->
+    leq_sort (global_ext_constraints Σ) s U ->
+    leq_sort (global_ext_constraints Σ) s' U ->
+    conv Γ (tUp s U A) (tUp s' U B) (tSort U)).
+Proof.
+  intros cumulative ch hA hB.
+  pose proof (chain_comparison_result ch hA hB) as compared.
+  unfold type_comparison_result in compared. now rewrite cumulative in compared.
+Qed.
+
 (** Two products whose binders agree, whose domains are related by a chain
     and whose codomains are related by a chain under the left binder are
     related by a chain (TO_REVIEW note 37): both products are raised to a
@@ -496,47 +511,17 @@ Lemma product_chain_lifted {Γ na sa sb A B na' sa' sb' A' B' s0 s0'}
     (codomains : Chain Σ (Γ ,, vass na sa A) B B') :
   Chain Σ Γ (tProd na sa sb A B) (tProd na' sa' sb' A' B').
 Proof.
-  pose proof (annotated_prod_decl hP) as hj.
-  pose proof (annotated_prod_decl hP') as hj'.
+  pose proof (conv_boundary_vass_typ (annotated_prod_decl hP)) as tA.
+  pose proof (conv_boundary_vass_typ (annotated_prod_decl hP')) as tA'.
   pose proof (inversion_Prod_codom hP) as tCod.
-  pose proof (inversion_Prod_codom hP') as tCod'.
-  pose proof (conv_boundary_vass_typ hj) as tA.
-  pose proof (conv_boundary_vass_typ hj') as tA'.
-  pose proof (typing_wf_sort w tA) as wsa.
-  pose proof (typing_wf_sort w tA') as wsa'.
-  pose proof (typing_wf_sort w tCod) as wsb.
-  pose proof (typing_wf_sort w tCod') as wsb'.
-  destruct (chain_upper_conversion domains tA tA') as [[cd [lcd lcd']] cUpDom].
-  destruct (chain_upper_conversion codomains tCod hB') as [[c0 [lc0 lc0']] cUpCod].
-  pose proof (leq_sort_product (global_ext_constraints Σ) sa sb) as lsb.
-  pose proof (leq_sort_product (global_ext_constraints Σ) sa' sb') as lsb'.
-  assert (lc0P : leq_sort (global_ext_constraints Σ) c0 (Sort.sort_of_product sa sb))
-    by (transitivity sb; assumption).
-  assert (lc0P' : leq_sort (global_ext_constraints Σ) c0 (Sort.sort_of_product sa' sb'))
-    by (transitivity sb'; assumption).
-  destruct (leq_sort_sup_of_common _ c0 _ _ lc0P lc0P') as [lPU lPU'].
-  set (U := Sort.sup (Sort.sort_of_product sa sb) (Sort.sort_of_product sa' sb')) in *.
-  pose proof (wf_sort_sup (wf_sort_product wsa wsb) (wf_sort_product wsa' wsb')) as wU.
-  change (wf_sort Σ U) in wU.
-  assert (lsbU : leq_sort (global_ext_constraints Σ) sb U)
-    by (transitivity (Sort.sort_of_product sa sb); assumption).
-  assert (lsbU' : leq_sort (global_ext_constraints Σ) sb' U)
-    by (transitivity (Sort.sort_of_product sa' sb'); assumption).
-  pose proof (cUpCod U wU lsbU lsbU') as cCodU.
-  pose proof (type_Prod _ _ _ _ _ _ _ hj tCod) as tPiP.
-  pose proof (type_Prod _ _ _ _ _ _ _ hj' tCod') as tPiP'.
-  pose proof (conv_up_Prod typing Σ Γ  na A B sa sb U hj tCod wU lPU) as cL.
-  pose proof (conv_up_Prod typing Σ Γ  na' A' B' sa' sb' U hj' tCod' wU lPU') as cR.
-  pose proof (prod_lifted_comparison w Γ na na' sa sa' sb sb' cd U
-    A A' B B' hj hj' annots tCod domains lcd lcd' cUpDom wU lPU lPU'
-    cCodU (conv_typing w _  _ _ _ cL).2
-    (conv_typing w _  _ _ _ cR).2) as cMidU.
-  apply (chain_raise tPiP wU lPU).
-  apply (chain_cons (existT _ U cL)).
-  apply (chain_cons (existT _ U cMidU)).
-  apply (chain_cons (existT _ U (conv_Sym typing Σ Γ  _ _ _ cR))).
-  apply (chain_lower tPiP' wU lPU').
-  apply chain_nil.
+  eapply comparison_product_chain; [exact w|exact hP|exact hP'|exact annots| | |exact domains| |].
+  - exact (chain_comparison_result domains tA tA').
+  - exact (chain_comparison_result codomains tCod hB').
+  - apply normal_sort_eqb_spec.
+    exact (sort_of_type_compare w norm inj hP (type_Prod _ _ _ _ _ _ _ (annotated_prod_decl hP) tCod)).
+  - apply normal_sort_eqb_spec.
+    exact (sort_of_type_compare w norm inj hP'
+      (type_Prod _ _ _ _ _ _ _ (annotated_prod_decl hP') (inversion_Prod_codom hP'))).
 Qed.
 
 (** Two applications of one arity to one argument, at convertible
@@ -749,7 +734,7 @@ Qed.
 (** Two convertible nodes of a block with a variance have chain related
     arguments, whichever way their conversion was derived. *)
 Lemma ind_nodes_args_chain {Γ ind u u' args args' md id v s s' S} :
-  declared_inductive Σ ind md id -> ind_var ind md id = Some v ->
+  declared_inductive Σ ind md id -> ind_type_variance ind md id = Some v ->
   Σ ⨾ Γ ⊢ tInd ind u args : tSort s -> Σ ⨾ Γ ⊢ tInd ind u' args' : tSort s' ->
   conv Γ (tInd ind u args) (tInd ind u' args') (tSort S) ->
   ind_args_chain Σ Γ md id u u' args args'.
@@ -764,7 +749,7 @@ Proof.
     pose proof hd as g. pose proof hd0 as g0.
     unshelve eapply declared_inductive_to_gen in g, g0; tea.
     destruct (PCUICGlobalEnv.declared_inductive_inj g g0) as [e1 e2]. subst md0 id0.
-    exact (ind_chain_of_ctx_inst w (typing_wf_local hL) hd hv cu cu' cmp ci).2.
+    exact (ind_chain_of_ctx_inst w (typing_wf_local hL) hd (ind_type_variance_some _ _ _ _ hv).2 cu cu' cmp ci).2.
   - injection e as <- <-.
     pose proof hd as g. pose proof hd0 as g0.
     unshelve eapply declared_inductive_to_gen in g, g0; tea.
@@ -784,7 +769,7 @@ Lemma ind_nodes_eq_walk {Γ ind u u' args args' md id s s' S} :
     (List.rev (ind_telescope md id u)).
 Proof.
   intros hd hu hL hR c.
-  destruct (ind_var ind md id) as [v|] eqn:hv.
+  destruct (ind_type_variance ind md id) as [v|] eqn:hv.
   2:{ pose proof (inj Γ _ _ s s' S (C.dn_whnf_ind Σ Γ ind u args)
         (C.dn_whnf_ind Σ Γ ind u' args') hL hR c) as ag.
       destruct (deep_ind_agreement_left ag)
@@ -811,7 +796,7 @@ Proof.
   rw -(subst_telescope_empty 0 (subst_instance u _)).
   refine (args_chain_eq_conv u u' _ _ [] [] [] args args' _ _ ch _ ha hb).
   - intro l. exact (PCUICUnivSubstitutionConv.eq_sort_SubstUnivPreserving _ l u u' hu).
-  - exact (ind_movable_tel _ _ _ (ind_var_movable _ _ _ _ hv).1).
+  - exact (ind_movable_tel _ _ _ (ind_type_variance_movable _ _ _ _ hv).1).
   - intros j l e. destruct j; discriminate e.
   - intros na so X wfX.
     pose proof (weakening_convSpec0 (wfΣ := w) (Γ := Γ) (Γ' := [])
@@ -860,7 +845,7 @@ Qed.
     and equal forms give convertible lifts at a common upper sort
     (TO_REVIEW notes 140.2, item 2, and 143). *)
 Lemma ind_nodes_chain {Γ i u u' args args' md id v s s'} :
-  declared_inductive Σ i md id -> ind_var i md id = Some v ->
+  declared_inductive Σ i md id -> ind_type_variance i md id = Some v ->
   Σ ⨾ Γ ⊢ tInd i u args : tSort s -> Σ ⨾ Γ ⊢ tInd i u' args' : tSort s' ->
   PCUICEquality.cmp_universe_instance_variance (eq_universe Σ) v u u' ->
   ind_args_chain Σ Γ md id u u' args args' ->
@@ -875,7 +860,8 @@ Proof.
   destruct (comparison_ind_args_normalization w norm hd tL) as [n hn].
   destruct (comparison_ind_args_normalization w norm hd tR) as [m hm].
   pose proof (normal_ctx_bridge_refl (Σ := Σ) (typing_wf_local tL)) as bridge.
-  destruct (PCUICNormalSound.ind_var_some _ _ _ _ hv) as [hmov _].
+  destruct (ind_type_variance_some _ _ _ _ hv) as [cumulative variance].
+  destruct (PCUICNormalSound.ind_var_some _ _ _ _ variance) as [hmov _].
   destruct (joint_comparison_induction w norm inj hComp
     (S (PCUICNormalRenaming.nf_size (el_args u (ind_declared_telescope md id) n))))
     as [types [terms _]].
@@ -909,11 +895,11 @@ Proof.
     - eexists (Sort.sup (sType _) (sType _)). split; [exact (wf_sort_sup wL wR)|].
       split; [apply leq_sort_sup_l|apply leq_sort_sup_r]. }
   destruct upper as [U [wU [lU lU']]].
-  pose proof (indV_upper w norm inj Γ Γ i u u' args args' md id v n m _ _ U bridge hd hv tL tR
+  pose proof (indV_upper w norm inj Γ Γ i u u' args args' md id v n m _ _ U bridge cumulative hd variance tL tR
     hn hm masks eargs hV wU lU lU') as cv.
-  apply (chain_raise tL0 wU lU).
+  apply (chain_raise cumulative tL0 wU lU).
   apply (chain_cons (existT _ U cv)).
-  apply (chain_lower tR0 wU lU').
+  apply (chain_lower cumulative tR0 wU lU').
   apply chain_nil.
 Qed.
 
@@ -1041,7 +1027,7 @@ Qed.
 (** A chain of two nodes gives the facts of their arguments: the chain
     weakens, and the weakened chain is inverted again. *)
 Lemma ind_nodes_goal {Γ i u u' args args' md id v s s'} :
-  declared_inductive Σ i md id -> ind_var i md id = Some v ->
+  declared_inductive Σ i md id -> ind_type_variance i md id = Some v ->
   Σ ⨾ Γ ⊢ tInd i u args : tSort s -> Σ ⨾ Γ ⊢ tInd i u' args' : tSort s' ->
   Chain Σ Γ (tInd i u args) (tInd i u' args') ->
   PCUICEquality.cmp_universe_instance_variance (eq_universe Σ) v u u' ×
@@ -1067,7 +1053,7 @@ Proof.
 Qed.
 
 Lemma ind_nodes_goal_chain {Γ i u u' args args' md id v s s'} :
-  declared_inductive Σ i md id -> ind_var i md id = Some v ->
+  declared_inductive Σ i md id -> ind_type_variance i md id = Some v ->
   Σ ⨾ Γ ⊢ tInd i u args : tSort s -> Σ ⨾ Γ ⊢ tInd i u' args' : tSort s' ->
   PCUICEquality.cmp_universe_instance_variance (eq_universe Σ) v u u' ->
   args_goal Γ u u' [] [] (ind_declared_telescope md id) args args' ->

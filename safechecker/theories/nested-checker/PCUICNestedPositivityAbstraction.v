@@ -497,7 +497,7 @@ Lemma nested_up_of_erased p w :
 Proof. induction 1; cbn; congruence. Qed.
 
 (** Note 59: a chain of lifts over [p] collapses to one lift. *)
-Lemma nested_up_of_collapse Γ p w :
+Lemma nested_up_of_collapse (cumulative : use_cumulativity = true) Γ p w :
  forall s0 s, up_of p w -> Σ ⨾ Γ ⊢ p : tSort s0 -> Σ ⨾ Γ ⊢ w : tSort s ->
  leq_sort Σ s0 s × Σ ⨾ Γ ⊢ w ≡ tUp s0 s p : tSort s.
 Proof.
@@ -505,13 +505,13 @@ Proof.
  match goal with |- _ × convSpec0 _ _ _  ?w _ _ => destruct(eqb_specT p w)as[same|other] end;
  try(subst p;pose proof(sort_of_type_unique wfΣ hNorm hInj tp tw)as same;split;
    [now apply eq_leq_sort
-   |apply conv_Sym;apply conv_up_refl;[exact tp|exact(typing_wf_sort wfΣ tw)|exact same]]);
+   |apply conv_Sym;apply conv_up_refl;[exact cumulative|exact tp|exact(typing_wf_sort wfΣ tw)|exact same]]);
  try(exfalso;destruct(nested_up_of_other _ _ up other)as[(?&?&?&e)|(?&?&?&e)];discriminate e).
  2:{ exfalso. exact(PCUICErasureNormalDeterminism.upA_not_type wfΣ hNorm hInj tw). }
  match goal with |- leq_sort _ ?x ?y × convSpec0 _ _ _  (tUp ?a ?b ?c) _ _ =>
    rename x into u0, y into u; rename a into v1, b into v1', c into r end. pose proof(nested_up_of_peel _ _ _ _ up other) as up'.
  destruct(PCUICConversionBoundary.inversion_tUp tw)as[tr[wv1' le1]].
- pose proof(type_Up _ _ _ _ _ tr wv1' le1)as tw'.
+ pose proof(type_Up _ _ _ _ _ cumulative tr wv1' le1)as tw'.
  pose proof(sort_of_type_unique wfΣ hNorm hInj tw' tw)as same.
  destruct(IHw _ _ up' tp tr)as[le0 c0].
  pose proof(typing_wf_sort wfΣ tp)as wu0. pose proof(typing_wf_sort wfΣ tr)as wv1.
@@ -521,11 +521,11 @@ Proof.
  split;[exact lezs|].
  eapply conversion_retype;[exact wfΣ| |exact tw].
  eapply conv_Trans;[exact(typing_closed_context tw)| |].
- { eapply conv_Up;[exact wv1|exact wv1'|exact wv1|exact wv1'|apply eq_sort_refl|apply eq_sort_refl
+ { eapply conv_Up;[exact cumulative|exact wv1|exact wv1'|exact wv1|exact wv1'|apply eq_sort_refl|apply eq_sort_refl
      |exact le1|exact le1|exact c0]. }
  eapply conv_Trans;[exact(typing_closed_context tw)| |].
- { eapply conv_up_up;[exact tp|exact wv1|exact wv1'|exact le0|exact le1]. }
- eapply conv_Up;[exact wu0|exact wv1'|exact wu0|exact wu|apply eq_sort_refl|exact same
+ { eapply conv_up_up;[exact cumulative|exact tp|exact wv1|exact wv1'|exact le0|exact le1]. }
+ eapply conv_Up;[exact cumulative|exact wu0|exact wv1'|exact wu0|exact wu|apply eq_sort_refl|exact same
    |exact le01'|exact lezs|now apply conv_Refl].
 Qed.
 
@@ -561,7 +561,7 @@ Proof.
  exists(tUp v v' w0).
  assert(c:convSpec0 typing Σ Γ (tUp v v' x0)(tUp v v' w0)A).
  { eapply conversion_retype;[exact wfΣ| |exact ta'].
-   eapply conv_Up;[exact(typing_wf_sort wfΣ tx)|exact wv'|exact(typing_wf_sort wfΣ tx)|exact wv'
+   eapply conv_Up;[exact (typing_tUp_cumulative ta')|exact(typing_wf_sort wfΣ tx)|exact wv'|exact(typing_wf_sort wfΣ tx)|exact wv'
      |apply eq_sort_refl|apply eq_sort_refl|exact le|exact le|exact c0]. }
  split;[now constructor|split;[exact(conv_typing wfΣ _  _ _ _ c).2|exact c]]. }
  { match goal with |- ∑ _, _ × _ × convSpec0 _ _ _ (tUpA ?x ?y ?z) _ _ => rename x into upT, y into ups, z into x0 end.
@@ -572,7 +572,9 @@ Proof.
    exists(tUpA upT ups w0).
    assert(c:convSpec0 typing Σ Γ (tUpA upT ups x0)(tUpA upT ups w0)A).
    { eapply conversion_retype;[exact wfΣ| |exact ta'].
+     pose proof (cumulative := typing_tUpA_cumulative ta').
      subst upT. eapply conv_UpA.
+     - exact cumulative.
      - eapply type_UpA; try eassumption; exact (PCUICTyping.typing_tUpA_relevant ta').
      - eapply type_UpA; try eassumption; exact (PCUICTyping.typing_tUpA_relevant ta').
      - apply conv_Refl. exact T_typed.
@@ -798,7 +800,7 @@ Proof.
    pose proof(restore _ _ _ _ inner instance _ A_typed missing) as cA.
    assert(compared:convSpec0 typing Σ Γ (tUp s s' A)
      (tUp s s'(nested_restore_marker marker owner parameters A'))(tSort s')).
-   { eapply conv_Up; first [exact(typing_wf_sort wfΣ A_typed)|exact wf_target
+   { eapply conv_Up; first [exact (typing_tUp_cumulative typed)|exact(typing_wf_sort wfΣ A_typed)|exact wf_target
        |apply eq_sort_refl|exact order|exact cA]. }
    exact(conversion_retype wfΣ compared typed).
  - cbn in missing. cbn[nested_restore_marker].
@@ -809,7 +811,9 @@ Proof.
    assert(compared:convSpec0 typing Σ Γ (tUpA (tProd na0 sA0 sB0 A0 B0) ups upf)
      (tUpA (tProd na0 sA0 sB0 A0 B0) ups(nested_restore_marker marker owner parameters upf'))
      (arity_up (tProd na0 sA0 sB0 A0 B0) ups)).
-   { eapply conv_UpA.
+   { pose proof (cumulative := typing_tUpA_cumulative typed).
+     eapply conv_UpA.
+     - exact cumulative.
      - eapply type_UpA; try eassumption; exact (PCUICTyping.typing_tUpA_relevant typed).
      - eapply type_UpA; try eassumption; try exact (PCUICTyping.typing_tUpA_relevant typed). exact (conv_typing wfΣ _ _ _ _ conv_f).2.
      - apply conv_Refl. exact T_typed.
@@ -1101,7 +1105,7 @@ Proof.
    pose proof(restore _ _ _ _ inner _ A_typed missing) as cA.
    assert(compared:convSpec0 typing Σ Γ (tUp s s' A)
      (tUp s s'(nested_restore_marker marker owner parameters A'))(tSort s')).
-   { eapply conv_Up; first [exact(typing_wf_sort wfΣ A_typed)|exact wf_target
+   { eapply conv_Up; first [exact (typing_tUp_cumulative typed)|exact(typing_wf_sort wfΣ A_typed)|exact wf_target
        |apply eq_sort_refl|exact order|exact cA]. }
    exact(conversion_retype wfΣ compared typed).
  - cbn in missing. cbn[nested_restore_marker].
@@ -1112,7 +1116,9 @@ Proof.
    assert(compared:convSpec0 typing Σ Γ (tUpA (tProd na0 sA0 sB0 A0 B0) ups upf)
      (tUpA (tProd na0 sA0 sB0 A0 B0) ups(nested_restore_marker marker owner parameters upf'))
      (arity_up (tProd na0 sA0 sB0 A0 B0) ups)).
-   { eapply conv_UpA.
+   { pose proof (cumulative := typing_tUpA_cumulative typed).
+     eapply conv_UpA.
+     - exact cumulative.
      - eapply type_UpA; try eassumption; exact (PCUICTyping.typing_tUpA_relevant typed).
      - eapply type_UpA; try eassumption; try exact (PCUICTyping.typing_tUpA_relevant typed). exact (conv_typing wfΣ _ _ _ _ conv_f).2.
      - apply conv_Refl. exact T_typed.

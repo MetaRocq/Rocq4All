@@ -874,24 +874,24 @@ Proof.
     repeat split => //.
 
   (* --- 31-36. the lift rules ------------------------------------------- *)
-  - intros Γ  t u A s s' _ ih _ _ _ hΓ.
+  - intros Γ  t u A s s' _ _ ih _ _ _ hΓ.
     destruct (ih hΓ) as [ht [hu hA]]. repeat split => //.
-  - intros Γ  t u A s s' _ ih _ _ _ hΓ.
+  - intros Γ  t u A s s' _ _ ih _ _ _ hΓ.
     destruct (ih hΓ) as [ht [hu hA]]. repeat split => //.
-  - intros Γ  A A' s s' t t' _ _ _ _ _ _ _ _ _ ih hΓ.
+  - intros Γ  A A' s s' t t' _ _ _ _ _ _ _ _ _ _ ih hΓ.
     destruct (ih hΓ) as [ha [ha' _]]. repeat split => //.
-  - intros Γ  A s s' hA _ _ hΓ.
+  - intros Γ  A s s' _ hA _ _ hΓ.
     destruct (Hty _ _ _ hΓ hA) as [ha _]. repeat split => //.
-  - intros Γ  A s s' s'' hA _ _ _ _ hΓ.
+  - intros Γ  A s s' s'' _ hA _ _ _ _ hΓ.
     destruct (Hty _ _ _ hΓ hA) as [ha _]. repeat split => //.
-  - intros Γ  na A B sA sB s' [_ (sx & hsA & _)] hB _ _ hΓ.
+  - intros Γ  na A B sA sB s' _ [_ (sx & hsA & _)] hB _ _ hΓ.
     destruct (Hty _ _ _ hΓ hsA) as [hA _].
     assert (hΓ' : is_closed_context (Γ ,, vass na sA A))
       by now apply on_free_vars_ctx_snoc_ass.
     destruct (Hty _ _ _ hΓ' hB) as [hb _].
     rw open_snoc in hb.
     repeat split => //=; now rw hA hb.
-  - intros Γ  na A B s1 s1' s2 [_ (sx & hsA & _)] hB _ _ _ _ hΓ.
+  - intros Γ  na A B s1 s1' s2 _ [_ (sx & hsA & _)] hB _ _ _ _ hΓ.
     destruct (Hty _ _ _ hΓ hsA) as [hA _].
     assert (hΓ' : is_closed_context (Γ ,, vass na s1 A))
       by now apply on_free_vars_ctx_snoc_ass.
@@ -901,27 +901,27 @@ Proof.
 
   (* --- 38-40. lifts out of a match return and a block's types ----------- *)
   (* Both endpoints are typed at the common type. *)
-  - intros Γ  ci p c brs s' T _ _ ht hu hΓ.
+  - intros Γ  ci p c brs s' T _ _ _ ht hu hΓ.
     destruct (Hty _ _ _ hΓ ht) as [ht' hT].
     destruct (Hty _ _ _ hΓ hu) as [hu' _].
     repeat split => //.
-  - intros Γ  mfix mfix' idx T ht hu _ hΓ.
+  - intros Γ  mfix mfix' idx T _ ht hu _ hΓ.
     destruct (Hty _ _ _ hΓ ht) as [ht' hT].
     destruct (Hty _ _ _ hΓ hu) as [hu' _].
     repeat split => //.
-  - intros Γ  mfix mfix' idx T ht hu _ hΓ.
+  - intros Γ  mfix mfix' idx T _ ht hu _ hΓ.
     destruct (Hty _ _ _ hΓ ht) as [ht' hT].
     destruct (Hty _ _ _ hΓ hu) as [hu' _].
     repeat split => //.
   (* --- 41-42. the arity lift (TO_REVIEW notes 87, 88) ------------------- *)
   (* Both endpoints of the congruence are typed at the common type. *)
-  - intros Γ T T' s' t' f f' sU ht hu _ _ _ hΓ.
+  - intros Γ T T' s' t' f f' sU _ ht hu _ _ _ hΓ.
     destruct (Hty _ _ _ hΓ ht) as [ht' hT].
     destruct (Hty _ _ _ hΓ hu) as [hu' _].
     repeat split => //.
   (* The reduct is typed at the common type; the redex is an application of
      a typed head to a typed argument at the recorded product. *)
-  - intros Γ na sA sB A B na' sA' sB' A' B' s s' f a hj hBs ha _ hh hr hΓ.
+  - intros Γ na sA sB A B na' sA' sB' A' B' s s' f a _ hj hBs ha _ hh hr hΓ.
     destruct hj as [_ (sx & hAs & _)].
     destruct (Hty _ _ _ hΓ hAs) as [hA _].
     assert (hΓ' : is_closed_context (Γ ,, vass na sA A))
@@ -934,7 +934,7 @@ Proof.
     repeat split => //=.
     cbn in hho. now rw hA hB hho hao.  (* --- 43. conv_up_Ind -------------------------------------------------- *)
   (* Both sides are saturated nodes whose arguments the two walks type. *)
-  - intros Γ i u u' args args' mdecl idecl v s' _ _ _ _ _ _ _ ha ha' _ _ _ _ hΓ.
+  - intros Γ i u u' args args' mdecl idecl v s' _ _ _ _ _ _ _ _ ha ha' _ _ _ _ hΓ.
     repeat split => //=.
     + apply All_forallb. eapply All_impl; [exact (ctx_inst_typed_ofv ha)|].
       intros x [T hx]. exact (fst (Hty _ _ _ hΓ hx)).

@@ -211,13 +211,13 @@ Proof.
 Qed.
 
 Section Algorithm.
-Context (sprop : bool) (guard : direct_environment_guard) (check_ind : direct_inductive_worker)
+Context (flags : checker_flags) (guard : direct_environment_guard) (check_ind : direct_inductive_worker)
   (univs : ContextSet.t) (retro : MetaRocq.Common.Environment.Retroknowledge.t).
 
 Definition direct_prefix (decls : Ast.Env.global_declarations) : Ast.Env.global_env :=
   {| Ast.Env.universes := univs; Ast.Env.declarations := decls; Ast.Env.retroknowledge := retro |}.
 
-Definition direct_global_declaration : Ast.Env.global_declarations ->
+Definition direct_global_declaration_with_flags : Ast.Env.global_declarations ->
     kername -> Ast.Env.global_decl -> partial (option Ast.Env.global_decl) :=
   let ambient := prepare_ambient_universes univs in
   let check_universes := on_prepared_udecl_dec univs ambient (prepare_ambient_universes_constraints univs) in
@@ -233,8 +233,8 @@ Definition direct_global_declaration : Ast.Env.global_declarations ->
           | [] =>
             let prepared := direct_declaration_universes univs ambient udecl in
             let valid_instance := direct_prepared_instanceb levels prepared in
-            direct_bind (direct_arithmetic_constant_check decls (template_prepared_universes prepared retro (template_summary_of decls))
-              (direct_sortb sprop levels) valid_instance (guard Σ) retro kn c)
+            direct_bind (direct_arithmetic_constant_check decls (template_prepared_universes_with (@use_cumulativity flags) prepared retro (template_summary_of decls))
+              (direct_sortb (@use_sprop flags) levels) valid_instance (guard Σ) retro kn c)
               (fun _ => p_ret (Some (Ast.Env.ConstantDecl (direct_constant_view_shared decls valid_instance c))))
           | tags =>
             if forallb (fun tag => direct_primitive_shape tag c) tags
@@ -246,15 +246,24 @@ Definition direct_global_declaration : Ast.Env.global_declarations ->
     else p_ret None
   else p_ret None.
 
-Definition direct_global_declarations : Ast.Env.global_declarations ->
+Definition direct_global_declarations_with_flags : Ast.Env.global_declarations ->
     partial (option Ast.Env.global_declarations) :=
-  let check_declaration := direct_global_declaration in
+  let check_declaration := direct_global_declaration_with_flags in
   fix walk raws := match raws with
   | [] => p_ret (Some [])
   | (kn, raw) :: rest => direct_bind (walk rest) (fun decls =>
       direct_bind (template_syntax_scope (check_declaration decls kn raw)) (fun d => p_ret (Some ((kn, d) :: decls))))
   end.
 End Algorithm.
+
+Definition cumulative_checker_flags (sprop : bool) : checker_flags :=
+  {| use_sprop := sprop; use_cumulativity := true |}.
+
+Definition direct_global_declaration sprop :=
+  direct_global_declaration_with_flags (cumulative_checker_flags sprop).
+
+Definition direct_global_declarations sprop :=
+  direct_global_declarations_with_flags (cumulative_checker_flags sprop).
 
 (** The annotated argument of [direct_raw_ext] is used only in specifications. *)
 Definition direct_raw_ext (Σ : global_env_ext) (decls : Ast.Env.global_declarations) : Ast.Env.global_env_ext :=
@@ -345,7 +354,7 @@ Lemma direct_global_declaration_correct ds decls
     (translated : trans_global_decls ds = Some decls)
     (hretro : retroknowledge_wellformed_env (mk_global_env univs ds retro))
     (surface : surface_inductives (mk_global_env univs ds retro)) kn raw :
-  exists result, direct_global_declaration use_sprop guard check_ind univs retro decls kn raw ↦ result /\
+  exists result, direct_global_declaration_with_flags cf guard check_ind univs retro decls kn raw ↦ result /\
     match result with
     | None => True
     | Some checked => ∥ ∑ d,
@@ -356,7 +365,7 @@ Lemma direct_global_declaration_correct ds decls
         surface_inductives (mk_global_env univs ((kn, d) :: ds) retro) ∥
     end.
 Proof.
-  unfold direct_global_declaration. try rw direct_declaration_universes_prepare. fold (on_udecl_dec univs).
+  unfold direct_global_declaration_with_flags. try rw direct_declaration_universes_prepare. fold (on_udecl_dec univs).
   destruct (direct_freshb kn decls) eqn:fresh.
   2: { exists None. split; [apply hasdef_ret|exact I]. }
   apply (direct_freshb_spec _ _ _ translated) in fresh.
@@ -432,7 +441,7 @@ Proof.
 Qed.
 
 Theorem direct_global_declarations_correct raws :
-  exists result, direct_global_declarations use_sprop guard check_ind univs retro raws ↦ result /\
+  exists result, direct_global_declarations_with_flags cf guard check_ind univs retro raws ↦ result /\
     match result with
     | None => True
     | Some checked => ∥ ∑ ds,
@@ -465,24 +474,27 @@ Proof.
 Qed.
 End Correctness.
 
-Definition direct_global_environment sprop guard check_ind (raw : Ast.Env.global_env) :
+Definition direct_global_environment_with_flags flags guard check_ind (raw : Ast.Env.global_env) :
     partial (option Ast.Env.global_env) :=
   if on_global_univs_dec raw.(Ast.Env.universes) then
-    direct_bind (direct_global_declarations sprop guard check_ind raw.(Ast.Env.universes)
+    direct_bind (direct_global_declarations_with_flags flags guard check_ind raw.(Ast.Env.universes)
       raw.(Ast.Env.retroknowledge) raw.(Ast.Env.declarations))
       (fun ds => p_ret (Some (direct_prefix raw.(Ast.Env.universes) raw.(Ast.Env.retroknowledge) ds)))
   else p_ret None.
 
+Definition direct_global_environment sprop :=
+  direct_global_environment_with_flags (cumulative_checker_flags sprop).
+
 Theorem direct_global_environment_correct {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard check_ind
     (resources : direct_environment_resources guard check_ind) raw :
-  exists result, direct_global_environment use_sprop guard check_ind raw ↦ result /\
+  exists result, direct_global_environment_with_flags cf guard check_ind raw ↦ result /\
     match result with
     | None => True
     | Some checked => ∥ ∑ Σ, wf Σ * (trans_global_env Σ = Some checked) *
         direct_environment_adaptation raw checked * retroknowledge_wellformed_env Σ ∥
     end.
 Proof.
-  unfold direct_global_environment.
+  unfold direct_global_environment_with_flags.
   destruct (on_global_univs_dec raw.(Ast.Env.universes)) as [univs|invalid].
   2: { exists None. split; [apply hasdef_ret|exact I]. }
   destruct (direct_global_declarations_correct guard check_ind resources raw.(Ast.Env.universes) raw.(Ast.Env.retroknowledge) univs raw.(Ast.Env.declarations))
@@ -497,37 +509,66 @@ Proof.
   - exists None. split; [now apply direct_bind_none|exact I].
 Qed.
 
-Inductive direct_environment_certificate {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} sprop guard check_ind : Prop :=
-| certify_direct_environment {cf : checker_flags} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} :
-    sprop = use_sprop -> direct_environment_resources guard check_ind ->
-    direct_environment_certificate sprop guard check_ind.
+Inductive direct_environment_certificate_with_flags
+    {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
+    (cf : checker_flags) guard check_ind : Prop :=
+| certify_direct_environment_with_flags
+    {gcc : @PCUICGuardSpecification.GuardCheckerCorrect cf gc} :
+    @direct_environment_resources cf gc pc pst guard check_ind ->
+    direct_environment_certificate_with_flags cf guard check_ind.
 
-Definition direct_global_environment_domain {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} sprop guard check_ind raw
-    (certificate : direct_environment_certificate sprop guard check_ind) :
-    defined (direct_global_environment sprop guard check_ind raw).
+Definition direct_global_environment_domain_with_flags
+    {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} cf guard check_ind raw
+    (certificate : direct_environment_certificate_with_flags cf guard check_ind) :
+    defined (direct_global_environment_with_flags cf guard check_ind raw).
 Proof.
-  destruct certificate as [cf gcc -> resources].
+  destruct certificate as [gcc resources].
   destruct (direct_global_environment_correct guard check_ind resources raw) as [r [[domain computed] sound]].
   exact domain.
 Qed.
 
-Definition check_template_direct_environment {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} sprop guard check_ind raw
-    (certificate : direct_environment_certificate sprop guard check_ind) : option Ast.Env.global_env :=
-  value (direct_global_environment sprop guard check_ind raw)
-    (direct_global_environment_domain sprop guard check_ind raw certificate).
+Definition check_template_direct_environment_with_flags
+    {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} cf guard check_ind raw
+    (certificate : direct_environment_certificate_with_flags cf guard check_ind) : option Ast.Env.global_env :=
+  value (direct_global_environment_with_flags cf guard check_ind raw)
+    (direct_global_environment_domain_with_flags cf guard check_ind raw certificate).
 
-Theorem check_template_direct_environment_sound {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} sprop guard check_ind raw certificate checked :
-  check_template_direct_environment sprop guard check_ind raw certificate = Some checked ->
-  ∥ ∑ (cf : checker_flags) Σ, @wf _ cf gc Σ * (trans_global_env Σ = Some checked) *
+Theorem check_template_direct_environment_with_flags_sound
+    {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} cf guard check_ind raw certificate checked :
+  check_template_direct_environment_with_flags cf guard check_ind raw certificate = Some checked ->
+  ∥ ∑ Σ, @wf pc cf gc Σ * (trans_global_env Σ = Some checked) *
     direct_environment_adaptation raw checked ∥.
 Proof.
   intro accepted. pose proof (computed := proj2 (hasdef_equiv _ _ _) accepted).
-  destruct certificate as [cf gcc -> resources].
+  destruct certificate as [gcc resources].
   destruct (direct_global_environment_correct guard check_ind resources raw) as [result [actual sound]].
   pose proof (same := direct_hasdef_unique _ _ _ actual computed). subst result.
-  destruct sound as [[Σ sound]]. apply sq. exists cf, Σ. exact (fst sound).
+  destruct sound as [[Σ sound]]. apply sq. exists Σ. exact (fst sound).
 Qed.
 
+Definition direct_environment_certificate
+    {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} sprop :=
+  @direct_environment_certificate_with_flags gc pc pst (cumulative_checker_flags sprop).
+
+Definition direct_global_environment_domain
+    {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} sprop :=
+  @direct_global_environment_domain_with_flags gc pc pst (cumulative_checker_flags sprop).
+
+Definition check_template_direct_environment
+    {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} sprop :=
+  @check_template_direct_environment_with_flags gc pc pst (cumulative_checker_flags sprop).
+
+Theorem check_template_direct_environment_sound
+    {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} sprop guard check_ind raw certificate checked :
+  check_template_direct_environment sprop guard check_ind raw certificate = Some checked ->
+  ∥ ∑ (cf : checker_flags) Σ, @wf pc cf gc Σ * (trans_global_env Σ = Some checked) *
+    direct_environment_adaptation raw checked ∥.
+Proof.
+  intro accepted.
+  apply check_template_direct_environment_with_flags_sound in accepted.
+  destruct accepted as [[Σ sound]]. apply sq. exists (cumulative_checker_flags sprop), Σ.
+  exact sound.
+Qed.
 
 (** A concrete, conservative worker for clients checking constant-only
     environments. It rejects every inductive block; it is not a replacement

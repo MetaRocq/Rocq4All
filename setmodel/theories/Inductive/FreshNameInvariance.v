@@ -440,14 +440,14 @@ Proof.
   - (*  *)
     intros Σ wfΣ Γ wfΓ t A B s hΓ _ ht _ hB _ f hf. split; [exact (fst (ht f hf))|exact (fst (hB f hf))].
   - (* Up *)
-    intros Σ wfΣ Γ wfΓ A s s' hΓ _ hA _ _ f hf. split; cbn; [now rw (fst (hA f hf))|reflexivity].
+    intros Σ wfΣ Γ wfΓ A s s' _ hΓ _ hA _ _ f hf. split; cbn; [now rw (fst (hA f hf))|reflexivity].
   - (* Raise *)
-    intros Σ wfΣ Γ wfΓ t A s s' hΓ _ ht _ hA _ _ f hf.
+    intros Σ wfΣ Γ wfΓ t A s s' _ hΓ _ ht _ hA _ _ f hf.
     split; [exact (fst (ht f hf))|cbn; now rw (fst (hA f hf))].
   - (* Lower *)
-    intros Σ wfΣ Γ wfΓ t A s s' hΓ _ ht _ hA _ _ f hf. split; [exact (fst (ht f hf))|exact (fst (hA f hf))].
+    intros Σ wfΣ Γ wfΓ t A s s' _ hΓ _ ht _ hA _ _ f hf. split; [exact (fst (ht f hf))|exact (fst (hA f hf))].
   - (* UpA *)
-    intros Σ wfΣ Γ wfΓ na sA sB A B s s' sT sU t hΓ _ ht _ hT _ _ _ _ _ hU f hf.
+    intros Σ wfΣ Γ wfΓ na sA sB A B s s' sT sU t _ hΓ _ ht _ hT _ _ _ _ _ hU f hf.
     split; [|exact (fst (hU f hf))].
     have eT := fst (hT f hf). cbn in eT |- *. now rw eT (fst (ht f hf)).
   - (* Nat *)

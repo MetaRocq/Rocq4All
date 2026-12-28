@@ -157,7 +157,7 @@ Lemma raise_prod_split {Γ na sa sb C D sP A} :
  ∑ na' sa' sb' D' B, PCUICConversionChain.Chain Σ Γ A (tProd na' sa' sb' D' B) × PCUICConversionChain.Chain Σ Γ C D'.
 Proof.
  intros h r. remember (tProd na sa sb C D) as Q eqn:eQ.
- destruct r as [P Q c|P Q a b c c' w l|P Q nb sE sY E Y nb' sE' sB E' B' c cd c' r]; subst P.
+ destruct r as [P Q c|P Q a b cumulative c c' w l|P Q nb sE sY E Y nb' sE' sB E' B' c cd c' r]; subst P.
  - exists na, sa, sb, C, D. exact (PCUICConversionChain.chain_sym c, PCUICConversionChain.chain_nil _ _ _).
  - exfalso. pose proof (la := PCUICChainCollapse.chain_lagree wfΣ hNorm hInj h
      ltac:(apply C.dn_whnf_prod) ltac:(apply C.dn_whnf_sort) c).
@@ -176,7 +176,7 @@ Lemma raise_from_ind {Γ i ui l s A} :
  PCUICConversionChain.Chain Σ Γ (tInd i ui l) A.
 Proof.
  intros h r. remember (tInd i ui l) as Q eqn:eQ.
- destruct r as [P Q c|P Q a b c c' w l'|P Q nb sE sY E Y nb' sE' sB E' B' c cd c' r]; subst P.
+ destruct r as [P Q c|P Q a b cumulative c c' w l'|P Q nb sE sY E Y nb' sE' sB E' B' c cd c' r]; subst P.
  - exact c.
  - exfalso.
    destruct (PCUICChainCollapse.chain_core_collapse wfΣ hNorm hInj h
@@ -220,7 +220,7 @@ Proof.
    try (exists s0; exact (h, PCUICConversionChain.chain_nil _ _ _)).
  destruct (PCUICConversionBoundary.inversion_tUp h) as [hA [w l]].
  destruct (IHA _ hA) as [s1 [h1 ch]].
- exists s1. exact (h1, PCUICConversionChain.chain_lower hA w l ch).
+ exists s1. exact (h1, PCUICConversionChain.chain_lower (typing_tUp_cumulative h) hA w l ch).
 Qed.
 
 Lemma default_head_sound Γ' t' u' r (productSound : product_default_hook Γ' t' u')

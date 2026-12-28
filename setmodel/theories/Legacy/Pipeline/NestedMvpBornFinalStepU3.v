@@ -75,7 +75,8 @@ Let cps := b.(bsh_cps).
 Let mt := nested_declaration_block target univs (mvp_params md) (mvp_originals D kn target md) cps.
 Let o := #|mvp_originals D kn target md|.
 Let Σt := arities_env Σ target mt.
-Context {hup : mvp_up_sound (global_constraints Σ0)}.
+Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true}.
 Context (wfp : wf (positivity_criterion := pcuic_positivity_criterion) Σ0)
   (acc : accepts_production_positivity pc).
 Let wfΣ0 : wf Σ0 := wf_production_transfer acc Σ0 wfp.
@@ -96,7 +97,7 @@ Context {hpxs : mvp_px_sound hxf} {wd : bool} (hord : mvp_orig_orderb3 D kn targ
   (hokk : mvp_born_oldkeyb D kn target md T) (hcps0b : mvp_born_cps0b md cps).
 
 Let hcps0 := mvp_born_cps0b_spec md cps hcps0b.
-Let wfΣt := mvp_born_final_target_arities_wf_pc (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf (hup := hup) wfp acc hud fkn ftg onI hsrc hpa hidx hue hok.
+Let wfΣt := mvp_born_final_target_arities_wf_pc (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf (hup := hup) (cumulative := cumulative) wfp acc hud fkn ftg onI hsrc hpa hidx hue hok.
 Let mvp_born_final_hkx := mvp_born_final_hkx Σ0 kn target md sb Lf hue hok hokk.
 
 Lemma mvp_born_final_original_body_check_cv i bo : nth_error md.(ind_bodies) i = Some bo ->
@@ -123,7 +124,7 @@ Proof.
   - apply forall_nth_error_All. intros j c hj. cbn in hj. rw nth_error_map in hj.
     destruct (nth_error bo.(ind_ctors) j) as [c'|] eqn:hc; [|discriminate]. injection hj as <-.
     exact (mvp_original_ncc_typed_cv (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) sb Σ0 kn target md ik keys T
-      (hup := hup) (hcvx := mvp_cvx_sound_cv10 Σ0 wfΣ0) wfΣ0 hud fkn ftg ne onI hsrc hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0
+      (hup := hup) (cumulative := cumulative) (hcvx := mvp_cvx_sound_cv10 (cumulative := cumulative) Σ0 wfΣ0) wfΣ0 hud fkn ftg ne onI hsrc hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0
       hidx wfΣt hord hsorts hccl mvp_born_final_hkx hcaps hdeps i bo j c' hb hc).
   - cbn [mvp_original_body nbv_constructors nbv_sort nbv_elimination].
     apply (mvp_check_ind_sorts_gen Σ Σ _ _ _ _ _ _ _ _ _ hnp hnp (ind_sorts ob)).
@@ -141,7 +142,7 @@ Proof.
     have hpl : #|mvp_params md| = #|md.(ind_params)| by rw /mvp_params List.length_rev length_map.
     rw (mvp_original_body_indices Σ0 kn target md wfΣ0 fkn onI (mvp_indexed_capb_asmb _ _ _ _ hidx) i bo hb) (mvp_params_context md hpa) hpl.
     exact (mvp_original_ncc_indices_cv (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) sb Σ0 kn target md ik keys T
-      (hup := hup) (hcvx := mvp_cvx_sound_cv10 Σ0 wfΣ0) wfΣ0 hud fkn ftg ne onI hsrc hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0
+      (hup := hup) (cumulative := cumulative) (hcvx := mvp_cvx_sound_cv10 (cumulative := cumulative) Σ0 wfΣ0) wfΣ0 hud fkn ftg ne onI hsrc hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0
       hidx wfΣt hord hsorts hccl mvp_born_final_hkx hcaps hdeps i bo j c' hb hc).
 Qed.
 End OriginalsU3.
@@ -172,7 +173,7 @@ Proof.
     subst view.
     have -> : r = #|md.(ind_bodies)| + (mvp_base_in D (mvp_bkeys T) k + b0).
     { rw -er. move: ge. rw /o mvp_originals_length. lia. }
-    exact (@mvp_born_final_copy_body_u2 orc hxf ft ft2 cf gc pc pst gcc guard_transport_all Σ0 kn target md sb Lf hup wfp acc hud fkn ftg onI
+    exact (@mvp_born_final_copy_body_u2 orc hxf ft ft2 cf gc pc pst gcc guard_transport_all Σ0 kn target md sb Lf hup cumulative wfp acc hud fkn ftg onI
       hsrc hblk hpa hidx hue hok hpxs hcps0b hicb hkeys htyall k cmd b0 bc hin hc hb).
 Qed.
 End AllU3.
@@ -230,7 +231,7 @@ Theorem mvp_born_final_bodies_u3 {gc : GuardChecker} {pc : PositivityCriterion} 
   {guard_transport_all : forall F source target,
     PCUICInductiveRenaming.rename_inductives_agree F source target ->
     NestedInductiveRenamingTyping.guard_rename_stable F source target} {hpxs : mvp_px_sound hxf} (sb : bool) (Σ0 : global_env) kn target md md0
-  {hup : mvp_up_sound (global_constraints Σ0)} :
+  {hup : mvp_up_sound (global_constraints Σ0)} {cumulative : use_cumulativity = true} :
   let Lf := fun T => mvp_tab_levels_e Σ0.(declarations) md0 md T in
   wf (positivity_criterion := pcuic_positivity_criterion) Σ0 -> accepts_production_positivity pc ->
   on_udecl Σ0.(universes) md.(ind_universes) ->
@@ -251,13 +252,13 @@ Proof.
   move: hx; rw /mvp_born_final_extrab3 /mvp_born_final_extrab3_at.
   move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP
     [hsrc hblk] hidx] hord] hsorts] hccl] hcaps] hdeps] hokk] hcps0b] hkeys] htyall].
-  exact (mvp_born_final_bodies_of_u3 (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf (hup := hup) wfp acc hud fkn ftg ne onI
+  exact (mvp_born_final_bodies_of_u3 (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf (hup := hup) (cumulative := cumulative) wfp acc hud fkn ftg ne onI
     hsrc hblk hpa hidx hue hok (hpxs := hpxs) (wd := true) hord hsorts hccl hcaps hdeps hokk hcps0b hic hkeys htyall).
 Qed.
 
 (** The born step with no undischarged premise (one oracle). *)
 Theorem nested_target_step_born_final_u3 {pc : PositivityCriterion} {pst : PositivityStable}
-  {hpxs : mvp_px_sound hxf} (sb : bool) univs retro rest kn md md0 {hup : mvp_up_sound univs.2} :
+  {hpxs : mvp_px_sound hxf} (sb : bool) univs retro rest kn md md0 {hup : mvp_up_sound univs.2} {cumulative : use_cumulativity = true} :
   let Σ0 := mk_global_env univs rest retro in
   let tg := mvp_target_name rest kn in
   let b := mvp_bshare_bixk_n3 sb rest kn tg md in
@@ -283,7 +284,7 @@ Proof.
   have ftg : fresh_global tg rest := mvp_target_name_fresh rest kn.
   have ne : kn <> tg by (intros e; exact (mvp_target_name_neq rest kn (eq_sym e))).
   have hbodies := mvp_born_final_bodies_u3 (guard_transport_all := NestedInductiveRenamingTyping.structural_guard_rename_stable) (gcc := structural_guard_checker_correct) (pst := pst) (hpxs := hpxs)
-    sb Σ0 kn tg md md0 (hup := hup) wfr acc hud fkn ftg ne onI hud0 onI0 hpa hok hx hic.
+    sb Σ0 kn tg md md0 (hup := hup) (cumulative := cumulative) wfr acc hud fkn ftg ne onI hud0 onI0 hpa hok hx hic.
   exact (nested_target_step_born_final orc sb Lf univs retro rest kn md wfr acc hud fkn onI hpa ho hok hbodies).
 Qed.
 

@@ -589,7 +589,7 @@ Proof.
   cbn [source_surface_core]. destruct (inversion_tUp h) as [inner [w l]].
   destruct (IHA _ inner) as [s1 [h1 r1]]. exists s1. split; [exact h1|].
   rw r1 (leq_relevance_eq l).
-  exact (sort_relevance_unique wfΣ hInj hNorm (type_Up _ _ _ _ _ inner w l) h).
+  exact (sort_relevance_unique wfΣ hInj hNorm (type_Up _ _ _ _ _ (typing_tUp_cumulative h) inner w l) h).
 Qed.
 
 Lemma surface_declaration {Γ b A s r} :
@@ -871,7 +871,7 @@ Proof.
   2: { pose proof (whnfRel := TypingCertificates.dn_whnf_ne Σ Γ (tRel 1) (TypingCertificates.dn_whne_rel Σ Γ 1 assumption)).
        destruct (PCUICComputationalNormalSound.ComputationalSoundness.inversion_tUpA_parts typed)
          as (na & sA & sB & A & B & s1 & sT & sU & -> & hf & hT & hc & hws & hle & hU).
-       pose proof (principal := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hf hT hc (PCUICTyping.typing_tUpA_relevant typed) hws hle hU).
+       pose proof (principal := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (typing_tUpA_cumulative typed) hf hT hc (PCUICTyping.typing_tUpA_relevant typed) hws hle hU).
        pose proof (ch := PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _ principal typed).
        match type of principal with typing _ _ _ ?X => assert (cls : type_class X = type_class (tRel 1)) end.
        { eapply chain_type_class; try eassumption. cbn [arity_up]. apply TypingCertificates.dn_whnf_prod. }
@@ -905,12 +905,12 @@ Qed.
 
 (** Total entry points erase their certificates, including the annotated
     context and environment witnesses. *)
-Definition direct_declaration_domain {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} declarations levels constraints retro valid_sort guard Γ relevance rawA rawb
+Definition direct_declaration_domain {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} declarations levels constraints retro valid_sort guard Γ relevance rawA rawb
     (certificate : direct_guarded_certificate declarations levels constraints retro valid_sort guard Γ) :
-    defined (direct_declaration declarations (template_environment_universes constraints retro (template_summary_of declarations))
+    defined (direct_declaration declarations (template_environment_universes_with use_cumulativity constraints retro (template_summary_of declarations))
       valid_sort (direct_instanceb levels constraints) guard Γ relevance rawA rawb).
 Proof.
-  destruct certificate as [cf gcc Σ [wfΣ] [hInj] [hHeads] [hretroW] [hNorm] [hComparison] [translated]
+  destruct certificate as [gcc Σ [wfΣ] [hInj] [hHeads] [hretroW] [hNorm] [hComparison] [translated]
     lvs agrees retroEq sorts guarded [[Δ [wfΔ erased]]]].
   subst Γ levels constraints retro.
   destruct (direct_declaration_correct wfΣ hInj hNorm hComparison
@@ -922,18 +922,18 @@ Proof.
   exact domain.
 Qed.
 
-Definition check_template_direct_declaration {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} declarations levels constraints retro valid_sort guard Γ relevance rawA rawb
+Definition check_template_direct_declaration {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} declarations levels constraints retro valid_sort guard Γ relevance rawA rawb
     (certificate : direct_guarded_certificate declarations levels constraints retro valid_sort guard Γ) : option sort :=
-  value (direct_declaration declarations (template_environment_universes constraints retro (template_summary_of declarations))
+  value (direct_declaration declarations (template_environment_universes_with use_cumulativity constraints retro (template_summary_of declarations))
     valid_sort (direct_instanceb levels constraints) guard Γ relevance rawA rawb)
     (direct_declaration_domain declarations levels constraints retro valid_sort guard Γ relevance rawA rawb certificate).
 
-Definition direct_context_domain {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} declarations levels constraints retro valid_sort guard Γ raw
+Definition direct_context_domain {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} declarations levels constraints retro valid_sort guard Γ raw
     (certificate : direct_guarded_certificate declarations levels constraints retro valid_sort guard Γ) :
-    defined (direct_context declarations (template_environment_universes constraints retro (template_summary_of declarations))
+    defined (direct_context declarations (template_environment_universes_with use_cumulativity constraints retro (template_summary_of declarations))
       valid_sort (direct_instanceb levels constraints) guard Γ raw).
 Proof.
-  destruct certificate as [cf gcc Σ [wfΣ] [hInj] [hHeads] [hretroW] [hNorm] [hComparison] [translated]
+  destruct certificate as [gcc Σ [wfΣ] [hInj] [hHeads] [hretroW] [hNorm] [hComparison] [translated]
     lvs agrees retroEq sorts guarded [[Δ [wfΔ erased]]]].
   subst Γ levels constraints retro.
   destruct (direct_context_correct wfΣ hInj hNorm hComparison
@@ -945,8 +945,8 @@ Proof.
   exact domain.
 Qed.
 
-Definition check_template_direct_context {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} declarations levels constraints retro valid_sort guard Γ raw
+Definition check_template_direct_context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} declarations levels constraints retro valid_sort guard Γ raw
     (certificate : direct_guarded_certificate declarations levels constraints retro valid_sort guard Γ) : option (list sort) :=
-  value (direct_context declarations (template_environment_universes constraints retro (template_summary_of declarations))
+  value (direct_context declarations (template_environment_universes_with use_cumulativity constraints retro (template_summary_of declarations))
     valid_sort (direct_instanceb levels constraints) guard Γ raw)
     (direct_context_domain declarations levels constraints retro valid_sort guard Γ raw certificate).

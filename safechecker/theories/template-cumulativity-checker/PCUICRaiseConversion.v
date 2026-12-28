@@ -92,7 +92,7 @@ Theorem raise_conversion {Γ P A} : Raise Σ Γ P A ->
   ea x'' = ea x -> ea y'' = ea y ->
   (conv Γ x'' y'' P -> conv Γ x y A) * (conv Γ x y A -> conv Γ x'' y'' P).
 Proof.
-  induction 1 as [Γ X A c|Γ X A a b c c' w l|Γ X A na sD sX D X' na' sD' sA D' A' c cd c' r IH];
+  induction 1 as [Γ X A c|Γ X A a b cumulative c c' w l|Γ X A na sD sX D X' na' sD' sA D' A' c cd c' r IH];
     intros x'' y'' x y hx'' hy'' hx hy ex ey.
   - pose proof (chain_retype wfΣ c hx'') as hx''A.
     pose proof (chain_retype wfΣ c hy'') as hy''A.
@@ -111,13 +111,13 @@ Proof.
     pose proof (chain_retype wfΣ (chain_sym c') hx) as hxb.
     pose proof (chain_retype wfΣ (chain_sym c') hy) as hyb.
     pose proof (typing_wf_sort wfΣ hx''a) as wa.
-    pose proof (type_Up _ _ _ _ _ hx''a w l) as ux.
-    pose proof (type_Up _ _ _ _ _ hy''a w l) as uy.
+    pose proof (type_Up _ _ _ _ _ cumulative hx''a w l) as ux.
+    pose proof (type_Up _ _ _ _ _ cumulative hy''a w l) as uy.
     pose proof (raise_coherence (t := tUp a b x'') ex ux hxb (chain_nil _ _ _)) as cx.
     pose proof (raise_coherence (t := tUp a b y'') ey uy hyb (chain_nil _ _ _)) as cy.
     split.
     + intro h. pose proof (conversion_retype wfΣ h hx''a) as hs.
-      pose proof (conv_Up typing Σ Γ  _ _ _ _ _ _ wa w wa w (eq_sort_refl _) (eq_sort_refl _) l l hs) as hu.
+      pose proof (conv_Up typing Σ Γ  _ _ _ _ _ _ cumulative wa w wa w (eq_sort_refl _) (eq_sort_refl _) l l hs) as hu.
       apply (conversion_retype wfΣ (A := tSort b)); [|exact hx].
       eapply raise_trans; [exact hxb|exact (raise_sym cx)|].
       eapply raise_trans; [exact ux|exact hu|exact cy].
@@ -125,7 +125,7 @@ Proof.
       assert (hu : conv Γ (tUp a b x'') (tUp a b y'') (tSort b)).
       { eapply raise_trans; [exact ux|exact cx|].
         eapply raise_trans; [exact hxb|exact hs|exact (raise_sym cy)]. }
-      pose proof (chain_raise hx''a w l (chain_cons (b; hu) (chain_lower hy''a w l (chain_nil _ _ _)))) as ch.
+      pose proof (chain_raise cumulative hx''a w l (chain_cons (b; hu) (chain_lower cumulative hy''a w l (chain_nil _ _ _)))) as ch.
       apply (conversion_retype wfΣ (A := tSort a)); [|exact hx''].
       exact (chain_conversion_at_sort wfΣ hNorm hInj hComparison ch hx''a hy''a (normal_sort_eqb_refl _ a)).
   - pose proof (chain_retype wfΣ c hx'') as hxP.

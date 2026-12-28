@@ -34,17 +34,17 @@ Proof.
 Qed.
 
 (** The nested set model is realized for checked environments. *)
-Theorem checked_model {cf : checker_flags} (Σ : global_env_ext) :
+Theorem checked_model {cf : checker_flags} {cumulative : use_cumulativity = true} (Σ : global_env_ext) :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
   @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker Σ ->
   axiom_free Σ.1 -> mvp_env_okb Σ.1.(declarations) ->
   realized_env_model Σ.1 (genv_checked Σ.1.(declarations)).
 Proof.
   destruct Σ as [[univs decls retro] φ]; cbn. intros hretro [[[hu] hdecls] _] haf hok.
-  exact (nested_env_model univs retro decls hretro hu hdecls haf hok).
+  exact (nested_env_model (cumulative := cumulative) univs retro decls hretro hu hdecls haf hok).
 Qed.
 
-Theorem checked_consistency_gen {cf : checker_flags} (Σ : global_env_ext) na s t :
+Theorem checked_consistency_gen {cf : checker_flags} {cumulative : use_cumulativity = true} (Σ : global_env_ext) na s t :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
   @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker Σ ->
   axiom_free Σ.1 -> mvp_env_okb Σ.1.(declarations) ->
@@ -52,10 +52,10 @@ Theorem checked_consistency_gen {cf : checker_flags} (Σ : global_env_ext) na s 
   @typing cf structural_guard_checker Σ [] t (tProd na (Sort.super s) s (tSort s) (tRel 0)) -> False.
 Proof.
   intros hretro hwf haf hok hs ht.
-  exact (realized_consistency Σ _ (checked_model Σ hretro hwf haf hok) na s t hwf hs ht).
+  exact (realized_consistency Σ _ (checked_model (cumulative := cumulative) Σ hretro hwf haf hok) na s t hwf hs ht).
 Qed.
 
-Theorem checked_empty_inductive {cf : checker_flags} (Σ : global_env_ext) ind u args t mdecl idecl :
+Theorem checked_empty_inductive {cf : checker_flags} {cumulative : use_cumulativity = true} (Σ : global_env_ext) ind u args t mdecl idecl :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
   @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker Σ ->
   axiom_free Σ.1 -> mvp_env_okb Σ.1.(declarations) ->
@@ -63,21 +63,21 @@ Theorem checked_empty_inductive {cf : checker_flags} (Σ : global_env_ext) ind u
   @typing cf structural_guard_checker Σ [] t (tInd ind u args) -> False.
 Proof.
   intros hretro hwf haf hok hd hc ht.
-  exact (realized_empty_inductive Σ _ (checked_model Σ hretro hwf haf hok) ind mdecl idecl u args t
+  exact (realized_empty_inductive Σ _ (checked_model (cumulative := cumulative) Σ hretro hwf haf hok) ind mdecl idecl u args t
            hwf hd hc ht).
 Qed.
 
 (** The same statements under the uniform positivity criterion of
     [NestedConsistency.v], which is stronger than the production one. *)
-Theorem checked_uniform_consistency_gen {cf : checker_flags} (Σ : global_env_ext) na s t :
+Theorem checked_uniform_consistency_gen {cf : checker_flags} {cumulative : use_cumulativity = true} (Σ : global_env_ext) na s t :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
   @wf_ext uniform_positivity cf structural_guard_checker Σ ->
   axiom_free Σ.1 -> mvp_env_okb Σ.1.(declarations) ->
   Sort.is_propositional s = true ->
   @typing cf structural_guard_checker Σ [] t (tProd na (Sort.super s) s (tSort s) (tRel 0)) -> False.
-Proof. intros hretro hwf. exact (checked_consistency_gen Σ na s t hretro (uniform_wf_ext_production Σ hwf)). Qed.
+Proof. intros hretro hwf. exact (checked_consistency_gen (cumulative := cumulative) Σ na s t hretro (uniform_wf_ext_production Σ hwf)). Qed.
 
-Theorem checked_uniform_empty_inductive {cf : checker_flags} (Σ : global_env_ext) ind u args t mdecl idecl :
+Theorem checked_uniform_empty_inductive {cf : checker_flags} {cumulative : use_cumulativity = true} (Σ : global_env_ext) ind u args t mdecl idecl :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
   @wf_ext uniform_positivity cf structural_guard_checker Σ ->
   axiom_free Σ.1 -> mvp_env_okb Σ.1.(declarations) ->
@@ -85,7 +85,7 @@ Theorem checked_uniform_empty_inductive {cf : checker_flags} (Σ : global_env_ex
   @typing cf structural_guard_checker Σ [] t (tInd ind u args) -> False.
 Proof.
   intros hretro hwf.
-  exact (checked_empty_inductive Σ ind u args t mdecl idecl hretro (uniform_wf_ext_production Σ hwf)).
+  exact (checked_empty_inductive (cumulative := cumulative) Σ ind u args t mdecl idecl hretro (uniform_wf_ext_production Σ hwf)).
 Qed.
 (** ** E2 stage 1: the extended gate
 
@@ -96,7 +96,7 @@ Qed.
     accepted lift pair is a [leq_sort] of the global constraints.  The
     theorems above are unchanged and [mvp_env_okb] implies [mvp_env_okb_x]
     at any inputs ([mvp_env_okb_x_of]). *)
-Theorem checked_model_x {cf : checker_flags} {orc : mvp_orc} (Σ : global_env_ext)
+Theorem checked_model_x {cf : checker_flags} {cumulative : use_cumulativity = true} {orc : mvp_orc} (Σ : global_env_ext)
   {hup : mvp_up_sound (global_constraints Σ.1)} :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
   @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker Σ ->
@@ -104,10 +104,10 @@ Theorem checked_model_x {cf : checker_flags} {orc : mvp_orc} (Σ : global_env_ex
   realized_env_model Σ.1 (genv_checked Σ.1.(declarations)).
 Proof.
   destruct Σ as [[univs decls retro] φ]; cbn in *. intros hretro [[[hu] hdecls] _] haf hok.
-  exact (nested_env_model_x univs retro decls (hup := hup) hretro hu hdecls haf hok).
+  exact (nested_env_model_x (cumulative := cumulative) univs retro decls (hup := hup) hretro hu hdecls haf hok).
 Qed.
 
-Theorem checked_consistency_gen_x {cf : checker_flags} {orc : mvp_orc} (Σ : global_env_ext) na s t
+Theorem checked_consistency_gen_x {cf : checker_flags} {cumulative : use_cumulativity = true} {orc : mvp_orc} (Σ : global_env_ext) na s t
   {hup : mvp_up_sound (global_constraints Σ.1)} :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
   @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker Σ ->
@@ -116,10 +116,10 @@ Theorem checked_consistency_gen_x {cf : checker_flags} {orc : mvp_orc} (Σ : glo
   @typing cf structural_guard_checker Σ [] t (tProd na (Sort.super s) s (tSort s) (tRel 0)) -> False.
 Proof.
   intros hretro hwf haf hok hs ht.
-  exact (realized_consistency Σ _ (checked_model_x Σ hretro hwf haf hok) na s t hwf hs ht).
+  exact (realized_consistency Σ _ (checked_model_x (cumulative := cumulative) Σ hretro hwf haf hok) na s t hwf hs ht).
 Qed.
 
-Theorem checked_empty_inductive_x {cf : checker_flags} {orc : mvp_orc} (Σ : global_env_ext) ind u args t mdecl idecl
+Theorem checked_empty_inductive_x {cf : checker_flags} {cumulative : use_cumulativity = true} {orc : mvp_orc} (Σ : global_env_ext) ind u args t mdecl idecl
   {hup : mvp_up_sound (global_constraints Σ.1)} :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
   @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker Σ ->
@@ -128,7 +128,7 @@ Theorem checked_empty_inductive_x {cf : checker_flags} {orc : mvp_orc} (Σ : glo
   @typing cf structural_guard_checker Σ [] t (tInd ind u args) -> False.
 Proof.
   intros hretro hwf haf hok hd hc ht.
-  exact (realized_empty_inductive Σ _ (checked_model_x Σ hretro hwf haf hok) ind mdecl idecl u args t
+  exact (realized_empty_inductive Σ _ (checked_model_x (cumulative := cumulative) Σ hretro hwf haf hok) ind mdecl idecl u args t
            hwf hd hc ht).
 Qed.
 
@@ -138,25 +138,25 @@ Qed.
     [pairs] ([mvp_orc_memo], sound without hypothesis by
     [mvp_up_memo_sound]), and [tbl] is the external trace table.  Neither
     input is trusted. *)
-Theorem checked_consistency_gen_u {cf : checker_flags} (Σ : global_env_ext) pairs tbl na s t :
+Theorem checked_consistency_gen_u {cf : checker_flags} {cumulative : use_cumulativity = true} (Σ : global_env_ext) pairs tbl na s t :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
   @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker Σ ->
   axiom_free Σ.1 -> mvp_env_okb_u Σ.1 pairs tbl ->
   Sort.is_propositional s = true ->
   @typing cf structural_guard_checker Σ [] t (tProd na (Sort.super s) s (tSort s) (tRel 0)) -> False.
 Proof.
-  exact (checked_consistency_gen_x (orc := mvp_orc_memo (global_constraints Σ.1) pairs tbl) Σ na s t
+  exact (checked_consistency_gen_x (cumulative := cumulative) (orc := mvp_orc_memo (global_constraints Σ.1) pairs tbl) Σ na s t
            (hup := mvp_up_memo_sound _ _ _)).
 Qed.
 
-Theorem checked_empty_inductive_u {cf : checker_flags} (Σ : global_env_ext) pairs tbl ind u args t mdecl idecl :
+Theorem checked_empty_inductive_u {cf : checker_flags} {cumulative : use_cumulativity = true} (Σ : global_env_ext) pairs tbl ind u args t mdecl idecl :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
   @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker Σ ->
   axiom_free Σ.1 -> mvp_env_okb_u Σ.1 pairs tbl ->
   declared_inductive Σ.1 ind mdecl idecl -> idecl.(ind_ctors) = [] ->
   @typing cf structural_guard_checker Σ [] t (tInd ind u args) -> False.
 Proof.
-  exact (checked_empty_inductive_x (orc := mvp_orc_memo (global_constraints Σ.1) pairs tbl) Σ ind u args t mdecl idecl
+  exact (checked_empty_inductive_x (cumulative := cumulative) (orc := mvp_orc_memo (global_constraints Σ.1) pairs tbl) Σ ind u args t mdecl idecl
            (hup := mvp_up_memo_sound _ _ _)).
 Qed.
 
@@ -173,7 +173,7 @@ Qed.
     same inputs and any table ([mvp_env_okb_n_of_x]), and the
     interpretation [genv_checked_n] is [genv_checked] on an environment
     that [mvp_env_okb_x] accepts ([genv_checked_n_x]). *)
-Theorem checked_model_n {cf : checker_flags} {orc : mvp_orc} (ncs : list (term × mvp_nc)) (Σ : global_env_ext)
+Theorem checked_model_n {cf : checker_flags} {cumulative : use_cumulativity = true} {orc : mvp_orc} (ncs : list (term × mvp_nc)) (Σ : global_env_ext)
   {hup : mvp_up_sound (global_constraints Σ.1)} :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
   @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker Σ ->
@@ -181,10 +181,10 @@ Theorem checked_model_n {cf : checker_flags} {orc : mvp_orc} (ncs : list (term �
   realized_env_model Σ.1 (genv_checked_n ncs Σ.1.(declarations)).
 Proof.
   destruct Σ as [[univs decls retro] φ]; cbn in *. intros hretro [[[hu] hdecls] _] haf hok.
-  exact (nested_env_model_n ncs univs retro decls (hup := hup) hretro hu hdecls haf hok).
+  exact (nested_env_model_n (cumulative := cumulative) ncs univs retro decls (hup := hup) hretro hu hdecls haf hok).
 Qed.
 
-Theorem checked_consistency_gen_n {cf : checker_flags} {orc : mvp_orc} (ncs : list (term × mvp_nc)) (Σ : global_env_ext) na s t
+Theorem checked_consistency_gen_n {cf : checker_flags} {cumulative : use_cumulativity = true} {orc : mvp_orc} (ncs : list (term × mvp_nc)) (Σ : global_env_ext) na s t
   {hup : mvp_up_sound (global_constraints Σ.1)} :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
   @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker Σ ->
@@ -193,10 +193,10 @@ Theorem checked_consistency_gen_n {cf : checker_flags} {orc : mvp_orc} (ncs : li
   @typing cf structural_guard_checker Σ [] t (tProd na (Sort.super s) s (tSort s) (tRel 0)) -> False.
 Proof.
   intros hretro hwf haf hok hs ht.
-  exact (realized_consistency Σ _ (checked_model_n ncs Σ hretro hwf haf hok) na s t hwf hs ht).
+  exact (realized_consistency Σ _ (checked_model_n (cumulative := cumulative) ncs Σ hretro hwf haf hok) na s t hwf hs ht).
 Qed.
 
-Theorem checked_empty_inductive_n {cf : checker_flags} {orc : mvp_orc} (ncs : list (term × mvp_nc)) (Σ : global_env_ext)
+Theorem checked_empty_inductive_n {cf : checker_flags} {cumulative : use_cumulativity = true} {orc : mvp_orc} (ncs : list (term × mvp_nc)) (Σ : global_env_ext)
   ind u args t mdecl idecl {hup : mvp_up_sound (global_constraints Σ.1)} :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
   @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker Σ ->
@@ -205,31 +205,31 @@ Theorem checked_empty_inductive_n {cf : checker_flags} {orc : mvp_orc} (ncs : li
   @typing cf structural_guard_checker Σ [] t (tInd ind u args) -> False.
 Proof.
   intros hretro hwf haf hok hd hc ht.
-  exact (realized_empty_inductive Σ _ (checked_model_n ncs Σ hretro hwf haf hok) ind mdecl idecl u args t
+  exact (realized_empty_inductive Σ _ (checked_model_n (cumulative := cumulative) ncs Σ hretro hwf haf hok) ind mdecl idecl u args t
            hwf hd hc ht).
 Qed.
 
 (** The decidable instance [mvp_env_okb_nu]: [mvp_env_okb_u] with the
     certificate table.  No input is trusted. *)
-Theorem checked_consistency_gen_nu {cf : checker_flags} (Σ : global_env_ext) pairs tbl ncs na s t :
+Theorem checked_consistency_gen_nu {cf : checker_flags} {cumulative : use_cumulativity = true} (Σ : global_env_ext) pairs tbl ncs na s t :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
   @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker Σ ->
   axiom_free Σ.1 -> mvp_env_okb_nu Σ.1 pairs tbl ncs ->
   Sort.is_propositional s = true ->
   @typing cf structural_guard_checker Σ [] t (tProd na (Sort.super s) s (tSort s) (tRel 0)) -> False.
 Proof.
-  exact (checked_consistency_gen_n (orc := mvp_orc_memo (global_constraints Σ.1) pairs tbl) ncs Σ na s t
+  exact (checked_consistency_gen_n (cumulative := cumulative) (orc := mvp_orc_memo (global_constraints Σ.1) pairs tbl) ncs Σ na s t
            (hup := mvp_up_memo_sound _ _ _)).
 Qed.
 
-Theorem checked_empty_inductive_nu {cf : checker_flags} (Σ : global_env_ext) pairs tbl ncs ind u args t mdecl idecl :
+Theorem checked_empty_inductive_nu {cf : checker_flags} {cumulative : use_cumulativity = true} (Σ : global_env_ext) pairs tbl ncs ind u args t mdecl idecl :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
   @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker Σ ->
   axiom_free Σ.1 -> mvp_env_okb_nu Σ.1 pairs tbl ncs ->
   declared_inductive Σ.1 ind mdecl idecl -> idecl.(ind_ctors) = [] ->
   @typing cf structural_guard_checker Σ [] t (tInd ind u args) -> False.
 Proof.
-  exact (checked_empty_inductive_n (orc := mvp_orc_memo (global_constraints Σ.1) pairs tbl) ncs Σ ind u args t mdecl idecl
+  exact (checked_empty_inductive_n (cumulative := cumulative) (orc := mvp_orc_memo (global_constraints Σ.1) pairs tbl) ncs Σ ind u args t mdecl idecl
            (hup := mvp_up_memo_sound _ _ _)).
 Qed.
 End NestedEnvConsistencyCore.
@@ -240,11 +240,11 @@ Module ZC := NoChoice Z.
 Module Import N := NestedEnvConsistencyCore Z ZC.
 
 Definition checked_sprop_consistency Σ na t hretro hwf haf hok ht :=
-  @checked_consistency_gen sprop_checker_flags Σ na sSProp t hretro hwf haf hok eq_refl ht.
+  @checked_consistency_gen sprop_checker_flags eq_refl Σ na sSProp t hretro hwf haf hok eq_refl ht.
 Definition checked_prop_consistency Σ na t hretro hwf haf hok ht :=
-  @checked_consistency_gen prop_checker_flags Σ na sProp t hretro hwf haf hok eq_refl ht.
-Definition checked_empty_inductive {cf : checker_flags} Σ ind u args t mdecl idecl :=
-  @N.checked_empty_inductive cf Σ ind u args t mdecl idecl.
+  @checked_consistency_gen prop_checker_flags eq_refl Σ na sProp t hretro hwf haf hok eq_refl ht.
+Definition checked_empty_inductive {cf : checker_flags} {cumulative : use_cumulativity = true} Σ ind u args t mdecl idecl :=
+  @N.checked_empty_inductive cf cumulative Σ ind u args t mdecl idecl.
 
 (** E2 stage 1: the same public statements for the extended gate.  The
     three statements above are unchanged, and their gate implies the
@@ -257,19 +257,19 @@ Definition checked_empty_inductive {cf : checker_flags} Σ ind u args t mdecl id
     trace table), without hypothesis on the inputs. *)
 Definition checked_sprop_consistency_x {orc : mvp_orc} Σ {hup : mvp_up_sound (global_constraints Σ.1)}
   na t hretro hwf haf hok ht :=
-  checked_consistency_gen_x (cf := sprop_checker_flags) (orc := orc) Σ (hup := hup) na sSProp t hretro hwf haf hok eq_refl ht.
+  checked_consistency_gen_x (cf := sprop_checker_flags) (cumulative := eq_refl) (orc := orc) Σ (hup := hup) na sSProp t hretro hwf haf hok eq_refl ht.
 Definition checked_prop_consistency_x {orc : mvp_orc} Σ {hup : mvp_up_sound (global_constraints Σ.1)}
   na t hretro hwf haf hok ht :=
-  checked_consistency_gen_x (cf := prop_checker_flags) (orc := orc) Σ (hup := hup) na sProp t hretro hwf haf hok eq_refl ht.
-Definition checked_empty_inductive_x {cf : checker_flags} {orc : mvp_orc} Σ
+  checked_consistency_gen_x (cf := prop_checker_flags) (cumulative := eq_refl) (orc := orc) Σ (hup := hup) na sProp t hretro hwf haf hok eq_refl ht.
+Definition checked_empty_inductive_x {cf : checker_flags} {cumulative : use_cumulativity = true} {orc : mvp_orc} Σ
   {hup : mvp_up_sound (global_constraints Σ.1)} ind u args t mdecl idecl :=
-  N.checked_empty_inductive_x (cf := cf) (orc := orc) Σ (hup := hup) ind u args t mdecl idecl.
+  N.checked_empty_inductive_x (cf := cf) (cumulative := cumulative) (orc := orc) Σ (hup := hup) ind u args t mdecl idecl.
 Definition checked_sprop_consistency_u Σ pairs tbl na t hretro hwf haf hok ht :=
-  @checked_consistency_gen_u sprop_checker_flags Σ pairs tbl na sSProp t hretro hwf haf hok eq_refl ht.
+  @checked_consistency_gen_u sprop_checker_flags eq_refl Σ pairs tbl na sSProp t hretro hwf haf hok eq_refl ht.
 Definition checked_prop_consistency_u Σ pairs tbl na t hretro hwf haf hok ht :=
-  @checked_consistency_gen_u prop_checker_flags Σ pairs tbl na sProp t hretro hwf haf hok eq_refl ht.
-Definition checked_empty_inductive_u {cf : checker_flags} Σ pairs tbl ind u args t mdecl idecl :=
-  @N.checked_empty_inductive_u cf Σ pairs tbl ind u args t mdecl idecl.
+  @checked_consistency_gen_u prop_checker_flags eq_refl Σ pairs tbl na sProp t hretro hwf haf hok eq_refl ht.
+Definition checked_empty_inductive_u {cf : checker_flags} {cumulative : use_cumulativity = true} Σ pairs tbl ind u args t mdecl idecl :=
+  @N.checked_empty_inductive_u cf cumulative Σ pairs tbl ind u args t mdecl idecl.
 
 (** Item 3, option N-B: the same public statements for the normalizing
     gate.  Every statement above is unchanged, and its gate implies the
@@ -280,31 +280,32 @@ Definition checked_empty_inductive_u {cf : checker_flags} Σ pairs tbl ind u arg
     global constraints of the environment, and any certificate table
     [ncs].  [_nu]: the decidable instance [mvp_env_okb_nu], without
     hypothesis on the inputs. *)
-Definition checked_model_n {cf : checker_flags} {orc : mvp_orc} ncs Σ {hup : mvp_up_sound (global_constraints Σ.1)} :=
-  N.checked_model_n (cf := cf) (orc := orc) ncs Σ (hup := hup).
+Definition checked_model_n {cf : checker_flags} {cumulative : use_cumulativity = true} {orc : mvp_orc} ncs Σ {hup : mvp_up_sound (global_constraints Σ.1)} :=
+  N.checked_model_n (cf := cf) (cumulative := cumulative) (orc := orc) ncs Σ (hup := hup).
 Definition checked_sprop_consistency_n {orc : mvp_orc} ncs Σ {hup : mvp_up_sound (global_constraints Σ.1)}
   na t hretro hwf haf hok ht :=
-  checked_consistency_gen_n (cf := sprop_checker_flags) (orc := orc) ncs Σ (hup := hup) na sSProp t hretro hwf haf hok eq_refl ht.
+  checked_consistency_gen_n (cf := sprop_checker_flags) (cumulative := eq_refl) (orc := orc) ncs Σ (hup := hup) na sSProp t hretro hwf haf hok eq_refl ht.
 Definition checked_prop_consistency_n {orc : mvp_orc} ncs Σ {hup : mvp_up_sound (global_constraints Σ.1)}
   na t hretro hwf haf hok ht :=
-  checked_consistency_gen_n (cf := prop_checker_flags) (orc := orc) ncs Σ (hup := hup) na sProp t hretro hwf haf hok eq_refl ht.
-Definition checked_empty_inductive_n {cf : checker_flags} {orc : mvp_orc} ncs Σ
+  checked_consistency_gen_n (cf := prop_checker_flags) (cumulative := eq_refl) (orc := orc) ncs Σ (hup := hup) na sProp t hretro hwf haf hok eq_refl ht.
+Definition checked_empty_inductive_n {cf : checker_flags} {cumulative : use_cumulativity = true} {orc : mvp_orc} ncs Σ
   {hup : mvp_up_sound (global_constraints Σ.1)} ind u args t mdecl idecl :=
-  N.checked_empty_inductive_n (cf := cf) (orc := orc) ncs Σ (hup := hup) ind u args t mdecl idecl.
+  N.checked_empty_inductive_n (cf := cf) (cumulative := cumulative) (orc := orc) ncs Σ (hup := hup) ind u args t mdecl idecl.
 Definition checked_sprop_consistency_nu Σ pairs tbl ncs na t hretro hwf haf hok ht :=
-  @checked_consistency_gen_nu sprop_checker_flags Σ pairs tbl ncs na sSProp t hretro hwf haf hok eq_refl ht.
+  @checked_consistency_gen_nu sprop_checker_flags eq_refl Σ pairs tbl ncs na sSProp t hretro hwf haf hok eq_refl ht.
 Definition checked_prop_consistency_nu Σ pairs tbl ncs na t hretro hwf haf hok ht :=
-  @checked_consistency_gen_nu prop_checker_flags Σ pairs tbl ncs na sProp t hretro hwf haf hok eq_refl ht.
-Definition checked_empty_inductive_nu {cf : checker_flags} Σ pairs tbl ncs ind u args t mdecl idecl :=
-  @N.checked_empty_inductive_nu cf Σ pairs tbl ncs ind u args t mdecl idecl.
+  @checked_consistency_gen_nu prop_checker_flags eq_refl Σ pairs tbl ncs na sProp t hretro hwf haf hok eq_refl ht.
+Definition checked_empty_inductive_nu {cf : checker_flags} {cumulative : use_cumulativity = true} Σ pairs tbl ncs ind u args t mdecl idecl :=
+  @N.checked_empty_inductive_nu cf cumulative Σ pairs tbl ncs ind u args t mdecl idecl.
 
 (** The plain theorems of [ConsistencySig] as corollaries. *)
 Module Plain : ConsistencySig.
+Module General := NestedConsistency.NestedConsistency Z.
 Definition sprop_consistency Σ na t hretro hwf hni haf ht :=
   checked_sprop_consistency Σ na t hretro hwf haf (only_supported_mvp_env _ hni) ht.
 Definition prop_consistency Σ na t hretro hwf hni haf ht :=
   checked_prop_consistency Σ na t hretro hwf haf (only_supported_mvp_env _ hni) ht.
 Definition empty_inductive {cf : checker_flags} Σ ind u args t mdecl idecl hretro hwf hni haf :=
-  @N.checked_empty_inductive cf Σ ind u args t mdecl idecl hretro hwf haf (only_supported_mvp_env _ hni).
+  @General.Plain.empty_inductive cf Σ ind u args t mdecl idecl hretro hwf hni haf.
 End Plain.
 End NestedEnvConsistency.

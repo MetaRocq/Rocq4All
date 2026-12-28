@@ -32,7 +32,9 @@ Proof.
  destruct header as (_ & _ & params & _ & variance & indices & sorted & _).
  eapply (dn_type_ind Σ Γ (mkInd natural 0) [] [] md body).
  - exact (literal_rule_declared_body _ _ view found).
- - unfold ind_var. rw variance. destruct ind_movable; reflexivity.
+ - unfold PCUICNormalSyntax.ind_type_variance.
+   destruct use_cumulativity; [|reflexivity].
+   unfold ind_var. rw variance. destruct ind_movable; reflexivity.
  - exact (literal_rule_type_typing Γ natural md view local found).
  - unfold body. rw sorted. change (normal_sort_eqb Σ Sort.type1 (subst_instance [] Sort.type1) = true).
    replace (subst_instance [] Sort.type1) with Sort.type1 by

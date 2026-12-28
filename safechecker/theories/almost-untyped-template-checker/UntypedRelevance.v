@@ -262,12 +262,14 @@ Proof.
     match goal with hA : typing _ _ ?A (tSort ?s1), hw : wf_sort _ ?s2, hl : leq_sort _ ?s1 ?s2,
       IH : forall s3 : sort, typing _ _ ?A (tSort s3) -> _ |- _ =>
       rewrite (IH _ hA), (leq_relevance_eq hl);
-      pose proof (hup := type_Up _ _ _ _ _ hA hw hl) end.
+      let cumulative := match goal with H : use_cumulativity = true |- _ => constr:(H) end in
+      pose proof (hup := type_Up _ _ _ _ _ cumulative hA hw hl) end.
     f_equal. exact (sort_agree wfΣ hInj hNorm _ _ _ _ hup sorted0).
   - (* lowering: likewise *)
     match goal with hA : typing _ _ ?A (tSort ?s1), hw : wf_sort _ ?s2, hl : leq_sort _ ?s1 ?s2,
       IH : forall s3 : sort, typing _ _ (tUp _ _ ?A) (tSort s3) -> _ |- _ =>
-      rewrite (IH _ (type_Up _ _ _ _ _ hA hw hl)), <- (leq_relevance_eq hl);
+      let cumulative := match goal with H : use_cumulativity = true |- _ => constr:(H) end in
+      rewrite (IH _ (type_Up _ _ _ _ _ cumulative hA hw hl)), <- (leq_relevance_eq hl);
       f_equal; exact (sort_agree wfΣ hInj hNorm _ _ _ _ hA sorted0) end.
   - (* arity lifts: the function below; both arities have a relevant sort *)
     cbn [trans].

@@ -965,12 +965,12 @@ Definition template_direct_infer_staged ds universes valid_sort valid_instance g
     (staged_direct_signatures ds) (staged_split_backend ds universes)
     valid_sort valid_instance guard raw Γ.
 
-Inductive staged_direct_certificate {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} (ds : template_staged_declarations)
+Inductive staged_direct_certificate {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} (ds : template_staged_declarations)
     (levels : LevelSet.t) (constraints : UnivConstraintSet.t) (retro : MetaRocq.Common.Environment.Retroknowledge.t)
     (valid_sort : sort -> bool)
     (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
     (Γ : Ast.Env.context) : Prop :=
-| certify_staged_direct_context {cf : checker_flags} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} :
+| certify_staged_direct_context {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} :
     ∥ wf Σ ∥ -> ∥ DeepTypeCtorInjStatement Σ ∥ -> ∥ DeclarativeNeutralInjectivity Σ ∥ -> ∥ RetroknowledgeWellformed Σ ∥ -> ∥ TypingCertificates.DeepNormalizationIn Σ ∥ ->
     ∥ DeclarativeComparisonInjectivity Σ ∥ ->
     ∥ staged_declarations_translation Σ.1.(PCUICEnvironment.declarations) ds ∥ ->
@@ -980,12 +980,12 @@ Inductive staged_direct_certificate {gc : GuardChecker} {pc : PositivityCriterio
     ∥ ∑ Δ, wf_local Σ Δ * (trans_local Δ = Γ) ∥ ->
     staged_direct_certificate ds levels constraints retro valid_sort guard Γ.
 
-Definition staged_direct_domain {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} ds levels constraints retro valid_sort guard raw Γ
+Definition staged_direct_domain {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} ds levels constraints retro valid_sort guard raw Γ
     (certificate : staged_direct_certificate ds levels constraints retro valid_sort guard Γ) :
-    defined (template_direct_infer_staged ds (template_environment_universes constraints retro (staged_summary_of ds))
+    defined (template_direct_infer_staged ds (template_environment_universes_with use_cumulativity constraints retro (staged_summary_of ds))
       valid_sort (direct_instanceb levels constraints) guard raw Γ).
 Proof.
-  destruct certificate as [cf gcc Σ [wfΣ] [hInj] [hHeads] [hretroW] [hNorm] [hComparison] [translated]
+  destruct certificate as [gcc Σ [wfΣ] [hInj] [hHeads] [hretroW] [hNorm] [hComparison] [translated]
     lvs agrees retroEq sorts guarded [context]].
   destruct context as [Δ [wfΔ erased]]. subst Γ levels constraints retro.
   try rw (staged_summary_translated _ _ translated).
@@ -995,20 +995,20 @@ Proof.
     (direct_instanceb_spec _ _) guard guarded raw Δ wfΔ).
 Qed.
 
-Definition infer_template_direct_staged {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} ds levels constraints retro valid_sort guard raw Γ
+Definition infer_template_direct_staged {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} ds levels constraints retro valid_sort guard raw Γ
     (certificate : staged_direct_certificate ds levels constraints retro valid_sort guard Γ) : option Ast.term :=
-  value (template_direct_infer_staged ds (template_environment_universes constraints retro (staged_summary_of ds))
+  value (template_direct_infer_staged ds (template_environment_universes_with use_cumulativity constraints retro (staged_summary_of ds))
     valid_sort (direct_instanceb levels constraints) guard raw Γ)
     (staged_direct_domain ds levels constraints retro valid_sort guard raw Γ certificate).
 
-Theorem infer_template_direct_staged_sound {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} ds levels constraints retro valid_sort guard raw Γ certificate A :
+Theorem infer_template_direct_staged_sound {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} ds levels constraints retro valid_sort guard raw Γ certificate A :
   infer_template_direct_staged ds levels constraints retro valid_sort guard raw Γ certificate = Some A ->
-  ∥ ∑ (cf : checker_flags) (Σ : global_env_ext) Δ t T,
+  ∥ ∑ (Σ : global_env_ext) Δ t T,
       All_local_env (lift_typing1 (@typing cf gc Σ)) Δ * (trans_local Δ = Γ) * @typing cf gc Σ Δ t T *
       template_adaptation raw (trans t) * (trans T = A) ∥.
 Proof.
   intro accepted. pose proof (computed := proj2 (hasdef_equiv _ _ _) accepted). clear accepted.
-  destruct certificate as [cf gcc Σ [wfΣ] [hInj] [hHeads] [hretroW] [hNorm] [hComparison] [translated]
+  destruct certificate as [gcc Σ [wfΣ] [hInj] [hHeads] [hretroW] [hNorm] [hComparison] [translated]
     lvs agrees retroEq sorts guarded [context]].
   destruct context as [Δ [wfΔ erased]]. subst Γ levels constraints retro.
   revert computed. try rw (staged_summary_translated _ _ translated). intro computed.
@@ -1016,7 +1016,7 @@ Proof.
     (staged_direct_check_model wfΣ hInj hHeads hNorm hComparison ds translated)
     valid_sort (direct_instanceb (global_ext_levels Σ) Σ) sorts
     (direct_instanceb_spec _ _) guard guarded raw Δ A wfΔ computed) as [[t [T [[typed adapted] erasedT]]]].
-  apply sq. exists cf, Σ, Δ, t, T. repeat split; assumption || reflexivity.
+  apply sq. exists Σ, Δ, t, T. repeat split; assumption || reflexivity.
 Qed.
 
 (** * TemplateStagedConstructorCheck *)
@@ -1045,20 +1045,26 @@ Import PCUICWeakeningEnvTyp.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-Definition staged_prepared_named_constructor ds levels prepared retro valid_sort guard kn i u params indices raw :=
-  @direct_named_constructor (staged_completed_view ds) (template_prepared_universes prepared retro (staged_summary_of ds))
-    (staged_direct_signatures ds) (staged_split_backend ds (template_prepared_universes prepared retro (staged_summary_of ds)))
+Definition staged_prepared_named_constructor_with_cumulativity cumulative ds levels prepared retro valid_sort guard kn i u params indices raw :=
+  @direct_named_constructor (staged_completed_view ds)
+    (template_prepared_universes_with cumulative prepared retro (staged_summary_of ds))
+    (staged_direct_signatures ds)
+    (staged_split_backend ds (template_prepared_universes_with cumulative prepared retro (staged_summary_of ds)))
     valid_sort (direct_prepared_instanceb levels prepared) guard kn i u params indices raw.
 
-Definition staged_named_constructor ds levels constraints retro valid_sort guard kn i u params indices raw :=
-  let prepared := prepare_universes constraints in
-  staged_prepared_named_constructor ds levels prepared retro valid_sort guard kn i u params indices raw.
+Definition staged_prepared_named_constructor := staged_prepared_named_constructor_with_cumulativity true.
 
-Inductive staged_constructor_certificate {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} (ds : template_staged_declarations)
+Definition staged_named_constructor_with_cumulativity cumulative ds levels constraints retro valid_sort guard kn i u params indices raw :=
+  let prepared := prepare_universes constraints in
+  staged_prepared_named_constructor_with_cumulativity cumulative ds levels prepared retro valid_sort guard kn i u params indices raw.
+
+Definition staged_named_constructor := staged_named_constructor_with_cumulativity true.
+
+Inductive staged_constructor_certificate {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} (ds : template_staged_declarations)
     (levels : LevelSet.t) (constraints : UnivConstraintSet.t) (retro : MetaRocq.Common.Environment.Retroknowledge.t) (valid_sort : sort -> bool)
     (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
     (kn : kername) (i : nat) (u : Instance.t) (params indices : Ast.Env.context) : Prop :=
-| certify_staged_constructor {cf : checker_flags} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} :
+| certify_staged_constructor {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} :
     ∥ wf Σ ∥ -> ∥ DeepTypeCtorInjStatement Σ ∥ -> ∥ DeclarativeNeutralInjectivity Σ ∥ -> ∥ RetroknowledgeWellformed Σ ∥ -> ∥ TypingCertificates.DeepNormalizationIn Σ ∥ ->
     ∥ DeclarativeComparisonInjectivity Σ ∥ ->
     ∥ staged_declarations_translation Σ.1.(PCUICEnvironment.declarations) ds ∥ ->
@@ -1071,11 +1077,11 @@ Inductive staged_constructor_certificate {gc : GuardChecker} {pc : PositivityCri
       (trans_local id.(ind_indices)@[u] = indices) ∥ ->
     staged_constructor_certificate ds levels constraints retro valid_sort guard kn i u params indices.
 
-Lemma staged_named_constructor_domain {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} ds levels constraints retro valid_sort guard kn i u params indices raw
+Lemma staged_named_constructor_domain {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} ds levels constraints retro valid_sort guard kn i u params indices raw
     (certificate : staged_constructor_certificate ds levels constraints retro valid_sort guard kn i u params indices) :
-  defined (staged_named_constructor ds levels constraints retro valid_sort guard kn i u params indices raw).
+  defined (staged_named_constructor_with_cumulativity use_cumulativity ds levels constraints retro valid_sort guard kn i u params indices raw).
 Proof.
-  destruct certificate as [cf gcc Σ [wfΣ] [hInj] [hHeads] [hretroW] [hNorm] [hComparison] [translated]
+  destruct certificate as [gcc Σ [wfΣ] [hInj] [hHeads] [hretroW] [hNorm] [hComparison] [translated]
     lvs agrees retroEq sorts guarded [source]].
   destruct source as [md [id [[[declared consistent] parameters] arity_indices]]].
   subst levels constraints retro params indices.
@@ -1089,20 +1095,20 @@ Proof.
     valid_sort (direct_instanceb (global_ext_levels Σ) Σ) sorts (direct_instanceb_spec _ _)
     guard guarded kn i u md.(ind_params)@[u] id.(ind_indices)@[u] id.(ind_sort)@[u] raw parameters_wf context)
     as [result [computed sound]].
-  try unfold staged_named_constructor; try unfold staged_prepared_named_constructor; try rw (staged_summary_translated _ _ translated).
+  try unfold staged_named_constructor_with_cumulativity; try unfold staged_prepared_named_constructor_with_cumulativity; try rw (staged_summary_translated _ _ translated).
   destruct computed as [domain computed]. exact domain.
 Qed.
 
-Definition check_template_staged_named_constructor {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} ds levels constraints retro valid_sort guard kn i u params indices raw
+Definition check_template_staged_named_constructor {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} ds levels constraints retro valid_sort guard kn i u params indices raw
     (certificate : staged_constructor_certificate ds levels constraints retro valid_sort guard kn i u params indices) :
     option direct_constructor_data :=
-  value (staged_named_constructor ds levels constraints retro valid_sort guard kn i u params indices raw)
+  value (staged_named_constructor_with_cumulativity use_cumulativity ds levels constraints retro valid_sort guard kn i u params indices raw)
     (staged_named_constructor_domain ds levels constraints retro valid_sort guard kn i u params indices raw certificate).
 
-Theorem check_template_staged_named_constructor_sound {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} ds levels constraints retro valid_sort guard kn i u params indices raw
+Theorem check_template_staged_named_constructor_sound {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} ds levels constraints retro valid_sort guard kn i u params indices raw
     certificate data :
   check_template_staged_named_constructor ds levels constraints retro valid_sort guard kn i u params indices raw certificate = Some data ->
-  ∥ ∑ (cf : checker_flags) (Σ : global_env_ext) (md : mutual_inductive_body) (id : one_inductive_body) (cd : constructor_body),
+  ∥ ∑ (Σ : global_env_ext) (md : mutual_inductive_body) (id : one_inductive_body) (cd : constructor_body),
     declared_inductive Σ (mkInd kn i) md id *
     (trans_local md.(ind_params)@[u] = params) * (trans_local id.(ind_indices)@[u] = indices) *
     (cd.(cstr_type) = cstr_canonical u kn i md.(ind_params)@[u] cd.(cstr_args) cd.(cstr_indices) id.(ind_sort)@[u]) *
@@ -1114,7 +1120,7 @@ Theorem check_template_staged_named_constructor_sound {gc : GuardChecker} {pc : 
     constructor_adaptation template_adaptation raw data.(direct_constructor_checked) ∥.
 Proof.
   intro accepted. pose proof (computed := proj2 (hasdef_equiv _ _ _) accepted). clear accepted.
-  destruct certificate as [cf gcc Σ [wfΣ] [hInj] [hHeads] [hretroW] [hNorm] [hComparison] [translated]
+  destruct certificate as [gcc Σ [wfΣ] [hInj] [hHeads] [hretroW] [hNorm] [hComparison] [translated]
     lvs agrees retroEq sorts guarded [source]].
   destruct source as [md [id [[[declared consistent] parameters] arity_indices]]].
   subst levels constraints retro params indices.
@@ -1128,11 +1134,11 @@ Proof.
     valid_sort (direct_instanceb (global_ext_levels Σ) Σ) sorts (direct_instanceb_spec _ _)
     guard guarded kn i u md.(ind_params)@[u] id.(ind_indices)@[u] id.(ind_sort)@[u] raw parameters_wf context)
     as [result [execution sound]].
-  try unfold staged_named_constructor in computed; try unfold staged_prepared_named_constructor in computed; try rw (staged_summary_translated _ _ translated) in computed. try unfold staged_named_constructor; try unfold staged_prepared_named_constructor; try rw (staged_summary_translated _ _ translated). assert (result = Some data) by (eapply direct_hasdef_unique; [exact execution|exact computed]).
+  try unfold staged_named_constructor_with_cumulativity in computed; try unfold staged_prepared_named_constructor_with_cumulativity in computed; try rw (staged_summary_translated _ _ translated) in computed. try unfold staged_named_constructor_with_cumulativity; try unfold staged_prepared_named_constructor_with_cumulativity; try rw (staged_summary_translated _ _ translated). assert (result = Some data) by (eapply direct_hasdef_unique; [exact execution|exact computed]).
   subst result.
   destruct (direct_named_constructor_formation wfΣ kn i u _ _ md id raw data declared consistent eq_refl eq_refl sound)
     as [[cd [[[[[[[shape arity] wfargs] inst] typed] erased] args_sorts] adapted]]].
-  apply sq. exists cf, Σ, md, id, cd. split; [|exact adapted].
+  apply sq. exists Σ, md, id, cd. split; [|exact adapted].
   repeat first [assumption | reflexivity | split].
 Qed.
 
@@ -1162,20 +1168,25 @@ Import PCUICWeakeningEnvTyp.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-Definition staged_prepared_block_constructors ds levels prepared retro valid_sort guard kn ninds i u params indices raws :=
-  @direct_block_constructors (staged_completed_view ds) (template_prepared_universes prepared retro (staged_summary_of ds))
-    (staged_direct_signatures ds) (staged_split_backend ds (template_prepared_universes prepared retro (staged_summary_of ds)))
+Definition staged_prepared_block_constructors_with_cumulativity cumulative ds levels prepared retro valid_sort guard kn ninds i u params indices raws :=
+  @direct_block_constructors (staged_completed_view ds) (template_prepared_universes_with cumulative prepared retro (staged_summary_of ds))
+    (staged_direct_signatures ds) (staged_split_backend ds (template_prepared_universes_with cumulative prepared retro (staged_summary_of ds)))
     valid_sort (direct_prepared_instanceb levels prepared) guard kn ninds i u params indices raws.
 
-Definition staged_block_constructors ds levels constraints retro valid_sort guard kn ninds i u params indices raws :=
-  let prepared := prepare_universes constraints in
-  staged_prepared_block_constructors ds levels prepared retro valid_sort guard kn ninds i u params indices raws.
+Definition staged_prepared_block_constructors :=
+  staged_prepared_block_constructors_with_cumulativity true.
 
-Lemma staged_block_constructors_domain {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} ds levels constraints retro valid_sort guard kn ninds i u params indices raws
+Definition staged_block_constructors_with_cumulativity cumulative ds levels constraints retro valid_sort guard kn ninds i u params indices raws :=
+  let prepared := prepare_universes constraints in
+  staged_prepared_block_constructors_with_cumulativity cumulative ds levels prepared retro valid_sort guard kn ninds i u params indices raws.
+
+Definition staged_block_constructors := staged_block_constructors_with_cumulativity true.
+
+Lemma staged_block_constructors_domain {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} ds levels constraints retro valid_sort guard kn ninds i u params indices raws
     (certificate : staged_constructor_certificate ds levels constraints retro valid_sort guard kn i u params indices) :
-  defined (staged_block_constructors ds levels constraints retro valid_sort guard kn ninds i u params indices raws).
+  defined (staged_block_constructors_with_cumulativity use_cumulativity ds levels constraints retro valid_sort guard kn ninds i u params indices raws).
 Proof.
-  destruct certificate as [cf gcc Σ [wfΣ] [hInj] [hHeads] [hretroW] [hNorm] [hComparison] [translated]
+  destruct certificate as [gcc Σ [wfΣ] [hInj] [hHeads] [hretroW] [hNorm] [hComparison] [translated]
     lvs agrees retroEq sorts guarded [source]].
   destruct source as [md [id [[[declared consistent] parameters] arity_indices]]].
   subst levels constraints retro params indices.
@@ -1189,25 +1200,25 @@ Proof.
     valid_sort (direct_instanceb (global_ext_levels Σ) Σ) sorts (direct_instanceb_spec _ _)
     guard guarded kn ninds i u md.(ind_params)@[u] id.(ind_indices)@[u] md id raws
     declared consistent eq_refl eq_refl parameters_wf context) as [result [computed sound]].
-  try unfold staged_block_constructors; try unfold staged_prepared_block_constructors; try rw (staged_summary_translated _ _ translated). destruct computed as [domain computed]. exact domain.
+  try unfold staged_block_constructors_with_cumulativity; try unfold staged_prepared_block_constructors_with_cumulativity; try rw (staged_summary_translated _ _ translated). destruct computed as [domain computed]. exact domain.
 Qed.
 
-Definition check_template_staged_block_constructors {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} ds levels constraints retro valid_sort guard kn ninds i u params indices raws
+Definition check_template_staged_block_constructors {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} ds levels constraints retro valid_sort guard kn ninds i u params indices raws
     (certificate : staged_constructor_certificate ds levels constraints retro valid_sort guard kn i u params indices) :
     option (list direct_constructor_data) :=
-  value (staged_block_constructors ds levels constraints retro valid_sort guard kn ninds i u params indices raws)
+  value (staged_block_constructors_with_cumulativity use_cumulativity ds levels constraints retro valid_sort guard kn ninds i u params indices raws)
     (staged_block_constructors_domain ds levels constraints retro valid_sort guard kn ninds i u params indices raws certificate).
 
-Theorem check_template_staged_block_constructors_sound {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} ds levels constraints retro valid_sort guard kn ninds i u params indices raws
+Theorem check_template_staged_block_constructors_sound {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} ds levels constraints retro valid_sort guard kn ninds i u params indices raws
     certificate datas :
   check_template_staged_block_constructors ds levels constraints retro valid_sort guard kn ninds i u params indices raws certificate = Some datas ->
-  ∥ ∑ (cf : checker_flags) (Σ : global_env_ext) (md : mutual_inductive_body) (id : one_inductive_body),
+  ∥ ∑ (Σ : global_env_ext) (md : mutual_inductive_body) (id : one_inductive_body),
     declared_inductive Σ (mkInd kn i) md id *
     (trans_local md.(ind_params)@[u] = params) * (trans_local id.(ind_indices)@[u] = indices) *
     All2 (@direct_constructor_evidence cf gc pc pst Σ kn ninds i u md.(ind_params)@[u] id.(ind_indices)@[u] id.(ind_sort)@[u]) raws datas ∥.
 Proof.
   intro accepted. pose proof (computed := proj2 (hasdef_equiv _ _ _) accepted). clear accepted.
-  destruct certificate as [cf gcc Σ [wfΣ] [hInj] [hHeads] [hretroW] [hNorm] [hComparison] [translated]
+  destruct certificate as [gcc Σ [wfΣ] [hInj] [hHeads] [hretroW] [hNorm] [hComparison] [translated]
     lvs agrees retroEq sorts guarded [source]].
   destruct source as [md [id [[[declared consistent] parameters] arity_indices]]].
   subst levels constraints retro params indices.
@@ -1221,8 +1232,8 @@ Proof.
     valid_sort (direct_instanceb (global_ext_levels Σ) Σ) sorts (direct_instanceb_spec _ _)
     guard guarded kn ninds i u md.(ind_params)@[u] id.(ind_indices)@[u] md id raws
     declared consistent eq_refl eq_refl parameters_wf context) as [result [execution sound]].
-  try unfold staged_block_constructors in computed; try unfold staged_prepared_block_constructors in computed; try rw (staged_summary_translated _ _ translated) in computed. try unfold staged_block_constructors; try unfold staged_prepared_block_constructors; try rw (staged_summary_translated _ _ translated). assert (result = Some datas) by (eapply direct_hasdef_unique; [exact execution|exact computed]).
-  subst result. destruct sound as [sound]. apply sq. exists cf, Σ, md, id.
+  try unfold staged_block_constructors_with_cumulativity in computed; try unfold staged_prepared_block_constructors_with_cumulativity in computed; try rw (staged_summary_translated _ _ translated) in computed. try unfold staged_block_constructors_with_cumulativity; try unfold staged_prepared_block_constructors_with_cumulativity; try rw (staged_summary_translated _ _ translated). assert (result = Some datas) by (eapply direct_hasdef_unique; [exact execution|exact computed]).
+  subst result. destruct sound as [sound]. apply sq. exists Σ, md, id.
   repeat first [assumption | reflexivity | split].
 Qed.
 

@@ -101,6 +101,7 @@ Lemma arity_raise_typing {positivity_criterion : PositivityCriterion} {positivit
     {cf : checker_flags} {gc : GuardChecker}
     {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
     {Σ : global_env_ext} {wfΣ : wf Σ} Γ na a J k K X g :
+  use_cumulativity = true ->
   wf_local Σ Γ ->
   wf_sort Σ J -> leq_sort (global_ext_constraints Σ) a J ->
   wf_sort Σ K -> leq_sort (global_ext_constraints Σ) k K ->
@@ -112,10 +113,10 @@ Lemma arity_raise_typing {positivity_criterion : PositivityCriterion} {positivit
    (Σ ⨾ Γ ⊢ tUpA (tProd na J (Sort.super k) (tUp a J X) (tSort k)) K g
       : tProd na J (Sort.super K) (tUp a J X) (tSort K)))%type.
 Proof.
-  intros wfΓ wJ lJ wK lK hi.
+  intros cumulative wfΓ wJ lJ wK lK hi.
   destruct (annotated_typing_boundary hi) as [sP hP].
   destruct (inversion_tProd hP) as [hjA hB].
-  pose proof (lift_typing_vass_up hjA wJ lJ) as hjA'.
+  pose proof (lift_typing_vass_up cumulative hjA wJ lJ) as hjA'.
   assert (wfΓ' : wf_local Σ (Γ ,, vass na J (tUp a J X))).
   { apply All_local_env_snoc; [exact wfΓ|exact hjA']. }
   assert (wk : wf_sort Σ k) by exact (sort_typing_wf_sort _ _ _ hB).
@@ -123,13 +124,13 @@ Proof.
   pose proof (type_Prod Σ Γ na _ _ _ _ hjA' hB') as hT1.
   pose proof (typing_wf_sort wfΣ hT1) as wprod.
   pose proof (conv_up_dom typing Σ Γ na X (tSort k) a J (Sort.super k)
-    hjA hB hB' wJ wprod lJ) as cb.
-  pose proof (type_Raise _ _ _ _ _ _ hi (type_Prod Σ Γ na _ _ _ _ hjA hB) wprod
+    cumulative hjA hB hB' wJ wprod lJ) as cb.
+  pose proof (type_Raise _ _ _ _ _ _ cumulative hi (type_Prod Σ Γ na _ _ _ _ hjA hB) wprod
     (sort_of_product_mono_dom _ _ _ _ lJ)) as hi1.
   pose proof (type_Conv _ _ _ _ _ _ hi1 hT1 (conv_Sym _ _ _ _ _ _ cb)) as hi2.
   refine (hjA, (hjA', (wk, (hi2, _)))).
   refine (type_UpA Σ Γ na J (Sort.super k) (tUp a J X) (tSort k) k K _ _ g
-    hi2 hT1 eq_refl _ wK lK _).
+    cumulative hi2 hT1 eq_refl _ wK lK _).
   - cbn. now rw is_propositional_super.
   - cbn. exact (type_Prod Σ Γ na _ _ _ _ hjA' (type_Sort Σ _ K wfΓ' wK)).
 Qed.

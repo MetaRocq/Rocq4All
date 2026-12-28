@@ -435,6 +435,7 @@ Import TemplateConversionTranslation TemplateConversionEnvironment.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 Definition typed_uniform_test_universes:template_universe_comparison:={|
+ template_use_cumulativity:=true;
  template_sort_compare:=fun s r=>Some(eqb s r);
  template_sort_leq:=fun s r=>Some(eqb s r);
  template_instance_compare:=fun u v=>Some(eqb u v);

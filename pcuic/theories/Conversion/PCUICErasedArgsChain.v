@@ -45,6 +45,7 @@ Proof.
   pose proof (IHX _ _ _ _ _ hb hA) as c.
   refine (conversion_retype wfΣ _ hX).
   eapply conv_Up.
+  - exact (typing_tUp_cumulative hX).
   - exact (typing_wf_sort wfΣ hA).
   - exact w.
   - apply hwf. exact (typing_wf_sort wfΣ hA).

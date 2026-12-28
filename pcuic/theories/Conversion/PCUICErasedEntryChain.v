@@ -66,10 +66,10 @@ Local Abbreviation conv Γ t u A := (convSpec0 typing Σ Γ t u A).
 Lemma chain_target_sorted {Γ X Y} (ch : Chain Σ Γ X Y) :
   forall s, Σ ⨾ Γ ⊢ X : tSort s -> ∑ s', Σ ⨾ Γ ⊢ Y : tSort s'.
 Proof.
-  induction ch as [X|X Y Z [s0 st] ch IH|X s0 s1 Z h w l ch IH|X s0 s1 Z h w l ch IH]; intros s hX.
+  induction ch as [X|X Y Z [s0 st] ch IH|X s0 s1 Z cumulative h w l ch IH|X s0 s1 Z cumulative h w l ch IH]; intros s hX.
   - exists s. exact hX.
   - exact (IH _ (conv_typing wfΣ _ _ _ _ st).2).
-  - exact (IH _ (type_Up _ _ _ _ _ h w l)).
+  - exact (IH _ (type_Up _ _ _ _ _ cumulative h w l)).
   - exact (IH _ h).
 Qed.
 

@@ -163,7 +163,7 @@ Theorem check_template_direct_arities_complete {pc : PositivityCriterion} {pst :
   check_template_direct_arities settings.(direct_complete_declarations) Σ.1.(PCUICEnvironment.universes)
     Σ.1.(PCUICEnvironment.retroknowledge) settings.(direct_complete_sort) settings.(direct_complete_guard) kn raw certificate = Some (trans_mutual_signature md).
 Proof.
-  apply (proj1 (hasdef_equiv _ _ _)). unfold direct_arities_worker, direct_prepared_arities_worker. rw direct_arities_with_prepared_universes. rw own.
+  apply (proj1 (hasdef_equiv _ _ _)). unfold direct_arities_worker_with_cumulativity, direct_prepared_arities_worker_with_cumulativity. rw direct_arities_with_prepared_universes. rw own.
   pose proof (complete := direct_arities_complete settings translated kn md raw typed fresh udecl erased).
   revert complete. try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_summary_translated _ _ translated). intro complete.
   rw valid_instance in complete. exact complete.

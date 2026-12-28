@@ -82,7 +82,7 @@ Proof.
   destruct (PCUICAlphaAdmissible.inversion_tUpA h)
     as (na & sA & sB & A & B & s1 & sT & sU & e & hg & hT & hc & hws & hle & hU).
   subst T.
-  pose proof (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hg hT hc (PCUICTyping.typing_tUpA_relevant h) hws hle hU) as h2.
+  pose proof (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (typing_tUpA_cumulative h) hg hT hc (PCUICTyping.typing_tUpA_relevant h) hws hle hU) as h2.
   pose proof (typing_unique wfΣ _ _ _ _ h2 h) as ch. cbn [PCUICAst.arity_up] in ch, hU.
   exact (chain_prod_sort_absurd wfΣ hNorm hInj hU ch).
 Qed.

@@ -90,7 +90,7 @@ Lemma up_not_prod {Γ s s' X na sA sB A B} :
   Σ ⨾ Γ ⊢ tUp s s' X : tProd na sA sB A B -> False.
 Proof.
   intro h. destruct (inversion_tUp h) as [hX [w l]].
-  pose proof (ch := PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _ h (type_Up _ _ _ _ _ hX w l)).
+  pose proof (ch := PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _ h (type_Up _ _ _ _ _ (typing_tUp_cumulative h) hX w l)).
   destruct (annotated_typing_boundary (wfΣ := wfΣ) h) as [r hr].
   pose proof (la := PCUICChainCollapse.chain_lagree wfΣ hNorm hInj hr
     ltac:(apply TypingCertificates.dn_whnf_prod) ltac:(apply TypingCertificates.dn_whnf_sort) ch).

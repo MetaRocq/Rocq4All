@@ -785,7 +785,7 @@ Proof. destruct r,s;cbn in *;split;intro e;first[reflexivity|discriminate]. Qed.
 Lemma nested_raise_sprop Γ X T (raised:PCUICArityRaise.Raise Σ Γ X T):
   forall s s':sort,Σ ⨾ Γ ⊢ X : tSort s->Σ ⨾ Γ ⊢ T : tSort s'->Sort.is_sprop s=Sort.is_sprop s'.
 Proof.
-  induction raised as[Γ X T c|Γ X T a b c c' w l|Γ X T na sD sX D X' na' sD' sA D' A' c cd c' r IH];
+  induction raised as[Γ X T c|Γ X T a b _ c c' w l|Γ X T na sD sX D X' na' sD' sA D' A' c cd c' r IH];
    intros s s' hX hT.
   - exact(TemplateConversionAgreements.TemplateConversionPositive.template_is_sprop_relevance _ _(PCUICChainCollapse.chain_sort_relevance wfΣ hNorm hInj c hX hT)).
   - destruct(PCUICArityRaise.chain_target_sorted_any wfΣ c s hX)as[s1 h1].

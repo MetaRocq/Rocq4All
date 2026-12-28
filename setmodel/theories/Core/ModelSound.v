@@ -3456,16 +3456,16 @@ Section Sound.
       refine (box2 _ htk). intros v γ hv hγ.
       exact (transpS (fun X => _ ∈ X) (sndS (hAB v γ hv hγ)) (ht v γ hv hγ)).
     - (* type_Up *)
-      intros Γ A s s' _ XA _ hle. ptyx_atom_tac; [|exact (pabs_up _ _ _ _ (ptyx_pabs0 XA))].
+      intros Γ A s s' _ _ XA _ hle. ptyx_atom_tac; [|exact (pabs_up _ _ _ _ (ptyx_pabs0 XA))].
       destruct XA as [[hw [hA hk]] _]. split; [exact hw|].
       refine (box2 _ _); intros v γ hv hγ; [|exact (hk v γ hv hγ)].
       exact (interp_sort_leq _ v s s' _ hv hle (hA v γ hv hγ)).
     - (* type_Raise *)
-      intros Γ t A s s' _ Xt _ _ _ _. exact Xt.
+      intros Γ t A s s' _ _ Xt _ _ _ _. exact Xt.
     - (* type_Lower *)
-      intros Γ t A s s' _ Xt _ _ _ _. exact Xt.
+      intros Γ t A s s' _ _ Xt _ _ _ _. exact Xt.
     - (* type_UpA *)
-      intros Γ na sA sB A B s s' sT sU f _ _ Xf _ XT hc hrel _ hle _ XU.
+      intros Γ na sA sB A B s s' sT sU f _ _ _ Xf _ XT hc hrel _ hle _ XU.
       ptyx_atom_tac; [|exact (pabs_upA _ _ _ _ (ptyx_pabs0 Xf))].
       destruct Xf as [[hwf [hf hfk]] _]. destruct XT as [[hwT [_ hTk]] _]. destruct XU as [[_ [_ hUk]] _].
       split; [exact (proj2 (andb_true_iff _ _) (conj hwT hwf))|].
@@ -3844,23 +3844,23 @@ Section Sound.
       apply pcm_intro; [exact (box2_fst ht)|].
       exact (eta_record_eq Γ  ind mdecl idecl cdecl univ args t u hdc he (box2_fst ht) (box2_fst hu) heta).
     - (* conv_Raise *)
-      intros Γ  t u A s s' _ h _ _ _ _. exact h.
+      intros Γ  t u A s s' _ _ h _ _ _ _. exact h.
     - (* conv_Lower *)
-      intros Γ  t u A s s' _ h _ _ _ _. exact h.
+      intros Γ  t u A s s' _ _ h _ _ _ _. exact h.
     - (* conv_Up *)
-      intros Γ  A A' s s' t t' _ _ _ _ _ _ hle _ _ [h]. constructor. intros v γ hv hγ.
+      intros Γ  A A' s s' t t' _ _ _ _ _ _ _ hle _ _ [h]. constructor. intros v γ hv hγ.
       destruct (h v γ hv hγ) as [m e]. cbn [interp] in m |- *.
       split; [exact (interp_sort_leq _ v s s' _ hv hle m)|exact e].
     - (* conv_up_refl *)
-      intros Γ  A s s' _ XA _ e. destruct XA as [[_ [hA _]] _]. constructor. intros v γ hv hγ.
+      intros Γ  A s s' _ _ XA _ e. destruct XA as [[_ [hA _]] _]. constructor. intros v γ hv hγ.
       split; [|reflexivity]. pose proof (hA v γ hv hγ) as m. cbn [interp] in m |- *.
       unfold interp_sort in m |- *. rw -(to_csort_eq _ v s s' hv e). exact m.
     - (* conv_up_up *)
-      intros Γ  A s s' s'' _ XA _ _ h1 h2. destruct XA as [[_ [hA _]] _]. constructor.
+      intros Γ  A s s' s'' _ _ XA _ _ h1 h2. destruct XA as [[_ [hA _]] _]. constructor.
       intros v γ hv hγ. split; [|reflexivity]. cbn [interp].
       exact (interp_sort_leq _ v s' s'' _ hv h2 (interp_sort_leq _ v s s' _ hv h1 (hA v γ hv hγ))).
     - (* conv_up_Prod *)
-      intros Γ  na A B sA sB s' hA _ XB _ hle. pose proof XB as [[_ [hB _]] _].
+      intros Γ  na A B sA sB s' _ hA _ XB _ hle. pose proof XB as [[_ [hB _]] _].
       destruct (lift_sort hA) as [[_ XA] _]. pose proof XA as [[_ [hA' _]] _].
       assert (hext : forall v γ a, sat_ctx g v γ Γ -> a ∈ interp g v γ A ->
                        sat_ctx g v (scons a γ) (Γ ,, vass na sA A)).
@@ -3872,7 +3872,7 @@ Section Sound.
       + cbn [interp]. pose proof (sort_of_product_up _ sA sB s' hle) as [hle' _].
         now rw -(leq_sort_propositional _ _ _ hle').
     - (* conv_up_dom *)
-      intros Γ  na A B s1 s1' s2 hA _ XB _ _ _ _ hle. pose proof XB as [[_ [hB _]] _].
+      intros Γ  na A B s1 s1' s2 _ hA _ XB _ _ _ _ hle. pose proof XB as [[_ [hB _]] _].
       destruct (lift_sort hA) as [[_ XA] _]. pose proof XA as [[_ [hA' _]] _].
       assert (hext : forall v γ a, sat_ctx g v γ Γ -> a ∈ interp g v γ A ->
                        sat_ctx g v (scons a γ) (Γ ,, vass na s1 A)).
@@ -3883,12 +3883,12 @@ Section Sound.
         * intros a ha. exact (hB v (scons a γ) hv (hext v γ a hγ ha)).
       + reflexivity.
     - (* conv_case_up *)
-      intros Γ  ci p c brs s' T _ hle _ X1 _ _. destruct X1 as [[_ [h1 _]] _].
+      intros Γ  ci p c brs s' T _ _ hle _ X1 _ _. destruct X1 as [[_ [h1 _]] _].
       constructor. intros v γ hv hγ. split; [exact (h1 v γ hv hγ)|].
       rw !interp_tCase. cbn [lift_predicate psort].
       rw -(leq_sort_propositional _ _ _ hle). reflexivity.
     - (* conv_fix_up *)
-      intros Γ  mfix mfix' idx T _ X1 _ _ hm. destruct X1 as [[_ [h1 _]] _].
+      intros Γ  mfix mfix' idx T _ _ X1 _ _ hm. destruct X1 as [[_ [h1 _]] _].
       constructor. intros v γ hv hγ. split; [exact (h1 v γ hv hγ)|].
       cbn [interp]. rw (All2_length hm).
       assert (ebod : forall n, map (fun d vals => interp g v (ctx_env n vals γ) d.(dbody)) mfix' =
@@ -3900,17 +3900,17 @@ Section Sound.
       cbn. destruct (h v γ hv hγ) as [_ e]. cbn [interp] in e.
       exact (fequal2 (@cons ZFSet) e IH).
     - (* conv_cofix_up *)
-      intros Γ  mfix mfix' idx T _ X1 _ _ _. destruct X1 as [[_ [h1 _]] _].
+      intros Γ  mfix mfix' idx T _ _ X1 _ _ _. destruct X1 as [[_ [h1 _]] _].
       constructor. intros v γ hv hγ. split; [exact (h1 v γ hv hγ)|reflexivity].
     - (* conv_UpA *)
-      intros Γ T T' s' t' f f' sU _ X1 _ _ _ _ _ _ [hf]. destruct X1 as [[_ [h1 _]] _].
+      intros Γ T T' s' t' f f' sU _ _ X1 _ _ _ _ _ _ [hf]. destruct X1 as [[_ [h1 _]] _].
       constructor. intros v γ hv hγ. split; [exact (h1 v γ hv hγ)|exact (sndS (hf v γ hv hγ))].
     - (* conv_upA_beta: the lift node stores a codomain sort that is not
          propositional ([arity_relevant], by inversion of its typing), so the
          right endpoint is the application of the body.  When the stored sort
          of the left node is propositional, the type is a proposition and both
          endpoints are its one proof. *)
-      intros Γ na sA sB A B na' sA' sB' A' B' s s' f a _ _ XB _ Xa _ hty Xl _ Xr.
+      intros Γ na sA sB A B na' sA' sB' A' B' s s' f a _ _ _ XB _ Xa _ hty Xl _ Xr.
       pose proof (typing_tUpA_relevant hty) as hrel. cbn [arity_relevant] in hrel.
       apply andb_prop in hrel as [hs' _]. apply negb_true_iff in hs'.
       destruct XB as [[_ [hB _]] _]. destruct Xa as [[_ [ha _]] _]. destruct Xr as [[_ [hr _]] _].
@@ -3929,7 +3929,7 @@ Section Sound.
       + exact (transpS (fun X => X ∈ _) (sym e) hrv).
       + refine (trans e _). rw interp_up_at. cbn [interp]. rw hs'. reflexivity.
     - (* conv_up_Ind: [up_ind_sem] *)
-      intros Γ i u u' args args' mdecl idecl vr s' _ hd hvr _ hu hu' hc ha ha' hsh _ hle _.
+      intros Γ i u u' args args' mdecl idecl vr s' _ _ hd hvr _ hu hu' hc ha ha' hsh _ hle _.
       have hl := ctx_inst_length ha. have hl' := ctx_inst_length ha'.
       destruct (ctx_inst_sem _ _ _ (ctx_inst_tp ha)) as [_ hs].
       destruct (ctx_inst_sem _ _ _ (ctx_inst_tp ha')) as [_ hs'].
@@ -4309,13 +4309,13 @@ Section Sound.
       - (* type_Conv *)
         intros Γ t A B s _ Xt _ _ _ _. exact Xt.
       - (* type_Up *)
-        intros Γ A s s' _ XA _ _. exact XA.
+        intros Γ A s s' _ _ XA _ _. exact XA.
       - (* type_Raise *)
-        intros Γ t A s s' _ Xt _ _ _ _. exact Xt.
+        intros Γ t A s s' _ _ Xt _ _ _ _. exact Xt.
       - (* type_Lower *)
-        intros Γ t A s s' _ Xt _ _ _ _. exact Xt.
+        intros Γ t A s s' _ _ Xt _ _ _ _. exact Xt.
       - (* type_UpA *)
-        intros Γ na sA sB A B s s' sT sU f _ _ Xf. intros. exact Xf.
+        intros Γ na sA sB A B s s' sT sU f _ _ _ Xf. intros. exact Xf.
       - (* type_Nat *)
         intros Γ key value md view _ _.
         constructor. intros w w' γ ha hw hw' hf hγ hγ'. cbn [interp].

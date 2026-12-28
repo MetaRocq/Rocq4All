@@ -44,7 +44,8 @@ Section BornNpStep.
 Context {orc : NestedMvpInfer.mvp_orc} {ft : NestedMvpCompile.mvp_ftab} {hxf : NestedMvpIContainer.mvp_hxf}.
 Context {cf : checker_flags} (univs : ContextSet.t) (retro : Retroknowledge.t)
   (rest : global_declarations) (kn : kername) (X : mutual_inductive_body) (g0 gt : genv) (caps : nat -> nat).
-Context {hup : NestedMvpInfer.mvp_up_sound univs.2}.
+Context {hup : NestedMvpInfer.mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true}.
 Context {hpxs : NestedMvpIContainer.mvp_px_sound hxf}.
 Let tg := mvp_target_name rest kn.
 Let md := mvp_np_md X.
@@ -281,7 +282,7 @@ Qed.
 Lemma bn_hA0 : mt.(ind_npars) = #|(mvp_np_md X).(ind_params)|.
 Proof. exact mt_npars. Qed.
 
-Definition bn_hreal := @born_block_hreal _ _ univs retro rest kn md gt caps hup mt mt_npars mt_univ keys Tf modeled hgt wfr sht bn_mono nopi blk hcu
+Definition bn_hreal := @born_block_hreal _ _ univs retro rest kn md gt caps hup cumulative mt mt_npars mt_univ keys Tf modeled hgt wfr sht bn_mono nopi blk hcu
   xokf nokf rdf rdok dk rk hnd kpm hkpm hokb hrdok hk_xok hk_nok hk_decl hk_inst hk_free Pk hk_pnb hk_pm hk_args hk_caps.
 
 Lemma bn_hu : forall φ v, satisfies v (global_ext_constraints (Σt, φ)) ->

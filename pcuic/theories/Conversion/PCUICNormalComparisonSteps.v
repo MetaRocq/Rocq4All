@@ -427,12 +427,12 @@ Lemma chain_bridge {Γ Δ X Z} :
   normal_ctx_bridge Σ Γ Δ -> Chain Σ Δ X Z -> Chain Σ Γ X Z.
 Proof.
   intros bridge ch.
-  induction ch as [X|X Y Z [s st] ch IH|X s s' Z h w l ch IH|X s s' Z h w l ch IH].
+  induction ch as [X|X Y Z [s st] ch IH|X s s' Z cumulative h w l ch IH|X s s' Z cumulative h w l ch IH].
   - apply chain_nil.
   - eapply chain_cons; [|exact IH]. exists s.
     exact (normal_ctx_bridge_conv wfΣ bridge st).
-  - exact (chain_raise (normal_ctx_bridge_typing wfΣ bridge h) w l IH).
-  - exact (chain_lower (normal_ctx_bridge_typing wfΣ bridge h) w l IH).
+  - exact (chain_raise cumulative (normal_ctx_bridge_typing wfΣ bridge h) w l IH).
+  - exact (chain_lower cumulative (normal_ctx_bridge_typing wfΣ bridge h) w l IH).
 Qed.
 
 Lemma args_chain_cons_inv {Γ u u' s s' d tel a a' args args'} :
@@ -681,7 +681,7 @@ Qed.
 Lemma ind_chain_core_right (normalizes : DeepNormalizationIn Σ)
     (injective : DeepTypeCtorInjStatement Σ) {Δ i u args md id v T S S'} :
   Σ ⨾ Δ ⊢ tInd i u args : tSort S ->
-  declared_inductive Σ i md id -> ind_var i md id = Some v ->
+  declared_inductive Σ i md id -> ind_type_variance i md id = Some v ->
   Σ ⨾ Δ ⊢ T : tSort S' -> whnf Σ Δ T -> Chain Σ Δ (tInd i u args) T ->
   ∑ u' args', (lift_core T = tInd i u' args') ×
     cmp_universe_instance_variance (eq_universe Σ) v u u' ×
@@ -700,7 +700,8 @@ Proof.
       unshelve eapply declared_inductive_to_gen in hdg, hdg'; tea.
       destruct (PCUICGlobalEnv.declared_inductive_inj hdg hdg') as [hmd hid]. subst md' id'.
       exists u', args'. split; [exact node'|].
-      exact (ind_chain_of_ctx_inst wfΣ (typing_wf_local tX) hd hv
+      exact (ind_chain_of_ctx_inst wfΣ (typing_wf_local tX) hd
+        (ind_type_variance_some _ _ _ _ hv).2
         inst inst' instances convertedArgs).
     + pose proof hd as hdg. pose proof d' as hdg'.
       unshelve eapply declared_inductive_to_gen in hdg, hdg'; tea.
@@ -719,7 +720,7 @@ Proof.
 Qed.
 
 Lemma deep_type_whnf_indV_parts {Γ i u args m S} md id v :
-  declared_inductive Σ i md id -> ind_var i md id = Some v ->
+  declared_inductive Σ i md id -> ind_type_variance i md id = Some v ->
   deep_type_whnf Σ Γ (tInd i u args) m S ->
   ∑ nargs sx,
     (m = nfIndV i sx (masked_instance v u)
@@ -733,7 +734,7 @@ Proof.
       pose proof hd0 as hdg; pose proof hd as hdg' end end.
     unshelve eapply declared_inductive_to_gen in hdg, hdg'; tea.
     destruct (PCUICGlobalEnv.declared_inductive_inj hdg hdg') as [hmd hid]. subst. congruence.
-  - match goal with H : ind_var _ _ _ = Some ?w |- _ =>
+  - match goal with H : ind_type_variance _ _ _ = Some ?w |- _ =>
       lazymatch w with v => fail | _ => rename H into hv1 end end.
     match goal with hd : declared_inductive _ _ ?md1 ?id1 |- _ =>
       lazymatch md1 with md => fail | _ =>
@@ -747,7 +748,7 @@ Qed.
 
 Lemma deep_type_whnf_core_indV {Γ B m S i u args} md id v :
   lift_core B = tInd i u args ->
-  declared_inductive Σ i md id -> ind_var i md id = Some v ->
+  declared_inductive Σ i md id -> ind_type_variance i md id = Some v ->
   deep_type_whnf Σ Γ B m S ->
   ∑ nargs sx,
     (nf_strip_up m = nfIndV i sx (masked_instance v u)
@@ -783,16 +784,19 @@ Proof.
     as (u & args & md & id & v & nargs & sl & hd & hv & em & ea & hargs & tI
         & esl & wS & lsl & es & c).
   subst mi ma.
+  pose proof (typing_tUp_cumulative (conv_typing wfΣ _ _ _ _ c).2) as cumulative.
+  assert (variance : ind_type_variance i md id = Some v).
+  { unfold ind_type_variance. now rw cumulative. }
   assert (chL : Chain Σ Γ (tInd i u args) A).
-  { refine (chain_raise tI wS lsl (chain_cons _ (chain_nil _ _ _))).
+  { refine (chain_raise cumulative tI wS lsl (chain_cons _ (chain_nil _ _ _))).
     exists s. exact (conv_Sym typing Σ Γ _ _ _ c). }
   pose proof (chain_bridge_reverse wfΣ bridge wfΔ (chain_trans chL ch)) as chΔ.
   pose proof (normal_ctx_bridge_typing_reverse wfΣ bridge wfΔ tI) as tIΔ.
   pose proof (normal_derivation_type_sorting Σ _ hB) as tB.
   cbn [normalization_type_sorting] in tB.
-  destruct (ind_chain_core_right normalizes injective tIΔ hd hv tB whB chΔ)
+  destruct (ind_chain_core_right normalizes injective tIΔ hd variance tB whB chΔ)
     as (u' & args' & core & cmp & achΔ).
-  destruct (deep_type_whnf_core_indV md id v core hd hv hB)
+  destruct (deep_type_whnf_core_indV md id v core hd variance hB)
     as (nargs' & sx & strip & hargs').
   eapply el_gen_indV_intro; [exact strip|exact (masked_instance_cmp_eqb _ _ _ cmp)|].
   assert (coreB : (∑ S1, typing Σ Δ (tInd i u' args') (tSort S1)) ×
@@ -803,7 +807,7 @@ Proof.
       | subst;
         destruct (PCUICConversionBoundary.inversion_tUp tB) as [hA' [w' l']];
         split; [eexists; exact hA'|];
-        exact (chain_trans chΔ (chain_lower hA' w' l' (chain_nil _ _ _))) ]. }
+        exact (chain_trans chΔ (chain_lower (typing_tUp_cumulative tB) hA' w' l' (chain_nil _ _ _))) ]. }
   destruct coreB as [[S1 tC] chC].
   pose proof (chain_bridge bridge chC) as chΓ.
   pose proof (normal_ctx_bridge_typing wfΣ bridge tC) as tCΓ.
@@ -818,7 +822,7 @@ Proof.
     assert (chW : Chain Σ (Γ ,, vass na so X) (tInd i u (map (lift0 1) args))
       (tInd i u' (map (lift0 1) args')))
       by exact (chain_weakening_0 wfΣ (Γ' := [vass na so X]) wfX chΓ).
-    destruct (ind_chain_core_right normalizes injective tIW hd hv tCW
+    destruct (ind_chain_core_right normalizes injective tIW hd variance tCW
       (dn_whnf_ind Σ _ i u' (map (lift0 1) args')) chW)
       as (u2 & args2 & core2 & _ & ach2).
     cbn [lift_core] in core2. injection core2 as <- <-. exact ach2. }
@@ -1276,7 +1280,7 @@ Proof.
   all: intros member hv.
   all: match goal with HT : Σ ;;; _ |- tUp _ _ (tSort _) : tSort _ |- _ =>
     destruct (PCUICConversionBoundary.inversion_tUp HT) as [hBody [wTarget lTarget]];
-    exact (type_Lower _ _ _ _ _ _ hv hBody wTarget lTarget) end.
+    exact (type_Lower _ _ _ _ _ _ (typing_tUp_cumulative HT) hv hBody wTarget lTarget) end.
 Qed.
 
 Lemma normal_canonical_type_certificate {Γ t n A nA s} :
@@ -1317,7 +1321,9 @@ Proof.
   destruct (certified_whnf_up_body Σ Γ _ _ A1 (deep_type_red_whnf redLeft)) as [whA1 _].
   pose proof (deep_type_whnf_to_type Σ _ _ _ _ whA1 hA1) as tA1.
   pose proof (deep_type_whnf_to_type Σ _ _ _ _ (deep_type_red_whnf redRight) headRight) as tB0.
-  pose proof (chain_raise (deep_type_has_type Σ _ _ _ _ tA1) w l
+  pose proof (typing_tUp_cumulative (normal_derivation_type_sorting Σ _ headLeft))
+    as cumulative.
+  pose proof (chain_raise cumulative (deep_type_has_type Σ _ _ _ _ tA1) w l
     (chain_cons (existT _ s headConv) (chain_nil _ _ _))) as ch.
   pose proof (elComplete n' ltac:(cbn [nf_size] in smaller; lia) Γ Δ A1 B0 m s0 s'
     bridge tA1 tB0 ch) as el.
@@ -1479,7 +1485,7 @@ Proof.
   2:{ exfalso. pose proof (proj1 declared) as di. pose proof declaration as di0.
       unshelve eapply declared_inductive_to_gen in di, di0; tea.
       destruct (declared_inductive_inj di di0) as [<- <-].
-      destruct (ind_var_movable _ _ _ _ variance) as [movable _].
+      destruct (ind_type_variance_movable _ _ _ _ variance) as [movable _].
       rw (ind_movable_no_eta _ _ _ movable) in record. discriminate record. }
   noconf node.
   pose proof (proj1 declared) as di. pose proof declaration as di0.
@@ -1609,7 +1615,7 @@ Proof.
       noconf e0. pose proof (proj1 declared) as di. pose proof declaration as di0.
       unshelve eapply declared_inductive_to_gen in di, di0; tea.
       destruct (declared_inductive_inj di di0) as [<- <-].
-      destruct (ind_var_movable _ _ _ _ variance) as [movable _].
+      destruct (ind_type_variance_movable _ _ _ _ variance) as [movable _].
       rw (ind_movable_no_eta _ _ _ movable) in record. discriminate record. }
   pose proof (injective Δ  _ (lift_core TR) sIL R r
     (dn_whnf_ind Σ Δ ind u params) coreWhnf
@@ -1621,7 +1627,7 @@ Proof.
   2:{ exfalso. pose proof (proj1 declared) as di. pose proof declaration as di0.
       unshelve eapply declared_inductive_to_gen in di, di0; tea.
       destruct (declared_inductive_inj di di0) as [<- <-].
-      destruct (ind_var_movable _ _ _ _ variance) as [movable _].
+      destruct (ind_type_variance_movable _ _ _ _ variance) as [movable _].
       rw (ind_movable_no_eta _ _ _ movable) in record. discriminate record. }
   destruct (normal_whnf_record_form_core declared record node headRight) as (margs & shape).
   subst m.
@@ -3933,26 +3939,19 @@ Proof.
 Qed.
 
 
-(** Declarative case agreement supplies conversion of the two assigned
-    result types at the left predicate's sort.  Typing uniqueness would only
-    relate them by a chain, and chain related types need not convert (a lift
-    may sit under a product binder), so the strict comparison of the stuck
-    singleton case's result-type test is fed from the case's own data. *)
+(** Compare the result types using the predicate contexts, arguments, and
+    return comparison of the two cases. In cumulative mode the comparison
+    goes through their shared upper sort. *)
 Lemma declarative_neutral_case_result_types {Γ ci p p' c c' brs brs' A B md id} :
   declared_inductive Σ ci.(ci_ind) md id ->
   declarative_neutral_agree Σ Γ (tCase ci p c brs) (tCase ci p' c' brs') ->
   Σ ⨾ Γ ⊢ tCase ci p c brs : A -> Σ ⨾ Γ ⊢ tCase ci p' c' brs' : B ->
-  leq_sort Σ p.(psort) (Sort.sup p.(psort) p'.(psort)) ->
-  leq_sort Σ p'.(psort) (Sort.sup p.(psort) p'.(psort)) ->
-  (wf_sort Σ (Sort.sup p.(psort) p'.(psort)) ->
-    Σ ⨾ Γ ,,, case_predicate_context ci.(ci_ind) md id p ⊢
-      tUp p.(psort) (Sort.sup p.(psort) p'.(psort)) p.(preturn) ≡
-      tUp p'.(psort) (Sort.sup p.(psort) p'.(psort)) p'.(preturn) :
-      tSort (Sort.sup p.(psort) p'.(psort))) ->
+  type_comparison_result Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+    p.(preturn) p'.(preturn) p.(psort) p'.(psort) ->
   Chain Σ Γ (case_result_type ci md id p p.(pindices) c)
     (case_result_type ci md id p' p'.(pindices) c').
 Proof.
-  intros declaredI agreement typed typed' leL leR upper.
+  intros declaredI agreement typed typed' returns.
   destruct (declarative_neutral_case_left agreement)
     as (p0 & c0 & brs0 & typs & indices & md0 & id0 & node & declared &
       predicateSorts & predicates & scrutinees & branchConversions).
@@ -3977,53 +3976,65 @@ Proof.
     (List.rev (ind_telescope md id p.(puinst)))).
   { eapply conv_ctx_inst_impl; [exact predicates.1|].
     intros t u T comparison. exact (comparison, conv_typing wfΣ _  _ _ _ comparison). }
-  set (U := Sort.sup p.(psort) p'.(psort)) in *.
-  assert (hU : wf_sort Σ U).
-  { exact (wf_sort_sup (typing_wf_sort wfΣ returnL) (typing_wf_sort wfΣ returnR)). }
-  assert (allowed : is_allowed_ind_elimination id.(ind_kelim) U).
-  { pose proof sideL as [_ _ _ _ _ alL _ _ _ _ _ _].
-    pose proof sideR as [_ _ _ _ _ alR _ _ _ _ _ _].
-    exact (is_allowed_ind_elimination_sup _ _ _ alL alR). }
-  destruct (raised_case_parts Σ wfΣ declared returnL scrutineeL sideL branchesL hU leL allowed)
-    as [returnUL [sideUL _]].
-  destruct (raised_case_parts Σ wfΣ declared returnR scrutineeR sideR branchesR hU leR allowed)
-    as [returnUR [sideUR _]].
-  assert (sameU : eq_sort Σ  U U).
-  { first [reflexivity | (constructor; reflexivity)
-      | (apply normal_sort_eqb_spec; apply normal_sort_eqb_refl)]. }
   pose proof (typing_wf_local returnL) as wfPred.
   pose proof (typing_wf_local returnR) as wfPred'.
-  pose proof (case_result_types_assembled wfΣ (p := lift_predicate p U)
-    (p' := lift_predicate p' U) wfΓ declared returnUL sideUL scrutineeL
-    returnUR sideUR scrutineeR sameU (unbox predicates.2.1) parameters
-    (conversion_retype wfΣ scrutinees scrutineeL) (upper hU)
-    normal_ctx_data_eq_refl wfPred'
-    ((conv_ctx_sym wfPred wfPred' contexts))
-    (contexts)) as middle.
-  pose proof (case_type_sorting (wfΣ := wfΣ) declared returnL sideL scrutineeL) as sortedL.
-  pose proof (case_type_sorting (wfΣ := wfΣ) declared returnR sideR scrutineeR) as sortedR.
-  assert (raisedL : convSpec0 typing Σ Γ
-      (case_type (case_predicate_context ci.(ci_ind) md id p) (lift_predicate p U)
-        p.(pindices) c)
-      (tUp p.(psort) U (case_type (case_predicate_context ci.(ci_ind) md id p) p
-        p.(pindices) c)) (tSort U)).
-  { pose proof (raised_spine Σ wfΣ (case_predicate_ctx_inst wfΓ declared sideL scrutineeL)
-      returnL hU leL) as conv.
-    unfold case_type, case_motive, lift_predicate. cbn. exact conv. }
-  assert (raisedR : convSpec0 typing Σ Γ
-      (case_type (case_predicate_context ci.(ci_ind) md id p') (lift_predicate p' U)
-        p'.(pindices) c')
-      (tUp p'.(psort) U (case_type (case_predicate_context ci.(ci_ind) md id p') p'
-        p'.(pindices) c')) (tSort U)).
-  { pose proof (raised_spine Σ wfΣ (case_predicate_ctx_inst wfΓ declared sideR scrutineeR)
-      returnR hU leR) as conv.
-    unfold case_type, case_motive, lift_predicate. cbn. exact conv. }
-  unfold case_result_type.
-  eapply chain_raise; [exact sortedL|exact hU|exact leL|].
-  eapply chain_cons; [exists U; apply conv_Sym; exact raisedL|].
-  eapply chain_cons; [exists U; exact middle|].
-  eapply chain_cons; [exists U; exact raisedR|].
-  eapply chain_lower; [exact sortedR|exact hU|exact leR|apply chain_nil].
+  pose proof (conv_ctx_sym wfPred wfPred' contexts) as reverseContexts.
+  pose proof (conversion_retype wfΣ scrutinees scrutineeL) as scrutineeComparison.
+  unfold type_comparison_result in returns.
+  destruct use_cumulativity eqn:mode.
+  - destruct returns as [[lower [leLeft leRight]] upper].
+    destruct (leq_sort_sup_of_common _ _ _ _ leLeft leRight) as [leL leR].
+    set (U := Sort.sup p.(psort) p'.(psort)) in *.
+    assert (hU : wf_sort Σ U).
+    { exact (wf_sort_sup (typing_wf_sort wfΣ returnL) (typing_wf_sort wfΣ returnR)). }
+    assert (allowed : is_allowed_ind_elimination id.(ind_kelim) U).
+    { pose proof sideL as [_ _ _ _ _ alL _ _ _ _ _ _].
+      pose proof sideR as [_ _ _ _ _ alR _ _ _ _ _ _].
+      exact (is_allowed_ind_elimination_sup _ _ _ alL alR). }
+    destruct (raised_case_parts Σ wfΣ mode declared returnL scrutineeL sideL branchesL hU leL allowed)
+      as [returnUL [sideUL _]].
+    destruct (raised_case_parts Σ wfΣ mode declared returnR scrutineeR sideR branchesR hU leR allowed)
+      as [returnUR [sideUR _]].
+    assert (sameU : eq_sort Σ  U U).
+    { first [reflexivity | (constructor; reflexivity)
+        | (apply normal_sort_eqb_spec; apply normal_sort_eqb_refl)]. }
+    pose proof (case_result_types_assembled wfΣ (p := lift_predicate p U)
+      (p' := lift_predicate p' U) wfΓ declared returnUL sideUL scrutineeL
+      returnUR sideUR scrutineeR sameU (unbox predicates.2.1) parameters
+      scrutineeComparison (upper U hU leL leR)
+      normal_ctx_data_eq_refl wfPred'
+      reverseContexts contexts) as middle.
+    pose proof (case_type_sorting (wfΣ := wfΣ) declared returnL sideL scrutineeL) as sortedL.
+    pose proof (case_type_sorting (wfΣ := wfΣ) declared returnR sideR scrutineeR) as sortedR.
+    assert (raisedL : convSpec0 typing Σ Γ
+        (case_type (case_predicate_context ci.(ci_ind) md id p) (lift_predicate p U)
+          p.(pindices) c)
+        (tUp p.(psort) U (case_type (case_predicate_context ci.(ci_ind) md id p) p
+          p.(pindices) c)) (tSort U)).
+    { pose proof (raised_spine Σ wfΣ mode (case_predicate_ctx_inst wfΓ declared sideL scrutineeL)
+        returnL hU leL) as conv.
+      unfold case_type, case_motive, lift_predicate. cbn. exact conv. }
+    assert (raisedR : convSpec0 typing Σ Γ
+        (case_type (case_predicate_context ci.(ci_ind) md id p') (lift_predicate p' U)
+          p'.(pindices) c')
+        (tUp p'.(psort) U (case_type (case_predicate_context ci.(ci_ind) md id p') p'
+          p'.(pindices) c')) (tSort U)).
+    { pose proof (raised_spine Σ wfΣ mode (case_predicate_ctx_inst wfΓ declared sideR scrutineeR)
+        returnR hU leR) as conv.
+      unfold case_type, case_motive, lift_predicate. cbn. exact conv. }
+    unfold case_result_type.
+    eapply chain_raise; [exact mode|exact sortedL|exact hU|exact leL|].
+    eapply chain_cons; [exists U; apply conv_Sym; exact raisedL|].
+    eapply chain_cons; [exists U; exact middle|].
+    eapply chain_cons; [exists U; exact raisedR|].
+    eapply chain_lower; [exact mode|exact sortedR|exact hU|exact leR|apply chain_nil].
+  - destruct returns as [sorts returnConv].
+    assert (reverseSort : eq_sort Σ (psort p') (psort p)) by now symmetry.
+    pose proof (case_result_types_assembled wfΣ wfΓ declared
+      returnL sideL scrutineeL returnR sideR scrutineeR reverseSort
+      (unbox predicates.2.1) parameters scrutineeComparison returnConv
+      normal_ctx_data_eq_refl wfPred' reverseContexts contexts) as direct.
+    exact (PCUICQuotReductRetyping.chain_of_conv direct).
 Qed.
 
 (** A relevant, nonrecord inductive admits the neutral term form directly.
@@ -4312,7 +4323,7 @@ Proof.
 Qed.
 
 (** Both tests of a stuck singleton SProp case compare using only smaller
-    type forms. Case conversion gives the lifted result-type conversion;
+    type forms. Predicate comparison gives the chain of case result types;
     branch-body conversion gives the branch result-type conversion. *)
 Theorem irrelevant_case_guard_declarative_comparison_step
     (normalizes : DeepNormalizationIn Σ) (injective : DeepTypeCtorInjStatement Σ)
@@ -4323,13 +4334,9 @@ Theorem irrelevant_case_guard_declarative_comparison_step
   normal_ctx_bridge Σ Γ Δ ->
   normal_ctx_bridge Σ (ic_context d) (ic_context d') ->
   declarative_neutral_agree Σ Γ (tCase ci p c brs) (tCase ci p' c' brs') ->
-  leq_sort Σ p.(psort) (Sort.sup p.(psort) p'.(psort)) ->
-  leq_sort Σ p'.(psort) (Sort.sup p.(psort) p'.(psort)) ->
-  (wf_sort Σ (Sort.sup p.(psort) p'.(psort)) ->
-    Σ ⨾ Γ ,,, case_predicate_context ci.(ci_ind) d.(ic_mdecl) d.(ic_idecl) p ⊢
-       tUp p.(psort) (Sort.sup p.(psort) p'.(psort)) p.(preturn) ≡
-      tUp p'.(psort) (Sort.sup p.(psort) p'.(psort)) p'.(preturn) :
-      tSort (Sort.sup p.(psort) p'.(psort))) ->
+  type_comparison_result Σ
+    (Γ ,,, case_predicate_context ci.(ci_ind) d.(ic_mdecl) d.(ic_idecl) p)
+    p.(preturn) p'.(preturn) p.(psort) p'.(psort) ->
   (∑ T, Σ ⨾ ic_context d ⊢
     d.(ic_branch).(bbody) ≡ d'.(ic_branch).(bbody) : T) ->
   deep_type Σ (ic_context d) (ic_left d) nl d.(ic_sort) ->
@@ -4340,12 +4347,12 @@ Theorem irrelevant_case_guard_declarative_comparison_step
   normal_type_el_eqb Σ p.(psort) nl p'.(psort) ml = true ×
   normal_type_el_eqb Σ p.(psort) nr p'.(psort) mr = true.
 Proof.
-  intros typesComplete elComplete bridge branchBridge agreement leL leR upper [T bodies]
+  intros typesComplete elComplete bridge branchBridge agreement returns [T bodies]
     leftTest rightTest leftTest' rightTest' smallerLeft smallerRight.
   pose proof (ic_case_typing d) as typed.
   pose proof (normal_ctx_bridge_typing wfΣ bridge (ic_case_typing d')) as typed'.
   pose proof (declarative_neutral_case_result_types (ic_declared d) agreement typed typed'
-    leL leR upper) as results.
+    returns) as results.
   pose proof (chain_weakening_0 wfΣ (ic_context_wf d) results) as liftedResults.
   assert (depths :
     #|(case_branch_result ci d.(ic_mdecl) d.(ic_idecl) p d.(ic_branch) d.(ic_cdecl)).1| =
@@ -4558,20 +4565,15 @@ Proof.
   pose proof sideL as [_ _ _ _ _ _ _ _ _ _ _ epsL1].
   pose proof sideR as [_ _ _ _ _ _ _ _ _ _ _ epsR1].
   cbn in epsL1, epsR1.
-  destruct ((normal_derivation_comparison_sound wfΣ normalizes injective _ returnL).2 _ _ _ _ _ _ _
-      extended returnL returnR ltac:(rw -epsL1 -epsR1; exact returnsEqual))
-    as [[cmin [cminL cminR]] upper].
-  rw -epsL1 -epsR1 in cminL cminR upper.
-  destruct (leq_sort_sup_of_common _ _ _ _ cminL cminR) as [leL leR].
-  assert (upperHere : wf_sort Σ (Sort.sup p.(psort) p'.(psort)) ->
-    convSpec0 typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) dL.(ic_mdecl) dL.(ic_idecl) p)
-       (tUp p.(psort) (Sort.sup p.(psort) p'.(psort)) p.(preturn))
-      (tUp p'.(psort) (Sort.sup p.(psort) p'.(psort)) p'.(preturn))
-      (tSort (Sort.sup p.(psort) p'.(psort)))).
-  { intros hU. first [rw -mdEqL -idEqL | rw mdEqL idEqL | idtac].
-    exact (upper _ hU leL leR). }
+  pose proof ((normal_derivation_comparison_sound wfΣ normalizes injective _ returnL).2 _ _ _ _ _ _ _
+      extended returnL returnR ltac:(rw -epsL1 -epsR1; exact returnsEqual)) as comparedReturns.
+  assert (returnsHere : type_comparison_result Σ
+    (Γ ,,, case_predicate_context ci.(ci_ind) dL.(ic_mdecl) dL.(ic_idecl) p)
+    p.(preturn) p'.(preturn) p.(psort) p'.(psort)).
+  { rw mdEqL idEqL.
+    rw -epsL1 -epsR1 in comparedReturns. exact comparedReturns. }
   destruct (irrelevant_case_guard_declarative_comparison_step normalizes injective dL dR
-    typesComplete elComplete bridge guardBridge agreement leL leR upperHere guardBodies testLL testRL testLR testRR
+    typesComplete elComplete bridge guardBridge agreement returnsHere guardBodies testLL testRL testLR testRR
     ltac:(cbn [nf_size] in smaller; lia) ltac:(cbn [nf_size] in smaller; lia))
     as [leftTestsEqual rightTestsEqual].
   assert (instancesEqual : normal_form_eqb Σ

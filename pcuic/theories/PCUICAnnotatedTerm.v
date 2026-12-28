@@ -686,7 +686,7 @@ Proof.
     destruct (annotated_typing_boundary (wfΣ := wfΣ) head) as [U sorted].
     destruct (inversion_tUp sorted) as [source [target lifted]].
     eapply IHty; [exact arguments| |exact generated].
-    exact (type_Lower Σ Γ _ _ _ _ head source target lifted).
+    exact (type_Lower Σ Γ _ _ _ _ (typing_tUp_cumulative sorted) head source target lifted).
 Qed.
 
 (** Decomposition retains the original head and a typing derivation for it,

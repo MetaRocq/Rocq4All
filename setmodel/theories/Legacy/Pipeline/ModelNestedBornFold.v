@@ -149,7 +149,8 @@ Lemma mvp_env_okb_nb_r150_of_n ncs Σ : mvp_env_okb_n ncs Σ.(declarations) = tr
 Proof. by rw /mvp_env_okb_nb_r150 => ->. Qed.
 
 Theorem checked_consistency_gen_nb_r150 (ncs : list (term × NestedMvpNorm.mvp_nc)) (Σ : global_env_ext) na s t
-  {hup : mvp_up_sound (global_constraints Σ.1)} :
+  {hup : mvp_up_sound (global_constraints Σ.1)}
+  {cumulative : use_cumulativity = true} :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
   @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker Σ ->
   axiom_free Σ.1 -> mvp_env_okb_nb_r150 ncs Σ.1 = true ->
@@ -160,22 +161,22 @@ Proof.
   move: hok. rw /mvp_env_okb_nb_r150 /=. case hn: mvp_env_okb_n => /=; [move=> _|case hg: born_arm_gb => /= hb].
   - have hm : realized_env_model (mk_global_env univs decls retro) (genv_checked_n ncs decls).
     { destruct hwf as [[[hu] hdecls] _].
-      exact (nested_env_model_n ncs univs retro decls (hup := hup) hretro hu hdecls haf hn). }
+      exact (nested_env_model_n ncs univs retro decls (hup := hup) (cumulative := cumulative) hretro hu hdecls haf hn). }
     exact (realized_consistency (mk_global_env univs decls retro, φ) _ hm na s t hwf hs ht).
   - exact (born_arm_consistency (hpxs := mvp_px_sound_hkcusxwnoplcitbdergyaf) (ft := mvp_ft_nil) ncs true true
-      born_ftf born_ft2f born_Lff born_tu univs retro (hup := hup) decls φ na s t hretro hwf haf hg hs ht).
+      born_ftf born_ft2f born_Lff born_tu univs retro (hup := hup) (cumulative := cumulative) decls φ na s t hretro hwf haf hg hs ht).
   - exact (born_arm_consistency (hpxs := mvp_px_sound_hkcusxwnoplcitbdergyaf) (ft := mvp_ft_nil) ncs true true
-      born_ftf born_ft2r born_Lff born_tur univs retro (hup := hup) decls φ na s t hretro hwf haf hb hs ht).
+      born_ftf born_ft2r born_Lff born_tur univs retro (hup := hup) (cumulative := cumulative) decls φ na s t hretro hwf haf hb hs ht).
 Qed.
 
 End Gate.
 
 Definition checked_prop_consistency_nb_r150 {orc : mvp_orc} ncs Σ {hup : mvp_up_sound (global_constraints Σ.1)}
   na t hretro hwf haf hok ht :=
-  checked_consistency_gen_nb_r150 (cf := prop_checker_flags) (orc := orc) ncs Σ (hup := hup) na sProp t hretro hwf haf hok eq_refl ht.
+  checked_consistency_gen_nb_r150 (cf := prop_checker_flags) (orc := orc) ncs Σ (hup := hup) (cumulative := eq_refl) na sProp t hretro hwf haf hok eq_refl ht.
 Definition checked_sprop_consistency_nb_r150 {orc : mvp_orc} ncs Σ {hup : mvp_up_sound (global_constraints Σ.1)}
   na t hretro hwf haf hok ht :=
-  checked_consistency_gen_nb_r150 (cf := sprop_checker_flags) (orc := orc) ncs Σ (hup := hup) na sSProp t hretro hwf haf hok eq_refl ht.
+  checked_consistency_gen_nb_r150 (cf := sprop_checker_flags) (orc := orc) ncs Σ (hup := hup) (cumulative := eq_refl) na sSProp t hretro hwf haf hok eq_refl ht.
 
 End ModelNestedBornGate.
 End ModelNestedBornGate.
@@ -437,7 +438,8 @@ Qed.
 
 (** Run 236: the fold with the joint component: the model carries the
     born groups of the replaced steps, over the names of the environment. *)
-Theorem mvp_env_okb_nbf_modelg ncs univs retro decls {hup : mvp_up_sound univs.2} :
+Theorem mvp_env_okb_nbf_modelg ncs univs retro decls {hup : mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true} :
   retro = Retroknowledge.empty ->
   wf (positivity_criterion := pcuic_positivity_criterion) (mk_global_env univs decls retro) ->
   axiom_free (mk_global_env univs decls retro) ->
@@ -447,7 +449,7 @@ Theorem mvp_env_okb_nbf_modelg ncs univs retro decls {hup : mvp_up_sound univs.2
 Proof.
   intros hretro. induction decls as [|[kn d] rest IH]; intros wfs haf hok.
   - exists (genv_checked_n ncs []). split; [|exact []]. destruct wfs as [[hu] hd].
-    exact (nested_env_model_n ncs univs retro [] (hup := hup) hretro hu hd haf eq_refl).
+    exact (nested_env_model_n ncs univs retro [] (hup := hup) (cumulative := cumulative) hretro hu hd haf eq_refl).
   - have wfr := mvp_kk_wf_tail univs retro _ _ wfs.
     have [hafr hax] := mvp_kk_axf_tail univs retro _ _ haf.
     have fkn : fresh_global kn rest.
@@ -468,7 +470,7 @@ Proof.
       case hn: (mvp_block_okb_nx ncs rest kn md) in hblk.
       * exists (genv_step_nx ncs g rest kn md). split.
         { subst retro. destruct wfs as [[hu] hd]. cbn in hd. depelim hd.
-          exact (nested_env_step_n ncs univs rest kn md g (hup := hup) hu hd o R hn). }
+          exact (nested_env_step_n ncs univs rest kn md g (hup := hup) (cumulative := cumulative) hu hd o R hn). }
         exact (born_groups_offk _ _ kn g _ sub ne (born_offk_step_nx ncs g rest kn md) Gs).
       * rw /born_fold_stepb in hblk.
         case hs: (born_scopeb univs retro rest kn md) in hblk; [|discriminate].
@@ -483,21 +485,22 @@ Proof.
           rw /declared_name /= eqb_refl. reflexivity. }
         case hb: (born_step_b _ _ _ _ _ _ _ _ _ _ _) in hblk.
         { have [_ [g' [R' a]]] := born_step_modelg (hpxs := mvp_px_sound_hkcusxwnoplcitbdergyaf) (ft := mvp_ft_nil)
-            true true born_ftf born_ft2f born_Lff born_tu univs retro (hup := hup) kn md rest g wfs R hb.
+            true true born_ftf born_ft2f born_Lff born_tu univs retro (hup := hup) (cumulative := cumulative) kn md rest g wfs R hb.
           exact (step _ _ g' eq_refl R' a). }
         { have [_ [g' [R' a]]] := born_step_modelg (hpxs := mvp_px_sound_hkcusxwnoplcitbdergyaf) (ft := mvp_ft_nil)
-            true true born_ftf born_ft2r born_Lff born_tur univs retro (hup := hup) kn md rest g wfs R hblk.
+            true true born_ftf born_ft2r born_Lff born_tur univs retro (hup := hup) (cumulative := cumulative) kn md rest g wfs R hblk.
           exact (step _ _ g' eq_refl R' a). }
 Qed.
 
-Theorem mvp_env_okb_nbf_model ncs univs retro decls {hup : mvp_up_sound univs.2} :
+Theorem mvp_env_okb_nbf_model ncs univs retro decls {hup : mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true} :
   retro = Retroknowledge.empty ->
   wf (positivity_criterion := pcuic_positivity_criterion) (mk_global_env univs decls retro) ->
   axiom_free (mk_global_env univs decls retro) ->
   mvp_env_okb_nbf_d ncs univs retro decls = true ->
   ∑ g : genv, realized_env_model (mk_global_env univs decls retro) g.
 Proof.
-  intros hretro wfs haf hok. have [g [R _]] := mvp_env_okb_nbf_modelg ncs univs retro decls (hup := hup) hretro wfs haf hok.
+  intros hretro wfs haf hok. have [g [R _]] := mvp_env_okb_nbf_modelg ncs univs retro decls (hup := hup) (cumulative := cumulative) hretro wfs haf hok.
   exact (existT _ g R).
 Qed.
 
@@ -567,7 +570,8 @@ Lemma mvp_env_okb_nb_of_f ncs Σ : mvp_env_okb_nbf ncs Σ = true -> mvp_env_okb_
 Proof. rw /mvp_env_okb_nb => ->. by case: mvp_env_okb_nb_r150. Qed.
 
 Theorem checked_consistency_gen_nb (ncs : list (term × NestedMvpNorm.mvp_nc)) (Σ : global_env_ext) na s t
-  {hup : mvp_up_sound (global_constraints Σ.1)} :
+  {hup : mvp_up_sound (global_constraints Σ.1)}
+  {cumulative : use_cumulativity = true} :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
   @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker Σ ->
   axiom_free Σ.1 -> mvp_env_okb_nb ncs Σ.1 = true ->
@@ -576,9 +580,9 @@ Theorem checked_consistency_gen_nb (ncs : list (term × NestedMvpNorm.mvp_nc)) (
 Proof.
   intros hretro hwf haf hok hs ht. move: hok. rw /mvp_env_okb_nb.
   case h150: mvp_env_okb_nb_r150 => /= hf.
-  - exact (checked_consistency_gen_nb_r150 ncs Σ na s t (hup := hup) hretro hwf haf h150 hs ht).
+  - exact (checked_consistency_gen_nb_r150 ncs Σ na s t (hup := hup) (cumulative := cumulative) hretro hwf haf h150 hs ht).
   - destruct Σ as [[univs decls retro] φ]; cbn in *.
-    have [g R] := mvp_env_okb_nbf_model ncs univs retro decls (hup := hup) hretro (fst hwf) haf hf.
+    have [g R] := mvp_env_okb_nbf_model ncs univs retro decls (hup := hup) (cumulative := cumulative) hretro (fst hwf) haf hf.
     exact (realized_consistency (mk_global_env univs decls retro, φ) _ R na s t hwf hs ht).
 Qed.
 
@@ -586,9 +590,9 @@ End Fold.
 
 Definition checked_prop_consistency_nb {orc : mvp_orc} ncs Σ {hup : mvp_up_sound (global_constraints Σ.1)}
   na t hretro hwf haf hok ht :=
-  checked_consistency_gen_nb (cf := prop_checker_flags) (orc := orc) ncs Σ (hup := hup) na sProp t hretro hwf haf hok eq_refl ht.
+  checked_consistency_gen_nb (cf := prop_checker_flags) (orc := orc) ncs Σ (hup := hup) (cumulative := eq_refl) na sProp t hretro hwf haf hok eq_refl ht.
 Definition checked_sprop_consistency_nb {orc : mvp_orc} ncs Σ {hup : mvp_up_sound (global_constraints Σ.1)}
   na t hretro hwf haf hok ht :=
-  checked_consistency_gen_nb (cf := sprop_checker_flags) (orc := orc) ncs Σ (hup := hup) na sSProp t hretro hwf haf hok eq_refl ht.
+  checked_consistency_gen_nb (cf := sprop_checker_flags) (orc := orc) ncs Σ (hup := hup) (cumulative := eq_refl) na sSProp t hretro hwf haf hok eq_refl ht.
 
 End ModelNestedBornFold.

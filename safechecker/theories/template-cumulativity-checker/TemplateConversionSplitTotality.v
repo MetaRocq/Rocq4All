@@ -140,7 +140,7 @@ Proof.
          as [[inst' [args' [md' [id' [shape rest]]]]]|[inst' [args' [md' [id' [v' [declared' [hv' _]]]]]]]].
        2: { destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) d)
               (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared')) as [e1 e2]. subst md' id'.
-            destruct (PCUICChainCollapse.ind_var_movable _ _ _ _ hv') as [hm _].
+            destruct (PCUICChainCollapse.ind_type_variance_movable _ _ _ _ hv') as [hm _].
             unfold ind_movable in hm. rw record in hm. discriminate hm. }
        subst R.
        destruct (eta_record_inv record) as [cd [ctors [indices fields]]].
@@ -160,7 +160,7 @@ Proof.
          as [[inst' [args' [md' [id' [shape rest]]]]]|[inst' [args' [md' [id' [v' [declared' [hv' _]]]]]]]].
        2: { destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) d)
               (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared')) as [e1 e2]. subst md' id'.
-            destruct (PCUICChainCollapse.ind_var_movable _ _ _ _ hv') as [hm _].
+            destruct (PCUICChainCollapse.ind_type_variance_movable _ _ _ _ hv') as [hm _].
             unfold ind_movable in hm. rw record in hm. discriminate hm. }
        subst R.
        destruct (eta_record_inv record) as [cd [ctors [indices fields]]].
@@ -1232,7 +1232,7 @@ End TemplateConversionTwoContextsTotal.
 
 (** * [TemplateConversionTwoContextsReaderTotal] *)
 From MetaRocq.PCUIC Require PCUICAnnotatedTypingBoundary PCUICAnnotatedTypingUnique PCUICWfUniverses PCUICAlphaAdmissible PCUICAnnotatedSpine PCUICContextSubst PCUICClosedTyp PCUICLiftSubst PCUICSubstitution PCUICCtxInst PCUICTelescopeWf.
-From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
+From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound PCUICUniverseComparison.
 From MetaRocq.Template Require AstUtils.
 From MetaRocq.SafeChecker Require TemplateConversionFoundations TemplateConversionSimulations PCUICRaiseInterpolation PCUICRaiseLift.
 From Stdlib Require ssrbool.
@@ -1479,11 +1479,11 @@ Proof.
    (interpolate_chain wfΣ hNorm hInj hComparison hX hP r r' ch) inferred).
 Qed.
 
-Lemma template_backend_interpolates_sort {Γ t t' X T x} : trans t' = trans t ->
+Lemma template_backend_interpolates_sort {Γ t t' X T x} : use_cumulativity = true -> trans t' = trans t ->
  Σ ⨾ Γ ⊢ t' : X -> PCUICConversionChain.Chain Σ Γ X (tSort x) -> template_backend_interpolates Γ t X T.
 Proof.
- intros same inferred ch P sP hP r _.
- destruct (interpolate_sort wfΣ hNorm hInj inferred ch r) as [c h].
+ intros cumulative same inferred ch P sP hP r _.
+ destruct (interpolate_sort wfΣ hNorm hInj cumulative inferred ch r) as [c h].
  exists (tUp x c t'). split; [exact same|exact h].
 Qed.
 
@@ -1498,8 +1498,11 @@ Proof.
  - exact (template_backend_interpolates_chain eq_refl inferred ch).
 Qed.
 
-Lemma template_backend_reader_sort {Γ A s} (typed : Σ ⨾ Γ ⊢ A : tSort s)
- (reader : template_backend_reader_complete Γ A (tSort s)) : template_backend_sort_complete Γ A s.
+Local Lemma template_backend_reader_sort_with_mode {Γ A s} (typed : Σ ⨾ Γ ⊢ A : tSort s)
+ (reader : template_backend_reader_complete Γ A (tSort s)) :
+ {A' : term & {k : sort & (trans A' = trans A) * (Σ ⨾ Γ ⊢ A' : tSort k) *
+   (leq_sort (global_ext_constraints Σ) k s * (use_cumulativity = false -> eq_sort Σ k s)) *
+   graph body (split_local (request_sort (trans_local Γ) (trans A))) (Some k)}}.
 Proof.
  destruct reader as [A' [X [[[same inferredA] raised] read]]].
  destruct (raise_to_sort wfΣ hNorm hInj (typing_wf_local typed) (typing_wf_sort wfΣ typed) raised)
@@ -1540,8 +1543,21 @@ Proof.
  exists A', k. split; [split; [split; [exact same|]|]|].
  - eapply type_Conv; [exact (PCUICChainCollapse.chain_retype wfΣ toSort inferredA)
      |exact (conv_typing wfΣ _  _ _ _ core').2|exact core'].
- - transitivity a; [|exact below]. apply eq_leq_sort. symmetry. exact cmp.
+ - split.
+   + transitivity a; [|exact below]. apply eq_leq_sort. symmetry. exact cmp.
+   + intro disabled.
+     pose proof (eqAS := PCUICRaiseLift.raise_noncumulative_sort wfΣ hNorm hInj hComparison
+       disabled sortedX (typing_wf_sort wfΣ typed) toSort raised).
+     transitivity a; [symmetry; exact cmp|exact eqAS].
  - rw shape in exposed. exact (template_backend_sort_read _ _ _ _ read exposed).
+Qed.
+
+Lemma template_backend_reader_sort {Γ A s} (typed : Σ ⨾ Γ ⊢ A : tSort s)
+ (reader : template_backend_reader_complete Γ A (tSort s)) : template_backend_sort_complete Γ A s.
+Proof.
+ destruct (template_backend_reader_sort_with_mode typed reader)
+   as [A' [k [[[same typedA] [below _]] read]]].
+ exact (A'; (k; (((same, typedA), below), read))).
 Qed.
 
 Lemma template_backend_reader_product {Γ f na sa sb A B}
@@ -1598,7 +1614,7 @@ Proof.
       match goal with d0 : declared_inductive _ _ mdecl idecl |- _ => rename d0 into dvar end.
       destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared)
         (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) dvar)) as [e1 e2]. subst.
-      exact (projections (ind_movable_no_projs _ _ _ (PCUICChainCollapse.ind_var_movable _ _ _ _ hvar).1)). }
+      exact (projections (ind_movable_no_projs _ _ _ (PCUICChainCollapse.ind_type_variance_movable _ _ _ _ hvar).1)). }
  match goal with c : convSpec0 _ _ _  _ _ _ |- _ => rename c into core end.
  cbn [PCUICChainCollapse.lift_core] in core.
  (* The weak head normal type of [c] is an inductive, possibly under one
@@ -1621,7 +1637,7 @@ Proof.
    all: try solve [exfalso;
      destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared)
        (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) dvar)) as [emd eid]; subst md1 id1;
-     exact (projections (ind_movable_no_projs _ _ _ (PCUICChainCollapse.ind_var_movable _ _ _ _ hvar).1))].
+     exact (projections (ind_movable_no_projs _ _ _ (PCUICChainCollapse.ind_type_variance_movable _ _ _ _ hvar).1))].
    all: try discriminate shape.
    all: try (injection shape; intros; subst).
    all: subst.
@@ -1668,21 +1684,22 @@ Proof.
  - exact (template_backend_reader_immediate _ _ _ typed I eq_refl (template_rel_immediate_complete wfΣ declarations typed)).
  - exact (template_backend_reader_immediate _ _ _ typed I eq_refl (template_sort_immediate_complete wfΣ declarations typed)).
  - destruct (PCUICConversionBoundary.inversion_tUp typed) as [lifted [wide below]].
+   pose proof (typing_tUp_cumulative typed) as cumulative.
    destruct (ih A ltac:(unfold ltof; cbn; lia) Γ _ lifted) as [A' [X [[[[same inferred] raised] read] _]]].
    pose proof (lift := PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _
-     (type_Up Σ Γ A s s' lifted wide below) typed).
+     (type_Up Σ Γ A s s' cumulative lifted wide below) typed).
    exists A', X. split; [split; [split; [split; [exact same|exact inferred]|]|exact read]|].
    2:{ destruct (raise_to_sort wfΣ hNorm hInj (typing_wf_local lifted) (typing_wf_sort wfΣ lifted) raised)
          as [x [chX _]].
-       exact (template_backend_interpolates_sort (t := tUp s s' A) ltac:(cbn [trans]; exact same) inferred chX). }
-   exact (raise_up wfΣ hNorm hInj (typing_wf_local lifted) (typing_wf_sort wfΣ lifted) wide below lift raised).
+       exact (template_backend_interpolates_sort (t := tUp s s' A) cumulative ltac:(cbn [trans]; exact same) inferred chX). }
+   exact (raise_up wfΣ hNorm hInj (typing_wf_local lifted) (typing_wf_sort wfΣ lifted) wide cumulative below lift raised).
  - destruct (inversion_tProd typed) as [judge codomain].
    pose proof (original := type_Prod _ _ _ _ _ _ _ judge codomain).
    destruct judge as [_ [sx [domain [[same relevance]]]]]. cbn in same. subst sx.
-   destruct (template_backend_reader_sort domain (template_backend_reader_forget (ih A ltac:(unfold ltof; cbn; lia) Γ _ domain)))
-     as [A' [ka [[[sameA typedA] belowA] completeA]]].
-   destruct (template_backend_reader_sort codomain (template_backend_reader_forget (ih B ltac:(unfold ltof; cbn; lia) (Γ ,, vass na sa A) _ codomain)))
-     as [B' [kb [[[sameB typedB] belowB] completeB]]].
+   destruct (template_backend_reader_sort_with_mode domain (template_backend_reader_forget (ih A ltac:(unfold ltof; cbn; lia) Γ _ domain)))
+     as [A' [ka [[[sameA typedA] [belowA exactA]] completeA]]].
+   destruct (template_backend_reader_sort_with_mode codomain (template_backend_reader_forget (ih B ltac:(unfold ltof; cbn; lia) (Γ ,, vass na sa A) _ codomain)))
+     as [B' [kb [[[sameB typedB] [belowB exactB]] completeB]]].
    pose proof (domains := TemplateConversionSplitTypes.TemplateConversionTwoContextsShortcuts.erased_type_chain wfΣ hInj hHeads hNorm hComparison
      (TemplateConversionVerdicts.TemplateConversionErasureCoherence.template_erasure_agreement wfΣ hInj hNorm
         A' A Γ Γ _ _ sameA typedA domain) typedA domain).
@@ -1695,18 +1712,29 @@ Proof.
    pose proof (move := normal_ctx_move_vass_chain wfΣ (normal_ctx_move_refl (typing_wf_local typedA))
      contextA (typing_wf_local typedB) domains).
    pose proof (typedB' := normal_ctx_move_typing wfΣ move typedB).
+   pose proof (type_Prod _ _ _ _ _ _ _ judgeA typedB') as inferred.
+   assert (sameProd : trans (tProd na ka kb A' B') = trans (tProd na sa sb A B)).
+   { cbn [trans]. now rw sameA sameB. }
+   pose proof (PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _ original typed) as toTarget.
+   pose proof (wf_sort_product (typing_wf_sort wfΣ domain) (typing_wf_sort wfΣ codomain)) as ws.
+   assert (below : Raise Σ Γ (tSort (Sort.sort_of_product ka kb)) T ×
+     template_backend_interpolates Γ (tProd na sa sb A B) (tSort (Sort.sort_of_product ka kb)) T).
+   { destruct use_cumulativity eqn:mode.
+     - split.
+       + eapply raise_sort; [exact mode|apply PCUICConversionChain.chain_nil
+           |exact toTarget|exact ws|exact (leq_sort_product_mon _ _ _ _ _ belowA belowB)].
+       + eapply template_backend_interpolates_sort; [exact mode|exact sameProd|exact inferred|].
+         apply PCUICConversionChain.chain_nil.
+     - pose proof (PCUICUniverseComparison.eq_sort_product Σ _ _ _ _ (exactA eq_refl) (exactB eq_refl)) as eqSort.
+       pose proof (chain_sort_eq (typing_wf_local typed) (typing_wf_sort wfΣ inferred) ws eqSort) as sameSort.
+       pose proof (PCUICConversionChain.chain_trans sameSort toTarget) as ch.
+       exact (raise_chain _ _ _ _ ch, template_backend_interpolates_chain sameProd inferred ch). }
+   destruct below as [raised interp].
    exists (tProd na ka kb A' B'), (tSort (Sort.sort_of_product ka kb)).
-   split; [split; [split; [split|]|]|].
-   5:{ apply (template_backend_interpolates_sort (t' := tProd na ka kb A' B') (x := Sort.sort_of_product ka kb)).
-       - cbn [trans]. now rw sameA sameB.
-       - exact (type_Prod _ _ _ _ _ _ _ judgeA typedB').
-       - apply PCUICConversionChain.chain_nil. }
-   + cbn [trans]. now rw sameA sameB.
-   + exact (type_Prod _ _ _ _ _ _ _ judgeA typedB').
-   + eapply raise_sort; [apply PCUICConversionChain.chain_nil
-       |exact (PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _ original typed)
-       |apply wf_sort_product; [exact (typing_wf_sort wfΣ domain)|exact (typing_wf_sort wfΣ codomain)]
-       |exact (leq_sort_product_mon _ _ _ _ _ belowA belowB)].
+   split; [split; [split; [split|]|]|exact interp].
+   + exact sameProd.
+   + exact inferred.
+   + exact raised.
    + apply (orec_returns_graph body (split_local (request_infer _ _))).
      template_split_unfold backend.
      change (exec (TemplatePartial.p_infer_step declarations universes TemplatePartial.call_whnf TemplatePartial.sort_of
@@ -1839,9 +1867,10 @@ Proof.
  - exact (template_backend_reader_leaf _ _ _ typed I).
  - destruct (PCUICComputationalNormalSound.ComputationalSoundness.inversion_tUpA_parts typed)
      as (na & sA & sB & A & B & s & sT & sU & -> & hf & hT & hc & wide & below & hU).
+   pose proof (typing_tUpA_cumulative typed) as cumulative.
    destruct (ih f ltac:(unfold ltof; cbn; lia) Γ _ hf) as [f' [X [[[[same inferred] raised] read] _]]].
    pose proof (lift := PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _
-     (type_UpA Σ Γ na sA sB A B s sl sT sU f hf hT hc (PCUICTyping.typing_tUpA_relevant typed) wide below hU) typed).
+     (type_UpA Σ Γ na sA sB A B s sl sT sU f cumulative hf hT hc (PCUICTyping.typing_tUpA_relevant typed) wide below hU) typed).
    destruct (annotated_typing_boundary (wfΣ := wfΣ) inferred) as [sX hX].
    exists f', X. split; [split; [split; [split; [exact same|exact inferred]|]|exact read]|].
    2:{ intros P sP hP r _.
@@ -1851,7 +1880,7 @@ Proof.
        - exists (up_at Q b f'). split; [|exact h].
          rw TemplateConversionSimulations.TemplateConversionReduction.trans_up_at. exact same. }
    exact (raise_chain_right Σ
-     (PCUICRaiseLift.raise_arity_up wfΣ hNorm hInj _ _ _ _ _ _ _ hX hT hc wide below raised) lift).
+     (PCUICRaiseLift.raise_arity_up wfΣ hNorm hInj _ _ _ _ _ _ _ hX hT hc wide cumulative below raised) lift).
  - exact (template_backend_reader_leaf _ _ _ typed I).
  - exact (template_backend_reader_leaf _ _ _ typed I).
 Qed.

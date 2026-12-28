@@ -480,7 +480,8 @@ Local Abbreviation mk := (mvp_mutualize_k cs).
 (** A kept block: the τ step at the renamed block over Σ′rest. *)
 Theorem mvp_k_model_kept {cf : checker_flags} {pc : PositivityCriterion} {pst : PositivityStable}
   univs retro rest kn md (g : genv)
-  {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} :
+  {hup : NestedMvpInfer.mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} :
   let d' := (mk rest).1 in
   let md' := mvp_rename_mib (mvp_rho (mk rest).2) md in
   let tg := mvp_target_name d' kn in
@@ -497,13 +498,14 @@ Theorem mvp_k_model_kept {cf : checker_flags} {pc : PositivityCriterion} {pst : 
     (nested_tau_step g kn tg (mvp_compile d' kn tg md') (mvp_caps_fn d' kn tg md') #|md'.(ind_bodies)|).
 Proof.
   intros d' md' tg hr. rw /= (mvp_k_step_kept cs _ _ kn md hr) /=.
-  exact (nested_tau_cons_checked_gen_c univs retro d' kn md' g).
+  exact (nested_tau_cons_checked_gen_c (cumulative := cumulative) univs retro d' kn md' g).
 Qed.
 
 (** A replaced block: the target step at the renamed block over Σ′rest. *)
 Theorem mvp_k_model_repl {cf : checker_flags} {pc : PositivityCriterion} {pst : PositivityStable}
   univs retro rest kn md (g : genv)
-  {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} :
+  {hup : NestedMvpInfer.mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} :
   let d' := (mk rest).1 in
   let md' := mvp_rename_mib (mvp_rho (mk rest).2) md in
   let tg := mvp_target_name d' kn in
@@ -525,7 +527,7 @@ Theorem mvp_k_model_repl {cf : checker_flags} {pc : PositivityCriterion} {pst : 
 Proof.
   intros d' md' tg mt Σ0 hr. rw /= (mvp_k_step_repl cs _ _ kn md hr) /=.
   intros wfr acc IH hud fkn onI hsrc hblk hpa hidx hfo hcv hord hsorts hcopy hdeps hs2.
-  have [wf' [rm sh]] := nested_target_step_cap_gen univs retro d' kn md' g wfr acc IH hud fkn onI
+  have [wf' [rm sh]] := nested_target_step_cap_gen (cumulative := cumulative) univs retro d' kn md' g wfr acc IH hud fkn onI
     hsrc hblk hpa hidx hfo hcv hord hsorts hcopy hdeps hs2.
   split; [|exact (wf', (rm, sh))].
   exact (mvp_rho_hit _ _ _).

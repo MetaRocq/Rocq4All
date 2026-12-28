@@ -320,10 +320,18 @@ Definition arithmetic_checked_proposal declarations universes valid_sort valid_i
  else arithmetic_all_proposal declarations universes valid_sort valid_instance q.
 Definition arithmetic_checked_selected declarations q :=
  arithmetic_all_selected declarations q || arithmetic_certificate_request declarations q.
+Definition arithmetic_worker_conversion_probe declarations universes
+ (reference : template_split_driver declarations universes) Γ t u :=
+ if universes.(template_use_cumulativity) then
+   @template_backend_conversion_probe declarations universes reference Γ t u
+ else p_ret None.
+
 Definition arithmetic_worker_driver declarations universes valid_sort valid_instance :
  template_split_driver declarations universes :=
- template_reselect_driver declarations universes
- (template_shortcut_driver declarations universes (template_completed_backend declarations universes)
-  (arithmetic_checked_proposal declarations universes valid_sort valid_instance)
-   (arithmetic_checked_selected declarations) (arithmetic_all_terms_selected declarations))
- (arithmetic_execution_selected (arithmetic_checked_selected declarations)).
+ let reference := template_reselect_driver declarations universes
+   (template_shortcut_driver declarations universes (template_completed_backend declarations universes)
+     (arithmetic_checked_proposal declarations universes valid_sort valid_instance)
+     (arithmetic_checked_selected declarations) (arithmetic_all_terms_selected declarations))
+   (arithmetic_execution_selected (arithmetic_checked_selected declarations)) in
+ template_reprobe_driver declarations universes reference
+   (arithmetic_worker_conversion_probe declarations universes reference).

@@ -142,7 +142,7 @@ Proof.
  destruct (native_bytes_equal l r) eqn:same;
    apply native_return_inv in returned; try discriminate.
  apply native_bytes_equal_sound in same.
- assert (observations := proj1 (native_read_observes (declarations:=declarations) original (@native_normalize Σ declarations backend false) (native_normalize_graph (Σ:=Σ) false))).
+ assert (observations := proj1 (native_read_observes (declarations:=declarations) original (@native_normalize cf Σ declarations backend false) (native_normalize_graph (Σ:=Σ) false))).
  assert (left_seen : native_observed (declarations:=declarations) original context left l).
  { eapply observations. exact readL. }
  assert (right_seen : native_observed (declarations:=declarations) original context right r).

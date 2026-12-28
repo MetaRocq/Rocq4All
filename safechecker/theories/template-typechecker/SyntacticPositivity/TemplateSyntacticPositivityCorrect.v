@@ -364,7 +364,7 @@ Proof.
     exact (chain_trans (chain_sym ref_chain) (chain_trans (typing_unique wfΣ _ _ _ _ ref typed) chain)).
   - intros reference typed chain t_final t_typed.
     destruct (inversion_tUp typed) as [inner [wtarget order]].
-    pose proof (type_Up _ _ _ _ _ inner wtarget order) as raised.
+    pose proof (type_Up _ _ _ _ _ (typing_tUp_cumulative typed) inner wtarget order) as raised.
     pose proof (type_Sort _ _ _ (typing_wf_local typed) wtarget) as lifted_type.
     pose proof (chain_arity_final_sort Γ (tSort s') T s' s _ eq_refl t_final lifted_type
       (chain_trans (typing_unique wfΣ _ _ _ _ raised typed) chain)) as end_eq.
@@ -387,7 +387,7 @@ Proof.
       as (na & sA & sB & D & B & low & u & v & e & inner & source & concl & wtarget & order & target).
     subst arg1.
     pose proof (typing_tUpA_relevant typed) as relevant.
-    pose proof (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ inner source concl relevant wtarget order target) as raised.
+    pose proof (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (typing_tUpA_cumulative typed) inner source concl relevant wtarget order target) as raised.
     pose proof (arity_up_final_sort (tProd na sA sB D B) low s' concl) as target_final.
     pose proof (chain_arity_final_sort _ _ _ _ _ _ target_final t_final target
       (chain_trans (typing_unique wfΣ _ _ _ _ raised typed) chain)) as end_eq.
@@ -417,7 +417,7 @@ Proof.
   intros reference typed ref chain.
   destruct arg; try discriminate; [reflexivity| |].
   - destruct (inversion_tUp typed) as [inner [ws order]].
-    pose proof (type_Up _ _ _ _ _ inner ws order) as raised.
+    pose proof (type_Up _ _ _ _ _ (typing_tUp_cumulative typed) inner ws order) as raised.
     pose proof (type_Sort _ _ _ (typing_wf_local typed) ws) as hT.
     pose proof (typing_unique wfΣ _ _ _ _ typed raised) as tc.
     destruct (uniform_lift_stack _ _ _ _ _ _ _ _ _ _ _ ref
@@ -427,7 +427,7 @@ Proof.
   - destruct (inversion_tUpA_parts typed)
       as (na & sA & sB & D & B & low & u & v & e & inner & source & concl & ws & order & target).
     subst arg1.
-    pose proof (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ inner source concl
+    pose proof (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (typing_tUpA_cumulative typed) inner source concl
       (typing_tUpA_relevant typed) ws order target) as raised.
     pose proof (arity_up_final_sort (tProd na sA sB D B) low s' concl) as hconcl.
     pose proof (typing_unique wfΣ _ _ _ _ typed raised) as tc.

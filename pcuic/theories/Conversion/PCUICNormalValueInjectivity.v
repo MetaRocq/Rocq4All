@@ -16,7 +16,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICEqual
   PCUICAnnotatedSpine PCUICAnnotatedProjection PCUICWfUniverses PCUICWeakeningEnvTyp
   PCUICCases PCUICSigmaCalculus PCUICLiftSubst PCUICClosedTyp
   PCUICCaseInstantiation PCUICProjectionConversion.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalSyntax PCUICNormalCertificate
   PCUICNormalInjectivity PCUICNormalComplete PCUICNormalSound PCUICChainCollapse.
 From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
 From Stdlib Require Import ssreflect ssrbool.
@@ -410,7 +410,7 @@ Proof.
     destruct (declared_inductive_inj declaredInd declared0) as [<- <-].
     exists md0, id0, cd, cd'.
     refine (eq_refl, (declared, (declared', inr _))).
-    exists vr. exact (variance, (instances, arguments)).
+    exists vr. exact ((ind_type_variance_some _ _ _ _ variance).2, (instances, arguments)).
 Qed.
 
 Corollary converted_constructor_inductives {Γ i i' k k' u u' args args' T} :

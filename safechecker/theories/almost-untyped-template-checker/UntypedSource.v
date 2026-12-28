@@ -31,6 +31,8 @@ Let reference := infer_template_conversion_with
   (@template_backend_run declarations (template_universes Σ) backend).
 Let conversion_probe := @template_backend_conversion_probe declarations (template_universes Σ)
   (@template_backend_driver declarations (template_universes Σ) backend).
+Let type_reference := infer_template_types_conversion_with (template_universes Σ)
+  (@template_backend_run declarations (template_universes Σ) backend).
 Let retained_conversion := @untyped_reference_conversion declarations (template_universes Σ)
   (@template_backend_driver declarations (template_universes Σ) backend).
 
@@ -63,7 +65,7 @@ Record untyped_source_contract : Type := {
       (answer = true <-> ∥ convSpec0 typing Σ Γ t u A ∥);
   source_types_total : forall Γ X Y a b,
     typing Σ Γ X (tSort a) -> typing Σ Γ Y (tSort b) ->
-    exists answer : bool, reference (trans_local Γ) (trans X) (trans Y) ↦ Some answer /\
+    exists answer : bool, type_reference (trans_local Γ) (trans X) (trans Y) ↦ Some answer /\
       (answer = true <-> ∥ Chain Σ Γ X Y ∥);
   (** An optional accelerator may answer an ordinary request, but cannot
       change the retained reference result. Readiness is required only on
@@ -107,7 +109,7 @@ Proof.
     exact (infer_template_conversion_split_total wfΣ hInj hHeads hNorm hComparison
       translated (sq left) (sq right) (sq sorted)).
   - intros Γ X Y a b left right.
-    exact (infer_template_conversion_split_types wfΣ hInj hHeads hNorm hComparison translated left right).
+    exact (infer_template_types_conversion_split_total wfΣ hInj hHeads hNorm hComparison translated left right).
   - intros Γ t u answer evaluated.
     change (p_ret None ↦ Some answer) in evaluated.
     destruct evaluated as [ready impossible]. specialize (impossible ready). discriminate impossible.

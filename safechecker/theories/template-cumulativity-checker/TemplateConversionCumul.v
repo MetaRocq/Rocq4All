@@ -182,11 +182,20 @@ Proof.
  eapply orec_returns_bind; [exact (cumul_lift_returns _ _ _ computed)|constructor].
 Qed.
 
+(** Conversion alone suffices when universe lifts are disabled. The two
+    option layers retain the distinction between an unknown comparison and
+    a definite rejection. *)
+Definition template_cumul_conversion_only Γ B A : partial (option (option template_cumul_plan)) :=
+  p_bind (template_cumul_conv Γ B A) (fun answer =>
+    p_ret (cumul_accept answer cumul_conv)).
+
 Definition template_cumul_policy_with probe Γ B A : partial (option (option template_cumul_plan)) :=
-  computational_pfix (template_cumul_policy_step probe) (cumul_types Γ B A).
+  if universes.(template_use_cumulativity)
+  then computational_pfix (template_cumul_policy_step probe) (cumul_types Γ B A)
+  else template_cumul_conversion_only Γ B A.
 
 Definition template_cumul_with Γ B A : partial (option (option template_cumul_plan)) :=
-  computational_pfix template_cumul_step (cumul_types Γ B A).
+  template_cumul_policy_with false Γ B A.
 End Cumul.
 
 (** The comparison up to cumulativity over a split backend. *)

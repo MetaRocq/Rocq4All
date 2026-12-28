@@ -77,6 +77,7 @@ Context {orc : NestedMvpInfer.mvp_orc}.
 (** The model of the target block. *)
 Context (Σt : global_env) {Σ0 : global_env} (wfr : wf Σ0) (heq0 : Σ0.(universes) = Σt.(universes))
   {hup : NestedMvpInfer.mvp_up_sound (global_constraints Σt)}
+  {cumulative : use_cumulativity = true}
   (gt : genv) (hgt : genv_ok gt) (tg : kername) (mt : mutual_inductive_body) (caps : nat -> nat)
   (nopi : tau_nopib tg mt xpredT = true) (sht : iblock_shape mt xpredT) (blk : tau_block_okb tg mt = true)
   (modeled : realized_env_model Σt gt) (dt : declared_minductive Σt tg mt)
@@ -289,7 +290,7 @@ Proof.
   have hlen : #|k2| = ind_npars c by rw /k2 length_map /P length_firstn; lia.
   have hKs : #|Ks| = ind_npars c by rw /Ks length_map.
   assert (fitK : pars_fit gt c (subst_instance_valuation u v) Ks).
-  { exact (tau_key_pars_fit_any Σt wfr heq0 gt hgt tg mt caps nopi sht modeled dt φ [] instt v valid m _ Bs csv
+  { exact (tau_key_pars_fit_any (cumulative := cumulative) Σt wfr heq0 gt hgt tg mt caps nopi sht modeled dt φ [] instt v valid m _ Bs csv
       ctl csl Bsl fit capfree csfit ue hue u cu c k2 count hF2). }
   set (J := #|ind_bodies md| + (mvp_base_in Σ (mvp_bkeys Tf) (C, u, k2) + b)).
   have hnth : nth_error (mvp_bcopy_idx (C, u, k2) c) b = Some J.

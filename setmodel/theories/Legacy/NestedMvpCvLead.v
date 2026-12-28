@@ -78,7 +78,8 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
 Context (Σ : global_env_ext) (wfΣ : wf Σ)
   (hlk : forall k, lk k = lookup_env Σ.1 k)
   (hoki : forall ud u, oki ud u -> forallb (wf_universeb Σ) u -> consistent_instance_ext Σ ud u)
-  {hup : mvp_up_sound (global_constraints Σ.1)}.
+  {hup : mvp_up_sound (global_constraints Σ.1)}
+  {cumulative : use_cumulativity = true}.
 
 Theorem mvp_ctx_check_cv_sound cv (hcv : mvp_cv_sound Σ cv) Γ Δ : mvp_ctx_check_cv cv Γ Δ -> wf_local Σ Γ ->
   forallb (fun d => wf_universes Σ d.(decl_type)) Δ -> wf_local Σ (Γ ,,, Δ).
@@ -91,7 +92,7 @@ Proof.
   have hw' := IH h hw huΔ.
   apply localenv_cons_abs; [exact hw'|].
   split; [exact tt|]. lazymatch type of hT with _ = Some (tSort ?s') => exists s' end.
-  split; [exact (mvp_infer_cv_sound lk oki Σ wfΣ hlk hoki cv hcv T _ _ hT hw' huT)|].
+  split; [exact (mvp_infer_cv_sound (cumulative := cumulative) lk oki Σ wfΣ hlk hoki cv hcv T _ _ hT hw' huT)|].
   constructor. split; [cbn; symmetry; exact (eqb_eq _ _ es)|cbn; exact (eqb_eq _ _ er)].
 Qed.
 End Sound.

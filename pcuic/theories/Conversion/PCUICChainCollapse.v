@@ -242,6 +242,15 @@ Proof.
   intro h. split; [reflexivity|exact h].
 Qed.
 
+Lemma ind_type_variance_movable i mdecl idecl v :
+  ind_type_variance i mdecl idecl = Some v ->
+  (ind_movable i mdecl idecl = true) × (mdecl.(ind_variance) = Some v).
+Proof.
+  intros variance.
+  apply ind_var_movable.
+  exact (ind_type_variance_some _ _ _ _ variance).2.
+Qed.
+
 Lemma whnf_lift_core {Γ W} :
   whnf Σ Γ W -> whnf Σ Γ (lift_core W) × (is_up (lift_core W) = false).
 Proof.
@@ -290,12 +299,13 @@ Qed.
 Lemma var_step_left {Γ A B S i u args mdecl idecl v} :
   whnf Σ Γ A -> whnf Σ Γ B -> conv Γ A B (tSort S) ->
   A = tInd i u args ->
-  declared_inductive Σ i mdecl idecl -> ind_var i mdecl idecl = Some v ->
+  declared_inductive Σ i mdecl idecl -> ind_type_variance i mdecl idecl = Some v ->
   ∑ u' args', (lift_core B = tInd i u' args') ×
     cmp_universe_instance_variance (eq_universe Σ) v u u' ×
     ind_args_chain Σ Γ mdecl idecl u u' args args'.
 Proof.
   intros hA hB hc eA hd hv.
+  pose proof (ind_type_variance_some _ _ _ _ hv).2 as rawVariance.
   pose proof (conv_typing wfΣ Γ _ _ _ hc) as [tA tB].
   pose proof (hInj Γ _ _ S S S hA hB tA tB hc) as ag.
   destruct ag; try discriminate eA.
@@ -306,7 +316,7 @@ Proof.
   - exfalso. subst. eapply deep_whne_not_ind. eassumption.
   - match goal with l : lift_pair _ _ _ _ |- _ => destruct l end; try discriminate eA.
     all: injection eA as e1 e2 e3; subst; merge_decl.
-    all: match goal with h1 : ind_var ?i ?m ?d = Some ?a, h2 : ind_var ?i ?m ?d = Some ?b |- _ =>
+    all: match goal with h1 : ind_type_variance ?i ?m ?d = Some ?a, h2 : ind_type_variance ?i ?m ?d = Some ?b |- _ =>
            assert (a = b) by congruence; subst end.
     all: eexists _, _; split; [reflexivity|split; assumption].
 Qed.
@@ -314,12 +324,13 @@ Qed.
 Lemma var_step_right {Γ A B S i u' args' mdecl idecl v} :
   whnf Σ Γ A -> whnf Σ Γ B -> conv Γ A B (tSort S) -> is_up A = false ->
   B = tInd i u' args' ->
-  declared_inductive Σ i mdecl idecl -> ind_var i mdecl idecl = Some v ->
+  declared_inductive Σ i mdecl idecl -> ind_type_variance i mdecl idecl = Some v ->
   ∑ u args, (A = tInd i u args) ×
     cmp_universe_instance_variance (eq_universe Σ) v u u' ×
     ind_args_chain Σ Γ mdecl idecl u u' args args'.
 Proof.
   intros hA hB hc hup eB hd hv.
+  pose proof (ind_type_variance_some _ _ _ _ hv).2 as rawVariance.
   pose proof (conv_typing wfΣ Γ _ _ _ hc) as [tA tB].
   pose proof (hInj Γ _ _ S S S hA hB tA tB hc) as ag.
   destruct ag; try discriminate eB.
@@ -331,7 +342,7 @@ Proof.
   - match goal with l : lift_pair _ _ _ _ |- _ => destruct l end; try discriminate eB;
       try discriminate hup.
     all: injection eB as e1 e2 e3; subst; merge_decl.
-    all: match goal with h1 : ind_var ?i ?m ?d = Some ?a, h2 : ind_var ?i ?m ?d = Some ?b |- _ =>
+    all: match goal with h1 : ind_type_variance ?i ?m ?d = Some ?a, h2 : ind_type_variance ?i ?m ?d = Some ?b |- _ =>
            assert (a = b) by congruence; subst end.
     all: eexists _, _; split; [reflexivity|split; assumption].
 Qed.
@@ -339,7 +350,7 @@ Qed.
 Lemma var_step {Γ T T' S i u args mdecl idecl v} :
   whnf Σ Γ T -> whnf Σ Γ T' -> conv Γ T T' (tSort S) ->
   lift_core T = tInd i u args ->
-  declared_inductive Σ i mdecl idecl -> ind_var i mdecl idecl = Some v ->
+  declared_inductive Σ i mdecl idecl -> ind_type_variance i mdecl idecl = Some v ->
   ∑ u' args', (lift_core T' = tInd i u' args') ×
     cmp_universe_instance_variance (eq_universe Σ) v u u' ×
     ind_args_chain Σ Γ mdecl idecl u u' args args'.
@@ -362,7 +373,7 @@ Proof.
       destruct A'; cbn in e', upA' |- *; try discriminate; exact e'.
     + match goal with l : lift_pair _ _ _ _ |- _ => destruct l end; try discriminate eA.
       all: injection eA as e1 e2 e3; subst; merge_decl.
-      all: match goal with h1 : ind_var ?i ?m ?d = Some ?a, h2 : ind_var ?i ?m ?d = Some ?b |- _ =>
+      all: match goal with h1 : ind_type_variance ?i ?m ?d = Some ?a, h2 : ind_type_variance ?i ?m ?d = Some ?b |- _ =>
              assert (a = b) by congruence; subst end.
       all: eexists _, _; split; [reflexivity|split; assumption].
 Qed.
@@ -382,7 +393,7 @@ Inductive lagree (Γ : context) : term -> term -> Type :=
    they need not convert at one sort (TO_REVIEW note 128). *)
 | lagree_var T U i u u' args args' mdecl idecl v :
     lift_core T = tInd i u args -> lift_core U = tInd i u' args' ->
-    declared_inductive Σ i mdecl idecl -> ind_var i mdecl idecl = Some v ->
+    declared_inductive Σ i mdecl idecl -> ind_type_variance i mdecl idecl = Some v ->
     cmp_universe_instance_variance (eq_universe Σ) v u u' ->
     ind_args_chain Σ Γ mdecl idecl u u' args args' ->
     lagree Γ T U.
@@ -419,15 +430,15 @@ Lemma chain_substitution_0 {Γ na sA A a B B'} :
   Chain Σ Γ (B {0 := a}) (B' {0 := a}).
 Proof.
   intros ha ch.
-  induction ch as [X|X Y Z [s st] ch IH|X s s' Z h w l ch IH|X s s' Z h w l ch IH].
+  induction ch as [X|X Y Z [s st] ch IH|X s s' Z cumulative h w l ch IH|X s s' Z cumulative h w l ch IH].
   - apply chain_nil.
   - eapply chain_cons; [|exact IH]. exists s.
     exact (substitution_convSpec0 (Γ' := [vass na sA A]) (Δ := []) (s := [a])
       (subslet_ass_tip ha) (typing_wf_local (conv_typing wfΣ _  _ _ _ st).1) st).
   - pose proof (substitution0 h ha) as h'. cbn in h'.
-    cbn in IH. exact (chain_raise h' w l IH).
+    cbn in IH. exact (chain_raise cumulative h' w l IH).
   - pose proof (substitution0 h ha) as h'. cbn in h'.
-    cbn. exact (chain_lower h' w l IH).
+    cbn. exact (chain_lower cumulative h' w l IH).
 Qed.
 
 (** (E1) Agreement moves along one conversion between weak-head normal
@@ -440,7 +451,7 @@ Proof.
   intros hW0 la hT hT' hc.
   assert (hvar : forall i u0 u args0 args mdecl idecl v,
     lift_core W0 = tInd i u0 args0 -> lift_core T = tInd i u args ->
-    declared_inductive Σ i mdecl idecl -> ind_var i mdecl idecl = Some v ->
+    declared_inductive Σ i mdecl idecl -> ind_type_variance i mdecl idecl = Some v ->
     cmp_universe_instance_variance (eq_universe Σ) v u0 u ->
     ind_args_chain Σ Γ mdecl idecl u0 u args0 args -> lagree Γ W0 T').
   { intros i u0 u args0 args mdecl idecl v e0 e hd hv hcmp hch.
@@ -492,7 +503,7 @@ Proof.
       rw eT in cc.
       destruct (whnf_lift_core hW0) as [w0 up0].
       destruct (whnf_lift_core hT) as [wI _]. rw eT in wI.
-      match goal with hd : declared_inductive _ _ _ _, hv : ind_var _ _ _ = Some _ |- _ =>
+      match goal with hd : declared_inductive _ _ _ _, hv : ind_type_variance _ _ _ = Some _ |- _ =>
         destruct (var_step_right w0 wI cc up0 eq_refl hd hv) as (uW & argsW & eW & hcmpW & hchW);
         exact (hvar _ _ _ _ _ _ _ _ eW eT hd hv hcmpW hchW) end.
 Qed.
@@ -503,6 +514,7 @@ Proof. exact (conv_Refl typing Σ Γ  W (tSort s)). Qed.
 (** (M2) The lift of a type with a weak-head normal form has one, and it
     agrees with the same types up to a raise on product codomains. *)
 Lemma lift_whnf {Γ Z s1 s' W} :
+  use_cumulativity = true ->
   Σ ⨾ Γ ⊢ Z : tSort s1 -> wf_sort Σ s' ->
   leq_sort (global_ext_constraints Σ) s1 s' ->
   whnf Σ Γ W -> conv Γ Z W (tSort s1) -> sort_index s1 W ->
@@ -510,16 +522,16 @@ Lemma lift_whnf {Γ Z s1 s' W} :
     (forall W0, lagree Γ W0 W -> lagree Γ W0 V) ×
     (forall W0, lagree Γ W0 V -> lagree Γ W0 W).
 Proof.
-  intros hZ ws' l hw hc idx.
+  intros cumulative hZ ws' l hw hc idx.
   pose proof (conv_typing wfΣ Γ  _ _ _ hc) as [_ hW].
   pose proof (typing_wf_sort wfΣ hZ) as ws1.
   assert (up : conv Γ (tUp s1 s' Z) (tUp s1 s' W) (tSort s')).
-  { exact (conv_Up typing Σ Γ  _ _ _ _ _ _ ws1 ws' ws1 ws'
+  { exact (conv_Up typing Σ Γ  _ _ _ _ _ _ cumulative ws1 ws' ws1 ws'
       ltac:(reflexivity) ltac:(reflexivity) l l hc). }
   destruct (normal_sort_eqb Σ s1 s') eqn:e.
   { exists W. refine (hw, (_, (fun _ la => la, fun _ la => la))).
     refine (conv_trans up _).
-    exact (conv_up_refl typing Σ Γ  _ _ _ hW ws'
+    exact (conv_up_refl typing Σ Γ  _ _ _ cumulative hW ws'
       (proj1 (normal_sort_eqb_spec _ _ _) e)). }
   assert (indcase : forall i u args, W = tInd i u args ->
     ∑ V, whnf Σ Γ V × conv Γ (tUp s1 s' Z) V (tSort s') ×
@@ -542,9 +554,9 @@ Proof.
     { etransitivity; [|exact l]. apply eq_leq_sort. symmetry. exact eq1b. }
     assert (c1 : conv Γ (tUp s1 s' Z) (tUp a s' R) (tSort s')).
     { refine (conv_trans up (conv_trans _ _)).
-      - exact (conv_Up typing Σ Γ  _ _ _ _ _ _ ws1 ws' wb ws'
+      - exact (conv_Up typing Σ Γ  _ _ _ _ _ _ cumulative ws1 ws' wb ws'
           eq1b ltac:(reflexivity) l lbs (conv_refl_sort hW)).
-      - exact (conv_up_up typing Σ Γ  _ _ _ _ hR wb ws' lab lbs). }
+      - exact (conv_up_up typing Σ Γ  _ _ _ _ cumulative hR wb ws' lab lbs). }
     destruct (certified_whnf_up_body Σ Γ a b R hw) as [hwR _].
     pose proof (whnf_up_not_intro Σ Γ a b R hw) as niR.
     assert (pR : is_prod R = false) by (destruct R; cbn in *; tauto).
@@ -552,7 +564,7 @@ Proof.
     destruct (normal_sort_eqb Σ a s') eqn:e2.
     + exists R. refine (hwR, (_, (_, _))).
       * refine (conv_trans c1 _).
-        exact (conv_up_refl typing Σ Γ  _ _ _ hR ws'
+        exact (conv_up_refl typing Σ Γ  _ _ _ cumulative hR ws'
           (proj1 (normal_sort_eqb_spec _ _ _) e2)).
       * intros W0 la. refine (lagree_same_core _ pR _ la); [reflexivity|exact (eq_sym cR)].
       * intros W0 la. refine (lagree_same_core pR _ _ la); [reflexivity|exact cR].
@@ -579,9 +591,9 @@ Proof.
     exists (tProd na sA s' A (tUp sB s' B)).
     refine (dn_whnf_prod _ _ _ _ _ _ _, (_, (_, _))).
     + refine (conv_trans up (conv_trans _ _)).
-      * exact (conv_Up typing Σ Γ  _ _ _ _ _ _ ws1 ws' wp ws'
+      * exact (conv_Up typing Σ Γ  _ _ _ _ _ _ cumulative ws1 ws' wp ws'
           eqp ltac:(reflexivity) l lp (conv_refl_sort hW)).
-      * exact (conv_up_Prod typing Σ Γ  _ _ _ _ _ _ hdA hB ws' lp).
+      * exact (conv_up_Prod typing Σ Γ  _ _ _ _ _ _ cumulative hdA hB ws' lp).
     + intros W0 la. depelim la; [|discriminate|discriminate].
       match goal with
       | hd : Chain _ _ _ _, hcod : forall a, _ -> Chain _ _ _ _ |- _ =>
@@ -589,7 +601,7 @@ Proof.
         intros a ha;
         pose proof (chain_retype hd ha) as haA;
         pose proof (substitution0 hB haA) as hBa; cbn in hBa;
-        refine (chain_trans (hcod a ha) (chain_raise hBa ws' lB _)); constructor
+        refine (chain_trans (hcod a ha) (chain_raise cumulative hBa ws' lB _)); constructor
       end.
     + intros W0 la. depelim la; [|discriminate|discriminate].
       match goal with
@@ -598,7 +610,7 @@ Proof.
         intros a ha;
         pose proof (chain_retype hd ha) as haA;
         pose proof (substitution0 hB haA) as hBa; cbn in hBa;
-        refine (chain_trans (hcod a ha) (chain_lower hBa ws' lB _)); constructor
+        refine (chain_trans (hcod a ha) (chain_lower cumulative hBa ws' lB _)); constructor
       end.
   - (* inductive *)
     exact (indcase _ _ _ eq_refl).
@@ -629,17 +641,17 @@ Theorem chain_collapse {Γ X Z} (ch : Chain Σ Γ X Z) :
   whnf Σ Γ T0 -> conv Γ X T0 (tSort r0) -> lagree Γ W0 T0 ->
   ∑ T r, whnf Σ Γ T × conv Γ Z T (tSort r) × lagree Γ W0 T.
 Proof.
-  induction ch as [X|X Y Z st ch IH|X s s' Z h w l ch IH|X s s' Z h w l ch IH];
+  induction ch as [X|X Y Z st ch IH|X s s' Z cumulative h w l ch IH|X s s' Z cumulative h w l ch IH];
     intros W0 T0 r0 hW0 hT0 hXT la.
   - exists T0, r0. exact (hT0, (hXT, la)).
   - destruct st as [s h].
     exact (IH W0 T0 r0 hW0 hT0 (conv_comp (conv_sym h) hXT) la).
   - destruct (whnf_at_sort h) as [W [[hW hXW] idx]].
     pose proof (lagree_conv hW0 la hT0 hW (conv_comp (conv_sym hXT) hXW)) as laW.
-    destruct (lift_whnf h w l hW hXW idx) as [V [hV [hUV [fwd _]]]].
+    destruct (lift_whnf cumulative h w l hW hXW idx) as [V [hV [hUV [fwd _]]]].
     exact (IH W0 V s' hW0 hV hUV (fwd _ laW)).
   - destruct (whnf_at_sort h) as [W [[hW hXW] idx]].
-    destruct (lift_whnf h w l hW hXW idx) as [V [hV [hUV [_ bwd]]]].
+    destruct (lift_whnf cumulative h w l hW hXW idx) as [V [hV [hUV [_ bwd]]]].
     pose proof (lagree_conv hW0 la hT0 hV (conv_comp (conv_sym hXT) hUV)) as laV.
     exact (IH W0 W s hW0 hW hXW (bwd _ laV)).
 Qed.
@@ -716,7 +728,7 @@ Qed.
 Definition var_nodes (Γ : context) (X Y : term) : Type :=
   ∑ i u u' args args' mdecl idecl v,
     (X = tInd i u args) × (Y = tInd i u' args') ×
-    declared_inductive Σ i mdecl idecl × (ind_var i mdecl idecl = Some v) ×
+    declared_inductive Σ i mdecl idecl × (ind_type_variance i mdecl idecl = Some v) ×
     cmp_universe_instance_variance (eq_universe Σ) v u u' ×
     ind_args_chain Σ Γ mdecl idecl u u' args args'.
 
@@ -731,7 +743,7 @@ Proof.
   destruct (declared_inductive_inj
     (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd)
     (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) hd0)) as [-> ->].
-  destruct (ind_var_movable _ _ _ _ hv) as [hm _].
+  destruct (ind_type_variance_movable _ _ _ _ hv) as [hm _].
   rw (ind_movable_no_projs _ _ _ hm) in hn.
   destruct (proj_arg p); discriminate hn.
 Qed.
@@ -811,17 +823,17 @@ Lemma chain_sort_relevance {Γ A B s s'} :
   Chain Σ Γ A B -> Σ ⨾ Γ ⊢ A : tSort s -> Σ ⨾ Γ ⊢ B : tSort s' ->
   relevance_of_sort s = relevance_of_sort s'.
 Proof.
-  intro ch. induction ch as [A|A X B [r st] ch IH|A s0 s1 B h w l ch IH
-    |A s0 s1 B h w l ch IH] in s, s' |- *; intros hA hB.
+  intro ch. induction ch as [A|A X B [r st] ch IH|A s0 s1 B cumulative h w l ch IH
+    |A s0 s1 B cumulative h w l ch IH] in s, s' |- *; intros hA hB.
   - exact (compare_sort_relevance (sort_of_type_compare hA hB)  ).
   - destruct (conv_typing wfΣ Γ  _ _ _ st) as [hAr hXr].
     rw (compare_sort_relevance (sort_of_type_compare hA hAr) ).
     exact (IH _ _ hXr hB).
-  - pose proof (type_Up _ _ _ _ _ h w l) as hU.
+  - pose proof (type_Up _ _ _ _ _ cumulative h w l) as hU.
     rw (compare_sort_relevance (sort_of_type_compare hA h) ).
     rw (leq_relevance_eq l).
     exact (IH _ _ hU hB).
-  - pose proof (type_Up _ _ _ _ _ h w l) as hU.
+  - pose proof (type_Up _ _ _ _ _ cumulative h w l) as hU.
     rw (compare_sort_relevance (sort_of_type_compare hA hU) ).
     rw -(leq_relevance_eq l).
     exact (IH _ _ h hB).
@@ -837,8 +849,8 @@ Lemma chain_sprop_conv {Γ A B} :
   Chain Σ Γ A B -> Σ ⨾ Γ ⊢ A : tSort sSProp ->
   conv Γ A B (tSort sSProp) × Σ ⨾ Γ ⊢ B : tSort sSProp.
 Proof.
-  intro ch. induction ch as [A|A X B [r st] ch IH|A s0 s1 B h w l ch IH
-    |A s0 s1 B h w l ch IH]; intros hA.
+  intro ch. induction ch as [A|A X B [r st] ch IH|A s0 s1 B cumulative h w l ch IH
+    |A s0 s1 B cumulative h w l ch IH]; intros hA.
   - split; [now apply conv_Refl|exact hA].
   - pose proof (conversion_retype wfΣ st hA) as c.
     pose proof ((conv_typing wfΣ Γ  _ _ _ c).2) as hX.
@@ -848,19 +860,39 @@ Proof.
   - pose proof (relevance_irrelevant_sprop s0 (eq_sym
       (compare_sort_relevance (sort_of_type_compare hA h) ))) as ->.
     pose proof (relevance_irrelevant_sprop s1 (eq_sym (leq_relevance_eq l))) as ->.
-    pose proof (type_Up _ _ _ _ _ h w l) as hU.
+    pose proof (type_Up _ _ _ _ _ cumulative h w l) as hU.
     destruct (IH hU) as [c' hB]. split; [|exact hB].
     assert (c : conv Γ A (tUp sSProp sSProp A) (tSort sSProp)).
-    { apply conv_Sym. apply conv_up_refl; [exact h|exact w|reflexivity]. }
+    { apply conv_Sym. apply conv_up_refl; [exact cumulative|exact h|exact w|reflexivity]. }
     eapply conv_Trans; [exact (typing_closed_context hA)|exact c|exact c'].
-  - pose proof (type_Up _ _ _ _ _ h w l) as hU.
+  - pose proof (type_Up _ _ _ _ _ cumulative h w l) as hU.
     pose proof (relevance_irrelevant_sprop s1 (eq_sym
       (compare_sort_relevance (sort_of_type_compare hA hU) ))) as ->.
     pose proof (relevance_irrelevant_sprop s0 (leq_relevance_eq l)) as ->.
     destruct (IH h) as [c' hB]. split; [|exact hB].
     assert (c : conv Γ (tUp sSProp sSProp A) A (tSort sSProp)).
-    { apply conv_up_refl; [exact h|exact w|reflexivity]. }
+    { apply conv_up_refl; [exact cumulative|exact h|exact w|reflexivity]. }
     eapply conv_Trans; [exact (typing_closed_context hA)|exact c|exact c'].
+Qed.
+
+
+(** In the absence of universe lifting, a chain between types is a single
+    conversion at the sort of its first type. *)
+Lemma chain_noncumulative_conv {Γ A B s} :
+  use_cumulativity = false ->
+  Chain Σ Γ A B -> Σ ⨾ Γ ⊢ A : tSort s ->
+  conv Γ A B (tSort s) × Σ ⨾ Γ ⊢ B : tSort s.
+Proof.
+  intros disabled ch.
+  induction ch as [A|A X B [r step] tail IH|A s0 s1 B enabled h w l tail IH
+    |A s0 s1 B enabled h w l tail IH]; intros hA.
+  - split; [now apply conv_Refl|exact hA].
+  - pose proof (conversion_retype wfΣ step hA) as c.
+    pose proof ((conv_typing wfΣ Γ _ _ _ c).2) as hX.
+    destruct (IH hX) as [c' hB]. split; [|exact hB].
+    eapply conv_Trans; [exact (typing_closed_context hA)|exact c|exact c'].
+  - congruence.
+  - congruence.
 Qed.
 
 (** Two types convertible at some sort have comparable sorts: both are typed

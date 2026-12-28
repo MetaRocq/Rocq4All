@@ -3,6 +3,7 @@
 (** Check a Template inductive declaration with a supplied positivity check. *)
 
 From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config.
 From MetaRocq.Common Require Import BasicAst Universes UniversesDec.
 From MetaRocq.Template Require Ast.
 From MetaRocq.SafeChecker Require Import TemplateDirectInductive TemplateStaged
@@ -15,7 +16,7 @@ From Partial Require Import Util Partial.
     metadata in the environment containing the block’s arities. *)
 Definition check_inductive_body ds prefix_constraints levels constraints
     valid_sort guard kn signature i body raw :=
-  direct_bind (staged_block_constructors ds levels constraints
+  direct_bind (staged_block_constructors_with_cumulativity prefix_constraints.(positivity_use_cumulativity) ds levels constraints
       prefix_constraints.(positivity_retroknowledge) valid_sort guard kn
       #|signature.(signature_bodies)| i
       (Instance.of_level_instance (abstract_instance signature.(signature_universes)))
@@ -42,7 +43,7 @@ Fixpoint check_inductive_bodies ds prefix_constraints levels constraints
 (** Share the prepared universe model across all bodies. *)
 Definition check_prepared_inductive_body ds prefix_constraints levels prepared
     valid_sort guard kn signature i body raw :=
-  direct_bind (staged_prepared_block_constructors ds levels prepared
+  direct_bind (staged_prepared_block_constructors_with_cumulativity prefix_constraints.(positivity_use_cumulativity) ds levels prepared
       prefix_constraints.(positivity_retroknowledge) valid_sort guard kn
       #|signature.(signature_bodies)| i
       (Instance.of_level_instance (abstract_instance signature.(signature_universes)))
@@ -82,7 +83,7 @@ Qed.
 
 (** Check the arities, then the constructors in the extended environment.
     Run positivity on the completed block once the formation checks pass. *)
-Definition check_inductive_with_arities check_arities (sprop : bool)
+Definition check_inductive_with_arities_and_flags check_arities (flags : checker_flags)
     (guard : direct_staged_guard) (positivity : template_positivity_check)
     (env : Ast.Env.global_env_ext) kn (raw : Ast.Env.mutual_inductive_body) :
     partial (option Ast.Env.mutual_inductive_body) :=
@@ -91,28 +92,34 @@ Definition check_inductive_with_arities check_arities (sprop : bool)
   let udecl := raw.(Ast.Env.ind_universes) in
   let levels := direct_ext_levels univs udecl in
   let constraints := direct_ext_constraints univs udecl in
-  let valid_sort := direct_sortb sprop levels in
+  let valid_sort := direct_sortb (@use_sprop flags) levels in
   let prepared := prepare_universes constraints in
   let prefix := stage_completed declarations in
   let guarded := guard univs udecl env.1.(Ast.Env.retroknowledge) in
+  let positivity_env :=
+    {| positivity_use_cumulativity := @use_cumulativity flags;
+       positivity_global_constraints := univs.2;
+       positivity_retroknowledge := env.1.(Ast.Env.retroknowledge) |} in
   direct_bind (check_arities declarations univs prepared env.1.(Ast.Env.retroknowledge)
     valid_sort (guarded prefix) kn raw)
     (fun signature =>
       let pending := stage_arities declarations kn signature in
-      direct_bind (check_prepared_inductive_bodies pending
-        {| positivity_global_constraints := univs.2;
-            positivity_retroknowledge := env.1.(Ast.Env.retroknowledge) |}
+      direct_bind (check_prepared_inductive_bodies pending positivity_env
         levels prepared valid_sort (guarded pending)
         kn signature 0 signature.(signature_bodies) raw.(Ast.Env.ind_bodies))
         (fun bodies =>
           let completed := direct_finished_block signature bodies in
           if template_inductive_formation_okb kn completed then
-            p_bind (positivity declarations
-              {| positivity_global_constraints := univs.2;
-                  positivity_retroknowledge := env.1.(Ast.Env.retroknowledge) |}
-              kn completed)
+            p_bind (positivity declarations positivity_env kn completed)
               (fun positive => p_ret (if positive then Some completed else None))
           else p_ret None)).
+
+Definition check_inductive_with_arities check_arities sprop :=
+  check_inductive_with_arities_and_flags check_arities (cumulative_checker_flags sprop).
+
+Definition check_inductive_with_flags (flags : checker_flags) :=
+  check_inductive_with_arities_and_flags
+    (direct_prepared_arities_worker_with_cumulativity (@use_cumulativity flags)) flags.
 
 (** Check the block with the standard prepared arity checker. *)
 Definition check_inductive := check_inductive_with_arities direct_prepared_arities_worker.

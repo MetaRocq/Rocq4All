@@ -18,9 +18,11 @@ Inductive Chain {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (
     [type_Lower]. Both steps carry the side conditions of [type_Up], so that
     a chain can be reversed. *)
 | chain_raise X s s' Z :
+    use_cumulativity = true ->
     typing Σ Γ X (tSort s) -> wf_sort Σ s' -> leq_sort (global_ext_constraints Σ) s s' ->
     Chain Σ Γ (tUp s s' X) Z -> Chain Σ Γ X Z
 | chain_lower X s s' Z :
+    use_cumulativity = true ->
     typing Σ Γ X (tSort s) -> wf_sort Σ s' -> leq_sort (global_ext_constraints Σ) s s' ->
     Chain Σ Γ X Z -> Chain Σ Γ (tUp s s' X) Z.
 Derive Signature for Chain.
@@ -31,12 +33,12 @@ Arguments chain_lower {cf gc Σ Γ} [X s s' Z].
 Lemma chain_trans {cf : checker_flags} {gc : GuardChecker} {Σ Γ X Y Z} :
   Chain Σ Γ X Y -> Chain Σ Γ Y Z -> Chain Σ Γ X Z.
 Proof.
-  intros ch. induction ch as [X|X Y W st ch IH|X s s' W h w l ch IH|X s s' W h w l ch IH];
+  intros ch. induction ch as [X|X Y W st ch IH|X s s' W cumulative h w l ch IH|X s s' W cumulative h w l ch IH];
     intro tail.
   - exact tail.
   - exact (chain_cons st (IH tail)).
-  - exact (chain_raise h w l (IH tail)).
-  - exact (chain_lower h w l (IH tail)).
+  - exact (chain_raise cumulative h w l (IH tail)).
+  - exact (chain_lower cumulative h w l (IH tail)).
 Defined.
 
 Lemma chain_snoc {cf : checker_flags} {gc : GuardChecker} {Σ Γ X Y Z} :
@@ -54,11 +56,11 @@ Qed.
 Lemma chain_sym {cf : checker_flags} {gc : GuardChecker} {Σ Γ X Y} :
   Chain Σ Γ X Y -> Chain Σ Γ Y X.
 Proof.
-  induction 1 as [X|X Y Z st ch IH|X s s' Z h w l ch IH|X s s' Z h w l ch IH].
+  induction 1 as [X|X Y Z st ch IH|X s s' Z cumulative h w l ch IH|X s s' Z cumulative h w l ch IH].
   - apply chain_nil.
   - exact (chain_snoc IH (cstep_sym st)).
-  - exact (chain_trans IH (chain_lower h w l (chain_nil _ _ _))).
-  - exact (chain_trans IH (chain_raise h w l (chain_nil _ _ _))).
+  - exact (chain_trans IH (chain_lower cumulative h w l (chain_nil _ _ _))).
+  - exact (chain_trans IH (chain_raise cumulative h w l (chain_nil _ _ _))).
 Qed.
 
 Fixpoint chain_target_sortings {cf : checker_flags} {gc : GuardChecker} {Σ Γ X Y}
@@ -67,8 +69,8 @@ Fixpoint chain_target_sortings {cf : checker_flags} {gc : GuardChecker} {Σ Γ X
   | @chain_nil _ _ _ _ _ => unit
   | @chain_cons _ _ _ _ _ B _ st tail =>
       ((Σ ;;; Γ |- B : tSort st.π1) * chain_target_sortings tail)%type
-  | @chain_raise _ _ _ _ _ _ _ _ _ _ _ tail => chain_target_sortings tail
-  | @chain_lower _ _ _ _ _ _ _ _ _ _ _ tail => chain_target_sortings tail
+  | @chain_raise _ _ _ _ _ _ _ _ _ _ _ _ tail => chain_target_sortings tail
+  | @chain_lower _ _ _ _ _ _ _ _ _ _ _ _ tail => chain_target_sortings tail
   end.
 
 Lemma type_chain_with_sortings {cf : checker_flags} {gc : GuardChecker} {Σ Γ X Y}
@@ -76,7 +78,7 @@ Lemma type_chain_with_sortings {cf : checker_flags} {gc : GuardChecker} {Σ Γ X
   chain_target_sortings ch ->
   forall t, Σ ⨾ Γ ⊢ t : X -> Σ ⨾ Γ ⊢ t : Y.
 Proof.
-  induction ch as [X|X Y Z [s st] ch IH|X s s' Z h w l ch IH|X s s' Z h w l ch IH]; cbn.
+  induction ch as [X|X Y Z [s st] ch IH|X s s' Z cumulative h w l ch IH|X s s' Z cumulative h w l ch IH]; cbn.
   - intros _ t ht. exact ht.
   - intros [hY hch] t ht. apply (IH hch t).
     eapply type_Conv; eassumption.
@@ -90,7 +92,7 @@ Lemma conv_chain_with_sortings {cf : checker_flags} {gc : GuardChecker} {Σ Γ X
   forall  t u, Σ ⨾ Γ ⊢ t ≡ u : X ->
     Σ ⨾ Γ ⊢ t ≡ u : Y.
 Proof.
-  induction ch as [X|X Y Z [s st] ch IH|X s s' Z h w l ch IH|X s s' Z h w l ch IH]; cbn.
+  induction ch as [X|X Y Z [s st] ch IH|X s s' Z cumulative h w l ch IH|X s s' Z cumulative h w l ch IH]; cbn.
   - intros _  t u htu. exact htu.
   - intros [hY hch]  t u htu. apply (IH hch  t u).
     eapply conv_Conv; eassumption.

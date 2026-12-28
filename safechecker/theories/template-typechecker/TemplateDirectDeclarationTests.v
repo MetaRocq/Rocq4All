@@ -108,6 +108,9 @@ Ltac declaration_graph :=
   | |- direct_bind _ _ ↦ _ =>
       unfold direct_bind; eapply hasdef_bind; [declaration_graph|cbv beta iota; declaration_reduce_ifs; declaration_graph]
   | |- p_bind _ _ ↦ _ => eapply hasdef_bind; [declaration_graph|cbv beta iota; declaration_reduce_ifs; declaration_graph]
+  | |- infer_template_backend_types_conversion _ _ _ _ _ ↦ _ =>
+      unfold infer_template_backend_types_conversion, template_types_conv;
+      declaration_reduce_ifs; declaration_graph
   | |- infer_template_backend_conversion _ _ _ _ _ ↦ _ =>
       unfold infer_template_backend_conversion;
       cbn [template_backend_prefer_split template_backend_completed template_backend_driver
@@ -127,8 +130,10 @@ Ltac declaration_graph :=
   | |- infer_template_conversion_split _ _ _ _ _ ↦ _ =>
       unfold infer_template_conversion_split, infer_template_conversion_with; declaration_graph
   | |- direct_backend_cumul _ _ _ _ _ ↦ _ =>
-      unfold direct_backend_cumul, template_cumul_policy_with;
+      unfold direct_backend_cumul, template_cumul_policy_with, template_cumul_conversion_only;
+      declaration_reduce_ifs;
       first [apply hasdef_ret
+      | lazymatch goal with |- p_bind _ _ ↦ _ => declaration_graph end
       | refine (proj1 (PartialFixpoint.computational_pfix_graph_iff _ _ _) _);
         unfold graph; apply orec_returns_graph; declaration_graph]
   | |- direct_cumul_run _ _ (split_local _) ↦ _ => cbn [direct_cumul_run]; declaration_graph
@@ -224,7 +229,9 @@ Example environment_rejects_duplicate_before_checking_declaration retro guard wo
   direct_global_declaration false guard worker declaration_test_univs retro
     [(declaration_test_kn "A", Ast.Env.ConstantDecl (declaration_test_constant declaration_test_type None))]
     (declaration_test_kn "A") bad ↦ None.
-Proof. unfold direct_global_declaration. try rw direct_declaration_universes_prepare. cbn [direct_freshb forallb].
+Proof.
+  unfold direct_global_declaration, direct_global_declaration_with_flags.
+  cbn [direct_freshb forallb].
   replace (eqb (declaration_test_kn "A") (declaration_test_kn "A")) with true by reflexivity.
   apply hasdef_ret.
 Qed.
@@ -253,6 +260,8 @@ Definition eta_test_prefix : Ast.Env.global_declarations :=
 
 Ltac environment_test_exec :=
   cbv beta iota zeta delta [direct_global_declarations direct_global_declaration
+    direct_global_declarations_with_flags direct_global_declaration_with_flags cumulative_checker_flags
+    direct_global_environment_with_flags
     eta_test_prefix eta_test_nat eta_test_h eta_test_zero eta_test_d_type
     direct_constant_declaration direct_constant_view direct_constant_view_shared direct_cast_view_shared
     direct_cast_view_delta view_pick view_list_delta view_branches_delta view_defs_delta direct_declaration
@@ -288,7 +297,7 @@ Example environment_rejects_inconsistent_universes retro guard worker :
   direct_global_environment false guard worker
     (direct_prefix declaration_test_inconsistent retro []) ↦ None.
 Proof.
-  unfold direct_global_environment, direct_prefix.
+  unfold direct_global_environment, direct_global_environment_with_flags, direct_prefix.
   cbn [Ast.Env.universes Ast.Env.declarations Ast.Env.retroknowledge]. declaration_graph.
 Qed.
 
@@ -296,9 +305,8 @@ Example environment_accepts_empty retro guard worker :
   direct_global_environment false guard worker
     (direct_prefix declaration_test_univs retro []) ↦ Some (direct_prefix declaration_test_univs retro []).
 Proof.
-  unfold direct_global_environment, direct_prefix.
-  cbn [Ast.Env.universes Ast.Env.declarations Ast.Env.retroknowledge].
-  cbv beta iota zeta delta [direct_global_declarations]. declaration_graph.
+  unfold direct_global_environment, direct_global_environment_with_flags.
+  eapply direct_bind_some; apply hasdef_ret.
 Qed.
 
 Example environment_checks_cast_before_adapting_constant :
@@ -444,3 +452,81 @@ Example environment_rejects_inner_arity_lowering :
      (declaration_test_kn "zero", Ast.Env.ConstantDecl (declaration_test_constant eta_test_nat None));
      (declaration_test_kn "nat", Ast.Env.ConstantDecl (declaration_test_constant declaration_test_type None))] ↦ None.
 Proof. lift_test_exec. Qed.
+
+(** Exercise the same declarations in Prop and SProp mode. *)
+Definition mode_test_environment flags raw :=
+  direct_global_declaration_with_flags flags declaration_test_guard direct_reject_inductive
+    declaration_test_univs MetaRocq.Common.Environment.Retroknowledge.empty []
+    (declaration_test_kn "universe_mode") (Ast.Env.ConstantDecl raw).
+
+Definition mode_test_type1 := Ast.tSort (Sort.super Sort.type0).
+Definition mode_test_type2 := Ast.tSort (Sort.super (Sort.super Sort.type0)).
+
+Definition mode_test_cast target :=
+  declaration_test_constant (Ast.tCast declaration_test_type Cast target) None.
+
+Definition mode_test_application target :=
+  declaration_test_constant target (Some
+    (Ast.tApp (Ast.tLambda declaration_test_name target (Ast.tRel 0)) [declaration_test_type])).
+
+Ltac universe_mode_test :=
+  cbv beta iota zeta delta [mode_test_environment mode_test_cast mode_test_application
+    mode_test_type1 mode_test_type2]; environment_test_exec.
+
+Example strict_mode_accepts_conversion_cast sprop :
+  mode_test_environment {| use_sprop := sprop; use_cumulativity := false |}
+    (mode_test_cast mode_test_type1) ↦
+  Some (Ast.Env.ConstantDecl (declaration_test_constant declaration_test_type None)).
+Proof. destruct sprop; universe_mode_test. Qed.
+
+Example strict_mode_rejects_cumulative_cast sprop :
+  mode_test_environment {| use_sprop := sprop; use_cumulativity := false |}
+    (mode_test_cast mode_test_type2) ↦ None.
+Proof. destruct sprop; universe_mode_test. Qed.
+
+Example cumulative_mode_accepts_cumulative_cast sprop :
+  mode_test_environment (cumulative_checker_flags sprop) (mode_test_cast mode_test_type2) ↦
+  Some (Ast.Env.ConstantDecl (declaration_test_constant declaration_test_type None)).
+Proof. destruct sprop; universe_mode_test. Qed.
+
+Example strict_mode_accepts_application sprop :
+  mode_test_environment {| use_sprop := sprop; use_cumulativity := false |}
+    (mode_test_application mode_test_type1) ↦
+  Some (Ast.Env.ConstantDecl (mode_test_application mode_test_type1)).
+Proof. destruct sprop; universe_mode_test. Qed.
+
+Example strict_mode_rejects_cumulative_application sprop :
+  mode_test_environment {| use_sprop := sprop; use_cumulativity := false |}
+    (mode_test_application mode_test_type2) ↦ None.
+Proof. destruct sprop; universe_mode_test. Qed.
+
+Example cumulative_mode_accepts_cumulative_application sprop :
+  mode_test_environment (cumulative_checker_flags sprop) (mode_test_application mode_test_type2) ↦
+  Some (Ast.Env.ConstantDecl (mode_test_application mode_test_type2)).
+Proof. destruct sprop; universe_mode_test. Qed.
+
+Definition mode_test_beta :=
+  declaration_test_constant
+    (Ast.tApp (Ast.tLambda declaration_test_name mode_test_type2 (Ast.tRel 0)) [mode_test_type1])
+    (Some declaration_test_type).
+
+Example strict_mode_accepts_beta_conversion sprop :
+  mode_test_environment {| use_sprop := sprop; use_cumulativity := false |} mode_test_beta ↦
+  Some (Ast.Env.ConstantDecl mode_test_beta).
+Proof. destruct sprop; unfold mode_test_beta; universe_mode_test. Qed.
+
+Definition mode_test_prefix :=
+  direct_prefix declaration_test_univs MetaRocq.Common.Environment.Retroknowledge.empty
+    [(declaration_test_kn "universe_mode",
+      Ast.Env.ConstantDecl (mode_test_application mode_test_type1))].
+
+Example strict_mode_accepts_environment sprop :
+  direct_global_environment_with_flags {| use_sprop := sprop; use_cumulativity := false |}
+    declaration_test_guard direct_reject_inductive mode_test_prefix ↦ Some mode_test_prefix.
+Proof.
+  destruct sprop;
+    cbv beta iota zeta delta [mode_test_prefix mode_test_application mode_test_type1
+      direct_prefix direct_global_environment_with_flags];
+    cbn [Ast.Env.universes Ast.Env.retroknowledge Ast.Env.declarations];
+    environment_test_exec.
+Qed.

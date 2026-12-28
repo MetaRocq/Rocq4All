@@ -188,7 +188,8 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
 Context (Σ : global_env_ext) (wfΣ : wf Σ)
   (hlk : forall k, lk k = lookup_env Σ.1 k)
   (hoki : forall ud u, oki ud u -> forallb (wf_universeb Σ) u -> consistent_instance_ext Σ ud u)
-  {hup : mvp_up_sound (global_constraints Σ.1)}.
+  {hup : mvp_up_sound (global_constraints Σ.1)}
+  {cumulative : use_cumulativity = true}.
 
 Lemma mvp_inst_loopz_sound cv (hcv : mvp_cv_sound Σ cv) Γ (hw : wf_local Σ Γ) args :
   All (fun t => forall Γ T, mvp_infer_cvz cv Γ t = Some T -> wf_local Σ Γ -> wf_universes Σ t -> Σ ;;; Γ |- t : T) args ->
@@ -341,7 +342,7 @@ Proof.
     destruct (mvp_infer_cvz cv Γ t) as [TA|] eqn:hA; [|discriminate].
     destruct (TA == tSort s) eqn:e1; [|discriminate]. apply eqb_eq in e1. subst TA.
     destruct (mvp_upb s s') eqn:e2; [|discriminate]. cbn in hi. injection hi as <-.
-    apply type_Up; [exact (IHt _ _ hA hw huA)|now apply/wf_sort_reflect|].
+    apply type_Up; [exact cumulative|exact (IHt _ _ hA hw huA)|now apply/wf_sort_reflect|].
     exact (mvp_up_sound_ext Σ hup _ _ e2).
   - (* run 23: the arity lift, by [type_UpA] *)
     cbn in hu. move/andP: hu => [/andP [huT hs'] huf].
@@ -355,7 +356,7 @@ Proof.
     destruct (mvp_upb sc s') eqn:e2; [|discriminate]. cbn in hi. injection hi as <-.
     have hws : wf_sort Σ s' by apply/wf_sort_reflect.
     pose proof (IHt1 _ _ hT hw huT) as hTT.
-    refine (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (IHt2 _ _ hf hw huf) hTT hc er hws (mvp_up_sound_ext Σ hup _ _ e2) _).
+    refine (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ cumulative (IHt2 _ _ hf hw huf) hTT hc er hws (mvp_up_sound_ext Σ hup _ _ e2) _).
     refine (mvp_arity_up_typed Σ s' _ _ _ hTT _ hws). cbn. by rw hc.
 Qed.
 

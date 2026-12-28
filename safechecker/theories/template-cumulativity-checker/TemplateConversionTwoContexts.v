@@ -188,7 +188,7 @@ Definition neutral_step declarations universes Γ Δ t u : action bool :=
  | T.tConst kn inst,T.tConst kn' inst' =>
    pure (if eqb kn kn' then universes.(template_instance_compare) inst inst' else Some false)
  | T.tInd ind inst,T.tInd ind' inst' =>
-   pure (if eqb ind ind' then template_masked_compare universes ind inst inst' else Some false)
+   pure (if eqb ind ind' then template_inductive_compare universes ind inst inst' else Some false)
  | T.tConstruct ind k inst,T.tConstruct ind' k' inst' =>
    pure (if eqb ind ind' && Nat.eqb k k' then template_masked_compare universes ind inst inst' else Some false)
  | T.tProj p c,T.tProj p' c' =>
@@ -417,6 +417,19 @@ Definition infer_template_conversion_with
 
 Definition infer_template_conversion_split declarations universes Γ t u : partial (option bool) :=
  infer_template_conversion_with (template_split_run declarations universes) Γ t u.
+
+(** For two terms that are already known to be types, strict checking
+    can compare them directly in the two-context type reader. In cumulative
+    mode the inferred sorts can be joined before comparison. *)
+Definition infer_template_types_conversion_with
+ (universes : template_universe_comparison)
+ (run : forall q, partial (template_split_response q)) Γ X Y : partial (option bool) :=
+ if universes.(template_use_cumulativity)
+ then infer_template_conversion_with run Γ X Y
+ else template_types_conv run Γ X Y.
+
+Definition infer_template_types_conversion_split declarations universes Γ X Y : partial (option bool) :=
+ infer_template_types_conversion_with universes (template_split_run declarations universes) Γ X Y.
 
 (** The comparison rules are shared by completed and staged environments.
     Only the bare inductive reader may consult a pending signature. *)

@@ -19,7 +19,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity PCUICNormal
   PCUICNormalComparisonInduction.
 From MetaRocq.PCUIC.Conversion Require PCUICErasureNormalDeterminism.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionPartial TemplateConversionTwoContexts TemplateConversionFoundations TemplateConversionCumul.
+From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionPartial TemplateConversionTwoContexts TemplateConversionFoundations TemplateConversionCumul TemplateConversionLazyDeltaCorrectness.
 From MetaRocq.Utils Require Import PartialFixpoint.
 From MetaRocq.SafeChecker Require Import PCUICSafeConversionElChains.
 From Partial Require Import Util Partial PFix.
@@ -28,7 +28,7 @@ Set Default Goal Selector "!".
 Local Open Scope type_scope.
 Module T := Ast.
 Module E := Ast.Env.
-Import TemplateConversionTranslation.
+Import TemplateConversionTranslation TemplateLazyDeltaCorrectness.
 
 Lemma template_mkApps_head {f l t} :
   T.mkApps f l = t -> (match t with T.tSort _ | T.tProd _ _ _ => True | _ => False end) ->
@@ -177,7 +177,7 @@ Lemma cumul_plan_prod_cases na D plan :
   (plan = cumul_conv) + (cumul_prod_plan na D plan = cumul_prod na D plan).
 Proof. destruct plan; [now left|now right|now right]. Qed.
 
-Lemma cumul_step_sound : funind (template_cumul_step (template_universes Σ) run)
+Lemma cumul_step_sound (cumulative : use_cumulativity = true) : funind (template_cumul_step (template_universes Σ) run)
   (fun _ => True) cumul_post.
 Proof.
   intros [Γt Bt At] _. unfold template_cumul_step.
@@ -203,7 +203,7 @@ Proof.
       exact (chain_trans chB (chain_trans
         (chain_sort_step hHB wa (template_sort_compare_sound _ _ _ cmp)) (chain_sym chA))).
     + split; [discriminate|].
-      constructor. exact (PCUICArityRaise.raise_sort _ _ _ _ b a chB (chain_sym chA) wa
+      constructor. exact (PCUICArityRaise.raise_sort _ _ _ _ b a cumulative chB (chain_sym chA) wa
         (template_sort_leq_sound _ _ _ leq)).
   - cbn [template_cumul_heads].
     destruct (eqb (binder_relevance na) (binder_relevance na')) eqn:rel; cbn [orec_ind_step];
@@ -247,29 +247,19 @@ Proof.
     now apply (proj2 (hasdef_equiv _ _ hc)).
 Qed.
 
-Theorem template_cumul_sound {Γ B A sB sA plan} :
-  Σ ⨾ Γ ⊢ B : tSort sB -> Σ ⨾ Γ ⊢ A : tSort sA ->
-  template_cumul_with (template_universes Σ) run (trans_local Γ) (trans B) (trans A)
-    ↦ Some (Some plan) ->
-  cumul_sound Γ B A plan.
-Proof.
-  intros hB hA ev. unfold template_cumul_with in ev.
-  apply (proj2 (computational_pfix_graph_iff (B := template_cumul_response) _ _ _)) in ev.
-  exact (funind_graph _ _ _ _ _ cumul_step_sound Logic.I ev _ _ _ _ _ _ eq_refl hB hA eq_refl).
-Qed.
-Lemma cumul_policy_step_sound probe :
+Lemma cumul_policy_step_sound (cumulative : use_cumulativity = true) probe :
   funind (template_cumul_policy_step (template_universes Σ) run probe)
     (fun _ => True) cumul_post.
 Proof.
- intros [Γt Bt At] _. destruct probe; [|exact (cumul_step_sound _ I)].
+ intros [Γt Bt At] _. destruct probe; [|exact (cumul_step_sound cumulative _ I)].
  cbn [template_cumul_policy_step orec_bind o_lift orec_ind_step]. intros hc.
  destruct (value _ hc) as [[]|] eqn:EC; cbn [orec_ind_step].
  - intros Γ B A sB sA plan e hB hA hr.
    injection e as -> -> ->; injection hr as <-.
    apply cumul_conv_leaf. apply (conv _ _ _ _ _ hB hA).
    now apply (proj2 (hasdef_equiv _ _ hc)).
- - exact (cumul_step_sound _ I).
- - exact (cumul_step_sound _ I).
+ - exact (cumul_step_sound cumulative _ I).
+ - exact (cumul_step_sound cumulative _ I).
 Qed.
 
 Theorem template_cumul_policy_sound probe {Γ B A sB sA plan} :
@@ -279,7 +269,23 @@ Theorem template_cumul_policy_sound probe {Γ B A sB sA plan} :
   cumul_sound Γ B A plan.
 Proof.
  intros hB hA ev. unfold template_cumul_policy_with in ev.
- apply (proj2 (computational_pfix_graph_iff (B := template_cumul_response) _ _ _)) in ev.
- exact (funind_graph _ _ _ _ _ (cumul_policy_step_sound probe) I ev _ _ _ _ _ _ eq_refl hB hA eq_refl).
+ change (template_use_cumulativity (template_universes Σ)) with (@use_cumulativity cf) in ev.
+ destruct use_cumulativity eqn:cumulative.
+ - apply (proj2 (computational_pfix_graph_iff (B := template_cumul_response) _ _ _)) in ev.
+   exact (funind_graph _ _ _ _ _ (cumul_policy_step_sound cumulative probe)
+     I ev _ _ _ _ _ _ eq_refl hB hA eq_refl).
+ - unfold template_cumul_conversion_only in ev.
+   apply hasdef_bind_inv in ev as [answer [compared returned]].
+   apply hasdef_ret_inv in returned.
+   destruct answer as [[|]|]; try discriminate returned.
+   injection returned as <-.
+   exact (cumul_conv_leaf (conv _ _ _ _ _ hB hA compared)).
 Qed.
+
+Theorem template_cumul_sound {Γ B A sB sA plan} :
+  Σ ⨾ Γ ⊢ B : tSort sB -> Σ ⨾ Γ ⊢ A : tSort sA ->
+  template_cumul_with (template_universes Σ) run (trans_local Γ) (trans B) (trans A)
+    ↦ Some (Some plan) ->
+  cumul_sound Γ B A plan.
+Proof. exact (template_cumul_policy_sound false). Qed.
 End CumulSound.

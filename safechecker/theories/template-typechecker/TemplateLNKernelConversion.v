@@ -70,6 +70,7 @@ From MetaRocq.SafeChecker Require PCUICRaiseLift TemplateConversionSimulations.
 From MetaRocq.PCUIC.Conversion Require PCUICProjectionRetyping.
 
 From MetaRocq.SafeChecker Require Import TemplateLNKernelShortcuts.
+Import PCUICNormalSyntax.
 Import TemplateLNKernelShortcuts.
 
 Module TemplateLNKernelConversion.
@@ -204,7 +205,7 @@ Local Definition compare_neutral_step declarations universes locals (lhs rhs : K
   | Ast.tConst kn u, Ast.tConst kn' u' =>
       o_ret (if ReflectEq.eqb kn kn' then template_instance_compare universes u u' else Some false)
   | Ast.tInd i u, Ast.tInd j v =>
-      o_ret (if ReflectEq.eqb i j then template_masked_compare universes i u v else Some false)
+      o_ret (if ReflectEq.eqb i j then template_inductive_compare universes i u v else Some false)
   | Ast.tConstruct i k u, Ast.tConstruct j l v =>
       o_ret (if ReflectEq.eqb i j && Nat.eqb k l
         then template_masked_compare universes i u v else Some false)
@@ -2983,6 +2984,28 @@ Proof.
 Qed.
 End ExposedCarrierSoundness.
 
+Local Lemma ordinary_constructor_instances
+    {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+    {pst : PositivityStable} {gcc : GuardCheckerCorrect}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    (hInj : DeepTypeCtorInjStatement Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+    {Γ i k u v args args' A md id cd} :
+  declared_constructor Σ (i,k) md id cd ->
+  ind_type_variance i md id = None ->
+  typing Σ Γ (tConstruct i k u args) A -> typing Σ Γ (tConstruct i k v args') A ->
+  template_masked_compare (template_universes Σ) i u v = Some true ->
+  PCUICEquality.cmp_universe_instance (eq_universe Σ) u v.
+Proof.
+  intros declared ordinary left right compared.
+  destruct use_cumulativity eqn:cumulative.
+  - unfold ind_type_variance in ordinary. rewrite cumulative in ordinary.
+    exact (proj1 (TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.template_masked_none
+      wfΣ i md id u v (proj1 declared) ordinary) compared).
+  - destruct (PCUICConstructorComparison.constructor_common_parameters_noncumulative
+      (sq wfΣ) (sq hInj) (sq hNorm) declared cumulative left right) as [[exact_instances _]].
+    exact exact_instances.
+Qed.
+
 Section EncodedCumulativity.
 Context (declarations : Ast.Env.global_declarations)
   (universes : template_universe_comparison) (unfolds : kername -> bool).
@@ -2992,13 +3015,16 @@ Record cumul_request := cumul
 
 Local Definition cumul_tree := orec cumul_request (fun _ => option bool) (option bool).
 
+(** Checks against an expected type use ordinary type comparison when
+    cumulativity is disabled. The same step drives the cached and shortcut
+    variants, with their own implementation of ordinary conversion. *)
 Definition cumul_step_with
     (head : K.context -> relevance -> K.term -> partial K.term)
     (conversion : K.context -> K.term -> K.term -> partial (option bool))
     (q : cumul_request) : cumul_tree :=
   let '(cumul locals lhs rhs) := q in
   if eqb_template_term (K.syntax lhs) (K.syntax rhs) then o_ret (Some true)
-  else
+  else if template_use_cumulativity universes then
   orec_bind (o_lift (head locals Relevant lhs)) (fun left =>
   orec_bind (o_lift (head locals Relevant rhs)) (fun right =>
   match template_cumul_heads (K.syntax left) (K.syntax right) with
@@ -3016,7 +3042,8 @@ Definition cumul_step_with
         end)
       else o_ret (Some false)
   | cumul_heads_other => o_lift (conversion locals lhs rhs)
-  end)).
+  end))
+  else o_lift (conversion locals lhs rhs).
 
 Definition cumul_step :=
   cumul_step_with (reduce_with_singleton declarations universes unfolds)
@@ -3109,6 +3136,15 @@ Proof.
       (trans_local Γ) (trans B) (trans A) equal eq_refl Γ B A eq_refl eq_refl eq_refl
       (tSort sB) (tSort sA) hB hA (inl (inr (sB; (sA; (eq_refl, eq_refl)))))) as chain.
     destruct chain as [chain]. exact (sq (raise_chain _ _ _ _ chain)). }
+  change (template_use_cumulativity universes) with use_cumulativity.
+  destruct use_cumulativity eqn:cumulative.
+  2: { cbn [o_lift orec_ind_step].
+    intros ready Γ B A sB sA source hB hA accepted.
+    injection source as -> -> ->.
+    apply (proj2 (hasdef_equiv _ _ ready)) in accepted.
+    rewrite trans_local_length in accepted.
+    destruct (conversion_sound _ _ _ _ _ hB hA accepted) as [chain].
+    exact (sq (raise_chain _ _ _ _ chain)). }
   cbn [orec_bind o_lift orec_ind_step].
   intros bReady aReady.
   (* Recover typed original head representatives before reasoning about
@@ -3135,7 +3171,7 @@ Proof.
       unfold K.close, K.close_at. rewrite rhs_sort. reflexivity. }
     rewrite (trans_strip_up_sort _ _ pB closeB) in sHB.
     rewrite (trans_strip_up_sort _ _ pA closeA) in sHA. subst HB HA.
-    constructor. exact (raise_sort _ _ _ _ b a chB (chain_sym chA)
+    constructor. exact (raise_sort _ _ _ _ b a cumulative chB (chain_sym chA)
       (typing_sort_wf wfΣ hHA) (template_sort_leq_sound _ _ _ accepted)).
   - rewrite lhs_prod, rhs_prod. cbn [orec_ind_step template_cumul_heads].
     destruct (ReflectEq.eqb (binder_relevance na) (binder_relevance na')) eqn:relevance;
@@ -4069,13 +4105,15 @@ Proof.
     in classified |- *; congruence.
 Qed.
 
-Local Ltac start_cumul runX runA :=
+Local Ltac start_cumul cumulative runX runA :=
   unfold graph; apply orec_returns_graph;
-  unfold cumul_step_with;
+  unfold cumul_step_with at 2;
   match goal with
   | |- orec_returns _ (if ?same then _ else _) _ =>
     destruct same; [constructor|]
   end;
+  change (template_use_cumulativity universes) with use_cumulativity;
+  rewrite cumulative;
   eapply orec_returns_bind; [exact (o_lift_returns _ _ _ runX)|];
   eapply orec_returns_bind; [exact (o_lift_returns _ _ _ runA)|];
   cbv beta iota.
@@ -4099,19 +4137,20 @@ Local Definition cumul_progress_goal n : Prop :=
   exists answer, graph step (cumul (locals Γ) (quote Γ X) (quote Γ A)) (Some answer).
 
 Local Lemma encoded_cumul_progress_step n :
+  use_cumulativity = true ->
   (forall r sa sb nA nB, n = nfProd r sa sb nA nB -> cumul_progress_goal nB) ->
   (forall Γ t u s r, Σ ⨾ Γ ⊢ t : tSort s -> Σ ⨾ Γ ⊢ u : tSort r ->
     exists answer, (compare Γ t u ↦ Some answer) /\
       (answer = true -> ∥ Chain Σ Γ t u ∥)) ->
   cumul_progress_goal n.
 Proof.
-  intros IH comparison Γ Δ X A T sX sA sT mv hX hA hT cert cAT.
+  intros cumulative IH comparison Γ Δ X A T sX sA sT mv hX hA hT cert cAT.
   pose proof (typing_wf_local hX) as wΓ.
   destruct (head_complete Γ X sX hX) as [[HX [sHX [runX [hHX [wX [nX cX]]]]]]].
   destruct (head_complete Γ A sA hA) as [[HA [sHA [runA [hHA [wA [nA cA]]]]]]].
   destruct (eqb_template_term (K.syntax (quote Γ X)) (K.syntax (quote Γ A))) eqn:equal.
   { exists true. unfold graph. apply orec_returns_graph.
-    unfold cumul_step_with. rewrite equal. constructor. }
+    unfold cumul_step_with at 2. rewrite equal. constructor. }
   assert (after_heads : forall answer,
     orec_returns step
       (match template_cumul_heads (K.syntax (quote Γ HX)) (K.syntax (quote Γ HA)) with
@@ -4131,7 +4170,9 @@ Proof.
        end) (Some answer) ->
     graph step (cumul (locals Γ) (quote Γ X) (quote Γ A)) (Some answer)).
   { intros answer observed. unfold graph. apply orec_returns_graph.
-    unfold cumul_step_with. rewrite equal.
+    unfold cumul_step_with at 2. rewrite equal.
+    change (template_use_cumulativity universes) with use_cumulativity.
+    rewrite cumulative.
     eapply orec_returns_bind; [exact (o_lift_returns _ _ _ runX)|].
     eapply orec_returns_bind; [exact (o_lift_returns _ _ _ runA)|].
     exact observed. }
@@ -4223,9 +4264,20 @@ Local Theorem run_cumul_with_progress Γ X A sX sA :
   exists answer, computational_pfix step (cumul (locals Γ) (quote Γ X) (quote Γ A)) ↦ Some answer.
 Proof.
   intros comparison hX hA.
+  destruct use_cumulativity eqn:cumulative.
+  2: { destruct (comparison _ _ _ _ _ hX hA) as [answer [observed _]].
+    destruct (eqb_template_term (K.syntax (quote Γ X)) (K.syntax (quote Γ A))) eqn:equal.
+    - exists true. apply (proj1 (computational_pfix_graph_iff step _ (Some true))).
+      unfold graph. apply orec_returns_graph.
+      unfold cumul_step_with at 2. rewrite equal. constructor.
+    - exists answer. apply (proj1 (computational_pfix_graph_iff step _ (Some answer))).
+      unfold graph. apply orec_returns_graph.
+      unfold cumul_step_with at 2. rewrite equal.
+      change (template_use_cumulativity universes) with use_cumulativity.
+      rewrite cumulative. apply o_lift_returns. exact observed. }
   assert (progress : forall n, cumul_progress_goal n).
   { induction n; apply encoded_cumul_progress_step.
-    all: try exact comparison.
+    all: try exact cumulative; try exact comparison.
     all: intros * shape; try discriminate shape.
     injection shape as <- <- <- <- <-. assumption. }
   destruct (comparison_type_normalization wfΣ hNorm hA) as [n cert].
@@ -4243,9 +4295,10 @@ Local Definition cumul_goal n : Prop :=
   graph step (cumul (locals Γ) (quote Γ X) (quote Γ A)) (Some true).
 
 Local Lemma encoded_cumul_complete_step n :
+  use_cumulativity = true ->
   (forall r sa sb nA nB, n = nfProd r sa sb nA nB -> cumul_goal nB) -> cumul_goal n.
 Proof.
-  intros IH Γ Δ X A T sX sA sT mv hX hA hT cert cAT rX.
+  intros cumulative IH Γ Δ X A T sX sA sT mv hX hA hT cert cAT rX.
   pose proof (typing_wf_local hX) as wΓ.
   destruct (head_complete Γ X sX hX) as [[HX [sHX [runX [hHX [wX [nX cX]]]]]]].
   destruct (head_complete Γ A sA hA) as [[HA [sHA [runA [hHA [wA [nA cA]]]]]]].
@@ -4258,7 +4311,7 @@ Proof.
     pose proof (chain_sorts wfΣ hNorm hInj wΓ wc cc) as equal.
     assert (leq : leq_sort (global_ext_constraints Σ) b a)
       by (etransitivity; [exact le|now apply eq_leq_sort]).
-    start_cumul runX runA.
+    start_cumul cumulative runX runA.
     change (orec_returns step (o_ret (template_sort_leq universes b a)) (Some true)).
     rewrite (template_sort_leq_complete _ _ leq). constructor.
   - destruct (raise_join_prods wfΣ hNorm hInj hHX hHX hHA rH rH) as [_ [_ [cAD [rX' _]]]].
@@ -4294,7 +4347,7 @@ Proof.
       (typing_wf_local (N.deep_type_has_type _ _ _ _ _ certB)) wA'
       (chain_transport (fst mv) [] (chain_sym cDT))) as mvB.
     pose proof (IH _ _ _ _ _ en _ _ X' A' BT sXc sAc sTb mvB hX'' hA' hBT' certB cod rX'') as body.
-    start_cumul runX runA.
+    start_cumul cumulative runX runA.
     cbn [trans K.read K.read_at K.syntax K.map_free_shared TemplateSyntaxSharing.syntax_equal
       K.map_free K.map_free_step template_cumul_heads].
     rewrite erel, ReflectEq.eqb_refl.
@@ -4308,19 +4361,32 @@ Proof.
       (Some true)).
     rewrite K.read_context_length, !K.open_binder_read. exact body.
   - pose proof (raise_core_chain wfΣ hNorm hInj hHX wX nX kX rH) as cXA.
-    start_cumul runX runA.
+    start_cumul cumulative runX runA.
     rewrite (encoded_cumul_heads_other Γ HX HA kX nX).
     apply o_lift_returns. exact (chain_complete Γ X A sX sA hX hA
       (chain_trans cX (chain_trans cXA (chain_sym cA)))).
 Qed.
 
-Local Theorem run_cumul_with_complete Γ X A sX sA :
+Local Theorem run_cumul_with_complete (hComparison : DeclarativeComparisonInjectivity Σ)
+    Γ X A sX sA :
   Σ ⨾ Γ ⊢ X : tSort sX -> Σ ⨾ Γ ⊢ A : tSort sA -> Raise Σ Γ X A ->
   computational_pfix step (cumul (locals Γ) (quote Γ X) (quote Γ A)) ↦ Some true.
 Proof.
   intros hX hA raised.
+  destruct use_cumulativity eqn:cumulative.
+  2: { apply (proj1 (computational_pfix_graph_iff step _ (Some true))).
+    unfold graph. apply orec_returns_graph.
+    unfold cumul_step_with at 2.
+    destruct (eqb_template_term (K.syntax (quote Γ X)) (K.syntax (quote Γ A)));
+      [constructor|].
+    change (template_use_cumulativity universes) with use_cumulativity.
+    rewrite cumulative. apply o_lift_returns.
+    apply (chain_complete _ _ _ _ _ hX hA).
+    exact (PCUICRaiseLift.raise_noncumulative_chain wfΣ hNorm hInj hComparison
+      cumulative hX hA raised). }
   assert (complete : forall n, cumul_goal n).
-  { induction n; apply encoded_cumul_complete_step; intros * shape; try discriminate shape.
+  { induction n; apply encoded_cumul_complete_step; try exact cumulative;
+      intros * shape; try discriminate shape.
     injection shape as <- <- <- <- <-. assumption. }
   destruct (comparison_type_normalization wfΣ hNorm hA) as [n cert].
   apply (proj1 (computational_pfix_graph_iff step _ (Some true))).
@@ -4352,14 +4418,15 @@ Context (chain_complete : forall Γ t u s r,
   Σ ⨾ Γ ⊢ t : tSort s -> Σ ⨾ Γ ⊢ u : tSort r ->
   Chain Σ Γ t u -> compare Γ t u ↦ Some true).
 
-Theorem run_cumul_complete_from_heads_and_chains Γ X A sX sA :
+Theorem run_cumul_complete_from_heads_and_chains (hComparison : DeclarativeComparisonInjectivity Σ)
+    Γ X A sX sA :
   Σ ⨾ Γ ⊢ X : tSort sX -> Σ ⨾ Γ ⊢ A : tSort sA -> Raise Σ Γ X A ->
   run_cumul declarations universes unfolds (locals Γ) (quote Γ X) (quote Γ A) ↦ Some true.
 Proof.
   exact (run_cumul_with_complete wfΣ hInj hNorm
     (reduce_with_singleton declarations universes unfolds)
     (run_with_singleton declarations universes unfolds)
-    head_complete chain_complete Γ X A sX sA).
+    head_complete chain_complete hComparison Γ X A sX sA).
 Qed.
 End CumulativityCompleteness.
 
@@ -4664,6 +4731,16 @@ Definition run_coupled_sorted declarations universes unfolds locals lhs rhs : pa
 Definition expose_coupled declarations universes unfolds locals rel subject : partial K.term :=
   computational_pfix (kernel_step declarations universes unfolds)
     (exposure_request locals rel subject).
+
+Local Lemma expose_coupled_graph_iff declarations universes unfolds locals rel subject endpoint :
+  graph (kernel_step declarations universes unfolds)
+    (exposure_request locals rel subject) endpoint <->
+  expose_coupled declarations universes unfolds locals rel subject ↦ endpoint.
+Proof.
+  unfold expose_coupled.
+  exact (@computational_pfix_graph_iff kernel_request kernel_response
+    (kernel_step declarations universes unfolds) (exposure_request locals rel subject) endpoint).
+Qed.
 
 Local Lemma run_coupled_after_exposure_tree declarations universes unfolds locals lhs rhs left right :
   H.term_relevance declarations locals lhs = Some Relevant ->
@@ -8505,11 +8582,11 @@ Local Lemma infer_carrier_fallback_induction Γ (P : term -> term -> carrier_tre
     P (tProj pr u args s c) (subst0 (c :: List.rev args) pd.(proj_type)@[u])
       (project_carrier declarations (locals Γ) pr (K.syntax (quote Γ c)) worker)) ->
   (forall t A B worker, Chain Σ Γ A B -> P t A worker -> P t B worker) ->
-  (forall t s s' worker, wf_sort Σ s -> wf_sort Σ s' ->
+  (forall t s s' worker, use_cumulativity = true -> wf_sort Σ s -> wf_sort Σ s' ->
     leq_sort (global_ext_constraints Σ) s s' -> P t (tSort s) worker -> P (tUp s s' t) (tSort s') worker) ->
   (forall f na sa sb A B s s' r worker,
     typing Σ Γ (tProd na sa sb A B) (tSort r) -> arity_concl B = Some s ->
-    wf_sort Σ s' -> leq_sort (global_ext_constraints Σ) s s' ->
+    wf_sort Σ s' -> use_cumulativity = true -> leq_sort (global_ext_constraints Σ) s s' ->
     P f (tProd na sa sb A B) worker -> P (tUpA (tProd na sa sb A B) s' f) (arity_up (tProd na sa sb A B) s') worker) ->
   forall t T, typing Σ Γ t T ->
     P t T (infer_carrier_fallback declarations universes (locals Γ) (K.syntax (quote Γ t))).
@@ -8521,8 +8598,9 @@ Proof.
     ci p c brs|pr u args s c|ds n|ds n|primitive|T0 s' f|ind n|? ? ?];
     try solve [exact (base _ _ typed eq_refl)].
   - destruct (inversion_tUp typed) as [inner [valid le]].
-    eapply transport; [exact (typing_unique wfΣ _ _ _ _ (type_Up _ _ _ _ _ inner valid le) typed)|].
-    eapply raise_sort; [exact (typing_wf_sort wfΣ inner)|exact valid|exact le|exact (IH _ _ inner)].
+    pose proof (cumulative := typing_tUp_cumulative typed).
+    eapply transport; [exact (typing_unique wfΣ _ _ _ _ (type_Up _ _ _ _ _ cumulative inner valid le) typed)|].
+    exact (raise_sort _ _ _ _ cumulative (typing_wf_sort wfΣ inner) valid le (IH _ _ inner)).
   - destruct (inversion_App_parts typed) as [domain [codomain [fn arg]]].
     pose proof (ordinary := TemplateRecovery.typed_function_ordinary_head wfΣ hInj hHeads hNorm
       fn na sa sb A B fn).
@@ -8550,10 +8628,11 @@ Proof.
   - destruct primitive as [tag [| | |]]; exact (base _ _ typed eq_refl).
   - destruct (inversion_tUpA typed) as (na & sa & sb & A & B & s & r & r' & -> &
       fn & sorted & concl & valid & le & upper).
+    pose proof (cumulative := typing_tUpA_cumulative typed).
     pose proof (lifted := type_UpA _ _ na sa sb A B s s' r r' f
-      fn sorted concl (typing_tUpA_relevant typed) valid le upper).
+      cumulative fn sorted concl (typing_tUpA_relevant typed) valid le upper).
     eapply transport; [exact (typing_unique wfΣ _ _ _ _ lifted typed)|].
-    exact (raise_arity _ _ _ _ _ _ _ _ _ _ sorted concl valid le (IH _ _ fn)).
+    exact (raise_arity _ _ _ _ _ _ _ _ _ _ sorted concl valid cumulative le (IH _ _ fn)).
 Qed.
 Local Definition carrier_typed Γ A (result : option K.term) : Prop :=
   match result with
@@ -8831,18 +8910,18 @@ Proof.
     destruct (IH _ observed) as [[P [s [sorted [raised ->]]]]].
     constructor. exists P, s. split; [exact sorted|].
     split; [exact (raise_chain_right Σ raised chain)|reflexivity].
-  - intros t s s' worker valid valid' le IH [res|] observed; [|exact I].
+  - intros t s s' worker cumulative valid valid' le IH [res|] observed; [|exact I].
     destruct (IH _ observed) as [[P [r [sorted [raised ->]]]]].
     constructor. exists P, r. split; [exact sorted|].
     split; [|reflexivity].
-    exact (raise_up wfΣ hNorm hInj (typing_wf_local sorted) valid valid' le
+    exact (raise_up wfΣ hNorm hInj (typing_wf_local sorted) valid valid' cumulative le
       (chain_nil Σ Γ _) raised).
-  - intros f na sa sb D E s s' r worker sorted concl valid le IH [res|] observed; [|exact I].
+  - intros f na sa sb D E s s' r worker sorted concl valid cumulative le IH [res|] observed; [|exact I].
     destruct (IH _ observed) as [[P [r' [typedP [raised ->]]]]].
     constructor. exists P, r'. split; [exact typedP|].
     split; [|reflexivity].
     exact (PCUICRaiseLift.raise_arity_up wfΣ hNorm hInj (tProd na sa sb D E)
-      Γ P s s' r' r typedP sorted concl valid le raised).
+      Γ P s s' r' r typedP sorted concl valid cumulative le raised).
 Qed.
 
 Local Lemma compare_at_carrier_sound Γ lhs rhs X Y P s tree :
@@ -9992,6 +10071,10 @@ Local Lemma cumul_steps_replay head head' cmp cmp' :
 Proof.
   intros heads comparisons [locals lhs rhs]. cbn [cumul_step_with].
   destruct (eqb_template_term (K.syntax lhs) (K.syntax rhs)); [constructor|].
+  destruct (template_use_cumulativity universes).
+  2: { change (cumul_replays (orec_bind (o_lift (cmp locals lhs rhs)) o_ret)
+      (orec_bind (o_lift (cmp' locals lhs rhs)) o_ret)).
+    apply cumul_replay_lift; [apply comparisons|constructor]. }
   apply cumul_replay_lift; [apply heads|]. intros left.
   apply cumul_replay_lift; [apply heads|]. intros right.
   destruct (template_cumul_heads (K.syntax left) (K.syntax right)).
@@ -16051,18 +16134,18 @@ Local Lemma coupled_inductive_chain Γ i j u v lhs rhs s r :
   typing Σ Γ (tInd i u lhs) (tSort s) ->
   typing Σ Γ (tInd j v rhs) (tSort r) ->
   Chain Σ Γ (tInd i u lhs) (tInd j v rhs) ->
-  j = i /\ template_masked_compare universes i u v = Some true.
+  j = i /\ template_inductive_compare universes i u v = Some true.
 Proof.
   intros left right chain.
   pose proof (normalL := TypingCertificates.dn_whnf_ind Σ Γ i u lhs).
   pose proof (normalR := TypingCertificates.dn_whnf_ind Σ Γ j v rhs).
   pose proof (forms := chain_lagree wfΣ hNorm hInj left normalL normalR chain).
   assert (masked : forall ind ui uj md id variance,
-    declared_inductive Σ ind md id -> ind_var ind md id = Some variance ->
+    declared_inductive Σ ind md id -> ind_type_variance ind md id = Some variance ->
     PCUICEquality.cmp_universe_instance_variance (eq_universe Σ) variance ui uj ->
-    template_masked_compare universes ind ui uj = Some true).
+    template_inductive_compare universes ind ui uj = Some true).
   { intros ind ui uj md id variance declared variances compatible.
-    apply (proj2 (TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.template_masked_some
+    apply (proj2 (TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.template_inductive_some
        wfΣ ind md id variance ui uj declared variances)).
     exact (PCUICNormalComparisonSteps.masked_instance_cmp_eqb _ _ _ compatible). }
   depelim forms.
@@ -16076,7 +16159,7 @@ Proof.
       destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) declared')
         (declared_inductive_to_gen (wfΣ := wfΣ) declared)) as [<- <-].
       split; [reflexivity|].
-      eapply UntypedGlobalCompleteness.ind_exact_masked; eassumption.
+      eapply UntypedGlobalCompleteness.ind_exact_inductive_compare; eassumption.
     + destruct movable_node as (ui & args & md & id & variance & declared & variances & _ & _ & compatible & _ & [shape|(? & ? & shape)]).
       2: discriminate shape.
       injection shape as -> <- _.
@@ -16136,11 +16219,11 @@ Proof.
 Qed.
 
 Local Lemma coupled_ordinary_inductive_agreement Γ ind j u v args args' md id s r :
-  declared_inductive Σ ind md id -> ind_var ind md id = None ->
+  declared_inductive Σ ind md id -> ind_type_variance ind md id = None ->
   typing Σ Γ (tInd ind u args) (tSort s) ->
   typing Σ Γ (tInd j v args') (tSort r) ->
   related Γ (tInd ind u args) (tInd j v args') ->
-  j = ind /\ template_masked_compare universes ind u v = Some true /\
+  j = ind /\ template_inductive_compare universes ind u v = Some true /\
     ∥ conv_ctx_inst (typed_conv (Σ := Σ)) Γ args args' (List.rev (ind_telescope md id u)) ∥.
 Proof.
   intros declared ordinary left right joined.
@@ -16159,7 +16242,7 @@ Proof.
         (declared_inductive_to_gen (wfΣ := wfΣ) declared)) as [-> ->].
       split; [reflexivity|]. split.
       * destruct (inversion_tInd left) as [md'' [id'' [_ [declared'' [consistent _]]]]].
-        eapply UntypedGlobalCompleteness.ind_exact_masked; eassumption.
+        eapply UntypedGlobalCompleteness.ind_exact_inductive_compare; eassumption.
       * constructor. eapply conv_ctx_inst_impl; [exact walk|].
         intros a b T converted. exact (converted, conv_typing wfΣ _ _ _ _ converted).
     + destruct movable_node as (ui & xs & md' & id' & variance & declared' & varies & _).
@@ -16169,7 +16252,7 @@ Proof.
   - cbn [lift_core] in e, e0.
     injection e as <- <- <-.
     match goal with
-    | d : declared_inductive _ _ ?md' ?id', v : ind_var _ ?md' ?id' = Some _ |- _ =>
+    | d : declared_inductive _ _ ?md' ?id', v : ind_type_variance _ ?md' ?id' = Some _ |- _ =>
       destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) d)
         (declared_inductive_to_gen (wfΣ := wfΣ) declared)) as [-> ->]
     end.
@@ -16280,7 +16363,7 @@ Local Lemma coupled_inductive_heads_or_wait Γ i j u v args args' s r (waiting :
   typing Σ Γ (tInd i u args) (tSort s) ->
   typing Σ Γ (tInd j v args') (tSort r) ->
   (args <> [] -> args' <> [] -> length args = length args' -> j = i ->
-    template_masked_compare universes i u v = Some true ->
+    template_inductive_compare universes i u v = Some true ->
     (exists answer,
       orec_returns step (lift_comparison (compare_arguments (locals Γ)
         (map (fun a => K.syntax (quote Γ a)) args)
@@ -16294,7 +16377,7 @@ Proof.
     ∥ Chain Σ Γ (tInd i u args) (tInd j v args') ∥).
   { exact (sorted_related_chain Γ _ _ s r left right). }
   assert (agree : related Γ (tInd i u args) (tInd j v args') ->
-    j = i /\ template_masked_compare universes i u v = Some true).
+    j = i /\ template_inductive_compare universes i u v = Some true).
   { intro joined. destruct (chain joined) as [connected].
     exact (coupled_inductive_chain Γ i j u v args args' s r left right connected). }
   assert (lengths : related Γ (tInd i u args) (tInd j v args') -> length args = length args').
@@ -16308,11 +16391,11 @@ Proof.
   destruct args as [|a args], args' as [|b args'].
   - left. unfold coupled_neutral_answer.
     change (exists answer,
-      orec_returns step (o_ret (if ReflectEq.eqb i j then template_masked_compare universes i u v
+      orec_returns step (o_ret (if ReflectEq.eqb i j then template_inductive_compare universes i u v
         else Some false)) (Some answer) /\
       (related Γ (tInd i u []) (tInd j v []) -> answer = true)).
     destruct (ReflectEq.eqb_spec i j) as [<-|different].
-    + destruct (TemplateConversionGlobalPositive.template_masked_compare_some (Σ := Σ) i u v)
+    + destruct (TemplateConversionGlobalPositive.template_inductive_compare_some (Σ := Σ) i u v)
         as [answer compared].
       rewrite compared. exists answer. split; [apply returns_ret|].
       intro joined. destruct (agree joined) as [_ accepted].
@@ -16349,7 +16432,7 @@ Proof.
          intro joined. destruct (agree joined) as [-> _].
          rewrite ReflectEq.eqb_refl in family. discriminate family. }
     apply ReflectEq.eqb_eq in family. subst j.
-    destruct (TemplateConversionGlobalPositive.template_masked_compare_some (Σ := Σ) i u v)
+    destruct (TemplateConversionGlobalPositive.template_inductive_compare_some (Σ := Σ) i u v)
       as [[|] compared]; rewrite compared.
     2: { left. exists false. split; [apply returns_ret|].
          intro joined. destruct (agree joined) as [_ accepted]. congruence. }
@@ -16360,7 +16443,7 @@ Local Lemma coupled_inductive_heads_progress Γ i j u v args args' s r :
   typing Σ Γ (tInd i u args) (tSort s) ->
   typing Σ Γ (tInd j v args') (tSort r) ->
   (args <> [] -> args' <> [] -> length args = length args' -> j = i ->
-    template_masked_compare universes i u v = Some true ->
+    template_inductive_compare universes i u v = Some true ->
     exists answer,
       orec_returns step (lift_comparison (compare_arguments (locals Γ)
         (map (fun a => K.syntax (quote Γ a)) args)
@@ -16391,7 +16474,7 @@ Proof.
   destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) declared')
     (declared_inductive_to_gen (wfΣ := wfΣ) declared)) as [<- <-].
   pose proof (certs := coupled_inductive_argument_bounds Γ i u args _ n AL nA sL left normal).
-  destruct (ind_var i md id) as [variance|] eqn:variant.
+  destruct (ind_type_variance i md id) as [variance|] eqn:variant.
   { destruct (comparison_ind_args_normalization wfΣ hNorm declared left) as [formL normalL].
     destruct (comparison_ind_args_normalization wfΣ hNorm declared right) as [formR normalR].
     destruct (UntypedMovableInductives.movable_ind_arguments_complete
@@ -16404,7 +16487,7 @@ Proof.
     - intro joined. exact (accepts (chain joined)). }
   pose proof (ordinary := coupled_ordinary_inductive_agreement Γ i i u v
     args args' md id s r declared variant left right).
-  apply (proj1 (TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.template_masked_none
+  apply (proj1 (TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.template_inductive_none
     wfΣ i md id u v declared variant)) in compared.
   pose proof (lookup := declared_minductive_to_gen (wfΣ := wfΣ) (proj1 declared)).
   pose proof (walkR' := ctx_inst_instances (wfΣ := wfΣ) lookup consistent' consistent
@@ -16434,7 +16517,7 @@ Proof.
   intros typed shape.
   destruct t; cbn [inductive_type_head lift_core] in shape; try discriminate shape.
   - destruct (inversion_tUp typed) as [inner [wellformed le]].
-    eexists. exact (type_Up _ _ _ _ _ inner wellformed le).
+    eexists. exact (type_Up _ _ _ _ _ (typing_tUp_cumulative typed) inner wellformed le).
   - depind typed; try solve [eexists; econstructor; eassumption]; eauto.
 Qed.
 
@@ -16582,7 +16665,7 @@ Proof.
     reflexivity. }
   destruct rhs; try reflexivity; try solve [cbn [constructor_comparison_rhs]; now rewrite head].
   - destruct (inversion_tUp right) as [inner [wellformed le]].
-    pose proof (at_sort := type_Up _ _ _ _ _ inner wellformed le).
+    pose proof (at_sort := type_Up _ _ _ _ _ (typing_tUp_cumulative right) inner wellformed le).
     assert (either : ({s : sort & typing Σ Γ (tConstruct i k u args) (tSort s)} +
                        {r : sort & typing Σ Γ (tUp s s' rhs) (tSort r)})%type).
     { right. eexists. exact at_sort. }
@@ -18158,7 +18241,7 @@ Proof.
   destruct A; try solve [eexists; exact typed].
   all: destruct t; try discriminate shape.
   all: destruct (inversion_tUp typed) as [inner [wellformed le]].
-  all: eexists; exact (type_Up _ _ _ _ _ inner wellformed le).
+  all: eexists; exact (type_Up _ _ _ _ _ (typing_tUp_cumulative typed) inner wellformed le).
 Qed.
 
 Local Definition certified_sorted_neutral_pair lhs rhs A B n m :=
@@ -19204,6 +19287,14 @@ Local Definition carried_inference Γ t T :=
 Local Definition carried_head Γ T W :=
   expose_coupled declarations universes transparent (locals Γ) Relevant (quote Γ T) ↦ quote Γ W.
 
+Local Lemma carried_head_graph Γ T W :
+  carried_head Γ T W ->
+  graph step (exposure_request (locals Γ) Relevant (quote Γ T)) (quote Γ W).
+Proof.
+  exact (proj2 (expose_coupled_graph_iff declarations universes transparent (locals Γ) Relevant
+    (quote Γ T) (quote Γ W))).
+Qed.
+
 Local Lemma carried_application Γ na sa sb A B f a T nb sc sd D E :
   carried_inference Γ f T -> carried_head Γ T (tProd nb sc sd D E) ->
   carried_inference Γ (tApp na sa sb A B f a) (subst0 [a] E).
@@ -19598,8 +19689,7 @@ Proof.
     pose proof (raised_head := raise_chain_left Σ chain raised).
     pose proof (self := conv_Refl _ _ _ _ _ sorted_head).
     assert (call : graph step (exposure_request (locals Γ) Relevant (quote Γ P)) (quote Γ head)).
-    { exact (proj2 (computational_pfix_graph_iff step
-        (exposure_request (locals Γ) Relevant (quote Γ P)) (quote Γ head)) exposed). }
+    { exact (carried_head_graph Γ P head exposed). }
     exists (carrier_codomain (quote Γ a) (quote Γ head)). split.
     + eapply orec_returns_bind; [exact observed|].
       eapply returns_call with (value := quote Γ head); [exact call|apply returns_ret].
@@ -19634,8 +19724,7 @@ Proof.
     pose proof (raised_head := raise_chain_left Σ chain raised).
     pose proof (self := conv_Refl _ _ _ _ _ sorted_head).
     assert (call : graph step (exposure_request (locals Γ) Relevant (quote Γ X)) (quote Γ head)).
-    { exact (proj2 (computational_pfix_graph_iff step
-        (exposure_request (locals Γ) Relevant (quote Γ X)) (quote Γ head)) exposed). }
+    { exact (carried_head_graph Γ X head exposed). }
     exists (projection_from_carrier declarations (length (locals Γ)) p
       (K.syntax (quote Γ c)) (quote Γ head)). split.
     + eapply orec_returns_bind; [exact observed|].
@@ -19661,14 +19750,14 @@ Proof.
     destruct IH as [[P [s [sorted [raised ->]]]]].
     constructor. exists P, s. split; [exact sorted|].
     split; [exact (raise_chain_right Σ raised chain)|reflexivity].
-  - intros t s s' worker valid valid' le child path. destruct (child path) as [[res [observed [ready [IH seed]]]]|waiting]; [left|now right]. exists res. split; [exact observed|]. split; [exact ready|]. split; [|exact seed].
+  - intros t s s' worker cumulative valid valid' le child path. destruct (child path) as [[res [observed [ready [IH seed]]]]|waiting]; [left|now right]. exists res. split; [exact observed|]. split; [exact ready|]. split; [|exact seed].
     destruct res; [|exact I].
     destruct IH as [[P [r [sorted [raised ->]]]]].
     constructor. exists P, r. split; [exact sorted|].
     split; [|reflexivity].
-    exact (raise_up wfΣ hNorm hInj (typing_wf_local sorted) valid valid' le
+    exact (raise_up wfΣ hNorm hInj (typing_wf_local sorted) valid valid' cumulative le
       (chain_nil Σ Γ _) raised).
-  - intros f na sa sb D E s s' r worker sorted concl valid le child path.
+  - intros f na sa sb D E s s' r worker sorted concl valid cumulative le child path.
     destruct (child path) as [[res [observed [ready [IH seed]]]]|waiting].
     2: { now right. }
     left. exists res. split; [exact observed|]. split; [exact ready|]. split; [|exact seed].
@@ -19677,7 +19766,7 @@ Proof.
     constructor. exists P, r'. split; [exact typedP|].
     split; [|reflexivity].
     exact (PCUICRaiseLift.raise_arity_up wfΣ hNorm hInj (tProd na sa sb D E)
-      Γ P s s' r' r typedP sorted concl valid le raised).
+      Γ P s s' r' r typedP sorted concl valid cumulative le raised).
 Qed.
 
 Local Lemma infer_observed_carrier_or_wait Γ subject A (blocked : K.term -> Prop) :
@@ -19876,7 +19965,7 @@ Proof.
   all: try solve [right; right; left; eexists; reflexivity].
   all: try solve [right; left;
     destruct (inversion_tUp original) as [inner [valid le]];
-    eexists; apply sq; exact (type_Up _ _ _ _ _ inner valid le)].
+    eexists; apply sq; exact (type_Up _ _ _ _ _ (typing_tUp_cumulative original) inner valid le)].
   all: try solve [right; left;
     destruct (UntypedHeadCompleteness.inversion_tSort original) as [local valid];
     eexists; apply sq; exact (type_Sort _ _ _ local valid)].
@@ -20051,8 +20140,9 @@ Proof.
       split; [|exact exposed].
       destruct (inversion_tUp t) as [inner _].
       pose proof (valid := typing_wf_sort wfΣ inner).
-      pose proof (outer := type_Up Σ Γ A s0 s' inner w l).
-      exact (raise_up wfΣ hNorm hInj (typing_wf_local inner) valid w l
+      pose proof (cumulative := typing_tUp_cumulative t).
+      pose proof (outer := type_Up Σ Γ A s0 s' cumulative inner w l).
+      exact (raise_up wfΣ hNorm hInj (typing_wf_local inner) valid w cumulative l
         (typing_unique wfΣ Γ _ _ _ outer t) raised).
 Qed.
 
@@ -20195,15 +20285,13 @@ Proof.
       unfold compare_coupled_other. rewrite inductive_head.
       eapply orec_returns_bind; [exact carrier_observed|]. cbn beta iota zeta. fold select. rewrite selected, ready.
       eapply returns_call with (value := quote Γ head).
-      * exact (proj2 (computational_pfix_graph_iff step (exposure_request (locals Γ) Relevant (quote Γ P))
-          (quote Γ head)) head_observed).
+      * exact (carried_head_graph Γ P head head_observed).
       * fold select. now rewrite head_selected.
     + eapply fallback.
       * intros answer observed. unfold compare_coupled_other. rewrite inductive_head.
         eapply orec_returns_bind; [exact carrier_observed|]. cbn beta iota zeta. fold select.
         rewrite selected, ready. eapply returns_call with (value := quote Γ head).
-        -- exact (proj2 (computational_pfix_graph_iff step (exposure_request (locals Γ) Relevant (quote Γ P))
-             (quote Γ head)) head_observed).
+        -- exact (carried_head_graph Γ P head head_observed).
         -- fold select. now rewrite head_selected.
       * intros [_ [ty [inferred_carrier possible]]].
         pose proof (same := carrier_observations_agree step _ _ _ carrier_observed inferred_carrier).
@@ -20423,7 +20511,7 @@ Proof.
   - destruct (UntypedHeadCompleteness.inversion_tSort typed) as [local wellformed].
     eexists. exact (type_Sort _ _ _ local wellformed).
   - destruct (inversion_tUp typed) as [inner [wellformed le]].
-    eexists. exact (type_Up _ _ _ _ _ inner wellformed le).
+    eexists. exact (type_Up _ _ _ _ _ (typing_tUp_cumulative typed) inner wellformed le).
   - destruct (inversion_tProd typed) as [dom cod].
     eexists. exact (type_Prod _ _ _ _ _ _ _ dom cod).
 Qed.
@@ -23364,8 +23452,8 @@ Local Lemma ranked_ordinary_inductive_arguments Γ Λ Δ i u v args args' s r n 
   PCUICCertifiedComparisonOrder.certified_derivation_size _ right <= budget ->
   normal_ctx_transport Σ Γ Λ -> normal_ctx_transport Σ Γ Δ ->
   typing Σ Γ (tInd i u args) (tSort s) -> typing Σ Γ (tInd i v args') (tSort r) ->
-  (forall md id, declared_inductive Σ i md id -> ind_var i md id = None) ->
-  template_masked_compare universes i u v = Some true ->
+  (forall md id, declared_inductive Σ i md id -> ind_type_variance i md id = None) ->
+  template_inductive_compare universes i u v = Some true ->
   (forall parent child,
     @orec_lt _ _ step (comparison_request parent) child
       (lift_comparison (compare_arguments (locals Γ)
@@ -23390,7 +23478,7 @@ Proof.
   destruct (inversion_tInd typedR) as [md' [id' [_ [declared' [consistent' walkR]]]]].
   destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) declared')
     (declared_inductive_to_gen (wfΣ := wfΣ) declared)) as [<- <-].
-  apply (proj1 (TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.template_masked_none
+  apply (proj1 (TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.template_inductive_none
     wfΣ i md id u v declared ordinary)) in compared.
   pose proof (lookup := declared_minductive_to_gen (wfΣ := wfΣ) (proj1 declared)).
   pose proof (walkR' := ctx_inst_instances (wfΣ := wfΣ) lookup consistent' consistent
@@ -23424,7 +23512,7 @@ Lemma ranked_ordinary_inductive_calls Γ Λ Δ i j u v args args' s r n m budget
   PCUICCertifiedComparisonOrder.certified_derivation_size _ right <= budget ->
   normal_ctx_transport Σ Γ Λ -> normal_ctx_transport Σ Γ Δ ->
   typing Σ Γ (tInd i u args) (tSort s) -> typing Σ Γ (tInd j v args') (tSort r) ->
-  (forall md id, declared_inductive Σ i md id -> ind_var i md id = None) ->
+  (forall md id, declared_inductive Σ i md id -> ind_type_variance i md id = None) ->
   forall parent child,
     @orec_lt _ _ step (comparison_request parent) child
       (lift_comparison (compare_neutral_step declarations universes (locals Γ)
@@ -23435,7 +23523,7 @@ Proof.
   destruct args as [|a args], args' as [|b args'].
   - exfalso.
     change (@orec_lt _ _ step (comparison_request parent) child
-      (o_ret (if ReflectEq.eqb i j then template_masked_compare universes i u v
+      (o_ret (if ReflectEq.eqb i j then template_inductive_compare universes i u v
         else Some false))) in edge.
     exact (@orec_lt_ret_inv _ _ step (comparison_request parent) child _ edge).
   - exfalso.
@@ -23460,7 +23548,7 @@ Proof.
     destruct (ReflectEq.eqb i j) eqn:family.
     2: { exfalso. exact (@orec_lt_ret_inv _ _ step (comparison_request parent) child _ edge). }
     apply ReflectEq.eqb_eq in family. subst j.
-    destruct (template_masked_compare universes i u v) as [[|]|] eqn:compared.
+    destruct (template_inductive_compare universes i u v) as [[|]|] eqn:compared.
     2,3: exfalso; exact (@orec_lt_ret_inv _ _ step (comparison_request parent) child _ edge).
     exact (proj1 (ranked_ordinary_inductive_arguments Γ Λ Δ i u v (a :: args) (b :: args')
       s r n m budget left right bound moveL moveR typedL typedR plain compared) parent child edge).
@@ -23473,7 +23561,7 @@ Local Lemma ranked_ordinary_inductive_progress Γ Λ Δ i j u v args args' s r n
   PCUICCertifiedComparisonOrder.certified_derivation_size _ right <= budget ->
   normal_ctx_transport Σ Γ Λ -> normal_ctx_transport Σ Γ Δ ->
   typing Σ Γ (tInd i u args) (tSort s) -> typing Σ Γ (tInd j v args') (tSort r) ->
-  (forall md id, declared_inductive Σ i md id -> ind_var i md id = None) ->
+  (forall md id, declared_inductive Σ i md id -> ind_type_variance i md id = None) ->
   (forall a b A B nA nB na nb sx rx
     (childL : TypingCertificates.deep_normal Σ Λ a na A nA sx)
     (childR : TypingCertificates.deep_normal Σ Δ b nb B nB rx),
@@ -23534,8 +23622,7 @@ Proof.
     destruct (carrier_already_exposed (quote Γ P)) eqn:ready; [exact fallback|].
     destruct (exposed eq_refl) as [(head & u & head_observed & sorted_head & chain & _)].
     eapply returns_call with (value := quote Γ head).
-    + exact (proj2 (computational_pfix_graph_iff step (exposure_request (locals Γ) Relevant (quote Γ P))
-        (quote Γ head)) head_observed).
+    + exact (carried_head_graph Γ P head head_observed).
     + rewrite (none head u sorted_head (raise_chain_left Σ chain raised)).
       exact fallback.
 Qed.
@@ -23617,11 +23704,11 @@ Local Definition ranked_movable_arguments_at Γ Λ Δ budget :=
     PCUICCertifiedComparisonOrder.certified_derivation_size _ left +
       PCUICCertifiedComparisonOrder.certified_derivation_size _ right < budget ->
     declared_inductive Σ i md id ->
-    ind_var i md id = Some variation ->
+    ind_type_variance i md id = Some variation ->
     typing Σ Γ (tInd i u args) (tSort s) ->
     typing Σ Γ (tInd i v args') (tSort r) ->
     args <> [] -> args' <> [] ->
-    template_masked_compare universes i u v = Some true ->
+    template_inductive_compare universes i u v = Some true ->
     exists answer,
       orec_returns step (lift_comparison (compare_arguments (locals Γ)
         (map (fun a => K.syntax (quote Γ a)) args)
@@ -23823,7 +23910,7 @@ Proof.
     - destruct (PCUICSafeConversionNodeWalk.deep_args_transport _ _ _ _ _ (tel v) right) as [walk size].
       exists m, walk. rewrite size. apply Nat.le_refl. }
   assert (movable : movable_tel [] (ind_declared_telescope md id) = true).
-  { apply (ind_movable_tel i). exact (PCUICChainCollapse.ind_var_movable _ _ _ _ variance).1. }
+  { apply (ind_movable_tel i). exact (PCUICChainCollapse.ind_type_variance_movable _ _ _ _ variance).1. }
   assert (inv : PCUICSafeConversionNodeWalk.walk_inv (Σ := Σ) Γ [] [] []).
   { intros [|slot] sort lookup; discriminate lookup. }
   exact (ranked_movable_walk Γ Λ Δ u v L R (earlier u v L R smaller)
@@ -23836,7 +23923,7 @@ Local Lemma ranked_movable_inductive_progress Γ Λ Δ i j u v args args' s r n 
   PCUICCertifiedComparisonOrder.certified_derivation_size _ left +
     PCUICCertifiedComparisonOrder.certified_derivation_size _ right <= budget ->
   declared_inductive Σ i md id ->
-  ind_var i md id = Some variation ->
+  ind_type_variance i md id = Some variation ->
   typing Σ Γ (tInd i u args) (tSort s) -> typing Σ Γ (tInd j v args') (tSort r) ->
   ranked_movable_arguments_at Γ Λ Δ budget ->
   coupled_neutral_answer Γ (tInd i u args) (tInd j v args').
@@ -27427,7 +27514,7 @@ Local Definition ranked_inductive_heads_ready Γ l h :=
       | [], _ | _, [] => true
       | _, _ =>
         negb (Nat.eqb (length xs) (length ys)) || negb (ReflectEq.eqb i j) ||
-        match template_masked_compare universes i u v with
+        match template_inductive_compare universes i u v with
         | Some true => forallb2 (ranked_argument_ready Γ) xs ys
         | _ => true
         end
@@ -30912,10 +30999,10 @@ Proof.
   destruct (case_return (sq wfΣ) declared (sq typedR)) as [retR].
   pose proof (returnR := context_conversion_typing (wfΣ := wfΣ) predicate_conv
     (typing_wf_local retL) retR).
-  destruct (PCUICSafeConversionView.case_raised_returns_of_chain (sq wfΣ)
-    (sq hInj) (sq hNorm) (sq hComparison) motive (sq retL) (sq returnR)) as [returns common].
-  destruct (branch_body_moved_raised (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
-    instances (sq hd) (sq typedL) (sq typedR) indices returns common judgeL judgeR
+  destruct (PCUICSafeConversionView.case_return_comparison (sq wfΣ)
+    (sq hInj) (sq hNorm) (sq hComparison) motive (sq retL) (sq returnR)) as [returns].
+  destruct (case_branch_body_moved (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
+    instances (sq hd) (sq typedL) (sq typedR) indices (sq returns) judgeL judgeR
     (sq target_bodyR)) as [aligned_body].
   change (conv_ctx Σ under other) in context_conv.
   assert (related_context : split_comparison_context other under).
@@ -32363,10 +32450,10 @@ Proof.
   destruct (case_return (sq wfΣ) declared (sq typedR)) as [retR].
   pose proof (returnR := context_conversion_typing (wfΣ := wfΣ) predicate_conv
     (typing_wf_local retL) retR).
-  destruct (PCUICSafeConversionView.case_raised_returns_of_chain (sq wfΣ)
-    (sq hInj) (sq hNorm) (sq hComparison) motive (sq retL) (sq returnR)) as [returns common].
-  destruct (branch_body_moved_raised (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
-    instances (sq hd) (sq typedL) (sq typedR) indices returns common judgeL judgeR
+  destruct (PCUICSafeConversionView.case_return_comparison (sq wfΣ)
+    (sq hInj) (sq hNorm) (sq hComparison) motive (sq retL) (sq returnR)) as [returns].
+  destruct (case_branch_body_moved (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
+    instances (sq hd) (sq typedL) (sq typedR) indices (sq returns) judgeL judgeR
     (sq target_bodyR)) as [aligned_body].
   change (conv_ctx Σ under other) in context_conv.
   assert (related_context : split_comparison_context other under).
@@ -34519,8 +34606,8 @@ Local Lemma counted_inductive_common_walk target i u v args args' md id s r :
   declared_inductive Σ i md id ->
   typing Σ target (tInd i u args) (tSort s) ->
   typing Σ target (tInd i v args') (tSort r) ->
-  (u = v \/ ind_var i md id = None) ->
-  template_masked_compare universes i u v = Some true ->
+  (u = v \/ ind_type_variance i md id = None) ->
+  template_inductive_compare universes i u v = Some true ->
   ∥ ctx_inst (typing Σ) target args' (List.rev (ind_telescope md id u)) ∥ /\
   (related target (tInd i u args) (tInd i v args') ->
     ∥ conv_ctx_inst (fun Ξ a b A => convSpec0 typing Σ Ξ a b A)
@@ -34541,7 +34628,7 @@ Proof.
       wfΣ hNorm hInj hComparison chain left right ltac:(apply normal_sort_eqb_spec;
         destruct (id.(ind_sort)@[v]); reflexivity)).
     exact (ind_node_conv_walk (sq hInj) (sq hNorm) (sq hComparison) wfΣ declared left right converted).
-  - apply (proj1 (TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.template_masked_none
+  - apply (proj1 (TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.template_inductive_none
       wfΣ i md id u v declared ordinary)) in compared.
     pose proof (lookup := declared_minductive_to_gen (wfΣ := wfΣ) (proj1 declared)).
     split.
@@ -34560,7 +34647,7 @@ Local Lemma counted_split_aligned_inductives Γ Δ target i j u v args args' s r
   split_comparison_context Γ target -> split_comparison_context Δ target ->
   typing Σ Γ (tInd i u args) (tSort s) ->
   typing Σ Δ (tInd j v args') (tSort r) ->
-  (forall md id, declared_inductive Σ i md id -> u = v \/ ind_var i md id = None) ->
+  (forall md id, declared_inductive Σ i md id -> u = v \/ ind_type_variance i md id = None) ->
   template_partial_shortcut (trans (tInd i u args)) (trans (tInd j v args')) = false ->
   TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
     (split_neutral (trans_local Γ) (trans_local Δ) (trans (tInd i u args)) (trans (tInd j v args')))
@@ -35016,7 +35103,7 @@ Local Lemma counted_split_movable_inductives Γ Δ target i j u v args args' s r
   split_comparison_context Γ target -> split_comparison_context Δ target ->
   typing Σ Γ (tInd i u args) (tSort s) ->
   typing Σ Δ (tInd j v args') (tSort r) ->
-  (forall md id, declared_inductive Σ i md id -> exists variation, ind_var i md id = Some variation) ->
+  (forall md id, declared_inductive Σ i md id -> exists variation, ind_type_variance i md id = Some variation) ->
   template_partial_shortcut (trans (tInd i u args)) (trans (tInd j v args')) = false ->
   TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
     (split_neutral (trans_local Γ) (trans_local Δ) (trans (tInd i u args)) (trans (tInd j v args')))
@@ -35071,7 +35158,7 @@ Proof.
     - destruct (PCUICSafeConversionNodeWalk.deep_args_transport _ _ _ _ _ (tel v) normR) as [right size].
       exists nR, right. unfold R. now rewrite size. }
   assert (movable : movable_tel [] (ind_declared_telescope md id) = true).
-  { apply (ind_movable_tel i). exact (PCUICChainCollapse.ind_var_movable _ _ _ _ varying).1. }
+  { apply (ind_movable_tel i). exact (PCUICChainCollapse.ind_type_variance_movable _ _ _ _ varying).1. }
   assert (inv : PCUICSafeConversionNodeWalk.walk_inv (Σ := Σ) target [] [] []).
   { intros j l absent. destruct j; discriminate absent. }
   assert (flags : forall Θ w, wf_local Σ (Θ ,,, ind_telescope md id w) ->
@@ -35146,7 +35233,7 @@ Proof.
       assert (heads : coupled_neutral_answer target (tInd i ui xs) (tInd j uj ys) \/
         counted_movable_carrier_wait target count).
       { destruct (inversion_tInd left) as [md [id [_ [declared _]]]].
-        destruct (ind_var i md id) as [variation|] eqn:variance.
+        destruct (ind_type_variance i md id) as [variation|] eqn:variance.
         - refine (counted_split_movable_inductives Γ Δ target i j ui uj xs ys u v count cost answer
             types earlier arity_entry movedL movedR left right _ shortcut measured smaller).
           intros md' id' declared'.
@@ -36558,10 +36645,10 @@ Proof.
   destruct (case_return (sq wfΣ) declared (sq typedR)) as [retR].
   pose proof (returnR := context_conversion_typing (wfΣ := wfΣ) predicates
     (typing_wf_local retL) retR).
-  destruct (PCUICSafeConversionView.case_raised_returns_of_chain (sq wfΣ)
-    (sq hInj) (sq hNorm) (sq hComparison) chain (sq retL) (sq returnR)) as [returns common].
-  destruct (branch_body_moved_raised (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
-    instances (sq hd) (sq typedL) (sq typedR) indices returns common judgeL judgeR
+  destruct (PCUICSafeConversionView.case_return_comparison (sq wfΣ)
+    (sq hInj) (sq hNorm) (sq hComparison) chain (sq retL) (sq returnR)) as [returns].
+  destruct (case_branch_body_moved (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
+    instances (sq hd) (sq typedL) (sq typedR) indices (sq returns) judgeL judgeR
     (branch_body_typing judgeR).1) as [right_at_left].
   destruct (branch_body_typing judgeL).1 as [typed_body].
   destruct (branch_body_typing judgeL).2.1 as [sorted_body].
@@ -37213,8 +37300,7 @@ Proof.
   | |- @orec_lt _ _ _ ?parent ?child (o_rec ?request ?next) =>
       refine (@rec_lt _ _ step parent request next (quote Γ left) child _ _)
   end.
-  - exact (proj2 (computational_pfix_graph_iff step
-      (exposure_request (locals Γ) Relevant (quote Γ lhs)) (quote Γ left)) exposedL).
+  - exact (carried_head_graph Γ lhs left exposedL).
   - match goal with
     | |- @orec_lt _ _ _ ?parent _ (o_rec ?request ?next) =>
         exact (@top_lt _ _ step parent request next)
@@ -37473,8 +37559,7 @@ Proof.
   - now left.
   - right. exists (locals Γ), Relevant, (quote Γ X). split; [reflexivity|].
     intros smaller. exists (quote Γ head). split; [|exact correct].
-    apply (proj2 (computational_pfix_graph_iff step
-      (exposure_request (locals Γ) Relevant (quote Γ X)) (quote Γ head))).
+    apply (carried_head_graph Γ X head).
     apply (counted_target_exposure_exact_after_ordinary_prefix Γ X Y A s head cost
       prefix typed sorted relevant work).
     intros plan. cbn zeta. intros path counted.
@@ -38611,14 +38696,12 @@ Proof.
   | |- @orec_lt _ _ _ ?parent ?child (o_rec ?request ?next) =>
       refine (@rec_lt _ _ step parent request next (quote Γ left) child _ _)
   end.
-  { exact (proj2 (computational_pfix_graph_iff step
-      (exposure_request (locals Γ) Relevant (quote Γ lhs)) (quote Γ left)) exposedL). }
+  { exact (carried_head_graph Γ lhs left exposedL). }
   match goal with
   | |- @orec_lt _ _ _ ?parent ?child (o_rec ?request ?next) =>
       refine (@rec_lt _ _ step parent request next (quote Γ right) child _ _)
   end.
-  { exact (proj2 (computational_pfix_graph_iff step
-      (exposure_request (locals Γ) Relevant (quote Γ rhs)) (quote Γ right)) exposedR). }
+  { exact (carried_head_graph Γ rhs right exposedR). }
   unfold coupled_residuals, coupled_residuals_with. rewrite heads.
   rewrite (coupled_plain_residual_dispatch Γ left right different plain).
   exact reached.
@@ -38839,8 +38922,7 @@ Proof.
     | |- @orec_lt _ _ _ ?parent ?child (o_rec ?request ?next) =>
         refine (@rec_lt _ _ step parent request next (quote Γ P) child _ _)
     end.
-    + exact (proj2 (computational_pfix_graph_iff step
-        (exposure_request (locals Γ) Relevant (quote Γ T)) (quote Γ P)) exposed).
+    + exact (carried_head_graph Γ T P exposed).
     + cbn beta iota. unfold compare_at_carrier. now rewrite product.
 Qed.
 
@@ -42385,8 +42467,8 @@ Proof.
       exists P, level. split; [exact observed|]. split; [exact sorted|].
       split; [|exact exposed].
       exact (raise_up wfΣ hNorm hInj (typing_wf_local inner)
-        (typing_wf_sort wfΣ inner) valid le
-        (typing_unique wfΣ Γ _ _ _ (type_Up _ _ _ _ _ inner valid le) typed) raised).
+        (typing_wf_sort wfΣ inner) valid (typing_tUp_cumulative typed) le
+        (typing_unique wfΣ Γ _ _ _ (type_Up _ _ _ _ _ (typing_tUp_cumulative typed) inner valid le) typed) raised).
 Qed.
 
 Local Definition runtime_primitive_mismatch Γ l h :=
@@ -42834,8 +42916,9 @@ Proof.
       pose (towards := (ranked_to_target _ _ move).2.1 []).
       pose proof (runtime := towards _ _ inner).
       pose proof (valid := typing_wf_sort wfΣ runtime).
-      pose proof (outer := type_Up Σ target A s0 s' runtime w l).
-      exact (raise_up wfΣ hNorm hInj (typing_wf_local runtime) valid w l
+      pose proof (cumulative := typing_tUp_cumulative t).
+      pose proof (outer := type_Up Σ target A s0 s' cumulative runtime w l).
+      exact (raise_up wfΣ hNorm hInj (typing_wf_local runtime) valid w cumulative l
         (typing_unique wfΣ target _ _ _ outer (towards _ _ t)) raised).
 Qed.
 
@@ -42916,8 +42999,10 @@ Proof.
       | H : typing _ ?env (tUp ?lower ?upper ?body) (tSort _) |- _ =>
         destruct (inversion_tUp H) as [inner _];
         pose proof (valid := typing_wf_sort wfΣ inner);
-        pose proof (outer := type_Up Σ env body lower upper inner w l);
-        exact (raise_up wfΣ hNorm hInj (typing_wf_local inner) valid w l
+        let cumulative := fresh "cumulative" in
+        pose proof (cumulative := typing_tUp_cumulative H);
+        pose proof (outer := type_Up Σ env body lower upper cumulative inner w l);
+        exact (raise_up wfΣ hNorm hInj (typing_wf_local inner) valid w cumulative l
           (typing_unique wfΣ env _ _ _ outer H) raised)
       end.
     + change (PCUICCertifiedComparisonOrder.certified_derivation_size _ carrier <
@@ -43919,8 +44004,8 @@ Proof.
   exists answer. split; [|exact (fun accepted => accepted)].
   refine (run_coupled_after_exposure_tree decls ops unfolds ctx bodyL bodyR l r
     relBL relBR bodies (moveL _ _) (moveR _ _) (Some answer) tail body_eq).
-  - exact (proj1 (computational_pfix_graph_iff body (exposure_request ctx Relevant lhs) l) l_run).
-  - exact (proj1 (computational_pfix_graph_iff body (exposure_request ctx Relevant rhs) r) r_run).
+  - exact (proj1 (expose_coupled_graph_iff decls ops unfolds ctx Relevant lhs l) l_run).
+  - exact (proj1 (expose_coupled_graph_iff decls ops unfolds ctx Relevant rhs r) r_run).
 Qed.
 
 Local Lemma ranked_eta_lambda_step decls ops unfolds locals size x na domain body :
@@ -44713,8 +44798,7 @@ Proof.
     eapply orec_returns_bind; [exact inferred|].
     cbn beta iota zeta. unfold compare_at_carrier. rewrite product, record, ready.
     eapply returns_call with (value := quote Γ head).
-    + exact (proj2 (computational_pfix_graph_iff step (exposure_request (locals Γ) Relevant (quote Γ P))
-        (quote Γ head)) head_observed).
+    + exact (carried_head_graph Γ P head head_observed).
     + now rewrite selected.
 Qed.
 
@@ -45109,7 +45193,7 @@ Proof.
       bound stopL stopR (ranked_to_target _ _ contextL) (ranked_to_target _ _ contextR)
       typedL typedR i j inst inst' args args' shapeL shapeR _).
     intros nl nr s' r certL certR smaller sortedL sortedR.
-    destruct (ind_var i md id) as [variation|] eqn:variance.
+    destruct (ind_type_variance i md id) as [variation|] eqn:variance.
     + exact (ranked_movable_inductive_progress Γ Λ Δ i j inst inst' args args' s' r nl nr
         budget certL certR md id variation smaller declared variance sortedL sortedR movable).
     + refine (ranked_ordinary_inductive_progress Γ Λ Δ i j inst inst' args args' s' r nl nr
@@ -46925,7 +47009,7 @@ Local Lemma ranked_movable_constructor_arguments Γ Λ Δ i k u v args args' md 
   PCUICCertifiedComparisonOrder.certified_derivation_size _ left +
   PCUICCertifiedComparisonOrder.certified_derivation_size _ right < budget ->
   declared_constructor Σ (i,k) md id cd ->
-  ind_var i md id = Some variance ->
+  ind_type_variance i md id = Some variance ->
   consistent_instance_ext Σ md.(ind_universes) u ->
   consistent_instance_ext Σ md.(ind_universes) v ->
   typing Σ Γ (tConstruct i k u args) T -> typing Σ Γ (tConstruct i k v args') T ->
@@ -46944,7 +47028,7 @@ Local Lemma ranked_movable_constructor_arguments Γ Λ Δ i k u v args args' md 
 Proof.
   intros bound declared var validL validR typedL typedR moveL moveR values entries.
   pose proof (npars := onNpars (PCUICWeakeningEnvTyp.on_declared_inductive (proj1 declared)).1).
-  pose proof (movable := ind_movable_tel i md id (PCUICChainCollapse.ind_var_movable _ _ _ _ var).1).
+  pose proof (movable := ind_movable_tel i md id (PCUICChainCollapse.ind_type_variance_movable _ _ _ _ var).1).
   unfold app_context in movable. rewrite List.rev_app_distr in movable.
   pose proof (params := TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.movable_tel_app_l
     _ _ _ movable).
@@ -47106,7 +47190,7 @@ Local Lemma ranked_constructor_pair_progress Γ Λ Δ a b A B n m nA nB s r
   Chain Σ Γ A B -> nonrecord_constructor (tConstruct i k u args) = true ->
   ranked_value_children_at Γ Λ Δ budget ->
     (forall md id variance, declared_inductive Σ i md id ->
-    ind_var i md id = Some variance ->
+    ind_type_variance i md id = Some variance ->
     All2 (fun a b => trans a = trans b)
       (firstn md.(ind_npars) args) (firstn md.(ind_npars) args') +
       (forall L R, L + R < budget -> ranked_movable_entries Γ Λ Δ u v L R)) ->
@@ -47173,7 +47257,7 @@ Proof.
           wfΣ i md id u v (proj1 declared) hv)).
         transitivity w; [exact instL|now symmetry].
   - intros _ _ family index compared. subst j l.
-    destruct (ind_var i md id) as [variance|] eqn:hv.
+    destruct (ind_type_variance i md id) as [variance|] eqn:hv.
     {
       destruct (inversion_tConstruct (wfΣ := wfΣ) typedR)
         as [md' [id' [cd' [_ [declared' [consistent' walkR]]]]]].
@@ -47196,9 +47280,9 @@ Proof.
         (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) eq_refl eq_refl declared eta
         nonproof (instance_comparison_refl eq_refl) (sq principal) (sq alignedT) (sq sortp) (sq converted)).
     }
-    apply (proj1 (TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.template_masked_none
-      wfΣ i md id u v (proj1 declared) hv)) in compared.
-    destruct (construct_right_arguments (sq wfΣ) eq_refl eq_refl declared compared
+    pose proof (instances := ordinary_constructor_instances wfΣ hInj hNorm
+      declared hv principal common compared).
+    destruct (construct_right_arguments (sq wfΣ) eq_refl eq_refl declared instances
       (sq principal) (sq common)) as [walkR].
     pose proof (hw := conv_boundary_cstr_telescope (wfΣ := wfΣ) local declared consistent).
     assert (tel_wf : wf_local Σ (Γ ,,, [] ,,, List.rev (List.rev (cstr_telescope i md cd u)))).
@@ -47219,7 +47303,7 @@ Proof.
     intro joined. apply (proj2 accepts). rewrite subst_telescope_empty.
     destruct (PCUICConstructorComparison.construct_arguments_conversion_inverse
       (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) eq_refl eq_refl declared eta
-      nonproof compared (sq principal) (sq common) (sq sortp) (related_conversion joined)) as [walk].
+      nonproof instances (sq principal) (sq common) (sq sortp) (related_conversion joined)) as [walk].
     exact (sq walk).
 Qed.
 
@@ -47241,7 +47325,7 @@ Local Lemma ranked_constructor_pair_residual_with_parameters Γ Λ Δ a b A B n 
   eta_carrier_observation Γ (tConstruct i k u args) A ->
   ranked_value_children_at Γ Λ Δ budget ->
     (forall md id variance, declared_inductive Σ i md id ->
-    ind_var i md id = Some variance ->
+    ind_type_variance i md id = Some variance ->
     All2 (fun a b => trans a = trans b)
       (firstn md.(ind_npars) args) (firstn md.(ind_npars) args') +
       (forall L R, L + R < budget -> ranked_movable_entries Γ Λ Δ u v L R)) ->
@@ -48761,8 +48845,7 @@ Proof.
     eapply orec_returns_bind; [exact inferred|].
     cbn beta iota zeta. unfold compare_at_carrier. rewrite product, record, ready.
     eapply returns_call with (value := quote Γ head).
-    + exact (proj2 (computational_pfix_graph_iff step (exposure_request (locals Γ) Relevant (quote Γ P))
-        (quote Γ head)) head_observed).
+    + exact (carried_head_graph Γ P head head_observed).
     + now rewrite selected.
 Qed.
 
@@ -49629,7 +49712,7 @@ Local Lemma counted_split_movable_constructor_arguments Γ Λ Δ i k u v args ar
   counted_split_comparisons_below limit ->
   counted_movable_arity_at limit ->
   declared_constructor Σ (i,k) md id cd ->
-  ind_var i md id = Some variance ->
+  ind_type_variance i md id = Some variance ->
   consistent_instance_ext Σ md.(ind_universes) u ->
   consistent_instance_ext Σ md.(ind_universes) v ->
   typing Σ Γ (tConstruct i k u args) T -> typing Σ Γ (tConstruct i k v args') T ->
@@ -49653,7 +49736,7 @@ Local Lemma counted_split_movable_constructor_arguments Γ Λ Δ i k u v args ar
 Proof.
   intros values types arity_entry declared var validL validR typedL typedR moveL moveR measured bounded.
   pose proof (npars := onNpars (PCUICWeakeningEnvTyp.on_declared_inductive (proj1 declared)).1).
-  pose proof (movable := ind_movable_tel i md id (PCUICChainCollapse.ind_var_movable _ _ _ _ var).1).
+  pose proof (movable := ind_movable_tel i md id (PCUICChainCollapse.ind_type_variance_movable _ _ _ _ var).1).
   unfold app_context in movable. rewrite List.rev_app_distr in movable.
   pose proof (params := TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.movable_tel_app_l
     _ _ _ movable).
@@ -49935,7 +50018,7 @@ Proof.
         wfΣ hInj hHeads hNorm hComparison joined principal typedR to_B).
     - exfalso. exact (UntypedHeadCompleteness.sorted_not_at_ind wfΣ hInj hNorm _ _ _ _ _ _
         typed_sort principal). }
-  destruct (ind_var i md id) as [variance|] eqn:hv.
+  destruct (ind_type_variance i md id) as [variance|] eqn:hv.
   { destruct (UntypedMovableConstructors.movable_construct_args_normalization wfΣ hInj hHeads hNorm hComparison
       (declarations := declarations) Γ i k u args md id cd A s declared eta sourceL sortingL relevantL)
       as [[nL ownL]].
@@ -49954,9 +50037,8 @@ Proof.
     exact (PCUICConstructorComparison.construct_arguments_conversion_inverse
       (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) eq_refl eq_refl declared eta
       nonproof (instance_comparison_refl eq_refl) (sq principal) (sq alignedT) (sq sortP) (sq aligned_conversion)). }
-  pose proof (instances := proj1
-    (TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.template_masked_none
-      wfΣ i md id u v (proj1 declared) hv) mask).
+  pose proof (instances := ordinary_constructor_instances wfΣ hInj hNorm
+    declared hv principal common mask).
   pose proof (hw := conv_boundary_cstr_telescope (wfΣ := wfΣ) local declared valid).
   assert (tel_wf : wf_local Σ (target ,,, [] ,,, List.rev (List.rev (cstr_telescope i md cd u)))).
   { rewrite List.rev_involutive. exact hw. }
@@ -50627,8 +50709,7 @@ Proof.
     pose proof (tree := ranked_record_carrier_tree Γ l h head ind v ps rmd rid same found eta).
     unfold compare_at_carrier in tree.
     eapply returns_call with (value := quote Γ head).
-    + exact (proj2 (computational_pfix_graph_iff step (exposure_request (locals Γ) Relevant (quote Γ P))
-        (quote Γ head)) head_observed).
+    + exact (carried_head_graph Γ P head head_observed).
     + now rewrite tree.
 Qed.
 
@@ -52982,7 +53063,7 @@ Local Definition runtime_constructor_pair_when (equal_parameters : bool) Γ l h 
     | Some (md, id) =>
       negb (eta_record id) && ranked_constructor_carrier_without_replay Γ l &&
       (if equal_parameters then
-        match ind_var i md id with
+        match ind_type_variance i md id with
       | None => true
       | Some _ => forallb2 (fun a b => eqb_template_term (trans a) (trans b))
                     (firstn md.(ind_npars) args) (firstn md.(ind_npars) args')
@@ -54044,8 +54125,7 @@ Lemma funded_residual_exposure_graph source target rank size Y Z T u parent
     (quote target (head_task_end task)).
 Proof.
   intros towards back reads typed sorted relevant room last accepted ordinary reached register smaller.
-  apply (proj2 (computational_pfix_graph_iff step
-    (exposure_request (locals target) Relevant (quote target Y)) (quote target (head_task_end task)))).
+  apply (carried_head_graph target Y (head_task_end task)).
   refine (expose_funded_residual_below_request source target rank size Y Z T u parent runtime task
     towards back reads typed sorted relevant room last accepted ordinary reached _).
   intros opened A B v lhs rhs guardL guardR there returned support path descends.
@@ -54156,7 +54236,8 @@ Proof.
   pose proof (converted := retained_sorted_head_conversion Γ Z s task typed).
   apply sq. exists (head_task_end task), s.
   split.
-  - exact (proj1 (computational_pfix_graph_iff step _ _) observed).
+  - exact (proj1 (expose_coupled_graph_iff declarations universes transparent (locals Γ) Relevant
+      (quote Γ P) (quote Γ (head_task_end task))) observed).
   - split; [exact (snd (conv_typing wfΣ _ _ _ _ converted))|].
     split; [|exact (head_task_stop task)].
     exact (chain_sym (chain_trans chain (chain_cons (s; converted) (chain_nil Σ Γ _)))).
@@ -56436,8 +56517,8 @@ Theorem run_coupled_cumul_complete_from_certificates
     (locals Γ) (quote Γ X) (quote Γ A) ↦ Some true.
 Proof.
   unfold run_coupled_cumul.
-  eapply (run_cumul_with_complete wfΣ hInj hNorm expose compare_guard);
-    [exact (sorted_coupled_head_from_certificates head_progress)|exact chain_complete].
+  eapply (run_cumul_with_complete wfΣ hInj hNorm expose compare_guard
+    (sorted_coupled_head_from_certificates head_progress) chain_complete hComparison).
 Qed.
 
 Theorem run_coupled_cumul_complete_from_chains
@@ -56488,9 +56569,10 @@ Proof.
   intros typedX typedA raised.
   apply run_cached_sorted_cumul_spec.
   unfold run_coupled_sorted_cumul.
-  eapply (run_cumul_with_complete wfΣ hInj hNorm expose
-    (run_coupled_sorted declarations universes transparent));
-    [exact (sorted_coupled_head_from_certificates head_progress)| |eassumption..].
+  refine (run_cumul_with_complete wfΣ hInj hNorm expose
+    (run_coupled_sorted declarations universes transparent)
+    (sorted_coupled_head_from_certificates head_progress) _ hComparison
+    Γ X A sX sA typedX typedA raised).
   intros Δ lhs rhs s r left right chain. rewrite trans_local_length.
   apply (run_coupled_sorted_refines wfΣ hInj hHeads hNorm hComparison
     translated transparent Δ lhs rhs s r _ left right).
@@ -56647,10 +56729,8 @@ Proof.
     as [head [cert [[converted normal]]]].
   pose proof (snd (conv_typing wfΣ _ _ _ _ converted)) as head_typed.
   pose proof (chain_cons (s; converted) (chain_nil Σ Γ head)) as chain.
-  pose proof (computed := proj1 (computational_pfix_graph_iff step _ _)
-    (ln_request_certificate_graph _ _ cert)).
-  change (expose_coupled declarations universes transparent
-    (locals Γ) Relevant (quote Γ t) ↦ quote Γ head) in computed.
+  pose proof (computed := proj1 (expose_coupled_graph_iff declarations universes transparent
+    (locals Γ) Relevant (quote Γ t) (quote Γ head)) (ln_request_certificate_graph _ _ cert)).
   destruct (lift_core_typing head_typed) as [r sorted_core].
   destruct (whnf_lift_core normal) as [normal_core plain_core].
   assert (unlifted : not_up (lift_core head)).
@@ -56661,6 +56741,7 @@ Proof.
 Qed.
 
 Theorem run_cached_sorted_cumul_complete_from_ln_certificates
+    (hComparison : DeclarativeComparisonInjectivity Σ)
     (certificates : ln_certificates_exist) Γ X A sX sA :
   typing Σ Γ X (tSort sX) -> typing Σ Γ A (tSort sA) ->
   Raise Σ Γ X A ->
@@ -56671,10 +56752,11 @@ Proof.
   rewrite <- (trans_local_length Γ).
   apply run_cached_sorted_cumul_spec.
   unfold run_coupled_sorted_cumul.
-  eapply (run_cumul_with_complete wfΣ hInj hNorm
+  refine (run_cumul_with_complete wfΣ hInj hNorm
     (expose_coupled declarations universes transparent)
-    (run_coupled_sorted declarations universes transparent));
-    [exact (sorted_head_from_ln_certificates certificates)| |eassumption..].
+    (run_coupled_sorted declarations universes transparent)
+    (sorted_head_from_ln_certificates certificates) _ hComparison
+    Γ X A sX sA typedX typedA raised).
   intros Δ lhs rhs s r left right chain. rewrite trans_local_length.
   destruct (run_coupled_sorted_from_ln_certificates certificates Δ lhs rhs s r left right)
     as [answer [observed criterion]].
@@ -56731,7 +56813,7 @@ Proof.
     eapply run_cached_sorted_cumul_sound; eassumption.
   - intros [raised].
     pose proof (accepted := run_cached_sorted_cumul_complete_from_ln_certificates
-      certificates Γ X A sX sA typedX typedA raised).
+      hComparison certificates Γ X A sX sA typedX typedA raised).
     destruct observed as [ready observed], accepted as [_ accepted].
     now injection (eq_trans (eq_sym (observed ready)) (accepted ready)).
 Qed.
@@ -56828,8 +56910,9 @@ Proof.
     destruct (expose_coupled_typed_whnf_from_certificates wfΣ hNorm transparent
       Γ t A s progress typed sorted relevant) as [[head [observed [converted normal]]]].
     exists head. split.
-    + apply decorate. exact (proj2 (computational_pfix_graph_iff step
-        (exposure_request (locals Γ) Relevant (quote Γ t)) (quote Γ head)) observed).
+    + apply decorate.
+      exact (proj2 (expose_coupled_graph_iff declarations universes transparent (locals Γ) Relevant
+        (quote Γ t) (quote Γ head)) observed).
     + exact (sq (converted, normal)).
   - intros Γ X Y s r left right.
     destruct (sorted_progress Γ X Y s r left right) as [answer [observed _]].
@@ -58287,7 +58370,7 @@ Local Definition ln_sorted_inductive_argument_checks (eligible : kernel_request 
   forall ctx lhs rhs Γ i u v args args' s r,
     typing Σ Γ (tInd i u args) (tSort s) -> typing Σ Γ (tInd i v args') (tSort r) ->
     args <> [] -> args' <> [] -> length args = length args' ->
-    template_masked_compare universes i u v = Some true ->
+    template_inductive_compare universes i u v = Some true ->
     ln_oracle_layer_checks eligible ln_stopped_oracle_reply (sorted_comparison_request ctx lhs rhs)
       (fun reply => exists answer, reply = Some answer /\
         (∥ Chain Σ Γ (tInd i u args) (tInd i v args') ∥ -> answer = true))
@@ -58308,7 +58391,7 @@ Proof.
   intros arguments left right.
   destruct (inversion_tInd left) as [md [id [_ [declared [_ walkL]]]]].
   assert (agree : ∥ Chain Σ Γ (tInd i u args) (tInd j v args') ∥ ->
-    j = i /\ template_masked_compare universes i u v = Some true).
+    j = i /\ template_inductive_compare universes i u v = Some true).
   { intros [connected].
     exact (coupled_inductive_chain wfΣ hInj hNorm Γ i j u v args args' s r left right connected). }
   assert (lengths : ∥ Chain Σ Γ (tInd i u args) (tInd j v args') ∥ -> length args = length args').
@@ -58324,9 +58407,9 @@ Proof.
   destruct args as [|a args], args' as [|b args'].
   - change (ln_oracle_layer_checks eligible ln_stopped_oracle_reply
       (sorted_comparison_request ctx lhs rhs) (criterion (tInd i u []) (tInd j v []))
-      (o_ret (if ReflectEq.eqb i j then template_masked_compare universes i u v else Some false))).
+      (o_ret (if ReflectEq.eqb i j then template_inductive_compare universes i u v else Some false))).
     destruct (ReflectEq.eqb_spec i j) as [<-|different].
-    + destruct (TemplateConversionGlobalPositive.template_masked_compare_some (Σ := Σ) i u v)
+    + destruct (TemplateConversionGlobalPositive.template_inductive_compare_some (Σ := Σ) i u v)
         as [answer compared].
       rewrite compared. exists answer. split; [reflexivity|].
       intro joined. destruct (agree joined) as [_ accepted].
@@ -58361,7 +58444,7 @@ Proof.
          intro joined. destruct (agree joined) as [-> _].
          rewrite ReflectEq.eqb_refl in family. discriminate family. }
     apply ReflectEq.eqb_eq in family. subst j.
-    destruct (TemplateConversionGlobalPositive.template_masked_compare_some (Σ := Σ) i u v)
+    destruct (TemplateConversionGlobalPositive.template_inductive_compare_some (Σ := Σ) i u v)
       as [[|] compared]; rewrite compared.
     2: { exists false. split; [reflexivity|].
          intro joined. destruct (agree joined) as [_ accepted]. congruence. }
@@ -58547,8 +58630,8 @@ Local Lemma ln_sorted_ordinary_inductive_arguments eligible ctx lhs rhs Γ i u v
     lazy_delta_base_types Σ Γ A B ->
     eligible (comparison_request (compare (locals Γ) (quote Γ X) (quote Γ Y)))) ->
   typing Σ Γ (tInd i u args) (tSort s) -> typing Σ Γ (tInd i v args') (tSort r) ->
-  (forall md id, declared_inductive Σ i md id -> ind_var i md id = None) ->
-  template_masked_compare universes i u v = Some true ->
+  (forall md id, declared_inductive Σ i md id -> ind_type_variance i md id = None) ->
+  template_inductive_compare universes i u v = Some true ->
   ln_oracle_layer_checks eligible ln_stopped_oracle_reply (sorted_comparison_request ctx lhs rhs)
     (fun reply => exists answer, reply = Some answer /\
       (∥ Chain Σ Γ (tInd i u args) (tInd i v args') ∥ -> answer = true))
@@ -58562,7 +58645,7 @@ Proof.
   destruct (inversion_tInd right) as [md' [id' [_ [declared' [consistent' walkR]]]]].
   destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) declared')
     (declared_inductive_to_gen (wfΣ := wfΣ) declared)) as [<- <-].
-  apply (proj1 (TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.template_masked_none
+  apply (proj1 (TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.template_inductive_none
     wfΣ i md id u v declared variant)) in compared.
   pose proof (lookup := declared_minductive_to_gen (wfΣ := wfΣ) (proj1 declared)).
   pose proof (walkR' := ctx_inst_instances (wfΣ := wfΣ) lookup consistent' consistent
@@ -58586,10 +58669,10 @@ Qed.
 
 Local Definition ln_sorted_movable_inductive_argument_checks (eligible : kernel_request -> Prop) : Prop :=
   forall ctx lhs rhs Γ i u v args args' s r md id variance,
-    declared_inductive Σ i md id -> ind_var i md id = Some variance ->
+    declared_inductive Σ i md id -> ind_type_variance i md id = Some variance ->
     typing Σ Γ (tInd i u args) (tSort s) -> typing Σ Γ (tInd i v args') (tSort r) ->
     args <> [] -> args' <> [] -> length args = length args' ->
-    template_masked_compare universes i u v = Some true ->
+    template_inductive_compare universes i u v = Some true ->
     ln_oracle_layer_checks eligible ln_stopped_oracle_reply (sorted_comparison_request ctx lhs rhs)
       (fun reply => exists answer, reply = Some answer /\
         (∥ Chain Σ Γ (tInd i u args) (tInd i v args') ∥ -> answer = true))
@@ -58602,7 +58685,7 @@ Local Abbreviation movable_walk_inv := (PCUICSafeConversionNodeWalk.walk_inv (Σ
 Local Abbreviation movable_entry_goal := (PCUICSafeConversionElChains.entry_goal (Σ := Σ)).
 Local Abbreviation movable_args_goal := (PCUICSafeConversionElChains.args_goal (Σ := Σ)).
 
-Local Lemma ln_oracle_movable_entry neutral_eligible Γ u v pre xs ys d tel a b bounds :
+Local Lemma ln_oracle_movable_entry (cumulative : use_cumulativity = true) neutral_eligible Γ u v pre xs ys d tel a b bounds :
   (exists bl br, bounds bl br) ->
   entry_movable pre (decl_type d) = true ->
   movable_tel pre (d :: tel) = true ->
@@ -58668,9 +58751,9 @@ Proof.
       (UntypedMovableCompleteness.movable_sort_boundary sortCodR).2)
       as [Ksort [upper [belowL belowR]]].
     pose proof (raisedL := UntypedMovableCompleteness.movable_final_raise_typing wfΣ
-      _ _ _ _ _ _ _ concreteL upper belowL).
+      _ _ _ _ _ _ _ concreteL cumulative upper belowL).
     pose proof (raisedR := UntypedMovableCompleteness.movable_final_raise_typing wfΣ
-      _ _ _ _ _ _ _ concreteR upper belowR).
+      _ _ _ _ _ _ _ concreteR cumulative upper belowR).
     destruct (annotated_typing_boundary raisedL) as [sa sortRaisedL].
     destruct (annotated_typing_boundary raisedR) as [sb sortRaisedR].
     destruct (inversion_tProd sortRaisedL) as [domL _].
@@ -58707,7 +58790,7 @@ Proof.
         _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ typedL sortedL typedR sortedR
         productL codomainL productR codomainR domains old).
       exact (UntypedMovableArityJoin.movable_final_arity_raise_join wfΣ hInj hNorm hComparison
-        _ _ _ _ _ _ _ _ _ _ Ksort concreteL concreteR domains upper belowL belowR bodies).
+        cumulative _ _ _ _ _ _ _ _ _ _ Ksort concreteL concreteR domains upper belowL belowR bodies).
   - destruct (PCUICSafeConversionNodeWalk.other_retype (sq wfΣ) (sq hNorm) (sq hInj)
       Γ Γ u v contexts movable other invariant (sq sortedL) (sq sortedR) (sq typedR)) as [common].
     pose (comparable := inl (chain_nil Σ Γ _) :
@@ -58724,7 +58807,7 @@ Proof.
       exact (conversion_join wfΣ (PCUICSafeConversionElChains.entry_goal_other_inv other goal typedL)).
 Qed.
 
-Local Lemma ln_oracle_movable_walk neutral_eligible ctx lhs rhs Γ u v bounds :
+Local Lemma ln_oracle_movable_walk (cumulative : use_cumulativity = true) neutral_eligible ctx lhs rhs Γ u v bounds :
   (exists bl br, bounds bl br) ->
   forall tel pre xs ys args args',
   movable_tel pre tel = true ->
@@ -58756,7 +58839,7 @@ Proof.
         eassumption. }
     pose proof (child := PCUICSafeConversionNodeWalk.args_cover_head Γ Γ u v _ nolet cover).
     pose proof (tail := PCUICSafeConversionNodeWalk.args_cover_tail Γ Γ u v _ nolet cover).
-    destruct (ln_oracle_movable_entry neutral_eligible Γ u v pre xs ys d tel a b bounds
+    destruct (ln_oracle_movable_entry cumulative neutral_eligible Γ u v pre xs ys d tel a b bounds
       ltac:(now exists bl, br) entry movable inv child) as [eligible replies].
     cbn [map compare_arguments and_then lift_comparison]. split; [exact eligible|].
     intros reply correct. destruct (replies reply correct) as [answer [-> [advance accepts]]].
@@ -58795,11 +58878,11 @@ Proof.
     - destruct (PCUICSafeConversionNodeWalk.deep_args_transport _ _ _ _ _ (tel v) normR) as [right size].
       exists nR, right. unfold R. now rewrite size. }
   assert (movable : movable_tel [] (ind_declared_telescope md id) = true).
-  { apply (ind_movable_tel i). exact (PCUICChainCollapse.ind_var_movable _ _ _ _ variance).1. }
+  { apply (ind_movable_tel i). exact (PCUICChainCollapse.ind_type_variance_movable _ _ _ _ variance).1. }
   assert (inv : movable_walk_inv Γ [] [] []).
   { intros [|j] l absent; discriminate absent. }
   eapply ln_stopped_oracle_checks_map.
-  - exact (ln_oracle_movable_walk neutral_eligible ctx lhs rhs Γ u v (fun p q => p = L /\ q = R) ltac:(exists L, R; split; reflexivity)
+  - exact (ln_oracle_movable_walk (ind_type_variance_some _ _ _ _ variance).1 neutral_eligible ctx lhs rhs Γ u v (fun p q => p = L /\ q = R) ltac:(exists L, R; split; reflexivity)
       _ [] [] [] args args' movable inv cover).
   - intros reply [answer [returns accepts]]. exists answer. split; [exact returns|].
     intros [chain]. apply accepts. apply sq.
@@ -58815,7 +58898,7 @@ Local Lemma ln_sorted_inductive_argument_checks_from_movable eligible :
 Proof.
   intros eligible_value movable ctx lhs rhs Γ i u v args args' s r typedL typedR left right sizes compared.
   destruct (inversion_tInd typedL) as [md [id [_ [declared _]]]].
-  destruct (ind_var i md id) as [variance|] eqn:variant.
+  destruct (ind_type_variance i md id) as [variance|] eqn:variant.
   - exact (movable ctx lhs rhs Γ i u v args args' s r md id variance declared variant
       typedL typedR left right sizes compared).
   - eapply ln_sorted_ordinary_inductive_arguments; [exact eligible_value|exact typedL|exact typedR| |exact compared].
@@ -59074,20 +59157,20 @@ Proof.
     destruct sound as [[P [s [sorted [raised ->]]]]].
     constructor. exists P, s. split; [exact sorted|].
     split; [exact (raise_chain_right Σ raised chain)|reflexivity].
-  - intros t s s' worker validSort validSort' le child next continuation. apply child.
+  - intros t s s' worker cumulative validSort validSort' le child next continuation. apply child.
     intros [res|] sound seed; [|exact (continuation None I seed)].
     apply continuation; [|exact seed].
     destruct sound as [[P [r [sorted [raised ->]]]]].
     constructor. exists P, r. split; [exact sorted|]. split; [|reflexivity].
-    exact (raise_up wfΣ hNorm hInj (typing_wf_local sorted) validSort validSort' le
+    exact (raise_up wfΣ hNorm hInj (typing_wf_local sorted) validSort validSort' cumulative le
       (chain_nil Σ Γ _) raised).
-  - intros f na sa sb D E s s' r worker sorted concl validSort le child next continuation. apply child.
+  - intros f na sa sb D E s s' r worker sorted concl validSort cumulative le child next continuation. apply child.
     intros [res|] sound seed; [|exact (continuation None I seed)].
     apply continuation; [|exact seed].
     destruct sound as [[P [r' [typedP [raised ->]]]]].
     constructor. exists P, r'. split; [exact typedP|]. split; [|reflexivity].
     exact (PCUICRaiseLift.raise_arity_up wfΣ hNorm hInj (tProd na sa sb D E)
-      Γ P s s' r' r typedP sorted concl validSort le raised).
+      Γ P s s' r' r typedP sorted concl validSort cumulative le raised).
 Qed.
 
 Local Definition ln_stopped_generic_record_checks eligible :=
@@ -60736,8 +60819,8 @@ Proof.
     (sq typedL) (sq typedR) indices) as [predicates].
   destruct (PCUICConversionCongruence.case_return (sq wfΣ) declared (sq typedL)) as [retL].
   pose proof (returnR := context_conversion_typing (wfΣ := wfΣ) predicates (typing_wf_local retL) retR).
-  destruct (PCUICSafeConversionView.case_raised_returns_of_chain (sq wfΣ)
-    (sq hInj) (sq hNorm) (sq hComparison) motive (sq retL) (sq returnR)) as [returns common].
+  destruct (PCUICSafeConversionView.case_return_comparison (sq wfΣ)
+    (sq hInj) (sq hNorm) (sq hComparison) motive (sq retL) (sq returnR)) as [returns].
   induction bs as [|br bs IH]; intros ds k ctors judgesL judgesR.
   - destruct judgesL as [empty]. depelim empty.
     destruct judgesR as [empty]. depelim empty. exists true. split; reflexivity.
@@ -60757,8 +60840,8 @@ Proof.
         (map decl_name br.(bcontext)) (map decl_name br'.(bcontext)) = true).
       apply TemplateConversionSplitTypes.TemplateConversionTwoContextsCaseBranches.template_split_context_relevances_names.
       eapply PCUICEquality.alpha_eq_trans; [exact cacheL|now apply PCUICEquality.alpha_eq_symmmetric]. }
-    destruct (PCUICConversionCongruence.branch_body_moved_raised (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
-      instances (sq hd) (sq typedL) (sq typedR) indices returns common judgeL judgeR
+    destruct (PCUICConversionCongruence.case_branch_body_moved (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
+      instances (sq hd) (sq typedL) (sq typedR) indices (sq returns) judgeL judgeR
       (PCUICConversionCongruence.branch_body_typing judgeR).1) as [bodyR].
     rewrite (ln_oracle_branch_tree Γ ci md id p rawmd rawid k cd br br' bs ds hd side block body cacheL names).
     rewrite case_branch_type_fst, (PCUICRenameTyp.case_branch_context_eq cacheL) in typed_body, sorted_body, bodyR.
@@ -61506,6 +61589,7 @@ Qed.
 Local Definition ln_oracle_movable_constructor_arguments eligible :=
   forall ctx x y Γ i k u v args args' md id cd variance T s,
     declared_constructor Σ (i,k) md id cd ->
+    use_cumulativity = true ->
     ind_var i md id = Some variance ->
     consistent_instance_ext Σ md.(ind_universes) u ->
     consistent_instance_ext Σ md.(ind_universes) v ->
@@ -61595,15 +61679,15 @@ Proof.
           wfΣ i md id u v (proj1 declared) hv)).
         transitivity w; [exact instL|now symmetry].
   - intros _ _ family index compared. subst j l.
-    destruct (ind_var i md id) as [variance|] eqn:hv.
-    {
+    destruct (ind_type_variance i md id) as [variance|] eqn:hv.
+    { destruct (ind_type_variance_some _ _ _ _ hv) as [cumulative raw_variance].
       destruct (inversion_tConstruct (wfΣ := wfΣ) typedR)
         as [md' [id' [cd' [_ [declared' [consistent' walkR]]]]]].
       destruct (declared_constructor_inj (declared_constructor_to_gen (wfΣ := wfΣ) declared')
         (declared_constructor_to_gen (wfΣ := wfΣ) declared)) as [sameMd [sameId sameCd]]. subst md' id' cd'.
       eapply ln_stopped_oracle_checks_map.
       { exact (movable ctx x y Γ i k u v args args' md id cd variance (tInd i w params) p
-          declared hv consistent consistent' principal common sortp nonproof eta). }
+          declared cumulative raw_variance consistent consistent' principal common sortp nonproof eta). }
       intros reply [answer [observed accepts]]. exists answer. split; [exact observed|].
       intro related. apply accepts.
       destruct (PCUICConstructorComparison.construct_field_alignment (sq wfΣ) (sq hInj) (sq hNorm)
@@ -61614,9 +61698,9 @@ Proof.
         (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) eq_refl eq_refl declared eta
         nonproof (PCUICConversionCongruence.instance_comparison_refl eq_refl) (sq principal) (sq alignedT) (sq sortp) (sq converted)).
     }
-    apply (proj1 (TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.template_masked_none
-      wfΣ i md id u v (proj1 declared) hv)) in compared.
-    destruct (PCUICConversionCongruence.construct_right_arguments (sq wfΣ) eq_refl eq_refl declared compared
+    pose proof (instances := ordinary_constructor_instances wfΣ hInj hNorm
+      declared hv principal common compared).
+    destruct (PCUICConversionCongruence.construct_right_arguments (sq wfΣ) eq_refl eq_refl declared instances
       (sq principal) (sq common)) as [walkR].
     pose proof (hw := conv_boundary_cstr_telescope (wfΣ := wfΣ) local declared consistent).
     assert (tel_wf : wf_local Σ (Γ ,,, [] ,,, List.rev (List.rev (cstr_telescope i md cd u)))).
@@ -61632,11 +61716,11 @@ Proof.
     intro joined. apply accepts.
     destruct (PCUICConstructorComparison.construct_arguments_conversion_inverse
       (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison) eq_refl eq_refl declared eta
-      nonproof compared (sq principal) (sq common) (sq sortp) (related_conversion joined)) as [walk].
+      nonproof instances (sq principal) (sq common) (sq sortp) (related_conversion joined)) as [walk].
     exact (sq walk).
 Qed.
 
-Local Lemma ln_oracle_movable_constructor_prefix neutral_eligible query Γ u v bounds :
+Local Lemma ln_oracle_movable_constructor_prefix (cumulative : use_cumulativity = true) neutral_eligible query Γ u v bounds :
   (exists bl br, bounds bl br) ->
   forall prefix pre xs ys left right fields fields' tail (accept_fields : Prop),
   length left = length prefix ->
@@ -61672,7 +61756,7 @@ Proof.
     destruct (PCUICSafeConversionNodeWalk.movable_cons_inv movable) as [[nolet entry] rest].
     pose proof (child := PCUICSafeConversionNodeWalk.args_cover_head Γ Γ u v _ nolet cover).
     pose proof (remaining := PCUICSafeConversionNodeWalk.args_cover_tail Γ Γ u v _ nolet cover).
-    destruct (ln_oracle_movable_entry neutral_eligible Γ u v pre xs ys d prefix a b bounds
+    destruct (ln_oracle_movable_entry cumulative neutral_eligible Γ u v pre xs ys d prefix a b bounds
       inhabited entry movable inv child) as [eligible replies].
     cbn [app map compare_arguments and_then lift_comparison]. split; [exact eligible|].
     intros reply correct. destruct (replies reply correct) as [answer [-> [advance accepts]]].
@@ -61696,7 +61780,7 @@ Local Lemma ln_oracle_movable_constructor_arguments_checked neutral_eligible :
   ln_oracle_movable_constructor_arguments eligible.
 Proof.
   cbn zeta.
-  intros eligible_value ctx x y Γ i k u v args args' md id cd variance T s declared var
+  intros eligible_value ctx x y Γ i k u v args args' md id cd variance T s declared cumulative var
     validL validR typedL typedR sorted relevant nonrecord.
   destruct (UntypedMovableConstructors.movable_construct_args_normalization (declarations := declarations) wfΣ hInj hHeads hNorm hComparison
     Γ i k u args md id cd T s declared nonrecord typedL sorted relevant) as [[n left]].
@@ -61733,7 +61817,9 @@ Proof.
   unfold cstr_node_type in sortL, sortR. rewrite npars in sortL, sortR.
   pose proof (chain := chain_trans (typing_unique wfΣ Γ _ _ _ famL typedL)
     (typing_unique wfΣ Γ _ _ _ typedR famR)).
-  destruct (PCUICSafeConversionElChains.ind_nodes_goal wfΣ hNorm hInj (proj1 declared) var sortL sortR chain)
+  assert (type_variance : ind_type_variance i md id = Some variance)
+    by (unfold ind_type_variance; now rewrite cumulative).
+  destruct (PCUICSafeConversionElChains.ind_nodes_goal wfΣ hNorm hInj (proj1 declared) type_variance sortL sortR chain)
     as [_ related].
   unfold ind_declared_telescope, app_context in related. rewrite List.rev_app_distr in related.
   assert (lenL : length (firstn md.(ind_npars) args) = length (List.rev md.(ind_params))).
@@ -61814,7 +61900,7 @@ Proof.
     apply ln_oracle_sorted_checks_to_value.
     exact (ln_oracle_telescope_checks _ ctx x y eligible_value Γ field_tel
       (md.(ind_params)@[u]) params_subst params_subst [] _ _ wellformed sub fieldsL aligned_fields). }
-  pose proof (checks := ln_oracle_movable_constructor_prefix neutral_eligible (compare ctx x y)
+  pose proof (checks := ln_oracle_movable_constructor_prefix cumulative neutral_eligible (compare ctx x y)
     Γ u v (fun p q => p = L /\ q = R) ltac:(exists L, R; split; reflexivity)
     (List.rev md.(ind_params)) [] [] [] _ _ _ _ (List.rev cd.(cstr_args)) Q
     lenL lenR params inv cover field_checks).

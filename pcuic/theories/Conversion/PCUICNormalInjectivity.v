@@ -14,7 +14,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICCumulativitySpec PCUICEquality PCUICGlobalEnv PCUICConversionChain.
-From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal.
+From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalSyntax.
 
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICIndCommutation PCUICIndMovable
   PCUICErasedEntryChain.
@@ -101,10 +101,10 @@ Inductive deep_type_ctor_agree {cf : checker_flags} {gc : GuardChecker} (Σ : gl
 (** Two instances of a block with a variance (TO_REVIEW notes 116.1, 118.4
     and 120.3): the instances agree outside the irrelevant positions, the
     arguments agree up to lifts ([args_chain]), and each side may sit under
-    one stuck lift ([conv_up_Ind]).  Blocks with no variance have [dtca_Ind] only. *)
+    one stuck lift ([conv_up_Ind]).  The variance case requires cumulative mode. *)
 | dtca_Ind_irr i u u' args args' mdecl idecl v A B :
     declared_inductive Σ i mdecl idecl ->
-    ind_var i mdecl idecl = Some v ->
+    ind_type_variance i mdecl idecl = Some v ->
     consistent_instance_ext Σ mdecl.(ind_universes) u ->
     consistent_instance_ext Σ mdecl.(ind_universes) u' ->
     cmp_universe_instance_variance (eq_universe Σ) v u u' ->
@@ -579,7 +579,7 @@ Definition ind_agreement_irr {cf : checker_flags} {gc : GuardChecker}
     (Σ : global_env_ext) Γ i u args Y : Type :=
   ∑ u' args' mdecl idecl v,
     declared_inductive Σ i mdecl idecl ×
-      (ind_var i mdecl idecl = Some v) ×
+      (ind_type_variance i mdecl idecl = Some v) ×
       consistent_instance_ext Σ mdecl.(ind_universes) u ×
       consistent_instance_ext Σ mdecl.(ind_universes) u' ×
       cmp_universe_instance_variance (eq_universe Σ) v u u' ×
@@ -686,7 +686,7 @@ Definition ind_injective_eq Γ i u u' args args' : Type :=
 Definition ind_injective_irr Γ i u u' args args' : Type :=
   ∑ mdecl idecl v,
     declared_inductive Σ i mdecl idecl ×
-      (ind_var i mdecl idecl = Some v) ×
+      (ind_type_variance i mdecl idecl = Some v) ×
       consistent_instance_ext Σ mdecl.(ind_universes) u ×
       consistent_instance_ext Σ mdecl.(ind_universes) u' ×
       cmp_universe_instance_variance (eq_universe Σ) v u u' ×

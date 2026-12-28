@@ -743,7 +743,7 @@ Proof.
   destruct (PCUICComputationalNormalSound.ComputationalSoundness.inversion_tUpA_parts typed)
     as (na0 & sA0 & sB0 & A0 & B0 & s0 & sT & sU & eP & hg & hP & hc & ws' & ls & hU).
   match type of eP with ?T = _ => subst T end.
-  pose proof (hup := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hg hP hc (PCUICTyping.typing_tUpA_relevant typed) ws' ls hU). cbn [arity_up] in hup.
+  pose proof (hup := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (typing_tUpA_cumulative typed) hg hP hc (PCUICTyping.typing_tUpA_relevant typed) ws' ls hU). cbn [arity_up] in hup.
   destruct (conv_typing wfΣ _ _ _ _ conv) as [_ sortedH].
   pose proof (ch := PCUICConversionChain.chain_trans
     (PCUICConversionChain.chain_sym (PCUICConversionChain.chain_cons (s; conv) (PCUICConversionChain.chain_nil _ _ _)))
@@ -1317,7 +1317,7 @@ Proof.
   destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [S sortedP].
   unfold C.whnf in normal. depelim normal.
   all: try solve [exfalso; destruct (inversion_tUp typed) as [inner [w l]];
-    exact (sorted_not_at_product wfΣ hInj hNorm _ _ _ _ _ _ _ _ _ (type_Up _ _ _ _ _ inner w l) typed sortedP)].
+    exact (sorted_not_at_product wfΣ hInj hNorm _ _ _ _ _ _ _ _ _ (type_Up _ _ _ _ _ (typing_tUp_cumulative typed) inner w l) typed sortedP)].
   all: try (exfalso; exact root).
   - left. exact normal.
   - exfalso. destruct (inversion_tSort typed) as [wf ws].
@@ -1619,7 +1619,7 @@ Proof.
     destruct (inversion_tUp t3) as [sortedA0 [wA0 lA0]].
     assert (relevant0 : Sort.is_sprop s0 = false).
     { destruct s0, s', s; cbn in *; try contradiction; try discriminate; reflexivity. }
-    pose proof (typedX0 := type_Lower _ _ _ _ _ _ typedX sortedA0 wA0 lA0).
+    pose proof (typedX0 := type_Lower _ _ _ _ _ _ (typing_tUp_cumulative t3) typedX sortedA0 wA0 lA0).
     pose proof (upShape := whnf_up_inner _ _ _ _ normalT').
     pose proof (node2' := node2).
     set (X := mkApps (lift0 #|Δ| t) extra) in *.
@@ -1649,7 +1649,7 @@ Proof.
       destruct typedY' as [typedY'|[s1 convS]].
       2:{ exfalso. destruct (conv_typing wfΣ _  _ _ _ convS) as [_ sortedS].
           exact (sorted_not_at_ind wfΣ hInj hNorm _ _ s1 _ _ _ (type_Conv _ _ _ _ _ _ typedX sortedS convS) typedX0). }
-      pose proof (typedY0 := type_Lower _ _ _ _ _ _ typedY' sortedA0 wA0 lA0).
+      pose proof (typedY0 := type_Lower _ _ _ _ _ _ (typing_tUp_cumulative t3) typedY' sortedA0 wA0 lA0).
       rewrite eX in node2', typedX0.
       refine (db_cofix _ _ _ _ _ _ Δ extra _ _ _ _ _ _ wfExtended relevant0 cof node2' (_; _; _; eq_refl) small normalY typedY0 _).
       intro converted. destruct (transfer converted) as [convX]. rewrite eX in convX.

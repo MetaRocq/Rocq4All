@@ -72,7 +72,8 @@ Context (lk : kername -> option global_decl) (oki : universes_decl -> Instance.t
 Context (Σ : global_env_ext) (wfΣ : wf Σ)
   (hlk : forall k, lk k = lookup_env Σ.1 k)
   (hoki : forall ud u, oki ud u -> forallb (wf_universeb Σ) u -> consistent_instance_ext Σ ud u)
-  {hup : mvp_up_sound (global_constraints Σ.1)}.
+  {hup : mvp_up_sound (global_constraints Σ.1)}
+  {cumulative : use_cumulativity = true}.
 
 Lemma mvp_cv_ptmpl_sound : mvp_cv_sound Σ (mvp_cv_ptmpl lk oki).
 Proof.
@@ -95,12 +96,12 @@ Proof.
   pose proof (proj2 (andb_prop _ _ (typing_wf_universes wfΣ tT))) as huT.
   pose proof (proj1 (andb_prop _ _ (typing_wf_universes wfΣ tB))) as huB.
   move: huT => /and4P [_ _ huA huC]. move: huB => /and4P [_ _ _ huC'].
-  have tA : Σ ;;; Γ |- A : tSort s1 := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) Γ A _ hcA hw huA.
+  have tA : Σ ;;; Γ |- A : tSort s1 := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) cumulative Γ A _ hcA hw huA.
   have lA : lift_typing typing Σ Γ (j_vass_s na A s1).
   { split; [exact tt|]. exists s1. split; [exact tA|]. constructor. split; [reflexivity|exact er]. }
   have hw' : wf_local Σ (Γ ,, vass na s1 A) by (apply All_local_env_snoc; [exact hw|exact lA]).
-  have tC := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) _ _ _ hcC hw' huC.
-  have tC' := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) _ _ _ hcC' hw' huC'.
+  have tC := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) cumulative _ _ _ hcC hw' huC.
+  have tC' := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) cumulative _ _ _ hcC' hw' huC'.
   pose proof (typing_wf_sort wfΣ tA) as hws1.
   pose proof (typing_wf_sort wfΣ tC) as hws2.
   pose proof (mvp_upw_sound _ (mvp_up_sound_ext Σ hup) _ _ _ hl1) as l1.
@@ -110,18 +111,18 @@ Proof.
   destruct (PCUICAlphaAdmissible.inversion_tInd tC') as [m2 [i2 [_ [hd2 [hc2 hinst2]]]]].
   destruct (PCUICGlobalEnv.declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) hd2) (declared_inductive_to_gen (wfΣ := wfΣ) decl)) as [<- <-].
   subst s2'.
-  have c1 := conv_up_Ind typing Σ (Γ ,, vass na s1 A) i w u m args mdecl idecl v s2 hw' decl ev hmov hc2 hc1
+  have c1 := conv_up_Ind typing Σ (Γ ,, vass na s1 A) i w u m args mdecl idecl v s2 cumulative hw' decl ev hmov hc2 hc1
     (mvp_varb_sound Σ v w u hv) hinst2 hinst1 (mvp_up_shapeb_sound m args hsh) hws2 l1 ltac:(rw e2; reflexivity).
-  have tUC' := type_Up _ _ _ _ _ tC' hws2 l1.
+  have tUC' := type_Up _ _ _ _ _ cumulative tC' hws2 l1.
   have c2 := conv_Prod typing Σ Γ na na A A _ _ s1 s1 s2 s2 ltac:(reflexivity) ltac:(reflexivity) hws1
     ltac:(reflexivity) hws2 lA (conv_Refl typing Σ Γ _ _ tA) (conv_Sym _ _ _ _ _ _ c1).
   have tY := type_Prod _ _ _ _ _ _ _ lA tUC'.
   have t1 := type_Conv _ _ _ _ _ _ tT tY c2.
   have tX := type_Prod _ _ _ _ _ _ _ lA tC'.
-  have c3 := conv_up_Prod typing Σ Γ na A _ s1 _ s2 lA tC' hws2 l2.
-  have tUX := type_Up _ _ _ _ _ tX hws2 l2.
+  have c3 := conv_up_Prod typing Σ Γ na A _ s1 _ s2 cumulative lA tC' hws2 l2.
+  have tUX := type_Up _ _ _ _ _ cumulative tX hws2 l2.
   have t2 := type_Conv _ _ _ _ _ _ t1 tUX (conv_Sym _ _ _ _ _ _ (c3 gc)).
-  exact (type_Lower _ _ _ _ _ _ t2 tX hws2 l2).
+  exact (type_Lower _ _ _ _ _ _ cumulative t2 tX hws2 l2).
 Qed.
 End PSound.
 End NestedMvpConvPTmpl.

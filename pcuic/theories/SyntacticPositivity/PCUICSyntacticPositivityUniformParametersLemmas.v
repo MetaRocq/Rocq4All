@@ -606,6 +606,7 @@ Qed.
 (** At an arity, conversion of a trivial lift is proved by applying both
     functions to the same bound variable and comparing their results. *)
 Local Lemma trivial_up_at_conversion T s' Γ s r r' f :
+  use_cumulativity = true ->
   trivial_arity_lift Σ T s' = true ->
   PCUICAst.arity_concl T = Some s ->
   PCUICAst.arity_relevant T ->
@@ -616,18 +617,19 @@ Local Lemma trivial_up_at_conversion T s' Γ s r r' f :
   Σ ⨾ Γ ⊢ f : T ->
   Σ ⨾ Γ ⊢ PCUICAst.up_at T s' f ≡ f : T.
 Proof.
+  intros cumulative.
   induction T in Γ, s, r, r', f |- *; intros trivial concl relevant target_sort order source target fn;
     try solve [discriminate].
   - cbn [PCUICAst.up_at PCUICAst.arity_concl] in *.
     injection concl as <-.
     pose proof (trivial_arity_type_conversion _ _ _ _ _ trivial source target) as arity_conv.
     eapply conv_retarget.
-    2: exact (type_Conv _ _ _ _ _ _ (type_Up _ _ _ _ _ fn target_sort order) source
+    2: exact (type_Conv _ _ _ _ _ _ (type_Up _ _ _ _ _ cumulative fn target_sort order) source
       (conv_Sym _ _ _ _ _ _ arity_conv)).
-    apply conv_up_refl; [exact fn|exact target_sort|].
+    apply conv_up_refl; [exact cumulative|exact fn|exact target_sort|].
     exact (proj1 (syntactic_eq_sort_spec _ _ _) trivial).
   - pose proof (trivial_arity_type_conversion _ _ _ _ _ trivial source target) as arity_conv.
-    pose proof (type_up_at fn source concl relevant target_sort order target) as raised_fn.
+    pose proof (type_up_at cumulative fn source concl relevant target_sort order target) as raised_fn.
     pose proof (type_Conv _ _ _ _ _ _ raised_fn source (conv_Sym _ _ _ _ _ _ arity_conv)) as lowered_fn.
     move/andP: trivial=> [_ trivial].
     move/andP: relevant=> [_ relevant].
@@ -653,7 +655,7 @@ Proof.
     + exact (typing_closed_context arg).
     + pose proof (conv_upA_beta typing Σ _ na sA sB (lift0 1 T1) (lift 1 1 T2)
         na sA sB (lift0 1 T1) (lift 1 1 T2) s s' (lift0 1 f) (tRel 0)
-        domain1 codomain1 arg ltac:(now rw lift_arity_concl) lifted1
+        cumulative domain1 codomain1 arg ltac:(now rw lift_arity_concl) lifted1
         ltac:(now rw beta_subst_rel0_lift_id; exact (conv_typing wfΣ _ _ _ _ result).1))
         as beta.
       now rw beta_subst_rel0_lift_id in beta.
@@ -671,20 +673,21 @@ Proof.
   induction arg in A |- *; simpl; try discriminate.
   - intros _ [= <-] typed. now apply conv_Refl.
   - move/andP=> [equal trivial] reference typed.
+    pose proof (typing_tUp_cumulative typed) as cumulative.
     destruct (inversion_tUp typed) as [inner [ws order]].
     eapply conv_retarget; [|exact typed].
     eapply conv_Trans.
     + exact (typing_closed_context typed).
-    + apply conv_up_refl; [exact inner|exact ws|exact ((proj1 (syntactic_eq_sort_spec _ _ _) equal))].
+    + apply conv_up_refl; [exact cumulative|exact inner|exact ws|exact ((proj1 (syntactic_eq_sort_spec _ _ _) equal))].
     + eapply conv_retarget.
       * exact (IHarg _ trivial reference inner).
       * exact (conv_typing wfΣ _ _ _ _
-          (conv_up_refl typing Σ Γ _ _ _ inner ws ((proj1 (syntactic_eq_sort_spec _ _ _) equal)))).2.
+          (conv_up_refl typing Σ Γ _ _ _ cumulative inner ws ((proj1 (syntactic_eq_sort_spec _ _ _) equal)))).2.
   - move/andP=> [equal trivial] reference typed.
     destruct (inversion_tUpA_parts typed)
       as (na & sA & sB & D & B & s & r & r' & e & inner & source & concl & ws & order & target).
     subst arg1.
-    pose proof (trivial_up_at_conversion _ _ _ _ _ _ _ equal concl
+    pose proof (trivial_up_at_conversion _ _ _ _ _ _ _ (typing_tUpA_cumulative typed) equal concl
       (typing_tUpA_relevant typed) ws order source target inner) as lowered.
     eapply conv_retarget; [|exact typed].
     eapply conv_Trans; [exact (typing_closed_context typed)|exact lowered|].

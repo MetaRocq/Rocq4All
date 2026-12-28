@@ -136,6 +136,7 @@ Qed.
 Lemma born_pk_ar_of_armb {orc : NestedMvpInfer.mvp_orc} {hxf : NestedMvpIContainer.mvp_hxf} {ft : mvp_ftab} {ft2 : mvp_ftab2}
   {cf : checker_flags} {hpxs : NestedMvpIContainer.mvp_px_sound hxf}
   sb univs retro rest kn tg md {hup : NestedMvpInfer.mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true}
   (wfΣ0 : wf (mk_global_env univs rest retro)) (hud : on_udecl univs md.(ind_universes))
   (fkn : fresh_global kn rest) (ftg : fresh_global tg rest)
   (onI : on_inductive (pc := mvp_triv_pc) (lift_typing typing) (mk_global_env univs rest retro, md.(ind_universes)) kn md)
@@ -156,11 +157,11 @@ Proof.
     ind_universes := Monomorphic_ctx; ind_variance := None |}.
   have htw : mvp_args_capb_n14 ue rest kn tg md mt caps (k.1, []) cmd' = true.
   { rw /mvp_args_capb_n14 /mvp_args_r11_capb_n14 /=. by rw htel. }
-  destruct (@copy_dtype_cv_ok _ _ _ _ _ PCUICWeakeningEnvTyp.comparison_positivity_stable structural_guard_checker_correct (mk_global_env univs rest retro) kn tg md _ wfΣ0 fkn ftg ue hue _ hT) as [hcu hpt].
+  destruct (@copy_dtype_cv_ok _ _ _ _ _ PCUICWeakeningEnvTyp.comparison_positivity_stable structural_guard_checker_correct (mk_global_env univs rest retro) kn tg md _ cumulative wfΣ0 fkn ftg ue hue _ hT) as [hcu hpt].
   have hpt' : NestedMvpCtorTyping.copy_ptype_ok (mk_global_env univs rest retro) kn tg md (p.(decl_type)@[k.1.2])
     by rw (PCUICUnivSubst.closedu_subst_instance _ _ hcu).
   have hmr : mvp_mt0_r (mvp_bix_mt_old sb rest kn tg md) mt := born_mt0_r_of_arities _ _ (mvp_bshare_ix_arities sb rest kn tg md).
-  destruct (@copy_arg_tgt_n14_g _ _ _ _ _ mvp_triv_pst structural_guard_checker_correct NestedInductiveRenamingTyping.structural_guard_rename_stable (mk_global_env univs rest retro) kn tg md _ _ _ (wf_production_transfer mvp_triv_accepts _ wfΣ0) hud fkn ftg onI
+  destruct (@copy_arg_tgt_n14_g _ _ _ _ _ mvp_triv_pst structural_guard_checker_correct NestedInductiveRenamingTyping.structural_guard_rename_stable (mk_global_env univs rest retro) kn tg md _ _ cumulative _ (wf_production_transfer mvp_triv_accepts _ wfΣ0) hud fkn ftg onI
     hblk hpa hidx hcps0 ue hue (k.1, []) cmd' caps mt hmr htw (wf_production_transfer mvp_triv_accepts _ wfΣt) a p hpt' ha) as [_ hta].
   move: hs. rw /born_sideb => /andP [/andP [/andP [/andP [/andP [/andP [h1 h2] h3] h4] h5] h6] h7].
   split; [exact hb|]. exists (nested_binders_context caps).
@@ -204,6 +205,7 @@ Qed.
 Lemma born_kargs_of_arb {orc : NestedMvpInfer.mvp_orc} {hxf : NestedMvpIContainer.mvp_hxf} {ft : mvp_ftab} {ft2 : mvp_ftab2}
   {cf : checker_flags} {hpxs : NestedMvpIContainer.mvp_px_sound hxf}
   sb univs retro rest kn tg md {hup : NestedMvpInfer.mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true}
   (wfΣ0 : wf (mk_global_env univs rest retro)) (hud : on_udecl univs md.(ind_universes))
   (fkn : fresh_global kn rest) (ftg : fresh_global tg rest)
   (onI : on_inductive (pc := mvp_triv_pc) (lift_typing typing) (mk_global_env univs rest retro, md.(ind_universes)) kn md)
@@ -224,8 +226,8 @@ Proof.
   intros mt. rw /born_kargs_arb => /andP [htel hgo]. right.
   refine (born_dargsf_of_dgo tg _ k.1.2 _ _ _ _ k.2 _ [] [] _ eq_refl hgo).
   - intros a p hb h. right.
-    exact (born_pk_ar_of_armb sb univs retro rest kn tg md wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 mono ue hue caps htel wfΣt k a p hb h).
-  - intros a p h. exact (tau_dsafe_of_dsafe_cvb univs retro rest tg md g0 wfΣ0 modeled0 ftg ue hue0 k.1.2 a p h).
+    exact (born_pk_ar_of_armb (cumulative := cumulative) sb univs retro rest kn tg md wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 mono ue hue caps htel wfΣt k a p hb h).
+  - intros a p h. exact (tau_dsafe_of_dsafe_cvb (cumulative := cumulative) univs retro rest tg md g0 wfΣ0 modeled0 ftg ue hue0 k.1.2 a p h).
   - intros j hj. cbn in hj. lia.
 Qed.
 

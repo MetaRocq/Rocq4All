@@ -128,7 +128,8 @@ Context (sb wd : bool)
   (ft2f : global_declarations -> kername -> kername -> mutual_inductive_body -> mvp_ftab2)
   (Lff : global_declarations -> kername -> mutual_inductive_body -> mutual_inductive_body -> mvp_btab -> LevelSet.t).
 Context (univs : ContextSet.t) (retro : Retroknowledge.t).
-Context {hup : NestedMvpInfer.mvp_up_sound univs.2}.
+Context {hup : NestedMvpInfer.mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true}.
 
 (** The decidable certificate check: the pass equations by computation,
     then [born_cert_xbs] and the wf/shape/level facts, lazily. *)
@@ -169,7 +170,7 @@ Proof.
   destruct (born_closedb _ md1) eqn:hc1; [|discriminate].
   destruct (born_ueb ue _) eqn:hue; [|discriminate].
   destruct (LevelSet.subset L _) eqn:hL; [|discriminate]. intros hue2.
-  exact (born_kkbx_cert_wft (hup := hup) sb wd ftf ft2f Lff univs retro (ft := ft) tuf csel asel psel rest kn md' X md1 hX hz ue L rdf dk rk hgate hxb
+  exact (born_kkbx_cert_wft (hup := hup) (cumulative := cumulative) sb wd ftf ft2f Lff univs retro (ft := ft) tuf csel asel psel rest kn md' X md1 hX hz ue L rdf dk rk hgate hxb
     (proj1 (LevelSet.subset_spec _ _) hue2) wk (born_shapeb_spec _ xpredT hsh) (born_ueb_spec _ _ hue)
     (proj1 (LevelSet.subset_spec _ _) hL) (born_hw0b_spec _ _ hw) (born_closedb_spec _ _ hcA) (born_closedb_spec _ _ hc1)).
 Defined.
@@ -193,7 +194,7 @@ Proof.
   destruct (born_closedb _ md1) eqn:hc1; [|discriminate].
   destruct (born_ueb ue _) eqn:hue; [|discriminate].
   destruct (LevelSet.subset L _) eqn:hL; [|discriminate]. intros hue2.
-  exact (born_kkbx_cert_wftg (hup := hup) sb wd ftf ft2f Lff univs retro (ft := ft) tuf csel asel psel rest kn md' X md1 hX hz ue L rdf dk rk hgate hxb
+  exact (born_kkbx_cert_wftg (hup := hup) (cumulative := cumulative) sb wd ftf ft2f Lff univs retro (ft := ft) tuf csel asel psel rest kn md' X md1 hX hz ue L rdf dk rk hgate hxb
     (proj1 (LevelSet.subset_spec _ _) hue2) wk (born_shapeb_spec _ xpredT hsh) (born_ueb_spec _ _ hue)
     (proj1 (LevelSet.subset_spec _ _) hL) (born_hw0b_spec _ _ hw) (born_closedb_spec _ _ hcA) (born_closedb_spec _ _ hc1)).
 Defined.
@@ -280,7 +281,8 @@ Context (ncs : list (term × NestedMvpNorm.mvp_nc)) (sb wd : bool)
   (Lff : global_declarations -> kername -> mutual_inductive_body -> mutual_inductive_body -> mvp_btab -> LevelSet.t)
   (tu : global_declarations -> kername -> mutual_inductive_body -> mvp_btab).
 Context (univs : ContextSet.t) (retro : Retroknowledge.t).
-Context {hup : mvp_up_sound univs.2}.
+Context {hup : mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true}.
 
 (** The certificate arguments, read off the step (as in Probe146a).
     Run 187: generalised over the capture permutation selector [psel]
@@ -363,13 +365,13 @@ Proof.
   move=> hc. destruct (born_arm_certb_ex base kn md hc) as [psel hp]. move: hp. rw /born_arm_certbp.
   case hX: (mvp_born_pre_env_upa base kn md) => [X|]; [|discriminate].
   cbv zeta. case: (mvp_bkeys _) => [|dk ks]; [discriminate|]. intros hb.
-  have c := born_kkbx_cert_btg (hup := hup) (hpxs := hpxs) sb wd ftf ft2f Lff univs retro (ft := ft) (Some tu) true true psel
+  have c := born_kkbx_cert_btg (hup := hup) (cumulative := cumulative) (hpxs := hpxs) sb wd ftf ft2f Lff univs retro (ft := ft) (Some tu) true true psel
     base kn md _ _ _ _ _ hgate hb wfs.
   have wfb := mvp_kk_wf_tail univs retro _ _ wfs.
   have wT : wf (positivity_criterion := mvp_true_pc) (mk_global_env univs decls retro)
     := wf_production_transfer mvp_true_pc_accepts _ wfs.
   have [wft [g' Rg']] := mvp_kkbx_born_coreg (orc := orc) (ft := ft) (hxf := hxf) (cf := cf) sb wd ftf ft2f Lff
-    (pcd := mvp_true_pc) (pstd := born_env_true_pst) (hnposd := born_env_true_npos) (hpxs := hpxs) (hup := hup)
+    (pcd := mvp_true_pc) (pstd := born_env_true_pst) (hnposd := born_env_true_npos) (hpxs := hpxs) (hup := hup) (cumulative := cumulative)
     univs retro base kn md _ wfb wT Rb hgate c.
   have ne : kn <> tg by (intros e'; exact (mvp_target_name_neq base kn (eq_sym e'))).
   split.
@@ -412,7 +414,7 @@ Proof.
   have wfb := mvp_kk_wf_tail univs retro _ _ wfs.
   have [hafb _] := mvp_kk_axf_tail univs retro _ _ haf.
   have Rb : realized_env_model (mk_global_env univs base retro) (genv_checked_n ncs base).
-  { destruct wfb as [[hu] hd]. exact (nested_env_model_n ncs univs retro base (hup := hup) hretro hu hd hafb hokb). }
+  { destruct wfb as [[hu] hd]. exact (nested_env_model_n ncs univs retro base (hup := hup) (cumulative := cumulative) hretro hu hd hafb hokb). }
   have [w [g [R _]]] := born_step_model kn md base _ wfs Rb hb.
   exact (wf_production_transfer mvp_true_pc_accepts _ w, existT _ g R).
 Qed.

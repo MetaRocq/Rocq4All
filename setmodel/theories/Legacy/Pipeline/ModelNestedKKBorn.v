@@ -28,7 +28,8 @@ Import MetaRocq.SetModel.Legacy.SupportedNestedSpec MetaRocq.SetModel.Legacy.Nes
 
 Theorem nested_target_step_born_env {orc : mvp_orc} {ft : mvp_ftab} {hxf : mvp_hxf}
   {cf : checker_flags} {pc : PositivityCriterion} {pst : PositivityStable}
-  univs retro rest kn md {hup : mvp_up_sound univs.2} {hpxs : mvp_px_sound hxf} :
+  univs retro rest kn md {hup : mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true} {hpxs : mvp_px_sound hxf} :
   let Σ0 := mk_global_env univs rest retro in
   let tg := mvp_target_name rest kn in
   let b := mvp_bshare rest kn tg md in
@@ -51,7 +52,7 @@ Proof.
   intros Σ0 tg b mt wfr acc hud fkn onI hsrc hblk hpa hidx hfo hord hsorts hcaps hdeps hok.
   have ftg : fresh_global tg rest := mvp_target_name_fresh rest kn.
   have ne : kn <> tg by (intros e; exact (mvp_target_name_neq rest kn (eq_sym e))).
-  exact (mvp_born_target_environment (guard_transport_all := NestedInductiveRenamingTyping.structural_guard_rename_stable) (gcc := structural_guard_checker_correct) (pst := pst) (wd := true)
+  exact (mvp_born_target_environment (cumulative := cumulative) (guard_transport_all := NestedInductiveRenamingTyping.structural_guard_rename_stable) (gcc := structural_guard_checker_correct) (pst := pst) (wd := true)
     univs retro rest kn tg md wfr acc hud fkn ftg ne onI hsrc hblk hpa hidx hfo hord hsorts hcaps hdeps hok).
 Qed.
 End ModelNestedBornStep.
@@ -139,6 +140,7 @@ Import KE.KM.E KE.KM.E.TauGenv KE.KM.E.L.
 
 Section KKBorn.
 Context {orc : mvp_orc} {ft : mvp_ftab} {hxf : mvp_hxf} {cf : checker_flags}.
+Context {cumulative : use_cumulativity = true}.
 
 (** The born step over Σ′rest, with the plain mutual model of the compiled
     block (leastness kept: [G.realized_cons_block]). *)
@@ -161,7 +163,7 @@ Lemma mvp_kkb_step {pc : PositivityCriterion} {pst : PositivityStable} univs ret
 Proof.
   intros Σ0 tg mt wfr acc IH hud fkn onI hsrc hblk hpa hidx hfo hord hsorts hcaps hdeps hok.
   have ftg : fresh_global tg d' := mvp_target_name_fresh d' kn.
-  destruct (nested_target_step_born_env (pst := pst) (hup := hup) (hpxs := hpxs) univs retro d' kn md'
+  destruct (nested_target_step_born_env (cumulative := cumulative) (pst := pst) (hup := hup) (hpxs := hpxs) univs retro d' kn md'
               wfr acc hud fkn onI hsrc hblk hpa hidx hfo hord hsorts hcaps hdeps hok)
     as [wft [onT [[hsup hpl] hsh]]].
   split; [exact wft|]. split; [|exact hsh].
@@ -209,13 +211,13 @@ Proof.
     := fun k hk => mvp_k_repl_app cs [(kn, InductiveDecl md)] (pre ++ base) k hk.
   move: hb; cbn [mvp_kk_envb]; move=> /andP [hst hb].
   have [haf' hax] := mvp_kk_axf_tail univs retro (kn, InductiveDecl md) (pre ++ base) haf.
-  have [w [e [g Rg]]] := mvp_kk_env_plain cs univs retro base g0 _ wfb extb Rb pre inc hpl
+  have [w [e [g Rg]]] := mvp_kk_env_plain (cumulative := cumulative) cs univs retro base g0 _ wfb extb Rb pre inc hpl
     (mvp_kk_wf_tail univs retro _ _ wfs) haf' hb.
   move: hst; rw /mvp_kk_stepb; cbn [fst snd]; rw hn.
   move=> /andP [/mvp_kk_freshb_spec fkn /andP [/andP [/andP [/andP [hs2 clo] htbl] hck] /andP [/negbTE hr hk]]].
   have wfs' : wf (positivity_criterion := pcuic_positivity_criterion) (mk_global_env univs ((kn, InductiveDecl md) :: pre ++ base) retro) := wfs.
   destruct wfs' as [hu hd]. depelim hd. destruct o as [_ ud hud on].
-  have wT := mvp_kk_wf_kept_chk (hup := hup) cs univs retro (pre ++ base) kn md hr w fkn hud on hk.
+  have wT := mvp_kk_wf_kept_chk (cumulative := cumulative) (hup := hup) cs univs retro (pre ++ base) kn md hr w fkn hud on hk.
   have wT' : wf (positivity_criterion := mvp_true_pc)
       (mk_global_env univs ((kn, InductiveDecl md') :: d') retro)
     by move: wT; rw /= (mvp_kk_step_kept cs _ _ kn md hr).

@@ -45,7 +45,8 @@ Let univs := md.(ind_universes).
 Let Σ : global_env_ext := (Σ0, univs).
 Local Abbreviation D := Σ0.(declarations).
 Context {hpxs : mvp_px_sound hxf}.
-Context {hup : mvp_up_sound (global_constraints Σ0)} (wfΣ0 : wf Σ0)
+Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true} (wfΣ0 : wf Σ0)
   (onI : on_inductive (lift_typing typing) Σ kn md) (hpa : forallb is_assumption md.(ind_params)).
 Context (ue : option LevelSet.t) (hue : mvp_ue_ok ue (global_ext_levels Σ))
   (k : mvp_key) (cmd : mutual_inductive_body) (hcm : mvp_container D k = Some cmd)
@@ -66,7 +67,7 @@ Qed.
 Lemma copy_cap_typed_n15 nb : In nb kc ->
   (Σ ;;; [] |- nb.(nb_type) : tSort nb.(nb_sort)) × (closedn 0 nb.(nb_type)) ×
   (relevance_of_sort nb.(nb_sort) = nb.(nb_name).(binder_relevance)).
-Proof. exact (copy_cap_typed Σ0 target md (hup := hup) ue hue k' cmd' kc mt0 copy_n2_twin_args nb). Qed.
+Proof. exact (copy_cap_typed Σ0 target md (hup := hup) (cumulative := cumulative) ue hue k' cmd' kc mt0 copy_n2_twin_args nb). Qed.
 
 Lemma copy_cap_sort_u_wf_n15 s : wf_sort Σ s -> wf_sort Σ (mvp_cap_sort_u kc k.1.2 cmd s).
 Proof.
@@ -87,11 +88,11 @@ Proof.
   have e : nested_binders_context (mvp_params md ++ kc ++ mvp_copy_indices k bc) =
     (nested_binders_context (mvp_params md) ,,, Γc) ,,, nested_binders_context (mvp_copy_indices k bc).
   { by rw /Γc /nested_binders_context /app_context !map_app !List.rev_app_distr app_assoc. }
-  rw e (fst (copy_indices_wf Σ0 kn md (hup := hup) wfΣ0 onI ue hue k cmd hcm hcons (hcvx := hcvx) b0 bc hb hc))
+  rw e (fst (copy_indices_wf Σ0 kn md (hup := hup) (cumulative := cumulative) wfΣ0 onI ue hue k cmd hcm hcons (hcvx := hcvx) b0 bc hb hc))
     (mvp_params_context md hpa).
-  destruct (copy_indices_facts Σ0 md (hup := hup) wfΣ0 ue hue k cmd hcm hcons (hcvx := hcvx) b0 bc hb hc) as (hcl & _ & hwi).
+  destruct (copy_indices_facts Σ0 md (hup := hup) (cumulative := cumulative) wfΣ0 ue hue k cmd hcm hcons (hcvx := hcvx) b0 bc hb hc) as (hcl & _ & hwi).
   have hwp : wf_local Σ (md.(ind_params) ,,, Γc).
-  { apply (copy_caps_wf_gen Σ0 target md (hup := hup) ue hue k' cmd' kc mt0 copy_n2_twin_args Σ);
+  { apply (copy_caps_wf_gen Σ0 target md (hup := hup) (cumulative := cumulative) ue hue k' cmd' kc mt0 copy_n2_twin_args Σ);
       [|exact (mvp_params_wf Σ0 kn md onI)].
     intros Γ B s ht hca hw.
     have h2 : Σ ;;; [] ,,, [] |- B : tSort s by exact ht.
@@ -309,7 +310,8 @@ Let Σ : global_env_ext := (Σ0, univs).
 Context (cps : list nested_body_view).
 Let mt := nested_declaration_block target univs (mvp_params md) (mvp_originals Σ0.(declarations) kn target md) cps.
 Let Σt := arities_env Σ target mt.
-Context {hup : mvp_up_sound (global_constraints Σ0)}.
+Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true}.
 Context {hpxs : mvp_px_sound hxf}.
 Context (wfΣ0 : wf Σ0) (hud : on_udecl Σ0.(universes) univs)
   (fkn : fresh_global kn Σ0.(declarations)) (ftg : fresh_global target Σ0.(declarations))
@@ -344,7 +346,7 @@ Proof.
   destruct (mvp_born_okb_final_entry sb D kn target md Lf b e cmd hok he hcm) as [ue [hue' [[_ hargs _ _] _]]].
   have hueo : mvp_ue_ok ue (global_ext_levels Σ).
   { destruct hue' as [->| ->]; [exact I|exact hue]. }
-  exact (copy_subslet_tgt_n15 (guard_transport_all := guard_transport_all) (hup := hup) (hpxs := hpxs) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
+  exact (copy_subslet_tgt_n15 (guard_transport_all := guard_transport_all) (hup := hup) (cumulative := cumulative) (hpxs := hpxs) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
     hcps0 ue hueo e.1 cmd hico hcm hcons e.2 b.(bsh_mt) hmt0r hargs wfΣt).
 Qed.
 
@@ -361,11 +363,11 @@ Proof.
   have hueo : mvp_ue_ok ue (global_ext_levels Σ).
   { destruct hue' as [->| ->]; [exact I|exact hue]. }
   have hicv : forall φ : universes_decl, mvp_cv_sound (Σ0, φ) (mvp_copy_dv10 D)
-    := mvp_copy_dv10_sound (pst := pst) (gcc := gcc) (hup := hup) Σ0 wfΣ0.
+    := mvp_copy_dv10_sound (pst := pst) (gcc := gcc) (hup := hup) (cumulative := cumulative) Σ0 wfΣ0.
   destruct (mvp_copy_indices_xb_inv D _ ue e.1 cmd hix) as [h|h].
-  - exact (copy_ix_facts (hup := hup) Σ0 md wfΣ0 ue hueo e.1 cmd hcm hcons b0 bc hb
+  - exact (copy_ix_facts (hup := hup) (cumulative := cumulative) Σ0 md wfΣ0 ue hueo e.1 cmd hcm hcons b0 bc hb
       (mvp_copy_indices_wb_spec _ _ _ _ _ _ h b0 bc hb)).
-  - exact (copy_ix_facts_x (hup := hup) Σ0 md wfΣ0 ue hueo e.1 cmd hcm hcons _ (hicv _) (hicv _) b0 bc hb
+  - exact (copy_ix_facts_x (hup := hup) (cumulative := cumulative) Σ0 md wfΣ0 ue hueo e.1 cmd hcm hcons _ (hicv _) (hicv _) b0 bc hb
       (mvp_copy_indices_wb_spec _ _ _ _ _ _ h b0 bc hb)).
 Qed.
 
@@ -406,7 +408,8 @@ Let univs := md.(ind_universes).
 Let Σ : global_env_ext := (Σ0, univs).
 Local Abbreviation D := Σ0.(declarations).
 Context {hpxs : mvp_px_sound hxf}.
-Context {hup : mvp_up_sound (global_constraints Σ0)} (wfΣ0 : wf Σ0)
+Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true} (wfΣ0 : wf Σ0)
   (onI : on_inductive (lift_typing typing) Σ kn md) (hpa : forallb is_assumption md.(ind_params)).
 Context (sb : bool) (Lf : mvp_btab -> LevelSet.t) (b : mvp_bshared)
   (hue : mvp_ue_ok (Some (Lf b.(bsh_T))) (global_ext_levels Σ))
@@ -428,8 +431,8 @@ Proof.
   { destruct hue' as [->| ->]; [exact I|exact hue]. }
   have hcix := mvp_copy_indices_xb_or D _ ue k cmd hix.
   have hc := proj1 (forallb_forall _ _) hcix bc (nth_error_In _ _ hb).
-  exact (mvp_copy_arity_check_n2 Σ0 kn target md (hup := hup) wfΣ0 onI hpa ue hueo k cmd hcm hcons
-    (mvp_bcaps b.(bsh_T) k) b.(bsh_mt) hargs (hcvx := mvp_cvx_sound_cv10 Σ0 wfΣ0) sb ik keys b.(bsh_T) wfp mt o r b0 bc hb hc).
+  exact (mvp_copy_arity_check_n2 Σ0 kn target md (hup := hup) (cumulative := cumulative) wfΣ0 onI hpa ue hueo k cmd hcm hcons
+    (mvp_bcaps b.(bsh_T) k) b.(bsh_mt) hargs (hcvx := mvp_cvx_sound_cv10 (cumulative := cumulative) Σ0 wfΣ0) sb ik keys b.(bsh_T) wfp mt o r b0 bc hb hc).
 Qed.
 
 End ArityFinal.

@@ -33,7 +33,8 @@ Let cps := mvp_copies_T D target md ik keys T.
 Let mt := nested_declaration_block target univs (mvp_params md) (mvp_originals D kn target md) cps.
 Let Σt := arities_env Σ target mt.
 Let uabs := abstract_ind_instance mt.
-Context {hup : mvp_up_sound (global_constraints Σ0)}.
+Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true}.
 Context {hpxs : mvp_px_sound hxf}.
 (* Run 117 (T3 / D116-3): the conversion oracle of the index test is a
    parameter, with its soundness [mvp_cvx_sound] (NestedMvpCtorTyping.v);
@@ -60,7 +61,7 @@ Proof.
   rw -(app_nil_r args).
   pose proof (fun b1 bc1 h => @mvp_block_T_body hxf D kn target md ft univs ik keys T k' cmd' b1 bc1 hin hc h) as hcpb.
   have hki : List.rev (mvp_key_indices k' bc') = [] by rw /mvp_key_indices hnil.
-  exact (copy_ref_typed_g Σ0 kn target md cps wfΣ0 hud onI hpa ue hue k' cmd' hc hcons (mvp_bcaps T k') mt hargs
+  exact (copy_ref_typed_g (cumulative := cumulative) Σ0 kn target md cps wfΣ0 hud onI hpa ue hue k' cmd' hc hcons (mvp_bcaps T k') mt hargs
     (mvp_base_in D (mvp_bkeys T) k') hcpb Ξ b0 bc' args [] hb hix hs hw ha
     (eq_rect_r (fun Δ => ctx_inst (typing Σt) (md.(ind_params) ,,, Ξ) [] Δ) (ctx_inst_nil _ _) hki)).
 Qed.

@@ -147,6 +147,7 @@ Qed.
 
 Lemma movable_final_raise_typing Γ f na sA k A K
  (typed : Σ ⨾ Γ ⊢ f : tProd na sA (Sort.super k) A (tSort k))
+ (cumulative : use_cumulativity = true)
  (upper : wf_sort Σ K) (below : leq_sort (global_ext_constraints Σ) k K) :
  Σ ⨾ Γ ⊢ tUpA (tProd na sA (Sort.super k) A (tSort k)) K f :
    tProd na sA (Sort.super K) A (tSort K).
@@ -158,7 +159,7 @@ Proof.
  pose proof (raised_product := type_Prod Σ Γ na _ _ _ _ domain raised_sort).
  change (typing Σ Γ (tUpA (tProd na sA (Sort.super k) A (tSort k)) K f)
    (arity_up (tProd na sA (Sort.super k) A (tSort k)) K)).
- eapply type_UpA; [exact typed|exact sorted|reflexivity| |exact upper|exact below|exact raised_product].
+ eapply type_UpA; [exact cumulative|exact typed|exact sorted|reflexivity| |exact upper|exact below|exact raised_product].
  cbn [arity_relevant]. destruct k; reflexivity.
 Qed.
 
@@ -207,6 +208,7 @@ Qed.
 Lemma movable_final_raise_certificate Γ f na sA k A K n nT s
  (normal : C.deep_normal Σ Γ f n (tProd na sA (Sort.super k) A (tSort k)) nT s)
  (nonproof : Sort.is_sprop s = false)
+ (cumulative : use_cumulativity = true)
  (upper : wf_sort Σ K) (below : leq_sort (global_ext_constraints Σ) k K) :
  exists m nP sP
    (raised : C.deep_normal Σ Γ
@@ -215,7 +217,7 @@ Lemma movable_final_raise_certificate Γ f na sA k A K n nT s
    nf_core_size m = nf_core_size n.
 Proof.
  pose proof (typed := C.deep_normal_soundness Σ _ _ _ _ _ _ normal).
- pose proof (raised_typed := movable_final_raise_typing _ _ _ _ _ _ _ typed upper below).
+ pose proof (raised_typed := movable_final_raise_typing _ _ _ _ _ _ _ typed cumulative upper below).
  destruct (annotated_typing_boundary raised_typed) as [sP sortedP].
  pose proof (raised_nonproof := PCUICTowerNormal.tower_arity_not_sprop wfΣ hNorm hInj
    _ _ _ _ _ _ _ _ _ sortedP eq_refl eq_refl).
@@ -340,7 +342,7 @@ Local Abbreviation body := (@execution_step declarations universes backend engin
 (** An arity entry is compared by the existing value induction after raising
     its two concluding sorts.  Raising erases, while the preceding lemmas
     ensure that it does not increase the left induction measure. *)
-Lemma movable_final_raised_compare bound
+Lemma movable_final_raised_compare (cumulative : use_cumulativity = true) bound
  (ih : forall child, task_size child < bound -> @task_progress cf gc pc pst Σ declarations backend engine child)
  Γ f g na a a' k k' D D' K n nT s
  (normal : C.deep_normal Σ Γ f n (tProd na a (Sort.super k) D (tSort k)) nT s)
@@ -359,10 +361,10 @@ Lemma movable_final_raised_compare bound
 Proof.
  pose proof (typedL := C.deep_normal_soundness Σ _ _ _ _ _ _ normal).
  destruct (movable_final_raise_certificate wfΣ hInj hHeads hNorm hComparison
-   _ _ _ _ _ _ _ _ _ _ normal nonproof upper belowL)
+   _ _ _ _ _ _ _ _ _ _ normal nonproof cumulative upper belowL)
    as [m [nP [sP [raised same_size]]]].
- pose proof (upL := movable_final_raise_typing wfΣ _ _ _ _ _ _ _ typedL upper belowL).
- pose proof (upR := movable_final_raise_typing wfΣ _ _ _ _ _ _ _ typedR upper belowR).
+ pose proof (upL := movable_final_raise_typing wfΣ _ _ _ _ _ _ _ typedL cumulative upper belowL).
+ pose proof (upR := movable_final_raise_typing wfΣ _ _ _ _ _ _ _ typedR cumulative upper belowR).
  pose proof (sortL := C.deep_type_has_type Σ _ _ _ _ (C.deep_normal_boundary Σ _ _ _ _ _ _ raised)).
  destruct (annotated_typing_boundary upR) as [sP' sortR].
  destruct (PCUICAlphaAdmissible.inversion_tProd sortL) as [domL _].

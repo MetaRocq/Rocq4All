@@ -3202,7 +3202,8 @@ Section HuNp.
 Context {orc : mvp_orc} {hxf : mvp_hxf} {cf : checker_flags} (univs : ContextSet.t) (retro : Retroknowledge.t)
   (rest : global_declarations) (kn tg : kername) (md mt : mutual_inductive_body) (g0 gt : genv)
   (hgt : genv_ok gt) (caps : nat -> nat) (btof : nat -> one_inductive_body).
-Context {hup : mvp_up_sound univs.2} {hpxs : mvp_px_sound hxf}.
+Context {hup : mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true} {hpxs : mvp_px_sound hxf}.
 Let md0 := mvp_np_md md.
 Let Σt := mk_global_env univs ((tg, InductiveDecl mt) :: rest) retro.
 Let Σr := mk_global_env univs rest retro.
@@ -3260,7 +3261,7 @@ Proof.
   intros φ v hv j b' hb' Bs hl fit.
   destruct (np_md0_nth md j b' hok hb') as [bj [hj eb]].
   rw (hbtof j bj hj) -eb -(np_md_bodies_length md).
-  exact (@tau_sctors_corr orc hxf cf univs retro rest kn tg md0 g0 gt hgt caps hup hpxs mt mt_params mt_npars mt_univ
+  exact (@tau_sctors_corr orc hxf cf univs retro rest kn tg md0 g0 gt hgt caps hup cumulative hpxs mt mt_params mt_npars mt_univ
     np_mt_orig mt_copy tgof modeled wfr modeled0 ftg sht mono φ v nopi orig_okb kx_cu kx_args kx_ccl
     (kx_real φ v hv) deps fok0 bnd capsok idx hpa0 hnp0 j b' hb' Bs hl fit).
 Qed.
@@ -3339,7 +3340,8 @@ Proof. intros h. apply forall_asm_none. now rw forallb_rev. Qed.
 Section NpCompile.
 Context {orc : mvp_orc} {ft : mvp_ftab} {hxf : mvp_hxf} {cf : checker_flags} (univs : ContextSet.t) (retro : Retroknowledge.t)
   (rest : global_declarations) (kn tg : kername) (md : mutual_inductive_body) (g0 gt : genv) (caps : nat -> nat).
-Context {hup : mvp_up_sound univs.2} {hpxs : mvp_px_sound hxf}.
+Context {hup : mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true} {hpxs : mvp_px_sound hxf}.
 Let md0 := mvp_np_md md.
 Let gs := mvp_np_gs md.
 Let mt := mvp_compile rest kn tg md0.
@@ -3438,7 +3440,7 @@ Proof. rw nc_mt_npars. exact (np_npars_split md hok). Qed.
 Lemma nc_hpa : forallb is_assumption (ptel md).
 Proof. rw /ptel forallb_rev. exact (proj2 (proj2 (np_okbw_parts md hok))). Qed.
 
-Definition nc_hu := @np_hu orc hxf cf univs retro rest kn tg md mt g0 gt hgt caps btof hup hpxs hok nc_hbt nc_hbtof
+Definition nc_hu := @np_hu orc hxf cf univs retro rest kn tg md mt g0 gt hgt caps btof hup cumulative hpxs hok nc_hbt nc_hbtof
   nc_mt_params nc_mt_npars nc_mt_univ
   (fun k cmd b bc => tau_compile_mt_copy (ft:=ft) (hxf:=hxf) rest kn tg md0 k cmd b bc)
   tgof modeled wfr modeled0 ftg sht nc_mono0 nopi
@@ -3446,7 +3448,7 @@ Definition nc_hu := @np_hu orc hxf cf univs retro rest kn tg md mt g0 gt hgt cap
   (tau_compile_kx_cu (ft:=ft) (hxf:=hxf) rest kn tg md0 copy)
   (tau_compile_kx_args (ft:=ft) (hxf:=hxf) univs rest kn tg md0 copy keys_levels)
   (tau_compile_kx_ccl (ft:=ft) (hxf:=hxf) rest kn tg md0 copy)
-  (fun φ v hv => @tau_compile_kx_real orc ft hxf cf univs retro rest kn tg md0 g0 hg0 gt hgt caps hup hpxs
+  (fun φ v hv => @tau_compile_kx_real orc ft hxf cf univs retro rest kn tg md0 g0 hg0 gt hgt caps hup cumulative hpxs
      tgof modeled wfr modeled0 ftg sht nc_mono0 copy keys_consistent keys_levels φ v hv blk certs caps_copies)
   deps fok0 bnd capsok idx nc_hpa0 (np_md0_npars md hok).
 
@@ -3472,10 +3474,11 @@ Import TauNpCompile.
 
 Module TauNpCompileB.
 Definition np_env_model_cons_compile_b {orc : mvp_orc} {ft : mvp_ftab} {hxf : mvp_hxf} {cf : checker_flags}
-  univs retro rest kn tg md g0 gt caps {hup : mvp_up_sound univs.2} {hpxs : mvp_px_sound hxf}
+  univs retro rest kn tg md g0 gt caps {hup : mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true} {hpxs : mvp_px_sound hxf}
   btof hbtof0 hok (hnoc : mvp_np_noocb kn tg md = true) modeled hg0 hgt wfr modeled0 fkn ftg sht nopi tgof mono cls clt nop hnov udecl
   ci hsort sshape clo fok :=
-  @np_env_model_cons_compile orc ft hxf cf univs retro rest kn tg md g0 gt caps hup hpxs btof hbtof0 hok
+  @np_env_model_cons_compile orc ft hxf cf univs retro rest kn tg md g0 gt caps hup cumulative hpxs btof hbtof0 hok
     modeled hg0 hgt wfr modeled0 fkn ftg sht nopi tgof mono cls clt nop hnov udecl ci hsort sshape clo fok
     (np_noocb_md0 kn tg md hok hnoc) (np_noocb_gs kn tg md hnoc) (np_noocb_bnone kn tg md hnoc) (np_noocb_bnoc kn tg md hnoc).
 End TauNpCompileB.

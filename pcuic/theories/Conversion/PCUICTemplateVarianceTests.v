@@ -1,7 +1,8 @@
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config Universes BasicAst Kernames.
-From MetaRocq.PCUIC Require Import PCUICAst.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICCumulativitySpec.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalSyntax.
 
 (** Fixtures and decisions of the irrelevant-variance condition
     ([pcuic_inductive_variance_ok]) on blocks mimicking Rocq's template
@@ -67,6 +68,16 @@ Local Definition irrelevant2 := [Variance.Irrelevant; Variance.Irrelevant].
 Example prod_variance_is_well_formed :
   pcuic_inductive_variance_ok prod_kn (prod_block irrelevant2 template_args) = true.
 Proof. vm_compute. reflexivity. Qed.
+
+(** Both modes retain the declaration's variance. Only cumulative mode
+    uses it to select the normal form of an inductive type. *)
+Example prod_type_variance_by_mode :
+  let block := prod_block irrelevant2 template_args in
+  let body := prod_body template_args in
+  @ind_type_variance prop_checker_flags prod_name block body = Some irrelevant2 /\
+  @ind_type_variance prop_noncumulative_checker_flags prod_name block body = None /\
+  ind_var prod_name block body = Some irrelevant2.
+Proof. vm_compute. repeat split. Qed.
 
 (** A field storing a [Type@{i}] makes level [i] relevant: its instance can
     no longer be recomputed from the parameters, so the declaration is

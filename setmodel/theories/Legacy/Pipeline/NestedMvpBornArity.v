@@ -200,7 +200,8 @@ Let cps := mvp_copies_T D target md ik keys T.
 Let mt := nested_declaration_block target univs (mvp_params md) (mvp_originals D kn target md) cps.
 Let Σt := arities_env Σ target mt.
 Let uabs := abstract_ind_instance mt.
-Context {hup : mvp_up_sound (global_constraints Σ0)} {hpxs : mvp_px_sound hxf}.
+Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true} {hpxs : mvp_px_sound hxf}.
 Context (wfΣ0 : wf Σ0) (hud : on_udecl Σ0.(universes) univs)
   (fkn : fresh_global kn D) (ftg : fresh_global target D)
   (onI : on_inductive (lift_typing typing) Σ kn md)
@@ -237,7 +238,7 @@ Proof.
   have hassum : forall bc c, In bc cmd.(ind_bodies) -> In c bc.(ind_ctors) -> forallb is_assumption c.(cstr_args).
   { intros bc' c' hbc hc'. move: (proj1 hico). rw /mvp_icontainer => /andP [_ /forallb_forall /(_ bc' hbc)].
     move=> /andP [_ /forallb_forall hcs]. exact (hcs c' hc'). }
-  exact (born_ctor_any_typed (guard_transport_all := guard_transport_all) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0
+  exact (born_ctor_any_typed (cumulative := cumulative) (guard_transport_all := guard_transport_all) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0
     hcpsa wfΣt _ (mvp_bkey_hue Σ0 kn target md wfΣ0 hud fkn onI T b.(bsh_mt) k cmd hcm) hkey (mvp_bshare_pre D kn target md)
     k cmd hico hcm hcons hargs hk hcl hall (mvp_born_ctorsb_x_of _ _ D target md (mvp_lic_le_refl D) (mvp_lsc_le_refl D) keys T hctors) hrfb hrs (mvp_order_gb_of _ _ D target _ k cmd hro) hlead hcix (mvp_beta_key_okb_wylx_g_of _ (mvp_lsc0 D) _ _ _ _ _ _ _ _ _ _ hbk) hs2k hassum b0 bc j c hb hj).
 Qed.
@@ -380,7 +381,8 @@ Let T := b.(bsh_T).
 Let cps := mvp_copies_T D target md ik keys T.
 Let mt := nested_declaration_block target univs (mvp_params md) (mvp_originals D kn target md) cps.
 Let o := #|mvp_originals D kn target md|.
-Context {hup : mvp_up_sound (global_constraints Σ0)}.
+Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true}.
 Context {hpxs : mvp_px_sound hxf}.
 Context (wfp : wf (positivity_criterion := pcuic_positivity_criterion) Σ0)
   (acc : accepts_production_positivity pc).
@@ -411,9 +413,9 @@ Proof.
   have ob := Alli_nth_error _ _ _ _ _ _ (onInductives (@copy_onI cf gc _ pst gcc Σ0 wfΣ0 k cmd hcm)) hb.
   split.
   - apply (nested_declaration_arity_typed Σ wfp).
-    + cbn. exact (copy_arity_wf_g (pst := pst) (gcc := gcc) Σ0 kn target md (hup := hup) wfΣ0 onI hpa _ hue k cmd hcm hcons _ _ hargs
+    + cbn. exact (copy_arity_wf_g (cumulative := cumulative) (pst := pst) (gcc := gcc) Σ0 kn target md (hup := hup) wfΣ0 onI hpa _ hue k cmd hcm hcons _ _ hargs
         b0 bc hb (mvp_copy_indices_wb_spec _ _ _ D k cmd hcix b0 bc hb)).
-    + exact (copy_key_sort_wf_g (pst := pst) (gcc := gcc) Σ0 target md (hup := hup) wfΣ0 _ hue k cmd _ _ hargs _
+    + exact (copy_key_sort_wf_g (cumulative := cumulative) (pst := pst) (gcc := gcc) Σ0 target md (hup := hup) wfΣ0 _ hue k cmd _ _ hargs _
         (copy_body_sort_wf (pst := pst) (gcc := gcc) Σ0 md wfΣ0 k cmd hcm hcons b0 bc hb)).
   - have hr' := ind_relevance_compat ob. cbn [mvp_copy_body_b nbv_sort nbv_relevance].
     rw mvp_cap_sort_relevance.

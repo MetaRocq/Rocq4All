@@ -379,12 +379,12 @@ Proof using Type.
       as [md [id [cd [pd [hd [cu [hc [hlen [hi [hs [hcompat hr]]]]]]]]]]].
     exists md, id, cd, pd.
     refine (hd, (cu, (hc, (hlen, (hi, (hs, (hcompat, _))))))).
-    intros t h. eapply type_Raise; [exact (hr _ h)|exact ht2|eassumption|eassumption].
+    intros t h. eapply type_Raise; [eassumption|exact (hr _ h)|exact ht2|eassumption|eassumption].
   - destruct IHht1
       as [md [id [cd [pd [hd [cu [hc [hlen [hi [hs [hcompat hr]]]]]]]]]]].
     exists md, id, cd, pd.
     refine (hd, (cu, (hc, (hlen, (hi, (hs, (hcompat, _))))))).
-    intros t h. eapply type_Lower; [exact (hr _ h)|exact ht2|eassumption|eassumption].
+    intros t h. eapply type_Lower; [eassumption|exact (hr _ h)|exact ht2|eassumption|eassumption].
 Qed.
 
 Lemma annotated_ind_instance {Γ ind u args T md id} :

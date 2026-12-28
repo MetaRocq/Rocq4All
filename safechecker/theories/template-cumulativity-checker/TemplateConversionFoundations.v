@@ -443,6 +443,7 @@ Lemma product_codomain_raise {Γ na sA A X s s'}
     (judge : lift_typing typing Σ Γ (j_vass_s na A sA))
     (domain : Σ ⨾ Γ ⊢ A : tSort sA)
     (hX : Σ ⨾ Γ ,, vass na sA A ⊢ X : tSort s)
+    (cumulative : use_cumulativity = true)
     (w : wf_sort Σ s') (l : leq_sort (global_ext_constraints Σ) s s') :
   Chain Σ Γ (tProd na sA s A X) (tProd na sA s' A (tUp s s' X)).
 Proof.
@@ -453,18 +454,18 @@ Proof.
   { apply leq_sort_product_mon; [reflexivity|exact l]. }
   assert (lU : leq_sort (global_ext_constraints Σ) s' U) by apply leq_sort_product.
   pose proof (hP := type_Prod Σ Γ na A X sA s judge hX).
-  pose proof (hY := type_Up Σ _ X s s' hX w l).
+  pose proof (hY := type_Up Σ _ X s s' cumulative hX w l).
   pose proof (hQ := type_Prod Σ Γ na A (tUp s s' X) sA s' judge hY).
-  apply (chain_raise hP wU lPU).
-  apply (chain_cons (existT _ U (conv_up_Prod typing Σ Γ  na A X sA s U judge hX wU lPU))).
+  apply (chain_raise cumulative hP wU lPU).
+  apply (chain_cons (existT _ U (conv_up_Prod typing Σ Γ  na A X sA s U cumulative judge hX wU lPU))).
   unshelve eapply chain_cons; [exact (tProd na sA U A (tUp s' U (tUp s s' X)))| |].
   { exists (Sort.sort_of_product sA U).
     eapply conv_Prod; try eassumption; try reflexivity.
     - exact (conv_Refl typing Σ Γ  A (tSort sA) domain).
-    - apply conv_Sym. exact (conv_up_up typing Σ _  X s s' U hX w wU l lU). }
+    - apply conv_Sym. exact (conv_up_up typing Σ _  X s s' U cumulative hX w wU l lU). }
   apply (chain_cons (existT _ U (conv_Sym typing Σ Γ  _ _ _
-    (conv_up_Prod typing Σ Γ  na A (tUp s s' X) sA s' U judge hY wU ltac:(reflexivity))))).
-  apply (chain_cons (existT _ U (conv_up_refl typing Σ Γ  _ U U hQ wU ltac:(reflexivity)))).
+    (conv_up_Prod typing Σ Γ  na A (tUp s s' X) sA s' U cumulative judge hY wU ltac:(reflexivity))))).
+  apply (chain_cons (existT _ U (conv_up_refl typing Σ Γ  _ U U cumulative hQ wU ltac:(reflexivity)))).
   apply chain_nil.
 Qed.
 
@@ -478,7 +479,7 @@ Lemma product_codomain_chain {Γ na sA A}
   Σ ⨾ Γ ,, vass na sA A ⊢ C : tSort sC ->
   Chain Σ Γ (tProd na sA sB A B) (tProd na sA sC A C).
 Proof.
-  induction ch as [X|X Y Z [r c] ch IH|X s s' Z h w l ch IH|X s s' Z h w l ch IH];
+  induction ch as [X|X Y Z [r c] ch IH|X s s' Z cumulative h w l ch IH|X s s' Z cumulative h w l ch IH];
     intros sB sC hB hC.
   - pose proof (st := product_codomain_cstep judge domain
       (conv_Refl typing Σ _  X (tSort sB) hB) hB hC).
@@ -487,12 +488,12 @@ Proof.
     exact (chain_cons (product_codomain_cstep judge domain c hB hY) (IH r sC hY hC)).
   - pose proof (st := product_codomain_cstep judge domain
       (conv_Refl typing Σ _  X (tSort sB) hB) hB h).
-    pose proof (hY := type_Up Σ _ X s s' h w l).
-    exact (chain_cons st (chain_trans (product_codomain_raise judge domain h w l) (IH s' sC hY hC))).
-  - pose proof (hY := type_Up Σ _ X s s' h w l).
+    pose proof (hY := type_Up Σ _ X s s' cumulative h w l).
+    exact (chain_cons st (chain_trans (product_codomain_raise judge domain h cumulative w l) (IH s' sC hY hC))).
+  - pose proof (hY := type_Up Σ _ X s s' cumulative h w l).
     pose proof (st := product_codomain_cstep judge domain
       (conv_Refl typing Σ _  _ (tSort sB) hB) hB hY).
-    exact (chain_cons st (chain_trans (chain_sym (product_codomain_raise judge domain h w l)) (IH s sC h hC))).
+    exact (chain_cons st (chain_trans (chain_sym (product_codomain_raise judge domain h cumulative w l)) (IH s sC h hC))).
 Qed.
 End ProductChains.
 
@@ -1597,8 +1598,8 @@ Qed.
 
 End CaseReaders.
 
-Lemma template_constraint_instance_eqb constraints retro quots inst inst' :
-  (template_environment_universes constraints retro quots).(template_instance_compare) inst inst' =
+Lemma template_constraint_instance_eqb cumulative constraints retro quots inst inst' :
+  (template_environment_universes_with cumulative constraints retro quots).(template_instance_compare) inst inst' =
   Some (normal_form_eqb constraints (normal_instance inst) (normal_instance inst')).
 Proof.
   change (Some (forallb2 (normal_universe_eqb constraints) inst inst') =
@@ -1610,7 +1611,10 @@ Qed.
 Lemma template_universes_instance_eqb {cf : checker_flags} (Σ : global_env_ext) inst inst' :
   (template_universes Σ).(template_instance_compare) inst inst' =
   Some (normal_form_eqb Σ (normal_instance inst) (normal_instance inst')).
-Proof. apply template_constraint_instance_eqb. Qed.
+Proof.
+  exact (template_constraint_instance_eqb use_cumulativity (global_ext_constraints Σ)
+    Σ.1.(retroknowledge) (pcuic_summary_of Σ.1.(declarations)) inst inst').
+Qed.
 
 (** The instance test at an inductive head, a constructor head or an iota
     redex is the masked test of the conversion rules (TO_REVIEW note 160). *)

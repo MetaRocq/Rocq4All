@@ -141,7 +141,8 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
 Context (Σ : global_env_ext) (wfΣ : wf Σ)
   (hlk : forall k, lk k = lookup_env Σ.1 k)
   (hoki : forall ud u, oki ud u -> forallb (wf_universeb Σ) u -> consistent_instance_ext Σ ud u)
-  {hup : mvp_up_sound (global_constraints Σ.1)}.
+  {hup : mvp_up_sound (global_constraints Σ.1)}
+  {cumulative : use_cumulativity = true}.
 
 Lemma mvp_rup_mid_wf Γ a a' : wf_local Σ Γ -> wf_universes Σ a -> wf_universes Σ a' ->
   wf_universes Σ (mvp_rup_mid Γ a a').
@@ -150,8 +151,8 @@ Proof.
   destruct (a == a'); [exact hu|].
   destruct (mvp_infer_app lk oki Γ a) as [[| | |x| | | | | | | | | | | | | | | |]|] eqn:hi; try exact hu.
   destruct (mvp_infer_app lk oki Γ a') as [[| | |y| | | | | | | | | | | | | | | |]|] eqn:hi'; try exact hu.
-  have ta := mvp_infer_app_sound lk oki Σ hlk hoki (hup := hup) a Γ _ hi hw hu.
-  have tb := mvp_infer_app_sound lk oki Σ hlk hoki (hup := hup) a' Γ _ hi' hw hu'.
+  have ta := mvp_infer_app_sound lk oki Σ hlk hoki (hup := hup) cumulative a Γ _ hi hw hu.
+  have tb := mvp_infer_app_sound lk oki Σ hlk hoki (hup := hup) cumulative a' Γ _ hi' hw hu'.
   pose proof (typing_wf_sort wfΣ ta) as hwa.
   pose proof (typing_wf_sort wfΣ tb) as hwb.
   cbn. apply/andP; split; [apply/andP; split; now apply/wf_sort_reflect|exact hu].
@@ -180,7 +181,7 @@ Proof.
     constructor.
     + destruct (mvp_rup_mid Γ a a' == a') eqn:e.
       * apply eqb_eq in e. rw e. rw e in hc. apply conv_Refl.
-        exact (mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) Γ a' ty hc hw hu').
+        exact (mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) cumulative Γ a' ty hc hw hu').
       * destruct (mvp_rup_mid Γ a a') as [| | | |x y a1| | | | | | | | | | | | | | | ]; try discriminate.
         move: hc. case: ifP => hc; [|discriminate]. move=> hru.
         move/andP: hc => [e1 e2]. apply eqb_eq in e1. apply eqb_eq in e2. subst a1 ty.
@@ -193,7 +194,7 @@ Lemma mvp_ru_refl_sound Γ sa sb a b : mvp_ru_refl Γ sa sb a b -> wf_local Σ �
 Proof.
   rw /mvp_ru_refl. case: ifP => e; [|discriminate]. apply eqb_eq in e. subst b.
   intros hc hw hu. apply conv_Refl.
-  exact (mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) Γ _ _ hc hw hu).
+  exact (mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) cumulative Γ _ _ hc hw hu).
 Qed.
 
 Lemma mvp_ru_sound a : forall Γ sa sb b, mvp_ru a Γ sa sb b -> wf_local Σ Γ ->
@@ -216,8 +217,8 @@ Proof.
   have hum := mvp_rup_mids_wf Γ l args' hw huas huas'.
   have huT : wf_universes Σ (tInd j u l) by (cbn; rw hui; exact huas).
   have huM : wf_universes Σ (tInd j u' (map2 (mvp_rup_mid Γ) l args')) by (cbn; rw hui'; exact hum).
-  have tA := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) Γ _ _ hc1 hw huT.
-  have tM := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) Γ _ _ hc2 hw huM.
+  have tA := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) cumulative Γ _ _ hc1 hw huT.
+  have tM := mvp_check_app_sound lk oki Σ hlk hoki (hup := hup) cumulative Γ _ _ hc2 hw huM.
   destruct (PCUICAlphaAdmissible.inversion_tInd tA) as [m1 [i1 [_ [hd1 [hcu1 hinst1]]]]].
   destruct (PCUICGlobalEnv.declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) hd1) (declared_inductive_to_gen (wfΣ := wfΣ) decl)) as [<- <-].
   destruct (PCUICAlphaAdmissible.inversion_tInd tM) as [m2 [i2 [_ [hd2 [hcu2 hinst2]]]]].
@@ -226,7 +227,7 @@ Proof.
   pose proof (mvp_up_sound_ext Σ hup _ _ hup1) as hle.
   have c1 : convSpec0 typing Σ Γ (tUp (subst_instance_sort u (ind_sort idecl)) (subst_instance_sort u' (ind_sort idecl)) (tInd j u l))
       (tInd j u' (map2 (mvp_rup_mid Γ) l args')) (tSort (subst_instance_sort u' (ind_sort idecl))).
-  { refine (conv_up_Ind typing Σ Γ j u u' l _ mdecl idecl v _ hw decl ev hmov hcu1 hcu2
+  { refine (conv_up_Ind typing Σ Γ j u u' l _ mdecl idecl v _ cumulative hw decl ev hmov hcu1 hcu2
       (mvp_varb_sound Σ v u u' hv) hinst1 hinst2 (mvp_up_shapeb_sound l _ hsh) hws hle _).
     reflexivity. }
   have c2 : convSpec0 typing Σ Γ (tInd j u' (map2 (mvp_rup_mid Γ) l args')) (tInd j u' args')
@@ -247,10 +248,10 @@ Proof.
   intros h hw t tT tB.
   pose proof (andb_prop _ _ (typing_wf_universes wfΣ tT)) as [_ huT].
   pose proof (andb_prop _ _ (typing_wf_universes wfΣ tB)) as [huB _].
-  have tTs := mvp_infer_app_sound lk oki Σ hlk hoki (hup := hup) T Γ _ hi hw huT.
+  have tTs := mvp_infer_app_sound lk oki Σ hlk hoki (hup := hup) cumulative T Γ _ hi hw huT.
   pose proof (typing_wf_sort wfΣ tB) as hws.
   pose proof (mvp_up_sound_ext Σ hup _ _ hle) as hle'.
-  have tr : Σ ;;; Γ |- t : tUp sT s T by exact (type_Raise Σ Γ t T sT s tT tTs hws hle').
+  have tr : Σ ;;; Γ |- t : tUp sT s T by exact (type_Raise Σ Γ t T sT s cumulative tT tTs hws hle').
   have c := mvp_ru_sound T Γ sT s B h hw huT huB.
   exact (type_Conv _ _ _ _ _ _ tr tB c).
 Qed.
@@ -264,13 +265,13 @@ Proof.
   destruct Ty1 as [| | |s0| | | | | | | | | | | | | | | | ]; try discriminate.
   intros h hw t t0 tB.
   pose proof (andb_prop _ _ (typing_wf_universes wfΣ t0)) as [_ hu0].
-  destruct (mvp_dbn_sound lk oki Σ wfΣ hlk hoki T Γ _ _ hd hw hu0) as [c1 t1].
+  destruct (mvp_dbn_sound (cumulative := cumulative) lk oki Σ wfΣ hlk hoki T Γ _ _ hd hw hu0) as [c1 t1].
   exact (mvp_cv_rup_sound Γ s T1 B h hw t (type_Conv _ _ _ _ _ _ t0 t1 c1) tB).
 Qed.
 
 Lemma mvp_cv_d6v_sound decls : mvp_cv_sound Σ (mvp_cv_d6v decls).
 Proof.
-  pose proof (@mvp_cv_d6u_sound cf gc pc pst gcc lk oki orc Σ wfΣ hlk hoki hup decls) as h6.
+  pose proof (@mvp_cv_d6u_sound cf gc pc pst gcc lk oki orc Σ wfΣ hlk hoki hup cumulative decls) as h6.
   intros Γ s T B. rw /mvp_cv_d6v.
   destruct (mvp_cv_d6u lk oki decls Γ s T B) eqn:h.
   - intros _. exact (h6 Γ s T B h).
@@ -279,7 +280,7 @@ Qed.
 
 Theorem mvp_cv_d8_sound decls : mvp_cv_sound Σ (mvp_cv_d8 decls).
 Proof.
-  pose proof (@mvp_cv_d7_sound cf gc pc pst gcc lk oki orc Σ wfΣ hlk hoki hup decls) as h7.
+  pose proof (@mvp_cv_d7_sound cf gc pc pst gcc lk oki orc Σ wfΣ hlk hoki hup cumulative decls) as h7.
   intros Γ s T B. rw /mvp_cv_d8.
   destruct (mvp_cv_d7 lk oki decls Γ s T B) eqn:h.
   { intros _. exact (h7 Γ s T B h). }

@@ -5078,7 +5078,7 @@ Proof.
     destruct (inversion_tUp t2) as [hX [wb lab]];
     exists R; split; [exact hR|];
     intros u' hu; apply low;
-    exact (type_Lower _ _ _ _ _ _ hu hX wb lab).
+    exact (type_Lower _ _ _ _ _ _ (typing_tUp_cumulative t2) hu hX wb lab).
 Qed.
 
 (** A canonical type form normalized as a term is assigned a universe up to
@@ -5106,7 +5106,7 @@ Proof.
     destruct (inversion_tUp t2) as [hX [wb lab]];
     exists R; split; [exact hR|];
     intros u' hu; apply low;
-    exact (type_Lower _ _ _ _ _ _ hu hX wb lab).
+    exact (type_Lower _ _ _ _ _ _ (typing_tUp_cumulative t2) hu hX wb lab).
 Qed.
 
 (** Recover type normalization from a structural term form. *)

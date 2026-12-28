@@ -14,6 +14,18 @@ From Stdlib Require Import ssreflect ssrbool.
 
 Set Default Goal Selector "!".
 
+(** An inductive type can use a variance mask only in cumulative mode.
+    Constructor comparison reads its own variance information. *)
+Definition ind_type_variance {cf : checker_flags} i mdecl idecl :=
+  if use_cumulativity then ind_var i mdecl idecl else None.
+
+Lemma ind_type_variance_some {cf : checker_flags} i mdecl idecl v :
+  ind_type_variance i mdecl idecl = Some v ->
+  use_cumulativity = true × ind_var i mdecl idecl = Some v.
+Proof.
+  unfold ind_type_variance. destruct use_cumulativity; [auto|discriminate].
+Qed.
+
 (** The motive and branch type are computed from the annotations of the
     predicate and from the declared inductive telescope. *)
 Definition case_predicate_term ci mdecl idecl (p : predicate term) :=

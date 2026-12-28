@@ -181,31 +181,43 @@ Qed.
 
 (** ** The sealed walk *)
 
-Definition direct_sealed_declarations sprop guard check_ind univs retro (enabled : bool) :
+Definition direct_sealed_declarations_with_flags flags guard check_ind univs retro (enabled : bool) :
     Ast.Env.global_declarations -> partial (option Ast.Env.global_declarations) :=
   fix walk raws := match raws with
   | [] => p_ret (Some [])
   | (kn, raw) :: rest => direct_bind (walk rest) (fun decls =>
       direct_bind (template_syntax_scope
-        (direct_global_declaration sprop guard check_ind univs retro decls kn raw))
+        (direct_global_declaration_with_flags flags guard check_ind univs retro decls kn raw))
         (fun d => p_ret (Some ((kn, template_seal_decl enabled d) :: decls))))
   end.
 
-Definition direct_sealed_environment sprop guard check_ind (raw : Ast.Env.global_env) :
+Definition direct_sealed_environment_with_flags flags guard check_ind (raw : Ast.Env.global_env) :
     partial (option Ast.Env.global_env) :=
   if on_global_univs_dec raw.(Ast.Env.universes) then
-    direct_bind (direct_sealed_declarations sprop guard check_ind raw.(Ast.Env.universes)
+    direct_bind (direct_sealed_declarations_with_flags flags guard check_ind raw.(Ast.Env.universes)
       raw.(Ast.Env.retroknowledge) (sealing_enabled raw.(Ast.Env.retroknowledge)) raw.(Ast.Env.declarations))
       (fun ds => p_ret (Some (direct_prefix raw.(Ast.Env.universes) raw.(Ast.Env.retroknowledge) ds)))
   else p_ret None.
 
 (** Check a sealed Template environment with the supplied guard and block positivity
     checker. *)
-Definition nested_sealed_environment sprop guard positivity :=
-  direct_sealed_environment sprop (direct_completed_guard guard) (check_inductive sprop guard positivity).
+Definition nested_sealed_environment_with_flags flags guard positivity :=
+  direct_sealed_environment_with_flags flags (direct_completed_guard guard) (check_inductive_with_flags flags guard positivity).
 
-Definition run_template_sealed_kernel_environment {tgc : TemplateGuardChecker} sprop raw :=
-  nested_sealed_environment sprop template_recursive_guard template_uniform_positivity_check raw.
+Definition run_template_sealed_kernel_environment_with_flags {tgc : TemplateGuardChecker} flags raw :=
+  nested_sealed_environment_with_flags flags template_recursive_guard template_uniform_positivity_check raw.
+
+Definition direct_sealed_declarations sprop :=
+  direct_sealed_declarations_with_flags (cumulative_checker_flags sprop).
+
+Definition direct_sealed_environment sprop :=
+  direct_sealed_environment_with_flags (cumulative_checker_flags sprop).
+
+Definition nested_sealed_environment sprop :=
+  nested_sealed_environment_with_flags (cumulative_checker_flags sprop).
+
+Definition run_template_sealed_kernel_environment {tgc : TemplateGuardChecker} sprop :=
+  run_template_sealed_kernel_environment_with_flags (cumulative_checker_flags sprop).
 
 (** Environments in stored form: every opaque constant is sealed. *)
 Definition sealed_decls enabled (ds : global_declarations) : Prop :=
@@ -232,14 +244,14 @@ Qed.
 
     On declarations that are already sealed, the sealed walk computes what the
     ordinary walk computes: every prefix it extends is the ordinary one. *)
-Lemma sealed_declarations_of_fixed sprop guard check_ind univs retro enabled raws decls :
-  direct_global_declarations sprop guard check_ind univs retro raws ↦ Some decls ->
+Lemma sealed_declarations_of_fixed flags guard check_ind univs retro enabled raws decls :
+  direct_global_declarations_with_flags flags guard check_ind univs retro raws ↦ Some decls ->
   Forall (fun kd => template_seal_decl enabled kd.2 = kd.2) decls ->
-  direct_sealed_declarations sprop guard check_ind univs retro enabled raws ↦ Some decls.
+  direct_sealed_declarations_with_flags flags guard check_ind univs retro enabled raws ↦ Some decls.
 Proof.
   induction raws as [|[kn raw] rest ih] in decls |- *; intros execution fixed.
   - exact execution.
-  - cbn [direct_global_declarations direct_sealed_declarations] in execution |- *.
+  - cbn [direct_global_declarations_with_flags direct_sealed_declarations_with_flags] in execution |- *.
    apply nested_direct_bind_some_inv in execution as [prefix [computed remaining]].
    apply nested_direct_bind_some_inv in remaining as [head [accepted returned]].
    destruct returned as [domain finished]. specialize (finished domain). cbn in finished.
@@ -263,7 +275,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   (hunivs : on_global_univs univs) (enabled : bool).
 
 Theorem nested_sealed_declarations_sound raws checked
-  (execution : direct_sealed_declarations use_sprop (direct_completed_guard guard) (check_inductive use_sprop guard positivity)
+  (execution : direct_sealed_declarations_with_flags cf (direct_completed_guard guard) (check_inductive_with_flags cf guard positivity)
     univs retro enabled raws ↦ Some checked) :
   ∥ ∑ ds full, on_global_decls (lift_typing typing) univs retro ds * (trans_global_decls ds = Some checked) *
     retroknowledge_wellformed_env (mk_global_env univs ds retro) *
@@ -274,7 +286,7 @@ Proof.
   - destruct execution as [domain finished]. specialize (finished domain). cbn in finished. injection finished as <-.
     apply sq. exists [], []. split; [split; [split; [split; [constructor|reflexivity]|apply retroknowledge_wellformed_nil]|]|constructor].
     intros kn' m. discriminate.
-  - cbn[direct_sealed_declarations] in execution.
+  - cbn[direct_sealed_declarations_with_flags] in execution.
     apply nested_direct_bind_some_inv in execution as [decls [computed remaining]].
     apply nested_direct_bind_some_inv in remaining as [head [accepted returned]].
     destruct returned as [domain finished]. specialize (finished domain). cbn in finished. injection finished as <-.
@@ -302,11 +314,11 @@ End Correctness.
 Theorem nested_sealed_environment_sound {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
   {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gbs : GuardBodyStable} guard
   (resources : direct_inductive_resources guard) positivity (psound : template_positivity_sound positivity) raw checked
-  (execution : nested_sealed_environment use_sprop guard positivity raw ↦ Some checked) :
+  (execution : nested_sealed_environment_with_flags cf guard positivity raw ↦ Some checked) :
   ∥ ∑ Σ full,(wf Σ * Box (trans_global_env Σ = Some checked)) * Box (retroknowledge_wellformed_env Σ) *
     strip_rel Σ.(retroknowledge) (body_typed Σ.(universes) Σ.(retroknowledge)) Σ.(declarations) full ∥.
 Proof.
-  unfold nested_sealed_environment,direct_sealed_environment in execution.
+  unfold nested_sealed_environment_with_flags,direct_sealed_environment_with_flags in execution.
   destruct (on_global_univs_dec raw.(Ast.Env.universes)) as [univs|bad].
   2:{ destruct execution as [domain impossible]. discriminate(impossible domain). }
   apply nested_direct_bind_some_inv in execution as [decls [computed returned]].
@@ -328,6 +340,24 @@ Qed.
      same environment with every sealed body given back is well formed; it
      needs the guard to ignore constant bodies ([GuardBodyStable], proved for
      the structural guard in [PCUICStructuralGuardBodyStable]). *)
+Theorem run_template_sealed_kernel_environment_with_flags_uniform_sound {gc : GuardChecker}{tgc : TemplateGuardChecker}
+  (gbs : forall cf, @GuardBodyStable cf gc)
+  cf raw (certificate : direct_kernel_environment_certificate_with_flags cf) checked:
+  run_template_sealed_kernel_environment_with_flags cf raw ↦ Some checked ->
+  ∥ ∑ Σ full,
+  (@wf (uniform_comparison_positivity_criterion (@convSpec0 cf gc (@typing cf gc))) cf gc Σ *
+  Box (trans_global_env Σ = Some checked)) *
+  strip_rel Σ.(retroknowledge) (body_typed Σ.(universes) Σ.(retroknowledge)) Σ.(declarations) full∥.
+Proof.
+  intro computed. destruct certificate as [gcc tgco tgob assumptions].
+  destruct (nested_sealed_environment_sound (pc := uniform_comparison_positivity_criterion (convSpec0 typing))
+    (pst := uniform_comparison_positivity_stable) (gbs := gbs cf) template_recursive_guard
+    (template_guard_resources (pc := uniform_comparison_positivity_criterion (convSpec0 typing)) (pst := uniform_comparison_positivity_stable) (gcc := gcc) (tgco := uniform_guard_correspondence tgco) (tgob := uniform_guard_obligations tgob) (uniform_kernel_assumptions (gcc := gcc) assumptions))
+    template_uniform_positivity_check template_uniform_positivity_sound raw checked computed)
+    as [[Σ [full [[[wellformed translated] _] rel]]]].
+  apply sq. exists Σ, full. split; [now split|exact rel].
+Qed.
+
 Theorem run_template_sealed_kernel_environment_uniform_sound {gc : GuardChecker}{tgc : TemplateGuardChecker}
   (gbs : forall cf, @GuardBodyStable cf gc)
   sprop raw(certificate : direct_kernel_environment_certificate sprop)checked:
@@ -337,13 +367,10 @@ Theorem run_template_sealed_kernel_environment_uniform_sound {gc : GuardChecker}
   Box (trans_global_env Σ = Some checked)) *
   strip_rel Σ.(retroknowledge) (body_typed Σ.(universes) Σ.(retroknowledge)) Σ.(declarations) full∥.
 Proof.
-  intro computed. destruct certificate as [cf gcc tgco tgob -> assumptions].
-  destruct (nested_sealed_environment_sound (pc := uniform_comparison_positivity_criterion (convSpec0 typing))
-    (pst := uniform_comparison_positivity_stable) (gbs := gbs cf) template_recursive_guard
-    (template_guard_resources (pc := uniform_comparison_positivity_criterion (convSpec0 typing)) (pst := uniform_comparison_positivity_stable) (gcc := gcc) (tgco := uniform_guard_correspondence tgco) (tgob := uniform_guard_obligations tgob) (uniform_kernel_assumptions (gcc := gcc) assumptions))
-    template_uniform_positivity_check template_uniform_positivity_sound raw checked computed)
-    as [[Σ [full [[[wellformed translated] _] rel]]]].
-  apply sq. exists cf,Σ,full. split; [now split|exact rel].
+  intro computed.
+  destruct (run_template_sealed_kernel_environment_with_flags_uniform_sound
+    gbs (cumulative_checker_flags sprop) raw certificate checked computed) as [[Σ [full sound]]].
+  apply sq. exists (cumulative_checker_flags sprop), Σ, full. exact sound.
 Qed.
 
 Theorem run_template_sealed_kernel_environment_sound {gc:GuardChecker} {tgc:TemplateGuardChecker}
@@ -366,7 +393,8 @@ Theorem run_template_sealed_kernel_environment_full_sound {gc:GuardChecker} {tgc
    strip_rel Σ.(retroknowledge) (body_typed Σ.(universes) Σ.(retroknowledge)) Σ.(declarations) full *
    wf (strip_env Σ.(universes) Σ.(retroknowledge) full) ∥.
 Proof.
-  intro computed. destruct certificate as [cf gcc tgco tgob -> assumptions].
+  intro computed. destruct certificate as [gcc tgco tgob assumptions].
+  pose (cf := cumulative_checker_flags sprop).
   destruct(nested_sealed_environment_sound (pc:=uniform_comparison_positivity_criterion (convSpec0 typing))
    (pst:=uniform_comparison_positivity_stable) (gbs:=gbs cf) template_recursive_guard
    (template_guard_resources (pc:=uniform_comparison_positivity_criterion (convSpec0 typing)) (pst:=uniform_comparison_positivity_stable) (gcc:=gcc) (tgco:=uniform_guard_correspondence tgco) (tgob:=uniform_guard_obligations tgob) (uniform_kernel_assumptions (gcc:=gcc) assumptions))
@@ -385,21 +413,21 @@ Theorem run_template_sealed_kernel_environment_complete
   {cf:checker_flags}{gc:GuardChecker}{gcc:PCUICGuardSpecification.GuardCheckerCorrect}
   {tgc:TemplateGuardChecker}{tgco:TemplateGuardCorrespondence}{tgob:TemplateGuardObligations}(assumptions:direct_kernel_assumptions)
   Σ raw(valid:wf (positivity_criterion:=uniform_comparison_positivity_criterion (convSpec0 typing)) Σ)(erased:trans_global_env Σ=Some raw)(hretro:retroknowledge_wellformed_env Σ)
-  (fixfree:nested_env_fixfree Σ)(certificate:direct_kernel_environment_certificate use_sprop)
+  (fixfree:nested_env_fixfree Σ)(certificate:direct_kernel_environment_certificate_with_flags cf)
   (sealed : sealed_env Σ)
-  (terminates:defined(run_template_nested_kernel_environment use_sprop raw)) :
-  run_template_sealed_kernel_environment use_sprop raw ↦ Some raw.
+  (terminates:defined(run_template_nested_kernel_environment_with_flags cf raw)) :
+  run_template_sealed_kernel_environment_with_flags cf raw ↦ Some raw.
 Proof.
   have complete := check_template_nested_kernel_environment_complete assumptions Σ raw valid erased hretro fixfree certificate terminates.
-  have run : run_template_nested_kernel_environment use_sprop raw ↦ Some raw.
-  { rw -complete. unfold check_template_nested_kernel_environment.
+  have run : run_template_nested_kernel_environment_with_flags cf raw ↦ Some raw.
+  { rw -complete. unfold check_template_nested_kernel_environment_with_flags.
    exact (proj2 (hasdef_equiv _ _ terminates) eq_refl). }
   destruct Σ as [univs ds retro].
   change (option_map (fun decls => {| Ast.Env.universes := univs; Ast.Env.declarations := decls; Ast.Env.retroknowledge := retro |})
    (trans_global_decls ds) = Some raw) in erased.
   destruct (trans_global_decls ds) as [decls|] eqn:translated; [|discriminate]. cbn in erased. injection erased as <-.
-  unfold run_template_nested_kernel_environment, nested_kernel_environment, direct_global_environment in run.
-  unfold run_template_sealed_kernel_environment, nested_sealed_environment, direct_sealed_environment.
+  unfold run_template_nested_kernel_environment_with_flags, nested_kernel_environment_with_flags, direct_global_environment_with_flags in run.
+  unfold run_template_sealed_kernel_environment_with_flags, nested_sealed_environment_with_flags, direct_sealed_environment_with_flags.
   cbn in run |- *.
   destruct (on_global_univs_dec univs) as [u|bad].
   2:{ destruct run as [domain impossible]. discriminate (impossible domain). }

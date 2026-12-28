@@ -23,6 +23,7 @@ From MetaRocq.Utils Require utils.
 From MetaRocq.Common Require config BasicAst Universes.
 From MetaRocq.PCUIC Require PCUICAst PCUICTyping PCUICCumulativitySpec PCUICCases PCUICAnnotatedCumulTyping.
 From MetaRocq.PCUIC.Typing Require PCUICContextConversionTyp.
+From MetaRocq.PCUIC.Conversion Require PCUICNormalSyntax PCUICNormalSound.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComparisonInduction PCUICNormalComplete.
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.PCUIC Require PCUICConversionChain PCUICErasureSimulation PCUICWfUniverses.
@@ -495,12 +496,8 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
  (indices : ∥ conv_ctx_inst (typed_conv (Σ := Σ)) Γ
    (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
    (List.rev (ind_telescope md id p.(puinst))) ∥)
- (returns : ∥ convSpec0 typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
-   (tUp p.(psort) (Sort.sup p.(psort) p'.(psort)) p.(preturn))
-   (tUp p'.(psort) (Sort.sup p.(psort) p'.(psort)) p'.(preturn))
-   (tSort (Sort.sup p.(psort) p'.(psort))) ∥)
- (raised_common : ∥ ∑ s, leq_sort (global_ext_constraints Σ) s p.(psort) ×
-   leq_sort (global_ext_constraints Σ) s p'.(psort) ∥)
+ (returns : ∥ PCUICNormalSound.type_comparison_result Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+   p.(preturn) p'.(preturn) p.(psort) p'.(psort) ∥)
  (rawmd : Ast.Env.mutual_inductive_body) (rawid : Ast.Env.one_inductive_body)
  (block : trans_minductive_body ci.(ci_ind).(inductive_mind) md = Some rawmd)
  (body : trans_one_ind_body ci.(ci_ind).(inductive_mind) #|md.(ind_bodies)| #|md.(ind_params)|
@@ -551,7 +548,7 @@ Proof.
      pose proof (branch_context_wf judgeL) as [localL].
      pose proof (branch_context_wf judgeR) as [localR]. apply sq.
      exact (EC.ctx_moves_trans (EC.ctx_moves_of_conv wfΣ localL localR branches) extended). }
-   pose proof (common := branch_body_moved_raised (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) instances hd typedL typedR indices returns raised_common
+   pose proof (common := case_branch_body_moved (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) instances hd typedL typedR indices returns
      judgeL judgeR (branch_body_typing judgeR).1).
    depelim left. depelim right.
    assert (smaller : csize left3 + csize right3 < comparison_forest_size evidence.1).
@@ -685,7 +682,7 @@ Variable earlier : forall child residual,
 
 Theorem template_split_inductive_node_agreement ind inst args md id n T
  (declared : declared_inductive Σ ind md id)
- (hv : ind_var ind md id = None)
+ (hv : PCUICNormalSyntax.ind_type_variance ind md id = None)
  (consistent : consistent_instance_ext Σ md.(ind_universes) inst)
  (typed : Σ ⨾ Γ ⊢ tInd ind inst args : T)
  (left : C.deep_args Σ Γ args (List.rev (ind_telescope md id inst)) n)
@@ -703,7 +700,7 @@ Theorem template_split_inductive_node_agreement ind inst args md id n T
 Proof.
  apply template_split_global_node_agreement; [reflexivity|reflexivity|].
  intros [family instances]. subst ind'.
- apply (template_masked_none wfΣ ind md id inst inst' declared hv) in instances.
+ apply (template_inductive_none wfΣ ind md id inst inst' declared hv) in instances.
  assert (common_typed : ∥ typing Σ Γ (tInd ind inst' args') U ∥).
  { destruct contexts as [related]. apply sq.
    exact (EC.ctx_moves_typing wfΣ related own). }
@@ -730,7 +727,6 @@ Qed.
 
 Theorem template_split_constructor_node_agreement ind k inst args md id cd n T
  (declared : declared_constructor Σ (ind,k) md id cd)
- (hv : ind_var ind md id = None)
  (consistent : consistent_instance_ext Σ md.(ind_universes) inst)
  (typed : Σ ⨾ Γ ⊢ tConstruct ind k inst args : T)
  (left : C.deep_args Σ Γ args (List.rev (cstr_telescope ind md cd inst)) n)
@@ -738,6 +734,7 @@ Theorem template_split_constructor_node_agreement ind k inst args md id cd n T
  (declared' : declared_constructor Σ (ind',k') md' id' cd')
  (consistent' : consistent_instance_ext Σ md'.(ind_universes) inst')
  (common_typed : Σ ⨾ Γ ⊢ tConstruct ind' k' inst' args' : T)
+ (same_instances : k = k' -> PCUICEquality.cmp_universe_instance (compare_universe Σ Conv) inst inst')
  (own : Σ ⨾ Δ ⊢ tConstruct ind' k' inst' args' : U)
  (right : C.deep_args Σ Δ args' (List.rev (cstr_telescope ind' md' cd' inst')) m)
  (bounded : csize left + csize right <= comparison_forest_size evidence.1) :
@@ -748,8 +745,8 @@ Theorem template_split_constructor_node_agreement ind k inst args md id cd n T
      ∥ conv_ctx_inst conversion Γ args args' (List.rev (cstr_telescope ind md cd inst)) ∥).
 Proof.
  apply template_split_global_node_agreement; [reflexivity|reflexivity|].
- intros [family [index instances]]. subst ind' k'.
- apply (template_masked_none wfΣ ind md id inst inst' (proj1 declared) hv) in instances.
+ intros [family [index _]]. subst ind' k'.
+ pose proof (same_instances eq_refl) as instances.
  destruct (construct_right_arguments (sq wfΣ) eq_refl eq_refl declared instances (sq typed) (sq common_typed)) as [common].
  pose proof (localL := conv_boundary_cstr_telescope (wfΣ := wfΣ) (typing_wf_local typed) declared consistent).
  pose proof (localR := conv_boundary_cstr_telescope (wfΣ := wfΣ) (typing_wf_local own) declared' consistent').
@@ -1353,8 +1350,9 @@ Proof.
      comparison_certificate_size certL + (comparison_certificate_size certR + 0)).
    change (certified_derivation_size _ argsL < comparison_certificate_size certL) in smallerL.
    change (certified_derivation_size _ argsR < comparison_certificate_size certR) in smallerR. lia. }
- destruct (ind_var ind md id) as [v|] eqn:hv.
- - destruct (template_split_movable_constructor_node_agreement wfΣ hInj hHeads hNorm hComparison
+ destruct (PCUICNormalSyntax.ind_type_variance ind md id) as [v|] eqn:hv.
+ - pose proof (PCUICNormalSyntax.ind_type_variance_some _ _ _ _ hv).2 as raw_variance.
+   destruct (template_split_movable_constructor_node_agreement wfΣ hInj hHeads hNorm hComparison
      declarations evidence earlier_heads earlier_types earlier translated
      parent.(origin_request).(problem_context) parent.(request_origin).(origin_context)
      parent.(request_origin).(origin_contexts)
@@ -1389,8 +1387,8 @@ Proof.
          pose proof (constructor_instance_at_family (sq wfΣ) (sq hInj) (sq hNorm) _ _ _ _ _ _ _ right_at_family) as right_instances.
          rw (node_instance_eqb_declared (sq wfΣ) _ _ (proj1 declared)) in left_instances.
          rw (node_instance_eqb_declared (sq wfΣ) _ _ (proj1 declared)) in right_instances.
-         unfold PCUICDeepNormal.iota_instance_eqb in left_instances, right_instances. rw hv in left_instances, right_instances.
-         apply (template_masked_some wfΣ ind md id v inst inst' (proj1 declared) hv).
+         unfold PCUICDeepNormal.iota_instance_eqb in left_instances, right_instances. rw raw_variance in left_instances, right_instances.
+         apply (template_masked_some wfΣ ind md id v inst inst' (proj1 declared) raw_variance).
          eapply PCUICNormalFormEquality.normal_form_eqb_trans; [exact left_instances|].
          apply PCUICNormalFormEquality.normal_form_eqb_sym. exact right_instances. }
        apply (proj2 correct). split.
@@ -1403,11 +1401,27 @@ Proof.
             eq_refl eq_refl declared nonrecord nonproof (instance_comparison_refl eq_refl) (sq left) (sq alignedT)
             parent.(origin_request).(problem_type_sorted) (sq converted')) as [walk].
           apply sq. exact (conv_ctx_inst_impl walk (fun _ _ _ d => d.1)).
- - destruct (template_split_constructor_node_agreement wfΣ hInj hNorm translated
+ - assert (same_instances : k = k' -> PCUICEquality.cmp_universe_instance (compare_universe Σ Conv) inst inst').
+   { intro index. subst k'.
+     destruct use_cumulativity eqn:mode.
+     - unfold PCUICNormalSyntax.ind_type_variance in hv. rw mode in hv.
+       pose proof left as left_at_family. pose proof common as right_at_family.
+       rw type_shape in left_at_family, right_at_family.
+       pose proof (constructor_instance_at_family (sq wfΣ) (sq hInj) (sq hNorm) _ _ _ _ _ _ _ left_at_family) as left_instances.
+       pose proof (constructor_instance_at_family (sq wfΣ) (sq hInj) (sq hNorm) _ _ _ _ _ _ _ right_at_family) as right_instances.
+       rw (node_instance_eqb_declared (sq wfΣ) _ _ (proj1 declared)) in left_instances.
+       rw (node_instance_eqb_declared (sq wfΣ) _ _ (proj1 declared)) in right_instances.
+       unfold PCUICDeepNormal.iota_instance_eqb in left_instances, right_instances. rw hv in left_instances, right_instances.
+       apply normal_instance_eqb_spec in left_instances. apply normal_instance_eqb_spec in right_instances.
+       transitivity result_inst; [exact left_instances|now symmetry].
+     - destruct (PCUICConstructorComparison.constructor_common_parameters_noncumulative
+         (sq wfΣ) (sq hInj) (sq hNorm) declared mode left common) as [[instances _]].
+       exact instances. }
+   destruct (template_split_constructor_node_agreement wfΣ hInj hNorm translated
      parent.(origin_request).(problem_context) parent.(request_origin).(origin_context)
      parent.(request_origin).(origin_contexts) evidence earlier
-     ind k inst args md id cd n _ declared hv consistent left argsL
-     ind k' inst' args' md id cd' m _ declared' consistent' common own argsR bounded)
+     ind k inst args md id cd n _ declared consistent left argsL
+     ind k' inst' args' md id cd' m _ declared' consistent' common same_instances own argsR bounded)
      as [answer [computed correct]].
    exists answer. split.
    + rw shape right_shape type_shape own_shape.
@@ -1417,7 +1431,7 @@ Proof.
      * intro accepted. destruct (proj1 correct accepted) as [[family [index instances]] walk].
        cbn in index, instances. subst k'. rw shape right_shape.
        exact (construct_conversion (sq wfΣ) eq_refl eq_refl declared (sq left) (sq common)
-         (proj1 (template_masked_none wfΣ ind md id inst inst' (proj1 declared) hv) instances) walk).
+         (same_instances eq_refl) walk).
      * intro converted.
        assert (index : k = k').
        { destruct (Nat.eq_dec k k') as [same|different]; [exact same|]. exfalso.
@@ -1427,18 +1441,13 @@ Proof.
          exact (distinct_constructors_refuted (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
            eq_refl eq_refl declared declared' nonrecord different nonproof (sq left) (sq common) sorted converted). }
        subst k'.
-       assert (instances : cmp_universe_instance (compare_universe Σ Conv) inst inst').
-       { pose proof left as left_at_family. pose proof common as right_at_family.
-         rw type_shape in left_at_family, right_at_family.
-         pose proof (constructor_instance_at_family (sq wfΣ) (sq hInj) (sq hNorm) _ _ _ _ _ _ _ left_at_family) as left_instances.
-         pose proof (constructor_instance_at_family (sq wfΣ) (sq hInj) (sq hNorm) _ _ _ _ _ _ _ right_at_family) as right_instances.
-         rw (node_instance_eqb_declared (sq wfΣ) _ _ (proj1 declared)) in left_instances.
-         rw (node_instance_eqb_declared (sq wfΣ) _ _ (proj1 declared)) in right_instances.
-         unfold PCUICDeepNormal.iota_instance_eqb in left_instances, right_instances. rw hv in left_instances, right_instances.
-         apply normal_instance_eqb_spec in left_instances. apply normal_instance_eqb_spec in right_instances.
-         transitivity result_inst; [exact left_instances|now symmetry]. }
+       pose proof (same_instances eq_refl) as instances.
        apply (proj2 correct). split.
-       -- exact (conj eq_refl (conj eq_refl (proj2 (template_masked_none wfΣ ind md id inst inst' (proj1 declared) hv) instances))).
+       -- split; [reflexivity|]. split; [reflexivity|].
+          rw (TemplateConversionFoundations.TemplateConversionCase.template_universes_masked_eqb
+            wfΣ ind md id inst inst' (proj1 declared)).
+          f_equal. apply PCUICDeepNormal.iota_instance_eqb_of_normal, normal_instance_eqb_spec.
+          exact instances.
        -- rw shape right_shape in converted.
          destruct (construct_arguments_conversion_inverse (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
            eq_refl eq_refl declared nonrecord nonproof instances (sq left) (sq common)
@@ -2050,7 +2059,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
 
 Lemma template_split_inductive_conversion_iff Γ ind inst args ind' inst' args' md id s r
  (declared : declared_inductive Σ ind md id)
- (hv : ind_var ind md id = None)
+ (hv : PCUICNormalSyntax.ind_type_variance ind md id = None)
  (left : Σ ⨾ Γ ⊢ tInd ind inst args : tSort s)
  (right : Σ ⨾ Γ ⊢ tInd ind' inst' args' : tSort r) :
  ∥ Σ ⨾ Γ ⊢ tInd ind inst args ≡ tInd ind' inst' args' : tSort s ∥ <->
@@ -2071,13 +2080,13 @@ Proof.
      subst md0 id0.
      split; [|exact (sq walk)].
      split; [reflexivity|].
-     exact (proj2 (template_masked_none wfΣ ind md id inst inst' declared hv) instances).
+     exact (proj2 (template_inductive_none wfΣ ind md id inst inst' declared hv) instances).
    + destruct (PCUICGlobalEnv.declared_inductive_inj
        (PCUICTyping.declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared)
        (PCUICTyping.declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared0)) as [em ei].
      subst md0 id0. rw hv in hv0. discriminate hv0.
  - intros [[family instances] [walk]]. subst ind'.
-   apply (template_masked_none wfΣ ind md id inst inst' declared hv) in instances.
+   apply (template_inductive_none wfΣ ind md id inst inst' declared hv) in instances.
    destruct (ind_node_data (sq wfΣ) declared (sq left)) as [[consistent _]].
    destruct (ind_node_data (sq wfΣ) declared (sq right)) as [[consistent' _]].
    apply sq. eapply (conversion_retype wfΣ); [|exact left].
@@ -2145,22 +2154,23 @@ Proof.
    change (certified_derivation_size _ argsR < comparison_certificate_size certR) in smallerR.
    unfold comparison_certificate_size in smallerL, smallerR. lia. }
  unfold template_split_type_agreement. rw left_shape right_shape.
- destruct (ind_var ind md id) as [v|] eqn:hv.
- - destruct (template_split_movable_inductive_node_agreement wfΣ hInj hHeads hNorm hComparison
+ destruct (PCUICNormalSyntax.ind_type_variance ind md id) as [v|] eqn:hv.
+ - pose proof (PCUICNormalSyntax.ind_type_variance_some _ _ _ _ hv).2 as raw_variance.
+   destruct (template_split_movable_inductive_node_agreement wfΣ hInj hHeads hNorm hComparison
      declarations evidence earlier_heads earlier_types earlier translated
      parent.(types_left).(problem_context) parent.(types_right).(problem_context)
      parent.(types_contexts)
-     ind inst args md id v n _ declared hv consistent left argsL
+     ind inst args md id v n _ declared raw_variance consistent left argsL
      ind' inst' args' md' id' m _ declared' consistent' right argsR bounded)
      as [answer [computed correct]].
    exists answer. split; [apply template_split_compare_inductive_types; exact computed|]. split.
    + intro yes. destruct (proj1 correct yes) as [[family masks] [goal]]. subst ind'.
-     apply (template_masked_some wfΣ ind md id v inst inst' declared hv) in masks.
+     apply (template_inductive_some wfΣ ind md id v inst inst' declared hv) in masks.
      apply sq.
      eapply (EC.ind_nodes_goal_chain wfΣ hNorm hInj hComparison declared hv left common); [|exact goal].
      apply PCUICNormalSound.masked_instance_eqb_cmp; [|exact masks].
      exact (PCUICIndMovable.declared_variance_length (wfΣ := wfΣ) _ _ _ _ _ declared
-       (PCUICChainCollapse.ind_var_movable _ _ _ _ hv).2 consistent).
+       (PCUICChainCollapse.ind_var_movable _ _ _ _ raw_variance).2 consistent).
    + intros [chain]. apply (proj2 correct).
      assert (family : ind' = ind).
      { destruct (PCUICChainCollapse.chain_ind_collapse wfΣ hNorm hInj left chain) as [converted|nodes].
@@ -2177,7 +2187,7 @@ Proof.
      destruct (EC.ind_nodes_goal wfΣ hNorm hInj declared hv left common chain) as [cmp goal].
      split; [|exact (sq goal)].
      split; [reflexivity|].
-     apply (template_masked_some wfΣ ind md id v inst inst' declared hv).
+     apply (template_inductive_some wfΣ ind md id v inst inst' declared hv).
      exact (PCUICNormalComparisonSteps.masked_instance_cmp_eqb _ _ _ cmp).
  - destruct (template_split_inductive_node_agreement wfΣ hInj hNorm translated
      parent.(types_left).(problem_context) parent.(types_right).(problem_context)
@@ -2896,8 +2906,8 @@ Proof.
  destruct (earlier child lower) as [answer [computed verdict]].
  unfold template_split_type_agreement. rw left_shape. exists answer. split; [exact computed|].
  rw verdict. cbn. split; intros [chain]; apply sq.
- - exact (PCUICConversionChain.chain_lower inner ws' leq chain).
- - exact (PCUICConversionChain.chain_raise inner ws' leq chain).
+ - exact (PCUICConversionChain.chain_lower (typing_tUp_cumulative left_typed) inner ws' leq chain).
+ - exact (PCUICConversionChain.chain_raise (typing_tUp_cumulative left_typed) inner ws' leq chain).
 Qed.
 
 Theorem template_split_type_lift_right_agreement (parent : template_type_origin (Σ := Σ)) t t' Y
@@ -2925,8 +2935,8 @@ Proof.
  destruct (earlier child lower) as [answer [computed verdict]].
  unfold template_split_type_agreement. rw right_shape. exists answer. split; [exact computed|].
  rw verdict. cbn. split; intros [chain]; apply sq; apply PCUICConversionChain.chain_sym.
- - exact (PCUICConversionChain.chain_lower common wt' leq (PCUICConversionChain.chain_sym chain)).
- - exact (PCUICConversionChain.chain_raise common wt' leq (PCUICConversionChain.chain_sym chain)).
+ - exact (PCUICConversionChain.chain_lower (typing_tUp_cumulative right_typed) common wt' leq (PCUICConversionChain.chain_sym chain)).
+ - exact (PCUICConversionChain.chain_raise (typing_tUp_cumulative right_typed) common wt' leq (PCUICConversionChain.chain_sym chain)).
 Qed.
 End LiftedTypes.
 
@@ -3617,12 +3627,12 @@ Qed.
     [conv_up_Ind] (TO_REVIEW note 162). *)
 Lemma template_split_record_var_absurd {ind md id md0 id0 v} :
  declared_inductive Σ ind md id -> declared_inductive Σ ind md0 id0 ->
- eta_record id = true -> ind_var ind md0 id0 = Some v -> False.
+ eta_record id = true -> PCUICNormalSyntax.ind_type_variance ind md0 id0 = Some v -> False.
 Proof.
  intros d d0 r hv.
  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) d)
    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) d0)) as [e1 e2]. subst md0 id0.
- destruct (PCUICChainCollapse.ind_var_movable _ _ _ _ hv) as [hm _].
+ destruct (PCUICChainCollapse.ind_type_variance_movable _ _ _ _ hv) as [hm _].
  unfold ind_movable in hm. rw r in hm. discriminate hm.
 Qed.
 

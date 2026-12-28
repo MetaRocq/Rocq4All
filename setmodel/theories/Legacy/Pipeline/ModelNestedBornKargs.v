@@ -162,6 +162,7 @@ Lemma tau_dsafe_of_cvb
   (univs : ContextSet.t) (retro : Retroknowledge.t) (rest : global_declarations) (tg : kername)
   (md : mutual_inductive_body) (g0 : genv)
   {hup : NestedMvpInfer.mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true}
   (wfr : wf (mk_global_env univs rest retro))
   (modeled0 : realized_env_model (mk_global_env univs rest retro) g0)
   (ftg : fresh_global tg rest)
@@ -173,7 +174,7 @@ Proof.
   intros h0 h.
   have hue' : NestedMvpInfer.mvp_ue_ok ue (global_ext_levels (mk_global_env univs rest retro, md.(ind_universes))).
   { destruct ue as [L|]; [|exact I]. intros l hl. apply LevelSet.union_spec. right. exact (hue l hl). }
-  destruct (mvp_dsafe_cvb_typed (mk_global_env univs rest retro) md (hup := hup) wfr ue hue' k a p h0 h)
+  destruct (mvp_dsafe_cvb_typed (mk_global_env univs rest retro) md (hup := hup) (cumulative := cumulative) wfr ue hue' k a p h0 h)
     as [hcu [_ [_ [s [_ ht]]]]].
   split; [exact hcu|].
   exact (FX.BX.BF.KE.KM.E.TauSource.tau_free_of_typing_mt univs retro rest tg g0 wfr modeled0 ftg _ _ _ ht).
@@ -252,6 +253,7 @@ Lemma tau_dsafe_of_dsafe_cvb
   (univs : ContextSet.t) (retro : Retroknowledge.t) (rest : global_declarations) (tg : kername)
   (md : mutual_inductive_body) (g0 : genv)
   {hup : NestedMvpInfer.mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true}
   (wfr : wf (mk_global_env univs rest retro))
   (modeled0 : realized_env_model (mk_global_env univs rest retro) g0)
   (ftg : fresh_global tg rest)
@@ -259,9 +261,9 @@ Lemma tau_dsafe_of_dsafe_cvb
   mvp_dsafe_cvb ue rest ui a p = true -> TauSource.tau_dsafe tg a.
 Proof.
   destruct (NestedMvpTarget.mvp_dsafe_argb ue rest ui a p) eqn:h0.
-  - intros _. exact (TauSource.tau_dsafe_of_argb univs retro rest tg g0 (hup := hup) wfr modeled0 ftg
+  - intros _. exact (TauSource.tau_dsafe_of_argb univs retro rest tg g0 (hup := hup) (cumulative := cumulative) wfr modeled0 ftg
       md.(ind_universes) ue hue ui a p h0).
-  - exact (tau_dsafe_of_cvb univs retro rest tg md g0 (hup := hup) wfr modeled0 ftg ue hue ((tg, ui), []) a p h0).
+  - exact (tau_dsafe_of_cvb univs retro rest tg md g0 (hup := hup) (cumulative := cumulative) wfr modeled0 ftg ue hue ((tg, ui), []) a p h0).
 Qed.
 End DSafe.
 

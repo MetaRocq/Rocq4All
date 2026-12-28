@@ -162,9 +162,9 @@ Proof.
   | destruct (PCUICConversionBoundary.inversion_tUp typed) as [inner [w l]];
     match goal with IH : forall X, typing _ _ ?A X -> _ -> _ |- _ =>
       destruct (IH _ inner e) as [s0 [h ch]] end;
-    eexists; split; [exact (type_Up _ _ _ _ _ inner w l)|
+    eexists; split; [exact (type_Up _ _ _ _ _ (typing_tUp_cumulative typed) inner w l)|
       exact (PCUICConversionChain.chain_trans ch
-        (PCUICConversionChain.chain_raise inner w l (PCUICConversionChain.chain_nil _ _ _)))]
+        (PCUICConversionChain.chain_raise (typing_tUp_cumulative typed) inner w l (PCUICConversionChain.chain_nil _ _ _)))]
   | exfalso; destruct (ComputationalSoundness.inversion_tUpA_parts typed)
       as (na0 & sA & sB & A & B & s1 & sT & sU & -> & hf & hT & _);
     match goal with IH : forall X, typing _ _ ?f X -> source_surface_core ?f = _ -> _ |- _ =>
@@ -183,7 +183,7 @@ Lemma prod_dom_chain_any {Γ na nb A A' B sB} : eq_binder_annot na nb ->
  Σ ⨾ Γ ,, vass na sA A ⊢ B : tSort sB ->
  PCUICConversionChain.Chain Σ Γ (tProd na sA sB A B) (tProd nb sA' sB A' B).
 Proof.
- intros en ch. induction ch as [A|A X A' [r st] ch IH|A s0 s1 A' h w l ch IH|A s0 s1 A' h w l ch IH];
+ intros en ch. induction ch as [A|A X A' [r st] ch IH|A s0 s1 A' cumulative h w l ch IH|A s0 s1 A' cumulative h w l ch IH];
    intros sA sA' hA hA' hB.
  all: pose proof (hwΓ := typing_wf_local hA').
  all: pose proof (wB := typing_wf_sort wfΣ hB).
@@ -204,22 +204,22 @@ Proof.
      (IH _ _ hjX hA' hBX)).
    reflexivity.
  - pose proof (hj0 := PCUICProductChains.vass_s_resort wfΣ hNorm hInj hA h).
-   pose proof (hj1 := lift_typing_vass_up hj0 w l).
+   pose proof (hj1 := lift_typing_vass_up cumulative hj0 w l).
    assert (hw0 : wf_local Σ (Γ ,, vass na s0 A)) by (apply All_local_env_snoc; [exact hwΓ|exact hj0]).
    assert (hw1 : wf_local Σ (Γ ,, vass na s1 (tUp s0 s1 A))) by (apply All_local_env_snoc; [exact hwΓ|exact hj1]).
    pose proof (hB0 := normal_swap_typing wfΣ (Θ := []) hw0 (PCUICConversionChain.chain_nil _ _ _) hB).
    pose proof (hB1 := normal_swap_typing wfΣ (Θ := []) hw1 (PCUICConversionChain.chain_sym
-     (PCUICConversionChain.chain_raise h w l (PCUICConversionChain.chain_nil _ _ _))) hB).
+     (PCUICConversionChain.chain_raise cumulative h w l (PCUICConversionChain.chain_nil _ _ _))) hB).
    pose proof (hP0 := type_Prod Σ Γ na _ _ _ _ hj0 hB0).
    pose proof (wP1 := typing_wf_sort wfΣ (type_Prod Σ Γ na _ _ _ _ hj1 hB1)).
    refine (PCUICConversionChain.chain_cons (_; conv_Prod typing Σ Γ na na A A B B sA s0 sB sB _
      (PCUICChainCollapse.sort_of_type_compare wfΣ hNorm hInj hAs h) (typing_wf_sort wfΣ h)
      (eq_sort_refl sB) wB hA (conv_Refl typing Σ Γ _ _ hAs) (conv_Refl typing Σ _ _ _ hB)) _); [reflexivity|].
-   refine (PCUICConversionChain.chain_raise hP0 wP1 (sort_of_product_mono_dom _ _ _ _ l) _).
+   refine (PCUICConversionChain.chain_raise cumulative hP0 wP1 (sort_of_product_mono_dom _ _ _ _ l) _).
    refine (PCUICConversionChain.chain_cons (_; conv_Sym _ _ _ _ _ _
-     (conv_up_dom typing Σ Γ na A B s0 s1 sB hj0 hB0 hB1 w wP1 l)) _).
+     (conv_up_dom typing Σ Γ na A B s0 s1 sB cumulative hj0 hB0 hB1 w wP1 l)) _).
    exact (IH _ _ hj1 hA' hB1).
- - pose proof (hU := type_Up _ _ _ _ _ h w l).
+ - pose proof (hU := type_Up _ _ _ _ _ cumulative h w l).
    pose proof (hj1 := PCUICProductChains.vass_s_resort wfΣ hNorm hInj hA hU).
    assert (hj0 : lift_typing typing Σ Γ (j_vass_s na A s0)).
    { apply (PCUICProductChains.vass_s_intro h). rewrite <- (PCUICProductChains.vass_s_rel hj1).
@@ -228,14 +228,14 @@ Proof.
    assert (hw1 : wf_local Σ (Γ ,, vass na s1 (tUp s0 s1 A))) by (apply All_local_env_snoc; [exact hwΓ|exact hj1]).
    pose proof (hB1 := normal_swap_typing wfΣ (Θ := []) hw1 (PCUICConversionChain.chain_nil _ _ _) hB).
    pose proof (hB0 := normal_swap_typing wfΣ (Θ := []) hw0
-     (PCUICConversionChain.chain_raise h w l (PCUICConversionChain.chain_nil _ _ _)) hB).
+     (PCUICConversionChain.chain_raise cumulative h w l (PCUICConversionChain.chain_nil _ _ _)) hB).
    pose proof (hP0 := type_Prod Σ Γ na _ _ _ _ hj0 hB0).
    pose proof (wP1 := typing_wf_sort wfΣ (type_Prod Σ Γ na _ _ _ _ hj1 hB1)).
    refine (PCUICConversionChain.chain_cons (_; conv_Prod typing Σ Γ na na _ _ B B sA s1 sB sB _
      (PCUICChainCollapse.sort_of_type_compare wfΣ hNorm hInj hAs hU) (typing_wf_sort wfΣ hU)
      (eq_sort_refl sB) wB hA (conv_Refl typing Σ Γ _ _ hAs) (conv_Refl typing Σ _ _ _ hB)) _); [reflexivity|].
-   refine (PCUICConversionChain.chain_cons (_; conv_up_dom typing Σ Γ na A B s0 s1 sB hj0 hB0 hB1 w wP1 l) _).
-   exact (PCUICConversionChain.chain_lower hP0 wP1 (sort_of_product_mono_dom _ _ _ _ l) (IH _ _ hj0 hA' hB0)).
+   refine (PCUICConversionChain.chain_cons (_; conv_up_dom typing Σ Γ na A B s0 s1 sB cumulative hj0 hB0 hB1 w wP1 l) _).
+   exact (PCUICConversionChain.chain_lower cumulative hP0 wP1 (sort_of_product_mono_dom _ _ _ _ l) (IH _ _ hj0 hA' hB0)).
 Qed.
 
 (** Two products: the domains are compared as sorts, which gives a chain
@@ -328,7 +328,7 @@ Proof.
      as (na0 & sA0 & sB0 & A0 & B0 & s & sT & sU & eP & hg & hP & hc & ws' & ls & hU).
    destruct (IHt2 _ hg e) as (sa & C & na1 & s1 & s2 & C1 & B1 & eC & hw & ch & hf).
    match type of eP with ?T = _ => subst T end.
-   pose proof (hup := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hg hP hc (PCUICTyping.typing_tUpA_relevant typed) ws' ls hU). cbn [arity_up] in hup.
+   pose proof (hup := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (typing_tUpA_cumulative typed) hg hP hc (PCUICTyping.typing_tUpA_relevant typed) ws' ls hU). cbn [arity_up] in hup.
    destruct (annotated_typing_boundary (wfΣ := wfΣ) hf) as [sp hprod].
    destruct (PCUICChainCollapse.chain_product_collapse wfΣ hNorm hInj hprod
      (PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _ hf hg)) as [chd _].
@@ -439,11 +439,11 @@ Lemma chain_moved {Δ Γ0} (tr : normal_ctx_transport Σ Δ Γ0) {X Y} :
  PCUICConversionChain.Chain Σ Γ0 X Y -> PCUICConversionChain.Chain Σ Δ X Y.
 Proof.
  destruct tr as [_ [ht hc]].
- induction 1 as [X|X Y Z [s st] ch IH|X s s' Z h w l ch IH|X s s' Z h w l ch IH].
+ induction 1 as [X|X Y Z [s st] ch IH|X s s' Z cumulative h w l ch IH|X s s' Z cumulative h w l ch IH].
  - apply PCUICConversionChain.chain_nil.
  - exact (PCUICConversionChain.chain_cons (s; hc [] _ _ _ st) IH).
- - exact (PCUICConversionChain.chain_raise (ht [] _ _ h) w l IH).
- - exact (PCUICConversionChain.chain_lower (ht [] _ _ h) w l IH).
+ - exact (PCUICConversionChain.chain_raise cumulative (ht [] _ _ h) w l IH).
+ - exact (PCUICConversionChain.chain_lower cumulative (ht [] _ _ h) w l IH).
 Qed.
 
 (** Eta expansion at a product [P] typing one side, the checker comparing the

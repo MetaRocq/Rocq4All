@@ -58,7 +58,7 @@ Proof.
     { constructor; [exact (typing_wf_local h)|exact (conv_boundary_Sort_wf h)]. }
     rw (eq_sort_sprop (sort_of_type_compare wfΣ hNorm hInj h h')). destruct u; reflexivity.
   - destruct (inversion_tUp h) as [hA [ws' le]].
-    assert (h' : Σ ;;; Γ |- tUp s s' T : tSort s') by (constructor; assumption).
+    pose proof (type_Up Σ Γ T s s' (typing_tUp_cumulative h) hA ws' le) as h'.
     rw (eq_sort_sprop (sort_of_type_compare wfΣ hNorm hInj h h')).
     rw -(leq_sort_sprop le). exact (IHT _ _ _ hA e).
 Qed.
@@ -69,7 +69,7 @@ Lemma tower_arity_not_sprop T : forall Γ s na sA sB D C l0,
 Proof.
   induction T; intros Γ s0 na' sA' sB' D C l0 h e eC; cbn in e; try discriminate e.
   - destruct (inversion_tUp h) as [hA [ws' le]].
-    assert (h' : Σ ;;; Γ |- tUp s s' T : tSort s') by (constructor; assumption).
+    pose proof (type_Up Σ Γ T s s' (typing_tUp_cumulative h) hA ws' le) as h'.
     rw (eq_sort_sprop (sort_of_type_compare wfΣ hNorm hInj h h')).
     rw -(leq_sort_sprop le). exact (IHT _ _ _ _ _ _ _ _ hA e eC).
   - noconf e.
@@ -234,6 +234,8 @@ Qed.
     The form of [arity_raise_conv] the erased walk needs: the two domains
     are any two convertible types at one sort (two towers of the same lifts
     over convertible cores), not a lift of a variable's value. *)
+Context (cumulative : use_cumulativity = true).
+
 Lemma arity_raise_conv_e Γ na sD k k' K D D' g g' :
   lift_typing typing Σ Γ (j_vass_s na D sD) ->
   lift_typing typing Σ Γ (j_vass_s na D' sD) ->
@@ -263,12 +265,12 @@ Proof.
   pose proof (type_Prod Σ Γ na _ _ _ _ hjD' (type_Sort Σ _ k' wfΓ1' wk')) as hP'.
   assert (hy : Σ ;;; Γ |- tUpA (tProd na sD (Sort.super k) D (tSort k)) K g
                  : tProd na sD (Sort.super K) D (tSort K)).
-  { refine (type_UpA Σ Γ na _ (Sort.super k) _ (tSort k) k K _ _ g hg hP eq_refl _ wK lK _).
+  { refine (type_UpA Σ Γ na _ (Sort.super k) _ (tSort k) k K _ _ g cumulative hg hP eq_refl _ wK lK _).
     - cbn. now rw is_propositional_super.
     - cbn. exact hTJ. }
   assert (hy' : Σ ;;; Γ |- tUpA (tProd na sD (Sort.super k') D' (tSort k')) K g'
                  : tProd na sD (Sort.super K) D' (tSort K)).
-  { refine (type_UpA Σ Γ na _ (Sort.super k') _ (tSort k') k' K _ _ g' hg' hP' eq_refl _ wK lK' _).
+  { refine (type_UpA Σ Γ na _ (Sort.super k') _ (tSort k') k' K _ _ g' cumulative hg' hP' eq_refl _ wK lK' _).
     - cbn. now rw is_propositional_super.
     - cbn. exact hTJ'. }
   assert (hy'L : Σ ;;; Γ |- tUpA (tProd na sD (Sort.super k') D' (tSort k')) K g'
@@ -289,10 +291,10 @@ Proof.
   pose proof (All_local_env_tip wL).2 as jL.
   pose proof (conv_upA_beta typing Σ _ na sD (Sort.super K) _ (tSort K)
     na sD (Sort.super k) _ (tSort k) k K (lift0 1 g) (tRel 0)
-    jL sJ hRel eq_refl wy (conv_typing wfΣ _ _ _ _ cbody).1) as b1.
+    cumulative jL sJ hRel eq_refl wy (conv_typing wfΣ _ _ _ _ cbody).1) as b1.
   pose proof (conv_upA_beta typing Σ _ na sD (Sort.super K) _ (tSort K)
     na sD (Sort.super k') _ (tSort k') k' K (lift0 1 g') (tRel 0)
-    jL sJ hRel eq_refl wy' (conv_typing wfΣ _ _ _ _ cbody).2) as b1'.
+    cumulative jL sJ hRel eq_refl wy' (conv_typing wfΣ _ _ _ _ cbody).2) as b1'.
   cbn in b1, b1' |- *.
   eapply conv_Trans; [exact hcl1|exact b1|].
   eapply conv_Trans; [exact hcl1|exact cbody|].
@@ -342,10 +344,10 @@ Proof.
     (tUp k' K (tApp na sD (Sort.super k') (lift0 1 DJ') (tSort k') (lift0 1 f1') (tRel 0)))
     (tSort K)).
   { eapply conv_Trans; [exact hcl1| |].
-    - eapply conv_Up; [exact wk|exact wK|exact wk|exact wK|apply eq_sort_refl|apply eq_sort_refl|exact lK|exact lK|].
+    - eapply conv_Up; [exact cumulative|exact wk|exact wK|exact wk|exact wK|apply eq_sort_refl|apply eq_sort_refl|exact lK|exact lK|].
       exact (app_annotations_conv wfΣ hNorm hInj _ _ _ _ _ _ _ _ _ _ _ _ _ _ e1 hA1).
     - eapply conv_Trans; [exact hcl1|exact hUs|].
-      eapply conv_Up; [exact wk'|exact wK|exact wk'|exact wK|apply eq_sort_refl|apply eq_sort_refl|exact lK'|exact lK'|].
+      eapply conv_Up; [exact cumulative|exact wk'|exact wK|exact wk'|exact wK|apply eq_sort_refl|apply eq_sort_refl|exact lK'|exact lK'|].
       exact (app_annotations_conv wfΣ hNorm hInj _ _ _ _ _ _ _ _ _ _ _ _ _ _ hA2 e2s). }
   pose proof (arity_raise_conv_e Γ na sD k k' K DJ DJ' f1 f1'
     hjD hjD' cD wk wk' wK lK lK' hf hf' cbody) as cff.
@@ -357,20 +359,20 @@ Proof.
     Σ ;;; Γ |- tUpA (tProd na sD (Sort.super k) DJ (tSort k)) K g
       : tProd na sD (Sort.super K) DJ (tSort K)).
   { intros g hg.
-    refine (type_UpA Σ Γ na _ (Sort.super k) _ (tSort k) k K _ _ g hg hP eq_refl _ wK lK _).
+    refine (type_UpA Σ Γ na _ (Sort.super k) _ (tSort k) k K _ _ g cumulative hg hP eq_refl _ wK lK _).
     - cbn. now rw is_propositional_super.
     - cbn. exact hTJ. }
   assert (up' : forall g, Σ ;;; Γ |- g : tProd na sD (Sort.super k') DJ' (tSort k') ->
     Σ ;;; Γ |- tUpA (tProd na sD (Sort.super k') DJ' (tSort k')) K g
       : tProd na sD (Sort.super K) DJ' (tSort K)).
   { intros g hg.
-    refine (type_UpA Σ Γ na _ (Sort.super k') _ (tSort k') k' K _ _ g hg hP' eq_refl _ wK lK' _).
+    refine (type_UpA Σ Γ na _ (Sort.super k') _ (tSort k') k' K _ _ g cumulative hg hP' eq_refl _ wK lK' _).
     - cbn. now rw is_propositional_super.
     - cbn. exact hTJ'. }
   pose proof (typing_closed_context ha) as hcl.
-  pose proof (conv_UpA typing Σ Γ _ _ K K a f1 _ (up _ ha) (up _ hf)
+  pose proof (conv_UpA typing Σ Γ _ _ K K a f1 _ cumulative (up _ ha) (up _ hf)
     (conv_Refl typing Σ Γ _ _ hP) ltac:(reflexivity) ca) as c1.
-  pose proof (conv_UpA typing Σ Γ _ _ K K a' f1' _ (up' _ ha') (up' _ hf')
+  pose proof (conv_UpA typing Σ Γ _ _ K K a' f1' _ cumulative (up' _ ha') (up' _ hf')
     (conv_Refl typing Σ Γ _ _ hP') ltac:(reflexivity) ca') as c2.
   cbn in c1, c2.
   pose proof (conv_typing wfΣ _ _ _ _ cff).2 as hR.
@@ -470,7 +472,7 @@ Proof.
   { pose proof (along_chain_from D _ _ _ _ _ (vass_s_sorted hjDJ)) as c.
     rw cD in c. change (subst sJ 0 (tRel j)@[uJ]) with (subst0 sJ (tRel j)) in c.
     rw (subst0_rel_nth _ _ _ hy) in c. exact c. }
-  pose proof (chain_trans c1 (chain_raise tx wA hl c2)) as chD.
+  pose proof (chain_trans c1 (chain_raise cumulative tx wA hl c2)) as chD.
   pose proof (prod_dom_chain_of wfΣ hNorm hInj wlu chD _ _ hjDu (vass_s_sorted hjDJ)) as ch2.
   pose proof (along_chain_to ty _ _ _ _ _ hTu) as ch0.
   rw ec subst_inst_prod in ch0.
@@ -586,7 +588,9 @@ Proof.
       destruct (along_typed ty _ _ _ _ _ hTJ) as [S0 h0].
       rw ec subst_inst_sort in h0.
       pose proof (sort_typing_wf_sort _ _ _ h0) as w.
-      destruct (hE Γ Δ _ _ _ _ _ hbr hta htb eh) as [_ hU].
+      pose proof (hE Γ Δ _ _ _ _ _ hbr hta htb eh) as compared.
+      unfold type_comparison_result in compared. rw cumulative in compared.
+      destruct compared as [_ hU].
       specialize (hU _ w (hleq _) (hleq' _)).
       pose proof (along_lower ty _ _ _ _ _ _ hTu tya) as tya0.
       rw ec subst_inst_sort in tya0.
@@ -647,12 +651,14 @@ Proof.
       pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ htL)) as wfL.
       pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ htR)) as wfR.
       assert (ch : Chain Σ Γ (subst s 0 D@[u]) (subst s' 0 D@[u'])).
-      { refine (chain_trans c1 (chain_raise tx wA (hleq lA) (chain_cons _ _))).
+      { refine (chain_trans c1 (chain_raise cumulative tx wA (hleq lA) (chain_cons _ _))).
         - exists (subst_instance_sort uJ lA). exact cX.
-        - exact (chain_trans (chain_sym (chain_raise tx'Γ wA (hleq' lA) (chain_nil _ _ _)))
+        - exact (chain_trans (chain_sym (chain_raise cumulative tx'Γ wA (hleq' lA) (chain_nil _ _ _)))
             (chain_sym c1')). }
       pose proof (normal_ctx_bridge_vass_chain wfΣ hbr wfL wfR ch) as hbr1.
-      destruct (hE _ _ _ _ _ _ _ hbr1 htL htR eh) as [_ hU].
+      pose proof (hE _ _ _ _ _ _ _ hbr1 htL htR eh) as compared.
+      unfold type_comparison_result in compared. rw cumulative in compared.
+      destruct compared as [_ hU].
       specialize (hU _ wlJ (hleq _) (hleq' _)).
       pose proof (chain_conv (chain_trans (chain_sym (chain_of_conv cT)) chT) cg) as ca.
       pose proof (chain_conv (chain_trans (chain_sym (chain_of_conv

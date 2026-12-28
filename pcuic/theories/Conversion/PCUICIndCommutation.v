@@ -28,6 +28,7 @@ Section IndCommutation.
 
   (** No lift at the root: the sorts of the two nodes agree. *)
   Lemma conv_Ind_irr_sort Γ i u u' args args' mdecl idecl v :
+    use_cumulativity = true ->
     wf_local Σ Γ ->
     declared_inductive Σ i mdecl idecl ->
     mdecl.(ind_variance) = Some v ->
@@ -42,11 +43,11 @@ Section IndCommutation.
     eq_sort Σ (idecl.(ind_sort)@[u]) (idecl.(ind_sort)@[u']) ->
     Σ ⨾ Γ ⊢ tInd i u args ≡ tInd i u' args' : tSort (idecl.(ind_sort)@[u']).
   Proof.
-    intros wfΓ hd hv hm hu hu' hc ha ha' hsh hws he.
+    intros cumulative wfΓ hd hv hm hu hu' hc ha ha' hsh hws he.
     assert (hty : Σ ;;; Γ |- tInd i u args : tSort (idecl.(ind_sort)@[u]))
       by (eapply type_Ind; eauto).
     eapply conv_Trans; [exact (typing_closed_context hty)| |].
-    - apply conv_Sym. exact (conv_up_refl _ _ _ _ _ _ hty hws he).
+    - apply conv_Sym. exact (conv_up_refl _ _ _ _ _ _ cumulative hty hws he).
     - eapply conv_up_Ind; tea.
       + now apply eq_leq_sort.
       + reflexivity.
@@ -54,6 +55,7 @@ Section IndCommutation.
 
   (** Two images of one lower node. *)
   Lemma conv_Ind_irr_common Γ i u0 u u' args0 args args' mdecl idecl v s' :
+    use_cumulativity = true ->
     wf_local Σ Γ ->
     declared_inductive Σ i mdecl idecl ->
     mdecl.(ind_variance) = Some v ->
@@ -74,13 +76,13 @@ Section IndCommutation.
     eq_sort Σ (idecl.(ind_sort)@[u']) s' ->
     Σ ⨾ Γ ⊢ tInd i u args ≡ tInd i u' args' : tSort s'.
   Proof.
-    intros wfΓ hd hv hm hu0 hu hu' hc hc' ha0 ha ha' hsh hsh' hws hle he he'.
+    intros cumulative wfΓ hd hv hm hu0 hu hu' hc hc' ha0 ha ha' hsh hsh' hws hle he he'.
     assert (hty : Σ ;;; Γ |- tInd i u0 args0 : tSort (idecl.(ind_sort)@[u0]))
       by (eapply type_Ind; eauto).
     eapply conv_Trans; [exact (typing_closed_context hty)| |].
     - apply conv_Sym.
-      exact (conv_up_Ind _ _ _ _ _ _ _ _ _ _ _ _ wfΓ hd hv hm hu0 hu hc ha0 ha hsh hws hle he).
-    - exact (conv_up_Ind _ _ _ _ _ _ _ _ _ _ _ _ wfΓ hd hv hm hu0 hu' hc' ha0 ha' hsh' hws hle he').
+      exact (conv_up_Ind _ _ _ _ _ _ _ _ _ _ _ _ cumulative wfΓ hd hv hm hu0 hu hc ha0 ha hsh hws hle he).
+    - exact (conv_up_Ind _ _ _ _ _ _ _ _ _ _ _ _ cumulative wfΓ hd hv hm hu0 hu' hc' ha0 ha' hsh' hws hle he').
   Qed.
 End IndCommutation.
 
@@ -256,6 +258,7 @@ Section IndJoin.
   Lemma conv_Ind_irr_join Γ i u u' args args' argsJ mdecl idecl v :
     let uJ := join_instance u u' in
     let sJ := idecl.(ind_sort)@[uJ] in
+    use_cumulativity = true ->
     wf_local Σ Γ ->
     declared_inductive Σ i mdecl idecl ->
     mdecl.(ind_variance) = Some v ->
@@ -274,18 +277,18 @@ Section IndJoin.
       tUp (idecl.(ind_sort)@[u']) sJ (tInd i u' args') :
       tSort sJ.
   Proof.
-    intros uJ sJ wfΓ hd hv hm hu hu' hc ha ha' haJ hsh hsh' hws.
+    intros uJ sJ cumulative wfΓ hd hv hm hu hu' hc ha ha' haJ hsh hsh' hws.
     pose proof (cmp_variance_length _ _ _ _ hc) as hlen.
     assert (huJ : consistent_instance_ext Σ mdecl.(ind_universes) uJ)
       by now apply consistent_instance_ext_join.
     assert (hty : Σ ;;; Γ |- tInd i uJ argsJ : tSort sJ)
       by (eapply type_Ind; eauto).
     eapply conv_Trans; [exact (typing_closed_context hty)| |].
-    - exact (conv_up_Ind _ _ _ _ _ _ _ _ _ _ _ _ wfΓ hd hv hm hu huJ
+    - exact (conv_up_Ind _ _ _ _ _ _ _ _ _ _ _ _ cumulative wfΓ hd hv hm hu huJ
                (cmp_variance_join_l _ _ _ _ hc) ha haJ hsh hws
                (leq_sort_join_l _ _ _ _ hlen) ltac:(reflexivity)).
     - apply conv_Sym.
-      exact (conv_up_Ind _ _ _ _ _ _ _ _ _ _ _ _ wfΓ hd hv hm hu' huJ
+      exact (conv_up_Ind _ _ _ _ _ _ _ _ _ _ _ _ cumulative wfΓ hd hv hm hu' huJ
                (cmp_variance_join_r _ _ _ _ hc) ha' haJ hsh' hws
                (leq_sort_join_r _ _ _ _ hlen) ltac:(reflexivity)).
   Qed.

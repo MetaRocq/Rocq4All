@@ -296,7 +296,7 @@ Proof.
  induction T in s |- *; intro h; try exact (PCUICConversionChain.chain_nil _ _ _).
  cbn [PCUICEraseAnnotations.up_core]. destruct (PCUICConversionBoundary.inversion_tUp h) as [hA [w l]].
  exact (PCUICConversionChain.chain_trans (IHT _ hA)
-   (PCUICConversionChain.chain_raise hA w l (PCUICConversionChain.chain_nil _ _ _))).
+   (PCUICConversionChain.chain_raise (typing_tUp_cumulative h) hA w l (PCUICConversionChain.chain_nil _ _ _))).
 Qed.
 
 Lemma arity_chain_sort_absurd {Γ T S s na sA sB D C} : Σ ⨾ Γ ⊢ T : tSort S ->
@@ -386,7 +386,7 @@ Proof.
    exact (_; PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _ h (type_Ind Σ Γ i0 v0 a0 md id wfl d ci ok))
  | h : typing _ _ (tUp _ _ _) _ |- _ =>
    destruct (PCUICConversionBoundary.inversion_tUp h) as [hX [w l]];
-   exact (_; PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _ h (type_Up _ _ _ _ _ hX w l))
+   exact (_; PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _ h (type_Up _ _ _ _ _ (typing_tUp_cumulative h) hX w l))
  | h : typing _ _ (tUpA _ _ _) _ |- _ =>
    exfalso; destruct (PCUICAlphaAdmissible.inversion_tUpA h)
      as (na & sA & sB & A0 & B0 & s & sT & sU & eT & hf & hT & ec & w & l & hup);
@@ -406,12 +406,12 @@ Proof.
  | h : typing _ _ (tUp _ _ _) _ |- _ =>
    destruct (PCUICConversionBoundary.inversion_tUp h) as [hX [w l]];
    destruct (IHt _ _ hX (PCUICConversionChain.chain_nil _ _ _)) as [c1 ty];
-   exact (PCUICConversionChain.chain_trans c1 (PCUICConversionChain.chain_raise hX w l (PCUICConversionChain.chain_nil _ _ _)), ty)
+   exact (PCUICConversionChain.chain_trans c1 (PCUICConversionChain.chain_raise (typing_tUp_cumulative h) hX w l (PCUICConversionChain.chain_nil _ _ _)), ty)
  | h : typing _ _ (tUpA _ _ _) _ |- _ =>
    exfalso; destruct (PCUICAlphaAdmissible.inversion_tUpA h)
      as (na & sA & sB & A0 & B0 & s0 & sT & sU & eT & hf & hT & ec & w & l & hup);
    subst;
-   pose proof (hU := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hf hT ec (typing_tUpA_relevant h) w l hup);
+   pose proof (hU := type_UpA _ _ _ _ _ _ _ _ _ _ _ _ (typing_tUpA_cumulative h) hf hT ec (typing_tUpA_relevant h) w l hup);
    pose proof (c := PCUICConversionChain.chain_trans
      (PCUICConversionChain.chain_sym (PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _ h hU)) ch);
    cbn [arity_up] in c, hup;

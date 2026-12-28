@@ -221,7 +221,8 @@ Let cps := mvp_copies_T_bixk_u D target md ik keys T.
 Let mt := nested_declaration_block target univs (mvp_params md) (mvp_originals D kn target md) cps.
 Let Σt := arities_env Σ target mt.
 Let uabs := abstract_ind_instance mt.
-Context {hup : mvp_up_sound (global_constraints Σ0)}.
+Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true}.
 Context {hpxs : mvp_px_sound hxf}.
 (* Run 117 (T3 / D116-3): the conversion oracle of the index test is a
    parameter, with its soundness [mvp_cvx_sound] (NestedMvpCtorTyping.v);
@@ -238,7 +239,7 @@ Lemma mvp_bixk_ixtele_split ue (hue : mvp_ue_ok ue (global_ext_levels Σ)) k' cm
   (hix : mvp_copy_ix_wb mvp_wx cvx ue D k' bc') :
   mvp_bixk_ixtele T k' bc' = map nested_binder_decl (mvp_bcaps T k') ++ List.rev (mvp_key_indices k' bc').
 Proof.
-  have e := fst (copy_indices_wf Σ0 kn md wfΣ0 onI ue hue k' cmd' hc hcons b0 bc' hb hix).
+  have e := fst (copy_indices_wf (cumulative := cumulative) Σ0 kn md wfΣ0 onI ue hue k' cmd' hc hcons b0 bc' hb hix).
   rw /mvp_bixk_ixtele /nested_binders_context List.rev_involutive map_app -e.
   by rw /nested_binders_context List.rev_involutive.
 Qed.
@@ -250,7 +251,7 @@ Proof.
   intros hs. rw /mvp_cap_sort_u. destruct mvp_cap_sorts_okb_u; [exact hs|].
   destruct s as [| |u]; try exact hs. apply mvp_sort_lift_wf; [exact hs|].
   apply Forall_forall. intros nb hin.
-  exact (typing_wf_sort (Σ := Σ) wfΣ0 (fst (copy_cap_typed Σ0 target md ue hue k' cmd' (mvp_bcaps T k') mt hargs nb hin))).
+  exact (typing_wf_sort (Σ := Σ) wfΣ0 (fst (copy_cap_typed (cumulative := cumulative) Σ0 target md ue hue k' cmd' (mvp_bcaps T k') mt hargs nb hin))).
 Qed.
 
 Theorem born_copy_ref_typed_u ue (hue : mvp_ue_ok ue (global_ext_levels Σ)) k' cmd' b0 bc'
@@ -268,7 +269,7 @@ Proof.
   destruct (mvp_block_T_bixk_u_body D kn target md ik keys univs T k' cmd' b0 bc' hin hc hb) as [bt [hbt [ebs ebi]]].
   rw -ebs. apply (mvp_type_iind Σ0 kn target md cps wfΣ0 hud onI hpa Ξ _ bt idx hbt);
     [rw ebs; exact (copy_sort_u_wf ue hue k' cmd' hargs _ hs)|exact hw|].
-  rw ebi (copy_target_tele Σ0 kn target md cps wfΣ0 hud onI ue hue k' cmd' hc hcons (mvp_bcaps T k') mt hargs
+  rw ebi (copy_target_tele (cumulative := cumulative) Σ0 kn target md cps wfΣ0 hud onI ue hue k' cmd' hc hcons (mvp_bcaps T k') mt hargs
     b0 bc' #|md.(ind_params)| #|Ξ| hb hix).
   rw -(mvp_bixk_ixtele_split ue hue k' cmd' b0 bc' hc hcons hb hix). exact hi.
 Qed.
@@ -292,7 +293,7 @@ Theorem born_copy_ref_typed_cv (wfΣt : wf Σt) {hupt : mvp_up_sound (global_con
     (mvp_params_at #|md.(ind_params)| #|Ξ| ++ idx) : tSort (mvp_cap_sort_u (mvp_bcaps T k') k'.1.2 cmd' bc'.(ind_sort)@[k'.1.2]).
 Proof.
   apply (born_copy_ref_typed_u ue hue k' cmd' b0 bc' hin hc hcons hargs hb hix hs Ξ idx hw).
-  exact (mvp_born_ixcvb_sound (lookup_env Σt.1) oki cv Σt wfΣt (fun _ => eq_refl) hoki hcv ue huet _ T k' bc' idx hck hw).
+  exact (mvp_born_ixcvb_sound (cumulative := cumulative) (lookup_env Σt.1) oki cv Σt wfΣt (fun _ => eq_refl) hoki hcv ue huet _ T k' bc' idx hck hw).
 Qed.
 
 End BornTypingU.

@@ -265,10 +265,10 @@ End Correctness.
 (** The public worker's certificate is erased. It records the checked prefix,
     at the declaration's own universes, and the same three theory assumptions
     as direct term inference. No annotated declaration is computed. *)
-Inductive direct_arity_certificate {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} (declarations : Ast.Env.global_declarations)
+Inductive direct_arity_certificate {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} (declarations : Ast.Env.global_declarations)
     (univs : ContextSet.t) (udecl : universes_decl) (retro : MetaRocq.Common.Environment.Retroknowledge.t) (valid_sort : sort -> bool)
     (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool) : Prop :=
-| certify_direct_arities {cf : checker_flags} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} :
+| certify_direct_arities {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} :
     ∥ wf Σ ∥ -> ∥ DeepTypeCtorInjStatement Σ ∥ -> ∥ DeclarativeNeutralInjectivity Σ ∥ -> ∥ RetroknowledgeWellformed Σ ∥ -> ∥ TypingCertificates.DeepNormalizationIn Σ ∥ ->
     ∥ DeclarativeComparisonInjectivity Σ ∥ ->
     ∥ trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations ∥ ->
@@ -277,51 +277,57 @@ Inductive direct_arity_certificate {gc : GuardChecker} {pc : PositivityCriterion
     direct_recursive_guard_spec (Σ := Σ) guard ->
     direct_arity_certificate declarations univs udecl retro valid_sort guard.
 
-Definition direct_prepared_arities_worker declarations univs prepared retro valid_sort guard kn raw :=
-  direct_arities_with_universe_check declarations (template_prepared_universes prepared retro (template_summary_of declarations))
+Definition direct_prepared_arities_worker_with_cumulativity cumulative declarations univs prepared retro valid_sort guard kn raw :=
+  direct_arities_with_universe_check declarations (template_prepared_universes_with cumulative prepared retro (template_summary_of declarations))
     valid_sort (direct_prepared_instanceb (direct_ext_levels univs raw.(Ast.Env.ind_universes)) prepared)
     guard (fun _ => on_full_prepared_udeclb univs raw.(Ast.Env.ind_universes) prepared) kn raw.
+
+Definition direct_prepared_arities_worker := direct_prepared_arities_worker_with_cumulativity true.
+
+Definition direct_arities_worker_with_cumulativity cumulative declarations univs retro valid_sort guard kn raw :=
+  let prepared := prepare_universes (direct_ext_constraints univs raw.(Ast.Env.ind_universes)) in
+  direct_prepared_arities_worker_with_cumulativity cumulative declarations univs prepared retro valid_sort guard kn raw.
 
 Definition direct_arities_worker declarations univs retro valid_sort guard kn raw :=
   let prepared := prepare_universes (direct_ext_constraints univs raw.(Ast.Env.ind_universes)) in
   direct_prepared_arities_worker declarations univs prepared retro valid_sort guard kn raw.
 
-Definition direct_arities_domain {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} declarations univs retro valid_sort guard kn raw
+Definition direct_arities_domain {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} declarations univs retro valid_sort guard kn raw
     (certificate : direct_arity_certificate declarations univs raw.(Ast.Env.ind_universes) retro valid_sort guard) :
-  defined (direct_arities_worker declarations univs retro valid_sort guard kn raw).
+  defined (direct_arities_worker_with_cumulativity use_cumulativity declarations univs retro valid_sort guard kn raw).
 Proof.
-  destruct certificate as [cf gcc Σ [wfΣ] [hInj] [hHeads] [hretroW] [hNorm] [hComparison] [translated]
+  destruct certificate as [gcc Σ [wfΣ] [hInj] [hHeads] [hretroW] [hNorm] [hComparison] [translated]
     univsEqual own retroEq sorts guarded].
-  unfold direct_arities_worker, direct_prepared_arities_worker. rw direct_arities_with_prepared_universes. rw univsEqual own retroEq.
+  unfold direct_arities_worker_with_cumulativity, direct_prepared_arities_worker_with_cumulativity. rw direct_arities_with_prepared_universes. rw univsEqual own retroEq.
   destruct (direct_arities_correct wfΣ hInj hHeads hNorm hComparison translated valid_sort
     (direct_instanceb (global_ext_levels Σ) Σ) sorts (direct_instanceb_spec _ _) guard guarded kn raw own)
     as [result [[domain computed] sound]].
   try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_summary_translated _ _ translated). exact domain.
 Qed.
 
-Definition check_template_direct_arities {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} declarations univs retro valid_sort guard kn raw certificate :
+Definition check_template_direct_arities {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} declarations univs retro valid_sort guard kn raw certificate :
     option template_mutual_signature :=
-  value (direct_arities_worker declarations univs retro valid_sort guard kn raw)
+  value (direct_arities_worker_with_cumulativity use_cumulativity declarations univs retro valid_sort guard kn raw)
     (direct_arities_domain declarations univs retro valid_sort guard kn raw certificate).
 
-Theorem check_template_direct_arities_sound {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} declarations univs retro valid_sort guard kn raw certificate signature :
+Theorem check_template_direct_arities_sound {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} declarations univs retro valid_sort guard kn raw certificate signature :
   check_template_direct_arities declarations univs retro valid_sort guard kn raw certificate = Some signature ->
-  ∥ ∑ (cf : checker_flags) (Σ : global_env_ext) m,
+  ∥ ∑ (Σ : global_env_ext) m,
       @wf _ cf gc (arities_env Σ kn m) * (trans_mutual_signature m = signature) *
       (m.(ind_universes) = Σ.2) *
       staged_declarations_translation (arities_env Σ kn m).1.(PCUICEnvironment.declarations)
         (stage_arities declarations kn signature) ∥.
 Proof.
   intro accepted. pose proof (computed := proj2 (hasdef_equiv _ _ _) accepted).
-  destruct certificate as [cf gcc Σ [wfΣ] [hInj] [hHeads] [hretroW] [hNorm] [hComparison] [translated]
+  destruct certificate as [gcc Σ [wfΣ] [hInj] [hHeads] [hretroW] [hNorm] [hComparison] [translated]
     univsEqual own retroEq sorts guarded].
-  unfold direct_arities_worker, direct_prepared_arities_worker in computed. rw direct_arities_with_prepared_universes in computed. rw univsEqual own retroEq in computed.
+  unfold direct_arities_worker_with_cumulativity, direct_prepared_arities_worker_with_cumulativity in computed. rw direct_arities_with_prepared_universes in computed. rw univsEqual own retroEq in computed.
   destruct (direct_arities_correct wfΣ hInj hHeads hNorm hComparison translated valid_sort
     (direct_instanceb (global_ext_levels Σ) Σ) sorts (direct_instanceb_spec _ _) guard guarded kn raw own)
     as [result [actual sound]].
   revert computed. try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_summary_translated _ _ translated). intro computed.
   pose proof (same := direct_hasdef_unique _ _ _ actual computed). subst result.
-  destruct sound as [[m [[[wfAr erased] univsM] _]]]. apply sq. exists cf, Σ, m.
+  destruct sound as [[m [[[wfAr erased] univsM] _]]]. apply sq. exists Σ, m.
   split; [split; [split; assumption|exact univsM]|].
   rw -erased. exact (stage_arities_translation Σ declarations kn m translated).
 Qed.

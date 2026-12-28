@@ -1456,11 +1456,11 @@ Class mvp_cvx_sound {cf : checker_flags} {gc : GuardChecker} (Σ0 : global_env)
   mvp_cvx_sound_at : forall φ : universes_decl, mvp_cv_sound (Σ0, φ) cvx.
 
 Lemma mvp_cvx_sound_copy_cv {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
-  {gcc : GuardCheckerCorrect} (Σ0 : global_env) {hup : mvp_up_sound (global_constraints Σ0)} (wfΣ0 : wf Σ0) :
+  {gcc : GuardCheckerCorrect} (Σ0 : global_env) {hup : mvp_up_sound (global_constraints Σ0)} {cumulative : use_cumulativity = true} (wfΣ0 : wf Σ0) :
   mvp_cvx_sound Σ0 (mvp_copy_cv Σ0.(declarations)).
 Proof.
   intros φ.
-  exact (mvp_cv_ext_sound (lookup_global Σ0.(declarations)) mvp_poly_inst (Σ0, φ) wfΣ0 (fun _ => eq_refl)
+  exact (mvp_cv_ext_sound (cumulative := cumulative) (lookup_global Σ0.(declarations)) mvp_poly_inst (Σ0, φ) wfΣ0 (fun _ => eq_refl)
     (mvp_poly_inst_sound (Σ0, φ)) Σ0.(declarations)).
 Qed.
 #[local] Hint Extern 0 (mvp_cvx_sound _ (mvp_copy_cv _)) => (eapply mvp_cvx_sound_copy_cv; eassumption) : typeclass_instances.
@@ -1470,11 +1470,11 @@ Qed.
     well-formed environment ([mvp_cvx_sound_copy_cvy]); [mvp_cvy_le Σ cvl]
     says that [cvl] accepts whatever [mvp_copy_cvy Σ] accepts. *)
 Lemma mvp_cvx_sound_copy_cvy {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
-  {gcc : GuardCheckerCorrect} (Σ0 : global_env) {hup : mvp_up_sound (global_constraints Σ0)} (wfΣ0 : wf Σ0) :
+  {gcc : GuardCheckerCorrect} (Σ0 : global_env) {hup : mvp_up_sound (global_constraints Σ0)} {cumulative : use_cumulativity = true} (wfΣ0 : wf Σ0) :
   mvp_cvx_sound Σ0 (mvp_copy_cvy Σ0.(declarations)).
 Proof.
   intros φ.
-  exact (NestedMvpConvD.mvp_cv_d2_sound (hup := hup) (lookup_global Σ0.(declarations)) mvp_poly_inst (Σ0, φ) wfΣ0
+  exact (NestedMvpConvD.mvp_cv_d2_sound (cumulative := cumulative) (hup := hup) (lookup_global Σ0.(declarations)) mvp_poly_inst (Σ0, φ) wfΣ0
     (fun _ => eq_refl) (mvp_poly_inst_sound (Σ0, φ)) Σ0.(declarations)).
 Qed.
 
@@ -1551,12 +1551,12 @@ Class mvp_lic_sound {cf : checker_flags} {gc : GuardChecker} (Σ0 : global_env)
     ctx_inst (fun Γ t T => lift_typing typing (Σ0, φ) Γ (TermTyp t T)) Γ ts Δ.
 
 Lemma mvp_lic_sound_cvic {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
-  {gcc : GuardCheckerCorrect} (Σ0 : global_env) {hup : mvp_up_sound (global_constraints Σ0)} (wfΣ0 : wf Σ0)
+  {gcc : GuardCheckerCorrect} (Σ0 : global_env) {hup : mvp_up_sound (global_constraints Σ0)} {cumulative : use_cumulativity = true} (wfΣ0 : wf Σ0)
   (cvl : context -> Sort.t -> term -> term -> bool) (hcvl : mvp_cvx_sound Σ0 cvl) :
   mvp_lic_sound Σ0 (mvp_lead_cvic cvl Σ0.(declarations)).
 Proof.
   intros φ Γ ts Δ hck hwl hu huΔ.
-  exact (mvp_inst_check_cvi_sound (lookup_global Σ0.(declarations)) mvp_poly_inst (Σ0, φ) wfΣ0 (fun _ => eq_refl)
+  exact (mvp_inst_check_cvi_sound (cumulative := cumulative) (lookup_global Σ0.(declarations)) mvp_poly_inst (Σ0, φ) wfΣ0 (fun _ => eq_refl)
     (mvp_poly_inst_sound (Σ0, φ)) _ (hcvl φ) _ _ _ hck hwl hu huΔ).
 Qed.
 
@@ -1634,7 +1634,7 @@ Let Σt := arities_env Σ target mt.
 Let sw := mvp_swap kn target.
 Local Abbreviation rn := (nested_map_names sw).
 
-Context {hup : mvp_up_sound (global_constraints Σ0)}.
+Context {hup : mvp_up_sound (global_constraints Σ0)} {cumulative : use_cumulativity = true}.
 Context {hpxs : mvp_px_sound hxf}.
 Context (wfΣ0 : wf Σ0) (hud : on_udecl Σ0.(universes) univs)
   (fkn : fresh_global kn Σ0.(declarations)) (ftg : fresh_global target Σ0.(declarations))
@@ -2264,7 +2264,7 @@ Qed.
     in the environment of the source arities. *)
 Lemma mvp_late_cv_sound0 : mvp_cv_sound Σs (mvp_late_cv D kn md).
 Proof.
-  exact (mvp_cv_d2_sound _ _ Σs mvp_wf_source (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) D).
+  exact (mvp_cv_d2_sound (cumulative := cumulative) _ _ Σs mvp_wf_source (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) D).
 Qed.
 
 (** Run 46: the same for the late oracle at the sixteenth switch
@@ -2275,7 +2275,7 @@ Proof.
   destruct (mvp_late_cv D kn md Γ s T B) eqn:e.
   { intros _. exact (mvp_late_cv_sound0 Γ s T B e). }
   destruct mvp_ex; [|discriminate].
-  exact (mvp_cv_d2u_sound _ _ Σs mvp_wf_source (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) D Γ s T B).
+  exact (mvp_cv_d2u_sound (cumulative := cumulative) _ _ Σs mvp_wf_source (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) D Γ s T B).
 Qed.
 
 Lemma mvp_late_cvb_sound Γ T' s : mvp_late_cvb (mvp_late_cve mvp_ex D kn md) D kn md Γ T' s -> wf_local Σs Γ ->
@@ -2284,7 +2284,7 @@ Proof.
   rw /mvp_late_cvb.
   destruct (mvp_infer_cv (mvp_ext_lookup D kn md) mvp_poly_inst (mvp_late_cve mvp_ex D kn md) Γ T') as [TS|] eqn:hi; [|discriminate].
   intros e hw hu. apply eqb_eq in e. subst TS.
-  exact (mvp_infer_cv_sound _ _ Σs mvp_wf_source (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) _
+  exact (mvp_infer_cv_sound (cumulative := cumulative) _ _ Σs mvp_wf_source (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) _
     mvp_late_cv_sound T' Γ _ hi hw hu).
 Qed.
 
@@ -2367,10 +2367,10 @@ Proof.
             - intros _. move: hold. rw /mvp_late_fieldb.
               destruct (mvp_late_field0b true D kn md #|Ξ1| d) eqn:hlf0; cbn [orb]; intros hlf; [clear hlf; rename hlf0 into hlf|clear hlf0].
               + destruct (andb_prop _ _ hlf) as [el' hc]. apply eqb_eq in el'. left. split; [exact el'|].
-                exact (mvp_check_app_sound _ _ Σs (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) (hup := hup)
+                exact (mvp_check_app_sound _ _ Σs (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) (hup := hup) cumulative
                   _ _ _ hc mvp_params_wf_src (huq _ el')).
               + destruct (andb_prop _ _ hlf) as [el' hc]. apply eqb_eq in el'. right. split; [exact el'|].
-                exact (mvp_check_app_sound _ _ Σs (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) (hup := hup)
+                exact (mvp_check_app_sound _ _ Σs (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) (hup := hup) cumulative
                   _ _ _ hc hwΓ0 (huq _ el')).
             - destruct mvp_dx; [|discriminate].
               destruct (mvp_late_field0_cvb (mvp_late_cve mvp_ex D kn md) D kn md #|Ξ1| d) eqn:hlf0; intros hlf; [clear hlf; rename hlf0 into hlf|clear hlf0].
@@ -2632,7 +2632,7 @@ Lemma mvp_xoko_typed_target ue (hue : mvp_ue_ok ue (global_ext_levels Σ)) (wfΣ
   mvp_xoko D ue doms x A = true -> Σt ;;; Γ |- x : A.
 Proof.
   intros hw hinv h.
-  destruct (mvp_xoko_typed Σ wfΣ0 D (fun _ => eq_refl) ue hue doms x A h)
+  destruct (mvp_xoko_typed (cumulative := cumulative) Σ wfΣ0 D (fun _ => eq_refl) ue hue doms x A h)
     as (n & Γ0 & x0 & em & eb & -> & hcx & hwfu & _ & _ & _ & hcA & _ & hw0 & ht & _ & _).
   have hfix := mvp_xo_ctx_fixed Γ0 hw0 eb.
   have [hf hfA] := typing_fixed Σ _ _ _ sw wfΣ0 ht mvp_swap_fixes.
@@ -3031,16 +3031,16 @@ Proof.
     exact (mvp_check_sound _ _ Σ (fun _ => eq_refl) (mvp_mono_inst_sound Σ) [] _ _ hck localenv_nil (mvp_ufreeb_wf Σ ue _ hue hfree)).
   - split; [|split; [exact hca|exact hr]].
     have hL : LevelSet.Subset L (global_ext_levels Σ). { move: hue. rw eL. exact id. }
-    exact (mvp_check_app_sound _ _ Σ (fun _ => eq_refl) (mvp_poly_inst_sound Σ) (hup := hup) [] _ _ hck localenv_nil
+    exact (mvp_check_app_sound _ _ Σ (fun _ => eq_refl) (mvp_poly_inst_sound Σ) (hup := hup) cumulative [] _ _ hck localenv_nil
              (mvp_levels_wb_wf Σ L _ hL hlv)).
   - (* run 117 (T2): the recorded sort is equal to the inferred one for the oracle *)
     split; [|split; [exact hca|exact hr]].
     have hL : LevelSet.Subset L (global_ext_levels Σ). { move: hue. rw eL. exact id. }
-    exact (mvp_cap_sort_cvb_sound (lookup_global D) Σ (fun _ => eq_refl) (hup := hup) L _ _ hL hlv hck).
+    exact (mvp_cap_sort_cvb_sound (lookup_global D) Σ (fun _ => eq_refl) (hup := hup) cumulative L _ _ hL hlv hck).
   - (* run 175 (cert 23): the [Prop]-aware level test, at [mvp_px] *)
     split; [|split; [exact hca|exact hr]].
     have hL : LevelSet.Subset L (global_ext_levels Σ). { move: hue. rw eL. exact id. }
-    exact (mvp_check_app_sound _ _ Σ (fun _ => eq_refl) (mvp_poly_inst_sound Σ) (hup := hup) [] _ _ hck localenv_nil
+    exact (mvp_check_app_sound _ _ Σ (fun _ => eq_refl) (mvp_poly_inst_sound Σ) (hup := hup) cumulative [] _ _ hck localenv_nil
              (mvp_levels_wbx_wf Σ true L _ (fun _ => mvp_px_ok hpx) hL hlv)).
 Qed.
 
@@ -3260,10 +3260,10 @@ Proof.
   { rw forallb_rev. have h := wf_local_decl_universes Σ wfΣ0 _ hwI.
     rw /app_context forallb_app in h. exact (proj1 (andb_prop _ _ h)). }
   have hcvs : mvp_cv_sound Σ (mvp_copy_cv D)
-    by exact (mvp_cv_ext_sound (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) D).
+    by exact (mvp_cv_ext_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) D).
   have ci : ctx_inst (fun Γ t T => lift_typing typing Σ Γ (TermTyp t T)) (md.(ind_params) ,,, Ξ) idx
     (List.rev (lift_context #|Ξ| 0 b.(ind_indices))).
-  { exact (mvp_inst_check_cvi_sound (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) _ hcvs
+  { exact (mvp_inst_check_cvi_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) _ hcvs
       _ _ _ hck hw0 hu huΔ). }
   have ci1 : ctx_inst (typing Σ) (md.(ind_params) ,,, Ξ) idx (List.rev (lift_context #|Ξ| 0 b.(ind_indices))).
   { exact (ctx_inst_impl _ _ _ _ _ ci (fun t T h => unlift_TermTyp h)). }
@@ -3370,9 +3370,9 @@ Proof.
     intros hi hw _. destruct (mvp_tele_ib_inv _ _ _ _ hi) as (L & eL & hcu & hcl & hcs & hlv & hinf).
     have hL : LevelSet.Subset L (global_ext_levels Σ). { move: hue. rw eL. exact id. }
     have hcvs : mvp_cv_sound Σ (mvp_copy_cv D)
-      by exact (mvp_cv_ext_sound (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) D).
+      by exact (mvp_cv_ext_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) D).
     have h0 : Σ ;;; [] |- T : tSort s.
-    { exact (mvp_infer_cv_sound (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) _ hcvs
+    { exact (mvp_infer_cv_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) _ hcvs
         T [] _ hinf localenv_nil (mvp_levels_wb_wf Σ L _ hL hlv)). }
     have [hf _] := typing_fixed Σ _ _ _ sw wfΣ0 h0 mvp_swap_fixes.
     split; [exact hf|split; [exact hcl|]]. exact (copy_closed_src _ _ _ h0 hcl eq_refl hw). }
@@ -3395,8 +3395,8 @@ Proof.
   - intros hi. destruct (mvp_dom_ib_inv _ _ _ _ hi) as (L & eL & hcu & hcl & hlv & hinf).
     have hL : LevelSet.Subset L (global_ext_levels Σ). { move: hue. rw eL. exact id. }
     have hcvs : mvp_cv_sound Σ (mvp_copy_cv D)
-      by exact (mvp_cv_ext_sound (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) D).
-    exact (mvp_infer_cv_sound (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) _ hcvs
+      by exact (mvp_cv_ext_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) D).
+    exact (mvp_infer_cv_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) _ hcvs
         A [] _ hinf localenv_nil (mvp_levels_wb_wf Σ L _ hL hlv)).
 Qed.
 
@@ -3521,7 +3521,7 @@ Proof.
       intros [L|] hL h2; [|discriminate]. apply/wf_sort_reflect. exact (mvp_sort_okb_wf Σ L s2 hL h2). }
     split; [cbn [nested_map_names]; rw hrr; reflexivity|].
     split; [reflexivity|]. split.
-    { cbn [nested_map_names]. apply type_Up; [exact htt|exact hw2|exact (mvp_up_sound_ext Σ hup _ _ hu)]. }
+    { cbn [nested_map_names]. apply type_Up; [exact cumulative|exact htt|exact hw2|exact (mvp_up_sound_ext Σ hup _ _ hu)]. }
     exists (tUp s1 s2 A), s2, j, bd, idx. cbn [mvp_lam_tele mvp_lam_body length app mvp_strip_up mvp_up_src mvp_tele_sort].
     repeat split; try assumption. constructor.
 Qed.
@@ -3574,7 +3574,7 @@ Proof.
     have hL : LevelSet.Subset L (global_ext_levels Σ).
     { have h := hue. rw eL in h. exact h. }
     have ht : Σ ;;; [] |- a : p.(decl_type)@[ui].
-    { exact (mvp_check_up_sound Σ (hup := hup) L [] a _ hL hck hlv localenv_nil). }
+    { exact (mvp_check_up_sound Σ (hup := hup) cumulative L [] a _ hL hck hlv localenv_nil). }
     have [hf _] := typing_fixed Σ _ _ _ sw wfΣ0 ht mvp_swap_fixes.
     rw hf. split; [exact hf|split; [exact hcT|]].
     exact (copy_closed_src _ _ _ ht hca hcT copy_caps_src_ag). }
@@ -3871,7 +3871,7 @@ Proof.
   induction X; intros T t hX ht; try exact ht.
   cbn [mvp_strip_up] in ht.
   destruct (PCUICConversionBoundary.inversion_tUp hX) as [hA [hwf hle]].
-  eapply type_Raise; [exact (IHX _ _ hA ht)|exact hA|exact hwf|exact hle].
+  eapply type_Raise; [exact (typing_tUp_cumulative hX)|exact (IHX _ _ hA ht)|exact hA|exact hwf|exact hle].
 Qed.
 
 (** G7c-2a: [l] lists the domain entries of the fields already in scope. *)
@@ -4354,7 +4354,7 @@ Proof.
   { move: hs1. rw /mvp_ue_sortb => /andP [_ h2]. revert h2. generalize hue. generalize ue.
     intros [L|] hL h2; [|discriminate]. apply/wf_sort_reflect. exact (mvp_sort_okb_wf Σ L s hL h2). }
   destruct (IHt _ h hws) as [hw0 ht]. split; [exact hw0|]. intros hx.
-  apply type_Up; [exact (ht hx)|exact hw|exact (mvp_up_sound_ext Σ hup _ _ hu)].
+  apply type_Up; [exact cumulative|exact (ht hx)|exact hw|exact (mvp_up_sound_ext Σ hup _ _ hu)].
 Qed.
 
 (** Run 39 (D1): a lifted reference to a copy ([mvp_upcopy_arg_mb]): the
@@ -4580,7 +4580,7 @@ Proof.
   destruct (mvp_levels_xpb_wf Σ L b hb a T _ hL hlv) as (hwa & hwT & _).
   have hw := copy_params_caps_wf0_ag.
   have hT0 : Σ ;;; [] |- T : tSort s.
-  { exact (mvp_infer_cv_sound (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) _ hcvs
+  { exact (mvp_infer_cv_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) _ hcvs
       T [] _ hinf localenv_nil hwT). }
   have hTΓ : Σ ;;; md.(ind_params) ,,, Γc |- T : tSort s := copy_closed_0 _ T (tSort s) hT0 cT eq_refl hw.
   have hA0 : Σ ;;; md.(ind_params) ,,, Γc |- a : T.
@@ -4588,7 +4588,7 @@ Proof.
     destruct (mvp_infer_cv (lookup_global D) mvp_poly_inst cv (mvp_hole_pctx md caps) a) as [T0|] eqn:ha; [|discriminate].
     intros hc.
     have ta : Σ ;;; md.(ind_params) ,,, Γc |- a : T0.
-    { exact (mvp_infer_cv_sound (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) _ hcvs
+    { exact (mvp_infer_cv_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) _ hcvs
         a _ _ ha hw hwa). }
     exact (mvp_cmp_cv_sound Σ _ hcvs _ s a T0 T hc hw ta hTΓ). }
   have [hf hfT] := typing_fixed Σ _ _ _ sw wfΣ0 hA0 mvp_swap_fixes.
@@ -4604,7 +4604,7 @@ Lemma copy_arg_tgt_open_i_ag (wfΣt : wf Σt.1) (b : bool) (hb : b = true -> use
 Proof.
   intros hh.
   have hcvs : mvp_cv_sound Σ (mvp_copy_cv D)
-    by exact (mvp_cv_ext_sound (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) D).
+    by exact (mvp_cv_ext_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) D).
   exact (copy_arg_tgt_open_g_ag wfΣt _ hcvs b hb a p (mvp_open_arg_wb_spec ue D md b caps ui a p hh)).
 Qed.
 
@@ -4616,7 +4616,7 @@ Lemma copy_arg_tgt_open_d_ag (wfΣt : wf Σt.1) (b : bool) (hb : b = true -> use
 Proof.
   intros hh.
   have hcvs : mvp_cv_sound Σ (mvp_copy_dv D)
-    by exact (mvp_cv_d2_sound (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) D).
+    by exact (mvp_cv_d2_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ) D).
   exact (copy_arg_tgt_open_g_ag wfΣt _ hcvs b hb a p (mvp_open_arg_db_inv ue D md b caps ui a p hh)).
 Qed.
 
@@ -4706,7 +4706,7 @@ Proof.
   - have hL : LevelSet.Subset L (global_ext_levels Σ). { move: hue. rw eL. exact id. }
     have hu : wf_universes Σ T := mvp_levels_wb_wf (cf := cf) Σ L _ hL hlv.
     exact (copy_dtype_ok_of_typing T _ hcu hu
-             (mvp_infer_app_sound _ _ Σ (fun _ => eq_refl) (mvp_poly_inst_sound Σ) (hup := hup) T [] _ hi localenv_nil hu)).
+             (mvp_infer_app_sound _ _ Σ (fun _ => eq_refl) (mvp_poly_inst_sound Σ) (hup := hup) cumulative T [] _ hi localenv_nil hu)).
 Qed.
 
 Lemma copy_dsubslet_ag (wfΣt : wf Σt.1) : forall args (ps : context) prev safe (Δ : context),
@@ -4909,32 +4909,32 @@ Proof.
     have hL : LevelSet.Subset L (global_ext_levels Σ). { move: hue. rw eL. exact id. }
     have hJ : forallb (fun d => wf_universes Σ d.(decl_type)) (mvp_key_indices k bc).
     { move: hlv. apply forallb_impl. intros d _ hd. exact (mvp_levels_wb_wf Σ L _ hL hd). }
-    pose proof (mvp_ctx_check_cv_sound (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ)
+    pose proof (mvp_ctx_check_cv_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ)
       _ hcvs [] _ hcj localenv_nil hJ) as hw.
     destruct (mvp_ctx_check_app (lookup_global D) mvp_poly_inst [] bc.(ind_indices)) eqn:hc0.
-    - have hw0 := mvp_ctx_check_app_sound (lookup_global D) mvp_poly_inst Σu (fun _ => eq_refl) (mvp_poly_inst_sound Σu) (hup := hup)
+    - have hw0 := mvp_ctx_check_app_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σu (fun _ => eq_refl) (mvp_poly_inst_sound Σu) (hup := hup)
         [] _ hc0 localenv_nil hI'.
       exact (hbr1 (hw0 gc) (mvp_ctx_check_app_assumptions _ _ _ _ hc0)).
     - exact (hbr2 hw (mvp_ctx_check_cv_assumptions _ _ _ _ _ hcj) isT). }
   clear hc. move: hold. rw /mvp_copy_ix_cvb /mvp_copy_ixb.
   destruct (mvp_ctx_check_app (lookup_global D) mvp_poly_inst [] bc.(ind_indices)) eqn:hc; cbn [orb].
   - intros _.
-    have hw := mvp_ctx_check_app_sound (lookup_global D) mvp_poly_inst Σu (fun _ => eq_refl) (mvp_poly_inst_sound Σu) (hup := hup)
+    have hw := mvp_ctx_check_app_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σu (fun _ => eq_refl) (mvp_poly_inst_sound Σu) (hup := hup)
       [] _ hc localenv_nil hI'.
     exact (hbr1 (hw gc) (mvp_ctx_check_app_assumptions _ _ _ _ hc)).
   - move=> hor. destruct (Bool.orb_true_elim _ _ hor) as [hor1|h3];
       [destruct (Bool.orb_true_elim _ _ hor1) as [h1|hcg]; [move/andP: h1 => [hcj hfree]|]|move/andP: h3 => [hcj hfree]].
     + have hJ : forallb (fun d => wf_universes Σ d.(decl_type)) (mvp_key_indices k bc).
       { move: hfree. apply forallb_impl. intros d _ hd. exact (mvp_ufreeb_wf Σ ue _ hue hd). }
-      have hw := mvp_ctx_check_app_sound (lookup_global D) mvp_poly_inst Σ (fun _ => eq_refl) (mvp_poly_inst_sound Σ) (hup := hup)
+      have hw := mvp_ctx_check_app_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ (fun _ => eq_refl) (mvp_poly_inst_sound Σ) (hup := hup)
         [] _ hcj localenv_nil hJ.
       exact (hbr2 (hw gc) (mvp_ctx_check_app_assumptions _ _ _ _ hcj) isT).
-    + pose proof (mvp_ctx_check_cv_sound (lookup_global D) mvp_poly_inst Σu wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σu)
+    + pose proof (mvp_ctx_check_cv_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σu wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σu)
         _ hcvu [] _ hcg localenv_nil hI') as hw.
       exact (hbr1 hw (mvp_ctx_check_cv_assumptions _ _ _ _ _ hcg)).
     + have hJ : forallb (fun d => wf_universes Σ d.(decl_type)) (mvp_key_indices k bc).
       { move: hfree. apply forallb_impl. intros d _ hd. exact (mvp_ufreeb_wf Σ ue _ hue hd). }
-      pose proof (mvp_ctx_check_cv_sound (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ)
+      pose proof (mvp_ctx_check_cv_sound (cumulative := cumulative) (lookup_global D) mvp_poly_inst Σ wfΣ0 (fun _ => eq_refl) (mvp_poly_inst_sound Σ)
         _ hcvs [] _ hcj localenv_nil hJ) as hw.
       exact (hbr2 hw (mvp_ctx_check_cv_assumptions _ _ _ _ _ hcj) isT).
 Qed.
@@ -5191,7 +5191,7 @@ Proof.
     by exact (weakening_env_wf_local Σ _ hwi Σs.1 mvp_wf_source (nested_arities_extends Σ kn md)).
   have huΔ : forallb (fun d => wf_universes Σs d.(decl_type)) (List.rev (mvp_key_indices k bc))
     by rw forallb_rev; exact (wf_local_decl_universes Σs mvp_wf_source _ hwis).
-  pose proof (mvp_inst_check_cvi_sound _ _ Σs mvp_wf_source (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) _
+  pose proof (mvp_inst_check_cvi_sound (cumulative := cumulative) _ _ Σs mvp_wf_source (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) _
     hcv
     _ _ _ hck hwl hu' huΔ) as ci.
   have ci1 := rename_ctx_inst sw (fun Γ t T => lift_typing typing Σs Γ (TermTyp t T))
@@ -8026,7 +8026,7 @@ Proof.
   have huΔ : forallb (fun d => wf_universes Σs d.(decl_type)) (List.rev (lift_context #|Γ0| 0 b.(ind_indices))).
   { rw forallb_rev. have h := wf_local_decl_universes Σs mvp_wf_source _ (hwl2 _).
     rw /app_context forallb_app in h. exact (proj1 (andb_prop _ _ (h _))). }
-  pose proof (mvp_inst_check_cvi_sound _ _ Σs mvp_wf_source (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) _
+  pose proof (mvp_inst_check_cvi_sound (cumulative := cumulative) _ _ Σs mvp_wf_source (fun k => mvp_ext_lookup_spec Σ kn md k) (mvp_poly_inst_sound Σs) _
     hcv
     _ _ _ hck hwl hu' huΔ) as ci.
   have ci1 := rename_ctx_inst sw (fun Γ t T => lift_typing typing Σs Γ (TermTyp t T))
@@ -8394,7 +8394,7 @@ Let Σ : global_env_ext := (Σ0, univs).
 Let mt := mvp_compile Σ0.(declarations) kn target md.
 Let Σt := arities_env Σ target mt.
 
-Context {hup : mvp_up_sound (global_constraints Σ0)}.
+Context {hup : mvp_up_sound (global_constraints Σ0)} {cumulative : use_cumulativity = true}.
 Context {hpxs : mvp_px_sound hxf}.
 Context (wfΣ0 : wf Σ0) (hud : on_udecl Σ0.(universes) univs)
   (fkn : fresh_global kn Σ0.(declarations)) (ftg : fresh_global target Σ0.(declarations))
@@ -8421,7 +8421,7 @@ Theorem mvp_original_ncc_typed {wd : bool} (wfΣt : wf Σt.1) (hord : mvp_order_
   nested_constructor_typed Σt target uabs o i b.(ind_sort) (nested_binders_context (mvp_params md))
     (mvp_original_constructor D kn target md c).2.
 Proof.
-  intros h1 h2. exact (mvp_original_ncc_typed_g (guard_transport_all := guard_transport_all) Σ0 kn target md (mvp_copies D kn target md) wfΣ0 hud fkn ftg ne onI hsrc hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
+  intros h1 h2. exact (mvp_original_ncc_typed_g (cumulative := cumulative) (guard_transport_all := guard_transport_all) Σ0 kn target md (mvp_copies D kn target md) wfΣ0 hud fkn ftg ne onI hsrc hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
     mvp_copies_nil0 mvp_copies_arity0 wfΣt hidx hord hsorts hcopy hcaps hdeps i b j c h1 h2).
 Qed.
 
@@ -8435,7 +8435,7 @@ Lemma mvp_original_ncc_indices {wd : bool} (wfΣt : wf Σt.1) (hord : mvp_order_
     (List.rev (lift_context #|nested_constructor_fields target uabs o (mvp_original_constructor D kn target md c).2| 0
       b.(ind_indices))).
 Proof.
-  intros h1 h2. exact (mvp_original_ncc_indices_g (guard_transport_all := guard_transport_all) Σ0 kn target md (mvp_copies D kn target md) wfΣ0 hud fkn ftg ne onI hsrc hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
+  intros h1 h2. exact (mvp_original_ncc_indices_g (cumulative := cumulative) (guard_transport_all := guard_transport_all) Σ0 kn target md (mvp_copies D kn target md) wfΣ0 hud fkn ftg ne onI hsrc hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
     mvp_copies_nil0 mvp_copies_arity0 wfΣt hidx hord hsorts hcopy hcaps hdeps i b j c h1 h2).
 Qed.
 
@@ -8447,7 +8447,7 @@ Theorem mvp_copy_ncc_typed (wfΣt : wf Σt.1) (hord : mvp_order_capb D kn target
     (mvp_key_sort D kn target md k cmd bc.(ind_sort)@[k.1.2])
     (nested_binders_context (mvp_params md)) (mvp_copy_constructor D kn target md k.1.1 cmd k c).2.
 Proof.
-  intros h1 h2 h3 h4. exact (mvp_copy_ncc_typed_g (guard_transport_all := guard_transport_all) Σ0 kn target md (mvp_copies D kn target md) wfΣ0 hud fkn ftg onI hsrc hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
+  intros h1 h2 h3 h4. exact (mvp_copy_ncc_typed_g (cumulative := cumulative) (guard_transport_all := guard_transport_all) Σ0 kn target md (mvp_copies D kn target md) wfΣ0 hud fkn ftg onI hsrc hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
     mvp_copies_nil0 mvp_copies_arity0 wfΣt hord hcopy hs2 k cmd b0 bc j c h1 h2 h3 h4).
 Qed.
 
@@ -8462,7 +8462,7 @@ Theorem mvp_copy_ncc_indices (wfΣt : wf Σt.1) (hord : mvp_order_capb D kn targ
      (List.rev (lift_context #|nested_constructor_fields target uabs o (mvp_copy_constructor D kn target md k.1.1 cmd k c).2| 0
        (nested_body_indices (mvp_copy_body D kn target md k.1.1 cmd k bc)))).
 Proof.
-  intros h1 h2 h3 h4. exact (mvp_copy_ncc_indices_g (guard_transport_all := guard_transport_all) Σ0 kn target md (mvp_copies D kn target md) wfΣ0 hud fkn ftg onI hsrc hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
+  intros h1 h2 h3 h4. exact (mvp_copy_ncc_indices_g (cumulative := cumulative) (guard_transport_all := guard_transport_all) Σ0 kn target md (mvp_copies D kn target md) wfΣ0 hud fkn ftg onI hsrc hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
     mvp_copies_nil0 mvp_copies_arity0 wfΣt hord hcopy hs2 k cmd b0 bc j c h1 h2 h3 h4).
 Qed.
 

@@ -155,10 +155,11 @@ Proof. reflexivity. Qed.
 (** ** Typing: [type_Up] *)
 
 Lemma nested_field_target_u_up_typed {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
-  {orc : mvp_orc} (Σ : global_env_ext) {hs : mvp_up_sound (global_ext_constraints Σ)} Γ owner u o v s s' :
+  {orc : mvp_orc} (Σ : global_env_ext) {hs : mvp_up_sound (global_ext_constraints Σ)}
+  {cumulative : use_cumulativity = true} Γ owner u o v s s' :
   Σ ;;; Γ |- nested_field_target owner u o v : tSort s -> mvp_upb s s' -> wf_sort Σ s' ->
   Σ ;;; Γ |- nested_field_target_u owner u o (nfu_up s s' v) : tSort s'.
-Proof. intros h hu w. cbn. exact (type_Up _ _ _ _ _ h w (mvp_up_sound_prf _ _ hu)). Qed.
+Proof. intros h hu w. cbn. exact (type_Up _ _ _ _ _ cumulative h w (mvp_up_sound_prf _ _ hu)). Qed.
 
 (** ** Born checks with the lift arm *)
 
@@ -216,7 +217,7 @@ Proof. rw /mvp_copy_field_bu /mvp_born_lift. destruct bat; [by move=> ->|done]. 
     at the copy sort gives the (possibly lifted) field at the field sort. *)
 Lemma mvp_born_lift_typed {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : GuardCheckerCorrect} (Σt : global_env_ext) (wfΣ : wf Σt) {hs : mvp_up_sound (global_ext_constraints Σt)}
-  Γ owner u o q d r v s :
+  {cumulative : use_cumulativity = true} Γ owner u o q d r v s :
   mvp_born_sortb_n3u q d r -> csort r = Some s -> wf_sort Σt (fsort q d) ->
   Σt ;;; Γ |- nested_field_target owner u o v : tSort s ->
   (Σt ;;; Γ |- nested_field_target_u owner u o (mvp_born_lift q d r v) : tSort (fsort q d)) ×
@@ -229,7 +230,7 @@ Proof.
     rw -/csort hc in hc0. injection hc0 as <-. split; [|exact hr].
     cbn. refine (mvp_resort_ty Σt wfΣ ht _ hw). by apply eq_sort_sym.
   - move: hb. rw /mvp_born_sortb_n3u he /= /mvp_born_upb_n3 hc. move=> /andP [hu hr].
-    split; [exact (nested_field_target_u_up_typed Σt Γ owner u o v s (fsort q d) ht hu hw)|].
+    split; [exact (nested_field_target_u_up_typed (cumulative := cumulative) Σt Γ owner u o v s (fsort q d) ht hu hw)|].
     by apply/eqb_eq.
 Qed.
 

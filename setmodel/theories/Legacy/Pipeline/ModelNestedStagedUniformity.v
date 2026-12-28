@@ -179,7 +179,8 @@ Lemma staged_chain_interpretation Γ X Y (chain : Chain Σ Γ X Y) v E
  (hv : satisfies v (global_ext_constraints Σ)) (hE : sat_ctx g v E Γ) :
  interp g v E X ≡ interp g v E Y.
 Proof.
- induction chain as [X|X Y Z [s0 step] chain IH|X s0 s' Z h w l chain IH|X s0 s' Z h w l chain IH].
+ induction chain as [X | X Y Z [s0 step] chain IH
+   | X s0 s' Z cumulative h w l chain IH | X s0 s' Z cumulative h w l chain IH].
  - exact (eqS_refl _).
  - destruct (sound _ _ _ _ step) as [comparison].
    exact (trans (sndS (comparison v E hv hE)) IH).

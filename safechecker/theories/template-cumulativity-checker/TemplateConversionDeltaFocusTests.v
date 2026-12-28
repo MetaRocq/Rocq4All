@@ -69,7 +69,8 @@ Definition focused_quot_env :=
  [(dh_name "Quot.lift",focused_quot_decl MetaRocq.Common.Environment.QuotLift);
   (dh_name "Quot.ind",focused_quot_decl MetaRocq.Common.Environment.QuotInd)] ++ dh_env.
 Definition focused_quot_universes : template_universe_comparison :=
- {| template_sort_compare := template_exact_universes.(template_sort_compare);
+ {| template_use_cumulativity := true;
+    template_sort_compare := template_exact_universes.(template_sort_compare);
     template_sort_leq := template_exact_universes.(template_sort_leq);
     template_instance_compare := template_exact_universes.(template_instance_compare);
     template_instance_mask := fun _ => None;

@@ -48,7 +48,8 @@ Context (sb : bool)
   (ft2f : global_declarations -> kername -> kername -> mutual_inductive_body -> mvp_ftab2).
 Context (univs : ContextSet.t) (retro : Retroknowledge.t)
   (rest : global_declarations) (kn : kername) (md' X : mutual_inductive_body) (caps : nat -> nat).
-Context {hup : NestedMvpInfer.mvp_up_sound univs.2}.
+Context {hup : NestedMvpInfer.mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true}.
 Context {hpxs : NestedMvpIContainer.mvp_px_sound hxf}.
 Let tg := mvp_target_name rest kn.
 Let md := mvp_np_md X.
@@ -181,7 +182,7 @@ Proof.
     | Some b => born_bv (hxf := hxf) tg rest kn md ik keys tbl j b | None => bkt_dummy end.
   have hbtof : forall j b, nth_error md.(ind_bodies) j = Some b -> btof j = born_bv (hxf := hxf) tg rest kn md ik keys tbl j b.
   { intros j b hb. rw /btof hb. reflexivity. }
-  exact (@born_np_kbxg orc hxf cf univs retro rest kn X g0 caps hup hok mt
+  exact (@born_np_kbxg orc hxf cf univs retro rest kn X g0 caps hup cumulative hok mt
     (bix_mt_params (ft := ftf rest kn tg md) (ft2 := ft2f rest kn tg md) sb rest kn tg md)
     (bix_mt_npars (ft := ftf rest kn tg md) (ft2 := ft2f rest kn tg md) sb rest kn tg md)
     (bix_mt_univ (ft := ftf rest kn tg md) (ft2 := ft2f rest kn tg md) sb rest kn tg md)
@@ -210,7 +211,8 @@ End BornKbxTau.
 
 (** The old statement: [born_kbx_tau_t] at the gate's born table. *)
 Definition born_kbx_tau {orc : NestedMvpInfer.mvp_orc} {hxf : NestedMvpIContainer.mvp_hxf} {cf : checker_flags}
-  sb ftf ft2f univs retro rest kn md' X caps {hup : NestedMvpInfer.mvp_up_sound univs.2} hX hpre :=
-  @born_kbx_tau_t orc hxf cf sb ftf ft2f univs retro rest kn md' X caps hup hX hpre
+  sb ftf ft2f univs retro rest kn md' X caps {hup : NestedMvpInfer.mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true} hX hpre :=
+  @born_kbx_tau_t orc hxf cf sb ftf ft2f univs retro rest kn md' X caps hup cumulative hX hpre
     (mvp_kkbx_bshare (orc := orc) sb ftf ft2f rest kn (mvp_np_md X)).(bsh_T).
 End ModelNestedBornKbxTau.

@@ -72,6 +72,7 @@ Local Abbreviation sort_inst_common_lower := (PCUICNormalSound.sort_inst_common_
 (** The typing level core of the comparison of two nodes: it mentions no
     normalization derivation, so both soundness proofs use it. *)
 Lemma indV_upper_core Γ i u u' args args' mdecl idecl v sl sl' U :
+  use_cumulativity = true ->
   declared_inductive Σ i mdecl idecl ->
   ind_var i mdecl idecl = Some v ->
   Σ ⨾ Γ ⊢ tInd i u args : tSort sl ->
@@ -95,7 +96,7 @@ Lemma indV_upper_core Γ i u u' args args' mdecl idecl v sl sl' U :
   Σ ⨾ Γ ⊢ tUp (subst_instance_sort u idecl.(ind_sort)) U (tInd i u args) ≡
     tUp (subst_instance_sort u' idecl.(ind_sort)) U (tInd i u' args') : tSort U.
 Proof.
-  intros hd hv tI tI' em hwalk wU lU lU'.
+  intros cumulative hd hv tI tI' em hwalk wU lU lU'.
   destruct (ind_var_some _ _ _ _ hv) as [hmov hvar].
   pose proof (typing_wf_local tI) as wfΓ.
   pose proof (ind_typing_consistent wfΣ _ _ _ _ _ _ _ hd tI) as hu.
@@ -125,10 +126,10 @@ Proof.
     destruct (declared_inductive_inj hdg hdg') as [? ?]. subst md' id'. exact hi. }
   eapply (conv_Ind_irr_upper wfΣ hNorm hInj Γ i u u' args args' mdecl idecl v U); try eassumption.
   eapply conv_ctx_inst_of_pairs_plain.
-  - exact (raise_args_ind_to wfΣ hNorm hInj Γ i u uJ args mdecl idecl wfΓ hd hmov hleq huJ ca).
+  - exact (raise_args_ind_to wfΣ hNorm hInj Γ i u uJ args mdecl idecl cumulative wfΓ hd hmov hleq huJ ca).
   - exact (hwalk uJ hleq hleq'
-      (raise_args_ind_to wfΣ hNorm hInj Γ i u uJ args mdecl idecl wfΓ hd hmov hleq huJ ca)
-      (raise_args_ind_to wfΣ hNorm hInj Γ i u' uJ args' mdecl idecl wfΓ hd hmov hleq' huJ ca')).
+      (raise_args_ind_to wfΣ hNorm hInj Γ i u uJ args mdecl idecl cumulative wfΓ hd hmov hleq huJ ca)
+      (raise_args_ind_to wfΣ hNorm hInj Γ i u' uJ args' mdecl idecl cumulative wfΓ hd hmov hleq' huJ ca')).
 Qed.
 
 (** The typing level core of reading a node under a lift. *)
@@ -145,6 +146,7 @@ Lemma indV_side_core Γ A i u args mdecl idecl sl S0 :
       tUp (subst_instance_sort u idecl.(ind_sort)) U (tInd i u args) : tSort U.
 Proof.
   intros hd tA tI esl wS lsl cAI U wU lU.
+  pose proof (typing_tUp_cumulative (conv_typing wfΣ _ _ _ _ cAI).2) as cumulative.
   pose proof (typing_closed_context tA) as hcl.
   pose proof (typing_wf_sort wfΣ tI) as wsl.
   pose proof (ind_typing_consistent wfΣ _ _ _ _ _ _ _ hd tI) as hu.
@@ -155,16 +157,17 @@ Proof.
   assert (lIU : leq_sort Σ (subst_instance_sort u (ind_sort idecl)) U)
     by (transitivity S0; assumption).
   eapply conv_Trans; [exact hcl| |].
-  { exact (conv_Up typing Σ Γ _ _ S0 U S0 U wS wU wS wU ltac:(reflexivity)
+  { exact (conv_Up typing Σ Γ _ _ S0 U S0 U cumulative wS wU wS wU ltac:(reflexivity)
       ltac:(reflexivity) lU lU cAI). }
   eapply conv_Trans; [exact hcl| |].
-  { exact (conv_up_up typing Σ Γ _ sl S0 U tI wS wU lsl lU). }
-  exact (conv_Up typing Σ Γ _ _ sl U _ U wsl wU wI wU esl ltac:(reflexivity)
+  { exact (conv_up_up typing Σ Γ _ sl S0 U cumulative tI wS wU lsl lU). }
+  exact (conv_Up typing Σ Γ _ _ sl U _ U cumulative wsl wU wI wU esl ltac:(reflexivity)
     lslU lIU (conv_Refl typing Σ Γ _ _ tI)).
 Qed.
 
 Lemma indV_upper Γ Δ i u u' args args' mdecl idecl v nargs nargs' sl sl' U :
   normal_ctx_bridge Σ Γ Δ ->
+  use_cumulativity = true ->
   declared_inductive Σ i mdecl idecl ->
   ind_var i mdecl idecl = Some v ->
   Σ ⨾ Γ ⊢ tInd i u args : tSort sl ->
@@ -181,7 +184,7 @@ Lemma indV_upper Γ Δ i u u' args args' mdecl idecl v nargs nargs' sl sl' U :
   Σ ⨾ Γ ⊢ tUp (subst_instance_sort u idecl.(ind_sort)) U (tInd i u args) ≡
     tUp (subst_instance_sort u' idecl.(ind_sort)) U (tInd i u' args') : tSort U.
 Proof.
-  intros hbr hd hv tI tI' ha ha' em ea hV wU lU lU'.
+  intros hbr cumulative hd hv tI tI' ha ha' em ea hV wU lU lU'.
   destruct (ind_var_some _ _ _ _ hv) as [hmov hvar].
   pose proof (typing_wf_local tI) as wfΓ.
   pose proof (ind_typing_consistent wfΣ _ _ _ _ _ _ _ hd tI) as hu.
@@ -203,19 +206,19 @@ Proof.
   pose proof (normal_ctx_bridge_ctx_inst wfΣ hbr (normal_derivation_typing Σ _ ha')) as ca'.
   eapply (conv_Ind_irr_upper wfΣ hNorm hInj Γ i u u' args args' mdecl idecl v U); try eassumption.
   eapply conv_ctx_inst_of_pairs_plain.
-  - exact (raise_args_ind_to wfΣ hNorm hInj Γ i u uJ args mdecl idecl wfΓ hd hmov hleq huJ ca).
+  - exact (raise_args_ind_to wfΣ hNorm hInj Γ i u uJ args mdecl idecl cumulative wfΓ hd hmov hleq huJ ca).
   - unfold ind_telescope in ha, ha'. rw PCUICUnivSubst.rev_subst_instance in ha.
     rw PCUICUnivSubst.rev_subst_instance in ha'.
     rw -(subst_telescope_empty 0 (subst_instance u _)) in ha.
     rw -(subst_telescope_empty 0 (subst_instance u' _)) in ha'.
-    pose proof (raise_args_ind_to wfΣ hNorm hInj Γ i u uJ args mdecl idecl wfΓ hd hmov hleq huJ ca) as hcJ.
-    pose proof (raise_args_ind_to wfΣ hNorm hInj Γ i u' uJ args' mdecl idecl wfΓ hd hmov hleq' huJ ca') as hcJ'.
+    pose proof (raise_args_ind_to wfΣ hNorm hInj Γ i u uJ args mdecl idecl cumulative wfΓ hd hmov hleq huJ ca) as hcJ.
+    pose proof (raise_args_ind_to wfΣ hNorm hInj Γ i u' uJ args' mdecl idecl cumulative wfΓ hd hmov hleq' huJ ca') as hcJ'.
     unfold ind_telescope in hcJ, hcJ'.
     rw PCUICUnivSubst.rev_subst_instance in hcJ.
     rw PCUICUnivSubst.rev_subst_instance in hcJ'.
     rw -(subst_telescope_empty 0 (subst_instance uJ _)) in hcJ.
     rw -(subst_telescope_empty 0 (subst_instance uJ _)) in hcJ'.
-    exact (indV_args_walk wfΣ hNorm hInj u u' uJ hleq hleq' _ [] [] [] [] [] Γ Δ args args' nargs nargs'
+    exact (indV_args_walk wfΣ hNorm hInj cumulative u u' uJ hleq hleq' _ [] [] [] [] [] Γ Δ args args' nargs nargs'
       hbr (ind_movable_tel _ _ _ hmov) (walk_inv_nil u u' uJ Γ Δ) hcJ hcJ' ha ha' ea hV).
 Qed.
 
@@ -249,22 +252,19 @@ Proof.
   { transitivity sl; [apply eq_leq_sort; symmetry; exact esl|exact lsl]. }
   split; [exact lI|].
   intros U wU lU.
-  pose proof (typing_closed_context tA) as hcl.
-  pose proof (typing_wf_sort wfΣ tI) as wsl.
-  pose proof (ind_typing_consistent wfΣ _ _ _ _ _ _ _ hd tI) as hu.
-  pose proof (conv_boundary_ind_telescope (typing_wf_local tI) hd hu).2 as wI.
-  assert (cAI : convSpec0 typing Σ Γ A (tUp sl S0 (tInd i u args)) (tSort S0))
-    by (eapply conv_Trans; [exact hcl|exact cA|exact c]).
-  assert (lslU : leq_sort Σ sl U) by (transitivity S0; assumption).
-  assert (lIU : leq_sort Σ (subst_instance_sort u (ind_sort idecl)) U)
-    by (transitivity S0; assumption).
-  eapply conv_Trans; [exact hcl| |].
-  { exact (conv_Up typing Σ Γ _ _ S0 U S0 U wS wU wS wU ltac:(reflexivity)
-      ltac:(reflexivity) lU lU cAI). }
-  eapply conv_Trans; [exact hcl| |].
-  { exact (conv_up_up typing Σ Γ _ sl S0 U tI wS wU lsl lU). }
-  exact (conv_Up typing Σ Γ _ _ sl U _ U wsl wU wI wU esl ltac:(reflexivity)
-    lslU lIU (conv_Refl typing Σ Γ _ _ tI)).
+  eapply (indV_side_core Γ A i u args mdecl idecl sl S0); try eassumption.
+  eapply conv_Trans; [exact (typing_closed_context tA)|exact cA|exact c].
+Qed.
+
+Lemma deep_type_indV_cumulative Γ A i s m a S :
+  deep_type Σ Γ A (nfIndV i s m a) S -> use_cumulativity = true.
+Proof.
+  intros hA.
+  destruct (deep_type_reduction_certificate Σ Γ A _ S hA) as [A' [_ hw]].
+  destruct (certified_indV_inv wfΣ _ hw i s m a eq_refl)
+    as (u & args & md & id & v & nargs & sl & hd & hv & em & ea & hargs & tI
+        & esl & wS & lsl & es & c).
+  exact (typing_tUp_cumulative (conv_typing wfΣ _ _ _ _ c).2).
 Qed.
 
 Lemma indV_two_sides Γ Δ A B i s s' m m' a a' S0 S1 U :
@@ -279,6 +279,7 @@ Lemma indV_two_sides Γ Δ A B i s s' m m' a a' S0 S1 U :
    Σ ⨾ Γ ⊢ tUp S0 U A ≡ tUp S1 U B : tSort U).
 Proof.
   intros hbr hA hB em ea hV.
+  pose proof (deep_type_indV_cumulative _ _ _ _ _ _ _ hA) as cumulative.
   destruct (deep_type_indV_side _ _ _ _ _ _ _ hA)
     as (u & args & md & id & v & nargs & sl & hd & hv & -> & -> & hargs & tI
         & es & wS & lI & cU).
@@ -331,6 +332,7 @@ Proof.
     apply andb_true_iff in e as [e ea]. apply andb_true_iff in e as [e em].
     apply andb_true_iff in e as [ei es].
     apply eqb_eq in ei. subst.
+    pose proof (deep_type_indV_cumulative _ _ _ _ _ _ _ hA) as cumulative.
     pose proof (deep_type_has_type Σ _ _ _ _ hA) as tA.
     pose proof (normal_ctx_bridge_typing wfΣ hbr (deep_type_has_type Σ _ _ _ _ hB)) as tB.
     pose proof (typing_wf_sort wfΣ tA) as wS.
@@ -346,12 +348,14 @@ Proof.
     specialize (c wS ltac:(reflexivity) ltac:(apply eq_leq_sort; exact eS)).
     pose proof (typing_closed_context tA) as hcl.
     eapply conv_Trans; [exact hcl|
-      apply conv_Sym; exact (conv_up_refl typing Σ Γ A S0 S0 tA wS ltac:(reflexivity))|].
+      apply conv_Sym; exact (conv_up_refl typing Σ Γ A S0 S0 cumulative tA wS ltac:(reflexivity))|].
     eapply conv_Trans; [exact hcl|exact c|].
-    exact (conv_up_refl typing Σ Γ B S1 S0 tB wS eS).
+    exact (conv_up_refl typing Σ Γ B S1 S0 cumulative tB wS eS).
   - intros Γ Δ A B m' S0 S1 hbr hA hB e.
     destruct (el_gen_indV_inv _ _ _ _ _ _ _ _ _ e) as (s2 & m2 & a2 & est & em & ea).
     pose proof (certified_up_core _ hB _ _ _ _ est) as ->.
+    unfold type_comparison_result.
+    rw (deep_type_indV_cumulative _ _ _ _ _ _ _ hA).
     split.
     + exact (indV_two_sides Γ Δ A B _ _ _ _ _ _ _ S0 S1 S0 hbr hA hB em ea hV).1.
     + intros U wU lU lU'.
@@ -774,8 +778,6 @@ Proof.
       [exact (normal_derivation_neutral_nf Σ _ h2)|exact IHh2].
   - eapply (deep_neutral_case_empty_context_comparison wfΣ); eauto.
     split; assumption.
-  - cbn [spine_comparison_sound].
-    refine (_, (_, (IHh3, IHh7))); first [assumption | split; assumption].
 Qed.
 
 End VarianceForms.

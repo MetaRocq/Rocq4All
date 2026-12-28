@@ -222,7 +222,8 @@ Context {orc : NestedMvpInfer.mvp_orc} {ft : NestedMvpCompile.mvp_ftab} {hxf : N
 Context {cf : checker_flags} (univs : ContextSet.t) (retro : Retroknowledge.t)
   (rest : global_declarations) (kn tg : kername) (md : mutual_inductive_body) (g0 : genv) (hg0 : genv_ok g0) (gt : genv) (hgt : genv_ok gt)
   (caps : nat -> nat).
-Context {hup : NestedMvpInfer.mvp_up_sound univs.2}.
+Context {hup : NestedMvpInfer.mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true}.
 Context {hpxs : NestedMvpIContainer.mvp_px_sound hxf}.
 (* Run 27: the run 26 hypothesis [mvp_cx = false] is gone: the lambda case
    of [tau_inner_arg] also reads the C3 capture [0] (the lambda variable). *)
@@ -498,12 +499,12 @@ Proof.
  { have hh' := hue. rw eL in hh'. intros l hl. apply LevelSet.union_spec. right. exact (hh' l hl). }
  destruct (mvp_levels_xpb_wf (Σr, φ) L b hb a T Γ hL hlv) as (hwa & hwT & huΓ).
  have wfΓ : wf_local (Σr, φ) Γ.
- { have w0 := NestedMvpCvLead.mvp_ctx_check_cv_sound (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)
+ { have w0 := NestedMvpCvLead.mvp_ctx_check_cv_sound (cumulative := cumulative) (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)
      (pst := PCUICWeakeningEnvTyp.comparison_positivity_stable (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)) (hup := hup)
      (lookup_global rest) mvp_poly_inst (Σr, φ) wfr (fun _ => eq_refl) (mvp_poly_inst_sound (Σr, φ)) _ hcvs [] Γ hwc localenv_nil huΓ.
    move: w0. rw app_context_nil_l. exact id. }
  have hT : (Σr, φ) ;;; [] |- T : tSort s.
- { exact (NestedMvpConv.mvp_infer_cv_sound (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)
+ { exact (NestedMvpConv.mvp_infer_cv_sound (cumulative := cumulative) (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)
      (pst := PCUICWeakeningEnvTyp.comparison_positivity_stable (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)) (hup := hup)
      (lookup_global rest) mvp_poly_inst (Σr, φ) wfr (fun _ => eq_refl) (mvp_poly_inst_sound (Σr, φ)) _ hcvs
      T [] _ hinf localenv_nil hwT). }
@@ -514,7 +515,7 @@ Proof.
    destruct (NestedMvpConv.mvp_infer_cv (lookup_global rest) mvp_poly_inst cv Γ a) as [T0|] eqn:hia; [|discriminate].
    intros hc.
    have ta : (Σr, φ) ;;; Γ |- a : T0.
-   { exact (NestedMvpConv.mvp_infer_cv_sound (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)
+   { exact (NestedMvpConv.mvp_infer_cv_sound (cumulative := cumulative) (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)
        (pst := PCUICWeakeningEnvTyp.comparison_positivity_stable (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)) (hup := hup)
        (lookup_global rest) mvp_poly_inst (Σr, φ) wfr (fun _ => eq_refl) (mvp_poly_inst_sound (Σr, φ)) _ hcvs
        a _ _ hia wfΓ hwa). }
@@ -537,7 +538,7 @@ Lemma tau_open_i_typed ue (hue : mvp_ue_ok ue (global_levels univs)) (b : bool) 
 Proof.
  intros hh.
  have hcvs : NestedMvpConv.mvp_cv_sound (Σr, φ) (NestedMvpCvLead.mvp_copy_cv rest).
- { exact (NestedMvpConv.mvp_cv_ext_sound (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)
+ { exact (NestedMvpConv.mvp_cv_ext_sound (cumulative := cumulative) (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)
      (pst := PCUICWeakeningEnvTyp.comparison_positivity_stable (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)) (hup := hup)
      (lookup_global rest) mvp_poly_inst (Σr, φ) wfr (fun _ => eq_refl) (mvp_poly_inst_sound (Σr, φ)) rest). }
  exact (tau_open_g_typed ue hue _ hcvs b hb capsk ui a p (mvp_open_arg_wb_spec ue rest md b capsk ui a p hh)).
@@ -556,7 +557,7 @@ Lemma tau_open_d_typed ue (hue : mvp_ue_ok ue (global_levels univs)) (b : bool) 
 Proof.
  intros hh.
  have hcvs : NestedMvpConv.mvp_cv_sound (Σr, φ) (mvp_copy_dv rest).
- { exact (NestedMvpConvD.mvp_cv_d2_sound (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)
+ { exact (NestedMvpConvD.mvp_cv_d2_sound (cumulative := cumulative) (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)
      (pst := PCUICWeakeningEnvTyp.comparison_positivity_stable (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)) (hup := hup)
      (lookup_global rest) mvp_poly_inst (Σr, φ) wfr (fun _ => eq_refl) (mvp_poly_inst_sound (Σr, φ)) rest). }
  exact (tau_open_g_typed ue hue _ hcvs b hb capsk ui a p (mvp_open_arg_db_inv ue rest md b capsk ui a p hh)).
@@ -637,11 +638,11 @@ Proof.
    have hL : LevelSet.Subset L (global_ext_levels (Σr, φ)).
    { have hh' := hue. rw eL in hh'. intros l hl. apply LevelSet.union_spec. right. exact (hh' l hl). }
    have hcvs : NestedMvpConv.mvp_cv_sound (Σr, φ) (NestedMvpCvLead.mvp_copy_cv rest).
-   { exact (NestedMvpConv.mvp_cv_ext_sound (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)
+   { exact (NestedMvpConv.mvp_cv_ext_sound (cumulative := cumulative) (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)
        (pst := PCUICWeakeningEnvTyp.comparison_positivity_stable (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)) (hup := hup)
        (lookup_global rest) mvp_poly_inst (Σr, φ) wfr (fun _ => eq_refl) (mvp_poly_inst_sound (Σr, φ)) rest). }
    refine (tau_free_of_typing A (tSort s) _).
-   exact (NestedMvpConv.mvp_infer_cv_sound (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)
+   exact (NestedMvpConv.mvp_infer_cv_sound (cumulative := cumulative) (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)
        (pst := PCUICWeakeningEnvTyp.comparison_positivity_stable (gcc := PCUICStructuralGuardCorrect.structural_guard_checker_correct)) (hup := hup)
        (lookup_global rest) mvp_poly_inst (Σr, φ) wfr (fun _ => eq_refl) (mvp_poly_inst_sound (Σr, φ)) _ hcvs
        A [] _ hinf localenv_nil (NestedMvpInfer.mvp_levels_wb_wf (Σr, φ) L _ hL hlv)).
@@ -726,7 +727,7 @@ Proof.
  { destruct (mvp_up_arg_okb_inv _ _ _ _ _ e0) as (L & eL & hcu & hlv & hca & hcT & hck). intros _.
    have hL : LevelSet.Subset L (global_ext_levels (Σr, φ)).
    { have hh := hue. rw eL in hh. intros l hl. apply LevelSet.union_spec. right. exact (hh l hl). }
-   exact (tau_free_strip_copy _ _ _ _ _ (tau_free_of_typing _ _ (NestedMvpInfer.mvp_check_up_sound (Σr, φ) (hup := hup) L [] a _ hL hck hlv localenv_nil)) hs). }
+   exact (tau_free_strip_copy _ _ _ _ _ (tau_free_of_typing _ _ (NestedMvpInfer.mvp_check_up_sound (Σr, φ) (hup := hup) cumulative L [] a _ hL hck hlv localenv_nil)) hs). }
  destruct (mvp_clamn_arg_mb ue rest tg md capsk ui a p) eqn:e4.
  { intros _. rw /mvp_clamn_arg_mb in e4. eapply mvp_clamn_spec_strip_copy; [eapply mvp_clamn_mbP; exact e4|exact hs|exact hJ]. }
  destruct (mvp_par_arg_okb ue rest md capsk ui a p) eqn:e5.
@@ -799,7 +800,7 @@ Proof.
  { destruct (mvp_up_arg_okb_inv _ _ _ _ _ e0) as (L & eL & hcu & hlv & hca & hcT & hck). intros _.
    have hL : LevelSet.Subset L (global_ext_levels (Σr, φ)).
    { have hh := hue. rw eL in hh. intros l hl. apply LevelSet.union_spec. right. exact (hh l hl). }
-   exact (tau_free_lam_strip_copy _ _ _ _ _ _ _ _ _ _ (tau_free_of_typing _ _ (NestedMvpInfer.mvp_check_up_sound (Σr, φ) (hup := hup) L [] _ _ hL hck hlv localenv_nil)) hs). }
+   exact (tau_free_lam_strip_copy _ _ _ _ _ _ _ _ _ _ (tau_free_of_typing _ _ (NestedMvpInfer.mvp_check_up_sound (Σr, φ) (hup := hup) cumulative L [] _ _ hL hck hlv localenv_nil)) hs). }
  destruct (mvp_clamn_arg_mb ue rest tg md capsk ui _ p) eqn:e4.
  { intros _. rw /mvp_clamn_arg_mb in e4. apply mvp_clamn_mbP in e4. inversion e4; subst.
    eapply mvp_clamn_spec_strip_copy; [eassumption|exact hs|exact hJ]. }
@@ -2144,7 +2145,8 @@ Context {orc : NestedMvpInfer.mvp_orc} {ft : NestedMvpCompile.mvp_ftab} {hxf : N
 Context {cf : checker_flags} (univs : ContextSet.t) (retro : Retroknowledge.t)
   (rest : global_declarations) (kn tg : kername) (md : mutual_inductive_body) (g0 : genv) (hg0 : genv_ok g0) (gt : genv) (hgt : genv_ok gt)
   (caps : nat -> nat).
-Context {hup : NestedMvpInfer.mvp_up_sound univs.2}.
+Context {hup : NestedMvpInfer.mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true}.
 Context {hpxs : NestedMvpIContainer.mvp_px_sound hxf}.
 Let mt := mvp_compile rest kn tg md.
 Let Σt := mk_global_env univs ((tg, InductiveDecl mt) :: rest) retro.
@@ -2226,8 +2228,8 @@ Proof.
   have hue : mvp_ue_ok ue (global_ext_levels (Σt, φ)).
   { apply mvp_key_ue_ok. intros lv hlv0. apply LevelSet.union_spec. right. exact (hlv lv hlv0). }
   have htel : mvp_cap_tel_wb ue rest mvp_wx capsk = true := mvp_args_capb_telescope ue rest tg md kn _ _ _ hargs.
-  have capfree := tau_caps_free univs retro rest tg g0 (hup:=hup) (hpxs:=hpxs) wfr modeled0 ftg φ ue hueg capsk htel.
-  have hF2 := tau_key_args_of_capb univs retro rest kn tg md g0 (hup:=hup) (hpxs:=hpxs) wfr modeled0 ftg φ ue hueg capsk (C, ui, k2) cmd hass hargs.
+  have capfree := tau_caps_free (cumulative := cumulative) univs retro rest tg g0 (hup:=hup) (hpxs:=hpxs) wfr modeled0 ftg φ ue hueg capsk htel.
+  have hF2 := tau_key_args_of_capb (cumulative := cumulative) univs retro rest kn tg md g0 (hup:=hup) (hpxs:=hpxs) wfr modeled0 ftg φ ue hueg capsk (C, ui, k2) cmd hass hargs.
   cbn [fst snd] in hF2.
   have nopi : tau_nopib tg mt xpredT = true by destruct (andb_prop _ _ blk).
   have dt : declared_minductive Σt tg mt by (rw /declared_minductive /lookup_env /=; now left).
@@ -2250,7 +2252,7 @@ Proof.
   pose (Ks := map (interp g' w Ecap) k2).
   have hKs : #|Ks| = ind_npars cmd by rw /Ks length_map.
   assert (fitK : pars_fit gt cmd (subst_instance_valuation ui v) Ks).
-  { exact (tau_key_pars_fit_any Σt wfr eq_refl gt hgt tg mt caps nopi sht modeled dt φ [] instt v valid m _ Bs cs
+  { exact (tau_key_pars_fit_any (cumulative := cumulative) Σt wfr eq_refl gt hgt tg mt caps nopi sht modeled dt φ [] instt v valid m _ Bs cs
       ctl csl Bsl fit capfree csfit ue hue ui cu cmd k2 count hF2). }
   assert (hpen : forall i, i < ind_npars cmd ->
      penv gt (subst_instance_valuation ui v) cmd Ks i ≡ interp g' w Ecap (nth i (List.rev k2) (tRel 0))).
@@ -2297,7 +2299,7 @@ Proof.
     intros i. refine (trans (hγp i) _). unfold penv, ptel. rw emt. reflexivity. }
   pose proof (tb := tau_icopies_corr gt hgt tg mt caps nopi sht C cmd xpredT v ui [] cu utl _ m k2 _ Ks Bs cs
     hlen ctl csl Bsl capfree csfit hpen
-    (mvp_beta_xokw ue rest) (fun D X γ x A hD h => tau_xokw_mem univs retro rest kn tg md g0 gt caps (hup:=hup) modeled wfr modeled0 ftg φ v valid ue hueg [] D X γ x A hD h) (mvp_nokdb rest tg md) (tau_nok_sound univs retro rest kn tg md g0 hg0 gt caps tgof modeled wfr modeled0 ftg φ v valid hXs (penv gt w mt Bs) hXP hPs) blk cert).
+    (mvp_beta_xokw ue rest) (fun D X γ x A hD h => tau_xokw_mem (cumulative := cumulative) univs retro rest kn tg md g0 gt caps (hup:=hup) modeled wfr modeled0 ftg φ v valid ue hueg [] D X γ x A hD h) (mvp_nokdb rest tg md) (tau_nok_sound univs retro rest kn tg md g0 hg0 gt caps tgof modeled wfr modeled0 ftg φ v valid hXs (penv gt w mt Bs) hXP hPs) blk cert).
   have cc : forall b' j', nth_error (mvp_copy_indices rest kn tg md (C, ui, k2) cmd) b' = Some j' -> caps j' = m.
   { intros b' j' h. exact (caps_copies _ cmd b' j' hin hcmd h). }
   exact (tau_copy_realization Σt gt modeled wfr eq_refl C cmd xpredT ishc tg mt xpredT sht dt φ v valid ui (container_model_decl Σt gt modeled C cmd dc φ ui instc v valid)
@@ -2324,7 +2326,7 @@ Lemma tau_compile_ind_sem_transfer i b (hb : nth_error md.(ind_bodies) i = Some 
 Proof.
   have hpars : mt.(ind_params) = nested_binders_context (mvp_params md) by reflexivity.
   have nopi : tau_nopib tg mt xpredT = true by destruct (andb_prop _ _ blk).
-  exact (tau_ind_sem_transfer univs retro rest kn tg md g0 gt hgt caps mt hpars
+  exact (tau_ind_sem_transfer (cumulative := cumulative) univs retro rest kn tg md g0 gt hgt caps mt hpars
     (TauSource.tau_target_npars rest kn tg md) eq_refl (mvp_compile_original_body rest kn tg md) tau_compile_mt_copy
     tgof modeled wfr modeled0 ftg sht mono φ v valid nopi tau_compile_orig_okb
     tau_compile_kx_cu tau_compile_kx_args tau_compile_kx_ccl tau_compile_kx_real

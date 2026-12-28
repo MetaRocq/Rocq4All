@@ -49,13 +49,13 @@ Lemma direct_global_constant_complete ds decls kn c
     (typed : on_global_decls_data (lift_typing typing) univs retro ds kn (ConstantDecl c))
     (hinv : forall tag, direct_primitive_constant retro tag = Some kn -> primitive_invariants tag c /\ c.(cst_quot) = None)
     (hretro : retroknowledge_wellformed_env (mk_global_env univs ds retro)) :
-  direct_global_declaration use_sprop guard check_ind univs retro decls kn
+  direct_global_declaration_with_flags cf guard check_ind univs retro decls kn
     (Ast.Env.ConstantDecl (trans_constant_body c)) ↦ Some (Ast.Env.ConstantDecl (trans_constant_body c)).
 Proof.
   destruct typed as [freshdata udecl udecl_valid typed].
   assert (fresh : direct_freshb kn decls = true).
   { apply (direct_freshb_spec _ _ _ translated). exact freshdata. }
-  unfold direct_global_declaration. try rw direct_declaration_universes_prepare. fold (on_udecl_dec univs). rw fresh.
+  unfold direct_global_declaration_with_flags. try rw direct_declaration_universes_prepare. fold (on_udecl_dec univs). rw fresh.
   destruct (on_udecl_dec _ _) as [ok|bad]; [|exfalso; exact (bad udecl_valid)].
   pose (Σ := (mk_global_env univs ds retro, c.(cst_universes)) : global_env_ext).
   assert (wfΣ : wf Σ) by exact (box hunivs, wfds).
@@ -101,7 +101,7 @@ Lemma direct_global_declaration_complete ds decls kn d raw
     (hinv : forall tag cdecl, direct_primitive_constant retro tag = Some kn -> d = ConstantDecl cdecl ->
       primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None)
     (hretro : retroknowledge_wellformed_env (mk_global_env univs ds retro)) :
-  direct_global_declaration use_sprop guard check_ind univs retro decls kn raw ↦ Some raw.
+  direct_global_declaration_with_flags cf guard check_ind univs retro decls kn raw ↦ Some raw.
 Proof.
   destruct d as [c|m].
   - cbn in erased. injection erased as <-.
@@ -114,7 +114,7 @@ Proof.
     assert (equal : rm.(Ast.Env.ind_universes) = m.(ind_universes)).
     { unfold trans_minductive_body in body. destruct (map_option_out _) as [bs|]; [|discriminate].
       injection body as <-. reflexivity. }
-    unfold direct_global_declaration. try rw direct_declaration_universes_prepare. fold (on_udecl_dec univs). rw fresh.
+    unfold direct_global_declaration_with_flags. try rw direct_declaration_universes_prepare. fold (on_udecl_dec univs). rw fresh.
     cbn [raw_universes_decl]. rw equal.
     destruct (on_udecl_dec _ _) as [ok|bad]; [|exfalso; exact (bad udecl_valid)].
     eapply direct_bind_some; [|apply hasdef_ret].
@@ -128,7 +128,7 @@ Theorem direct_global_declarations_complete ds decls
     (hretro : forall kn d, In (kn, d) ds -> forall tag cdecl, direct_primitive_constant retro tag = Some kn ->
       d = ConstantDecl cdecl -> primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None)
   :
-  direct_global_declarations use_sprop guard check_ind univs retro decls ↦ Some decls.
+  direct_global_declarations_with_flags cf guard check_ind univs retro decls ↦ Some decls.
 Proof.
   induction typed as [|ds kn d wfds ih data] in decls, translated, hretro |- *.
   - cbn in translated. injection translated as <-. apply hasdef_ret.
@@ -152,7 +152,7 @@ Theorem direct_constant_declarations_complete ds decls
     (hretro : forall kn d, In (kn, d) ds -> forall tag cdecl, direct_primitive_constant retro tag = Some kn ->
       d = ConstantDecl cdecl -> primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None)
   :
-  direct_global_declarations use_sprop guard check_ind univs retro decls ↦ Some decls.
+  direct_global_declarations_with_flags cf guard check_ind univs retro decls ↦ Some decls.
 Proof.
   induction typed as [|ds kn d wfds ih data] in decls, constants, translated, hretro |- *.
   - cbn in translated. injection translated as <-. apply hasdef_ret.
@@ -181,12 +181,12 @@ Context {cf : checker_flags} {gc : GuardChecker}{pc:PositivityCriterion}{pst:Pos
 Theorem direct_global_environment_complete Σ raw
     (typed : wf Σ) (translated : trans_global_env Σ = Some raw)
     (hretro : retroknowledge_wellformed_env Σ) :
-  direct_global_environment use_sprop guard check_ind raw ↦ Some raw.
+  direct_global_environment_with_flags cf guard check_ind raw ↦ Some raw.
 Proof.
   unfold trans_global_env in translated.
   destruct (trans_global_decls Σ.(declarations)) as [decls|] eqn:ds; [|discriminate].
   injection translated as <-.
-  unfold direct_global_environment. cbn [Ast.Env.universes Ast.Env.declarations Ast.Env.retroknowledge].
+  unfold direct_global_environment_with_flags. cbn [Ast.Env.universes Ast.Env.declarations Ast.Env.retroknowledge].
   destruct (on_global_univs_dec _) as [valid|invalid]; [|exfalso; exact (invalid (unbox typed.1))].
   eapply direct_bind_some; [|apply hasdef_ret].
   exact (direct_global_declarations_complete guard check_ind resources guard_complete ind_complete
@@ -197,7 +197,7 @@ Qed.
 Theorem check_template_direct_environment_complete Σ raw certificate
     (typed : wf Σ) (translated : trans_global_env Σ = Some raw)
     (hretro : retroknowledge_wellformed_env Σ) :
-  check_template_direct_environment use_sprop guard check_ind raw certificate = Some raw.
+  check_template_direct_environment_with_flags cf guard check_ind raw certificate = Some raw.
 Proof.
   exact (proj1 (hasdef_equiv _ _ _) (direct_global_environment_complete Σ raw typed translated hretro)).
 Qed.
@@ -207,12 +207,12 @@ Theorem direct_constant_environment_complete Σ raw
     (constants : Forall (fun kd => match kd.2 with ConstantDecl _ => True | _ => False end) Σ.(declarations))
     (translated : trans_global_env Σ = Some raw)
     (hretro : retroknowledge_wellformed_env Σ) :
-  direct_global_environment use_sprop guard check_ind raw ↦ Some raw.
+  direct_global_environment_with_flags cf guard check_ind raw ↦ Some raw.
 Proof.
   unfold trans_global_env in translated.
   destruct (trans_global_decls Σ.(declarations)) as [decls|] eqn:ds; [|discriminate].
   injection translated as <-.
-  unfold direct_global_environment. cbn [Ast.Env.universes Ast.Env.declarations Ast.Env.retroknowledge].
+  unfold direct_global_environment_with_flags. cbn [Ast.Env.universes Ast.Env.declarations Ast.Env.retroknowledge].
   destruct (on_global_univs_dec _) as [valid|invalid]; [|exfalso; exact (invalid (unbox typed.1))].
   eapply direct_bind_some; [|apply hasdef_ret].
   exact (direct_constant_declarations_complete guard check_ind resources guard_complete
@@ -225,7 +225,7 @@ Theorem check_template_direct_constant_environment_complete Σ raw certificate
     (constants : Forall (fun kd => match kd.2 with ConstantDecl _ => True | _ => False end) Σ.(declarations))
     (translated : trans_global_env Σ = Some raw)
     (hretro : retroknowledge_wellformed_env Σ) :
-  check_template_direct_environment use_sprop guard check_ind raw certificate = Some raw.
+  check_template_direct_environment_with_flags cf guard check_ind raw certificate = Some raw.
 Proof.
   exact (proj1 (hasdef_equiv _ _ _) (direct_constant_environment_complete Σ raw typed constants translated hretro)).
 Qed.

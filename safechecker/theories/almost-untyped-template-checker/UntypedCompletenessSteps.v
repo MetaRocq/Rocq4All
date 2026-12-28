@@ -191,7 +191,7 @@ Qed.
 Lemma up_sorted Γ t A : Σ ⨾ Γ ⊢ t : A -> ~ unlifted t -> ∑ k, Σ ⨾ Γ ⊢ t : tSort k.
 Proof.
  intros h nu. destruct t; try (exfalso; exact (nu I)).
- destruct (inversion_tUp h) as [inner [w l]]. eexists; exact (type_Up _ _ _ _ _ inner w l).
+ destruct (inversion_tUp h) as [inner [w l]]. eexists; exact (type_Up _ _ _ _ _ (typing_tUp_cumulative h) inner w l).
 Qed.
 
 (** When one operand of a comparable pair is a type, so is the other. *)
@@ -256,7 +256,7 @@ Definition head_comparison Γ t u A : Type :=
 Lemma movable_head_related_cores Γ t u i u0 u1 args args' md id v :
   PCUICChainCollapse.lift_core t = tInd i u0 args ->
   PCUICChainCollapse.lift_core u = tInd i u1 args' ->
-  declared_inductive Σ i md id -> ind_var i md id = Some v ->
+  declared_inductive Σ i md id -> PCUICNormalSyntax.ind_type_variance i md id = Some v ->
   cmp_universe_instance_variance (eq_universe Σ) v u0 u1 ->
   ind_args_chain Σ Γ md id u0 u1 args args' ->
   ∥ PCUICConversionChain.Chain Σ Γ (PCUICChainCollapse.lift_core t) (PCUICChainCollapse.lift_core u) ∥ ->

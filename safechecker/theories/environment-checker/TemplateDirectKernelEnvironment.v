@@ -26,31 +26,45 @@ Local Open Scope type_scope.
 (** Read the global constraints and primitive registrations of the checked
     Template prefix. On [direct_raw_ext Σ decls] this gives
     [template_positivity_environment_of Σ.1]. *)
-Definition direct_uniform_environment (env : Ast.Env.global_env)
+Definition direct_uniform_environment_with_cumulativity cumulative (env : Ast.Env.global_env)
     : template_positivity_environment :=
   {|
+    positivity_use_cumulativity := cumulative;
     positivity_global_constraints := env.(Ast.Env.universes).2;
     positivity_retroknowledge := env.(Ast.Env.retroknowledge)
   |}.
 
+Definition direct_uniform_environment := direct_uniform_environment_with_cumulativity true.
+
 (** The inductive worker: the direct block checks, then the uniform-parameter
     check of the checked block against the prefix. *)
-Definition direct_uniform_inductive sprop guard : direct_inductive_worker :=
+Definition direct_uniform_inductive_with_flags (flags : checker_flags) guard : direct_inductive_worker :=
   fun env kn raw =>
-    direct_bind (direct_inductive sprop guard env kn raw) (fun out =>
+    direct_bind (direct_inductive_with_flags flags guard env kn raw) (fun out =>
       p_bind (declaration_uniform_block env.1.(Ast.Env.declarations)
-        (direct_uniform_environment env.1) kn out)
+        (direct_uniform_environment_with_cumulativity (@use_cumulativity flags) env.1) kn out)
         (fun accepted => p_ret (if accepted then Some out else None))).
+
+Definition direct_uniform_inductive sprop :=
+  direct_uniform_inductive_with_flags (cumulative_checker_flags sprop).
 
 (** Check an environment with the direct inductive checker and the declared
     recursive parameter uniformity check. *)
-Definition direct_kernel_environment sprop guard :=
-  direct_global_environment sprop (direct_completed_guard guard) (direct_uniform_inductive sprop guard).
+Definition direct_kernel_environment_with_flags flags guard :=
+  direct_global_environment_with_flags flags (direct_completed_guard guard)
+    (direct_uniform_inductive_with_flags flags guard).
+
+Definition direct_kernel_environment sprop :=
+  direct_kernel_environment_with_flags (cumulative_checker_flags sprop).
 
 (** The base direct checker, without the uniform-parameter check; only used
     by regression tests to show what the uniform check adds. *)
-Definition direct_base_kernel_environment sprop guard :=
-  direct_global_environment sprop (direct_completed_guard guard) (direct_inductive sprop guard).
+Definition direct_base_kernel_environment_with_flags flags guard :=
+  direct_global_environment_with_flags flags (direct_completed_guard guard)
+    (direct_inductive_with_flags flags guard).
+
+Definition direct_base_kernel_environment sprop :=
+  direct_base_kernel_environment_with_flags (cumulative_checker_flags sprop).
 
 (** The per-declaration part of [uniform_declaration_certificates]. *)
 Definition direct_uniform_certificate {cf : checker_flags} {gc : GuardChecker} univs retro ds kn (d : global_decl) : Prop :=
@@ -61,11 +75,11 @@ Definition direct_uniform_certificate {cf : checker_flags} {gc : GuardChecker} u
       ∥ constructor_uniform (convSpec0 typing) (mk_global_env univs ds retro, md.(ind_universes)) kn md cd.(cstr_type) ∥
   end.
 
-Lemma direct_constant_declaration_shape sprop guard check_ind univs retro decls kn c checked :
-  direct_global_declaration sprop guard check_ind univs retro decls kn (Ast.Env.ConstantDecl c) ↦ Some checked ->
+Lemma direct_constant_declaration_shape flags guard check_ind univs retro decls kn c checked :
+  direct_global_declaration_with_flags flags guard check_ind univs retro decls kn (Ast.Env.ConstantDecl c) ↦ Some checked ->
   exists c', checked = Ast.Env.ConstantDecl c'.
 Proof.
-  cbv beta zeta delta [direct_global_declaration].
+  cbv beta zeta delta [direct_global_declaration_with_flags].
   destruct (direct_freshb kn decls); [|intro h; apply uniform_return_observation in h; discriminate].
   match goal with |- (if ?b then _ else _) ↦ _ -> _ => destruct b end;
     [|intro h; apply uniform_return_observation in h; discriminate].
@@ -87,7 +101,7 @@ Lemma direct_uniform_inductive_sound ds decls
     (udecl : on_udecl univs (raw_universes_decl (Ast.Env.InductiveDecl rawm))) :
   let Σ := (mk_global_env univs ds retro, raw_universes_decl (Ast.Env.InductiveDecl rawm)) : global_env_ext in
   exists result,
-    direct_uniform_inductive use_sprop guard (direct_raw_ext Σ decls) kn rawm ↦ result /\
+    direct_uniform_inductive_with_flags cf guard (direct_raw_ext Σ decls) kn rawm ↦ result /\
     match result with
     | None => True
     | Some checked => ∥ ∑ m,
@@ -134,7 +148,7 @@ Lemma direct_kernel_declaration_correct ds decls
     (hretro : retroknowledge_wellformed_env (mk_global_env univs ds retro))
     (surface : surface_inductives (mk_global_env univs ds retro)) kn raw :
   exists result,
-    direct_global_declaration use_sprop (direct_completed_guard guard) (direct_uniform_inductive use_sprop guard)
+    direct_global_declaration_with_flags cf (direct_completed_guard guard) (direct_uniform_inductive_with_flags cf guard)
       univs retro decls kn raw ↦ result /\
     match result with
     | None => True
@@ -147,7 +161,7 @@ Lemma direct_kernel_declaration_correct ds decls
     end.
 Proof.
   destruct raw as [rawc|rawm].
-  - destruct (direct_kernel_constant_correct_with guard resources (direct_uniform_inductive use_sprop guard)
+  - destruct (direct_kernel_constant_correct_with guard resources (direct_uniform_inductive_with_flags cf guard)
       univs retro hunivs ds decls wfds translated hretro surface kn rawc) as [result [computed sound]].
     exists result. split; [exact computed|]. destruct result as [checked|]; [|exact I].
     destruct (direct_constant_declaration_shape _ _ _ _ _ _ _ _ _ computed) as [c' ->].
@@ -156,7 +170,7 @@ Proof.
     split; [|exact surface'].
     destruct d as [|md]; [exact I|].
     cbn in erased. destruct (trans_minductive_body kn md); cbn in erased; discriminate.
-  - unfold direct_global_declaration. try rw direct_declaration_universes_prepare. fold (on_udecl_dec univs).
+  - unfold direct_global_declaration_with_flags. try rw direct_declaration_universes_prepare. fold (on_udecl_dec univs).
     destruct (direct_freshb kn decls) eqn:fresh.
     2: { exists None. split; [apply hasdef_ret|exact I]. }
     apply (direct_freshb_spec _ _ _ translated) in fresh.
@@ -182,7 +196,7 @@ Qed.
 
 Theorem direct_kernel_declarations_correct raws :
   exists result,
-    direct_global_declarations use_sprop (direct_completed_guard guard) (direct_uniform_inductive use_sprop guard)
+    direct_global_declarations_with_flags cf (direct_completed_guard guard) (direct_uniform_inductive_with_flags cf guard)
       univs retro raws ↦ result /\
     match result with
     | None => True
@@ -216,14 +230,14 @@ End Correctness.
 (** Accepted environments are well formed at the uniform criterion. *)
 Theorem direct_kernel_environment_uniform_correct {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
     (resources : direct_inductive_resources guard) raw :
-  exists result, direct_kernel_environment use_sprop guard raw ↦ result /\
+  exists result, direct_kernel_environment_with_flags cf guard raw ↦ result /\
     match result with
     | None => True
     | Some checked => ∥ ∑ Σ, @wf (uniform_comparison_positivity_criterion (convSpec0 typing)) cf gc Σ *
         (trans_global_env Σ = Some checked) * retroknowledge_wellformed_env Σ ∥
     end.
 Proof.
-  unfold direct_kernel_environment, direct_global_environment.
+  unfold direct_kernel_environment_with_flags, direct_global_environment_with_flags.
   destruct (on_global_univs_dec raw.(Ast.Env.universes)) as [univs|invalid].
   2: { exists None. split; [apply hasdef_ret|exact I]. }
   destruct (direct_kernel_declarations_correct guard resources raw.(Ast.Env.universes)
@@ -251,7 +265,7 @@ Qed.
 
 Theorem direct_kernel_environment_correct {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
     (resources : direct_inductive_resources guard) raw :
-  exists result, direct_kernel_environment use_sprop guard raw ↦ result /\
+  exists result, direct_kernel_environment_with_flags cf guard raw ↦ result /\
     match result with
     | None => True
     | Some checked => ∥ ∑ Σ, wf Σ * (trans_global_env Σ = Some checked) * retroknowledge_wellformed_env Σ ∥
@@ -263,23 +277,49 @@ Proof.
   split; [split|]; [exact (direct_wf_uniform_production Σ uniform)|assumption|assumption].
 Qed.
 
-Definition direct_kernel_environment_domain {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop raw
-    (certificate : direct_kernel_environment_certificate sprop) :
-  defined (direct_kernel_environment sprop template_recursive_guard raw).
+Definition direct_kernel_environment_domain_with_flags
+    {gc : GuardChecker} {tgc : TemplateGuardChecker} cf raw
+    (certificate : direct_kernel_environment_certificate_with_flags cf) :
+  defined (direct_kernel_environment_with_flags cf template_recursive_guard raw).
 Proof.
-  destruct certificate as [cf gcc tgco tgob -> assumptions].
+  destruct certificate as [gcc tgco tgob assumptions].
   destruct (direct_kernel_environment_uniform_correct template_recursive_guard (template_guard_resources assumptions) raw)
     as [r [[domain computed] sound]]. exact domain.
 Qed.
 
-(** The checker the pipeline extracts, running the Template guard it is given
-    together with the kernel's restrictions on recursive blocks. *)
-Definition check_template_kernel_environment {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop raw certificate :=
-  value (direct_kernel_environment sprop template_recursive_guard raw) (direct_kernel_environment_domain sprop raw certificate).
+Definition direct_kernel_environment_domain
+    {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop :=
+  @direct_kernel_environment_domain_with_flags gc tgc (cumulative_checker_flags sprop).
+
+Definition check_template_kernel_environment_with_flags
+    {gc : GuardChecker} {tgc : TemplateGuardChecker} cf raw certificate :=
+  value (direct_kernel_environment_with_flags cf template_recursive_guard raw)
+    (direct_kernel_environment_domain_with_flags cf raw certificate).
+
+Definition check_template_kernel_environment
+    {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop :=
+  @check_template_kernel_environment_with_flags gc tgc (cumulative_checker_flags sprop).
 
 (** The partial run of the public checker. *)
-Definition run_template_kernel_environment {tgc : TemplateGuardChecker} sprop raw :=
-  direct_kernel_environment sprop template_recursive_guard raw.
+Definition run_template_kernel_environment_with_flags {tgc : TemplateGuardChecker} flags raw :=
+  direct_kernel_environment_with_flags flags template_recursive_guard raw.
+
+Definition run_template_kernel_environment {tgc : TemplateGuardChecker} sprop :=
+  run_template_kernel_environment_with_flags (cumulative_checker_flags sprop).
+
+Theorem run_template_kernel_environment_with_flags_uniform_sound
+    {gc : GuardChecker} {tgc : TemplateGuardChecker}
+    cf raw (certificate : direct_kernel_environment_certificate_with_flags cf) checked :
+  run_template_kernel_environment_with_flags cf raw ↦ Some checked ->
+  ∥ ∑ Σ, @wf (uniform_comparison_positivity_criterion (@convSpec0 cf gc (@typing cf gc))) cf gc Σ *
+    (trans_global_env Σ = Some checked) ∥.
+Proof.
+  intro execution. destruct certificate as [gcc tgco tgob assumptions].
+  destruct (direct_kernel_environment_uniform_correct template_recursive_guard (template_guard_resources assumptions) raw)
+    as [result [actual sound]].
+  pose proof (same := direct_hasdef_unique _ _ _ actual execution). subst result.
+  destruct sound as [[Σ [[uniform translated] _]]]. apply sq. exists Σ. split; assumption.
+Qed.
 
 Theorem run_template_kernel_environment_uniform_sound {gc : GuardChecker} {tgc : TemplateGuardChecker}
     sprop raw (certificate : direct_kernel_environment_certificate sprop) checked :
@@ -288,11 +328,21 @@ Theorem run_template_kernel_environment_uniform_sound {gc : GuardChecker} {tgc :
     @wf (uniform_comparison_positivity_criterion (convSpec0 typing)) cf gc Σ *
     (trans_global_env Σ = Some checked) ∥.
 Proof.
-  intro execution. destruct certificate as [cf gcc tgco tgob -> assumptions].
-  destruct (direct_kernel_environment_uniform_correct template_recursive_guard (template_guard_resources assumptions) raw)
-    as [result [actual sound]].
-  pose proof (same := direct_hasdef_unique _ _ _ actual execution). subst result.
-  destruct sound as [[Σ [[uniform translated] _]]]. apply sq. exists cf, Σ. split; assumption.
+  intro execution.
+  destruct (run_template_kernel_environment_with_flags_uniform_sound
+    (cumulative_checker_flags sprop) raw certificate checked execution) as [[Σ sound]].
+  apply sq. exists (cumulative_checker_flags sprop), Σ. exact sound.
+Qed.
+
+Theorem check_template_kernel_environment_with_flags_sound
+    {gc : GuardChecker} {tgc : TemplateGuardChecker} cf raw certificate checked :
+  check_template_kernel_environment_with_flags cf raw certificate = Some checked ->
+  ∥ ∑ Σ, @wf (uniform_comparison_positivity_criterion (@convSpec0 cf gc (@typing cf gc))) cf gc Σ *
+    (trans_global_env Σ = Some checked) ∥.
+Proof.
+  intro accepted.
+  exact (run_template_kernel_environment_with_flags_uniform_sound cf raw certificate checked
+    (proj2 (hasdef_equiv _ _ _) accepted)).
 Qed.
 
 Theorem check_template_kernel_environment_sound {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop raw certificate checked :

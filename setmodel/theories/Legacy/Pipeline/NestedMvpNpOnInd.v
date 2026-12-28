@@ -148,6 +148,7 @@ Let md' := mvp_np_md md.
 Let gs := mvp_np_gs md.
 Let Σa := arities_env Σ kn md'.
 Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true}
   (wfΣ0 : wf Σ0) (hud : on_udecl Σ0.(universes) md.(ind_universes))
   (fkn : fresh_global kn Σ0.(declarations))
   (onI : on_inductive (lift_typing typing) Σ kn md)
@@ -216,7 +217,7 @@ Proof.
   have hc' : In (mvp_np_ctor gs c) (mvp_np_body gs b).(ind_ctors) by exact (in_map _ _ _ hc).
   have hw := proj1 (forallb_forall _ _) (proj1 (forallb_forall _ _) hwu _ hb') _ hc'.
   destruct (andb_prop _ _ hw) as [hw12 hw3]. destruct (andb_prop _ _ hw12) as [hw1 hw2].
-  exact (mvp_np_checkb2_sound Σa np_wf_a (hup := hup) Σ0.(declarations) kn md eq_refl hchk _ _ hb' hc'
+  exact (mvp_np_checkb2_sound (cumulative := cumulative) Σa np_wf_a (hup := hup) Σ0.(declarations) kn md eq_refl hchk _ _ hb' hc'
     np_wf_params hw1 hw2 hw3).
 Qed.
 

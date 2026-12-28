@@ -164,7 +164,7 @@ Definition nt_native_types := Eval vm_compute in
 (** The universe constraints and retroknowledge passed to the typed container
     reader are those of the native environment, as in the kernel check. *)
 Definition nt_native_environment : template_positivity_environment :=
-  {| positivity_global_constraints := native_env.(Ast.Env.universes).2;
+  {| positivity_use_cumulativity := true; positivity_global_constraints := native_env.(Ast.Env.universes).2;
     positivity_retroknowledge := native_env.(Ast.Env.retroknowledge) |}.
 
 (** * TemplateNestedPositivityTypedExhaustiveTests *)
@@ -202,9 +202,9 @@ Definition ne_request declarations depth t:ne_input:=
 Definition nte_compute(input:ne_input):partial bool:=
   let '(declarations,(kn,(instance,(arities,request)))):=input in
   match request with
-  |nt_argument heads bound rec depth t => template_nested_typed_exhaustive declarations {| positivity_global_constraints := UnivConstraintSet.empty; positivity_retroknowledge := MetaRocq.Common.Environment.Retroknowledge.empty |} kn instance arities
+  |nt_argument heads bound rec depth t => template_nested_typed_exhaustive declarations {| positivity_use_cumulativity := true; positivity_global_constraints := UnivConstraintSet.empty; positivity_retroknowledge := MetaRocq.Common.Environment.Retroknowledge.empty |} kn instance arities
    (nt_argument heads bound rec depth t)
-  |nt_constructor heads bound rec depth head u reduce t => template_nested_typed_exhaustive declarations {| positivity_global_constraints := UnivConstraintSet.empty; positivity_retroknowledge := MetaRocq.Common.Environment.Retroknowledge.empty |} kn instance arities
+  |nt_constructor heads bound rec depth head u reduce t => template_nested_typed_exhaustive declarations {| positivity_use_cumulativity := true; positivity_global_constraints := UnivConstraintSet.empty; positivity_retroknowledge := MetaRocq.Common.Environment.Retroknowledge.empty |} kn instance arities
    (nt_constructor heads bound rec depth head u reduce t)
   |_=>p_ret false end.
 Definition nte_run input(terminates:defined(nte_compute input)):bool:=value(nte_compute input)terminates.
@@ -230,7 +230,7 @@ Definition nte_native_cases:=nt_native_types.
 Definition nte_block_compute(env:Ast.Env.global_env):partial bool:=
   match env.(Ast.Env.declarations)with
   |(kn,Ast.Env.InductiveDecl md)::declarations=>
-   template_nested_typed_positive_block declarations {| positivity_global_constraints := UnivConstraintSet.empty; positivity_retroknowledge := MetaRocq.Common.Environment.Retroknowledge.empty |} kn md
+   template_nested_typed_positive_block declarations {| positivity_use_cumulativity := true; positivity_global_constraints := UnivConstraintSet.empty; positivity_retroknowledge := MetaRocq.Common.Environment.Retroknowledge.empty |} kn md
   |_=>p_ret false end.
 Definition nte_block_run env(terminates:defined(nte_block_compute env)):bool.
 Proof.
@@ -238,7 +238,7 @@ Proof.
   destruct env.(Ast.Env.declarations)as[|[kn [constant|md]]declarations].
   - exact false.
   - exact false.
-  - exact (check_template_nested_typed_positive_block declarations {| positivity_global_constraints := UnivConstraintSet.empty; positivity_retroknowledge := MetaRocq.Common.Environment.Retroknowledge.empty |} kn md terminates).
+  - exact (check_template_nested_typed_positive_block declarations {| positivity_use_cumulativity := true; positivity_global_constraints := UnivConstraintSet.empty; positivity_retroknowledge := MetaRocq.Common.Environment.Retroknowledge.empty |} kn md terminates).
 Defined.
 (** * Nonuniform container parameters (soundness regression)
     Opening a nested container instantiates only its recursive-uniform prefix
@@ -419,14 +419,14 @@ Definition nte_single_component_policy : TemplatePositivitySpecification.templat
   fun _ _ _ block => p_ret (Nat.leb (List.length block.(Ast.Env.ind_bodies)) 1).
 
 Example nte_single_component_policy_accepts_recursive_singleton :
-  nte_single_component_policy [] ({| TemplatePositivitySpecification.positivity_global_constraints := UnivConstraintSet.empty;
+  nte_single_component_policy [] ({| TemplatePositivitySpecification.positivity_use_cumulativity := true; TemplatePositivitySpecification.positivity_global_constraints := UnivConstraintSet.empty;
         TemplatePositivitySpecification.positivity_retroknowledge := MetaRocq.Common.Environment.Retroknowledge.empty |})
     nested_env_tree_kn
     (arity_test_block [] 0 [nested_env_tree_body 1 0 (nested_env_self 0)]) ↦ true.
 Proof. apply hasdef_ret. Qed.
 
 Example nte_single_component_policy_rejects_constructorless_mutual :
-  nte_single_component_policy [] ({| TemplatePositivitySpecification.positivity_global_constraints := UnivConstraintSet.empty;
+  nte_single_component_policy [] ({| TemplatePositivitySpecification.positivity_use_cumulativity := true; TemplatePositivitySpecification.positivity_global_constraints := UnivConstraintSet.empty;
         TemplatePositivitySpecification.positivity_retroknowledge := MetaRocq.Common.Environment.Retroknowledge.empty |})
     nested_env_tree_kn
     (arity_test_block [] 0 [nested_env_body [] []; nested_env_body [] []]) ↦ false.

@@ -194,8 +194,8 @@ Lemma deep_type_whnf_ind_var {Γ i u args m S} :
   deep_type_whnf Σ Γ (tInd i u args) m S ->
   ∑ md id, declared_inductive Σ i md id ×
     match m with
-    | nfInd _ _ _ => ind_var i md id = None
-    | nfIndV _ _ _ _ => ∑ v, ind_var i md id = Some v
+    | nfInd _ _ _ => ind_type_variance i md id = None
+    | nfIndV _ _ _ _ => ∑ v, ind_type_variance i md id = Some v
     | _ => False
     end.
 Proof.
@@ -206,7 +206,7 @@ Proof.
 Qed.
 
 Lemma deep_type_whnf_ind_parts {Γ i u args m S} md0 id0 :
-  declared_inductive Σ i md0 id0 -> ind_var i md0 id0 = None ->
+  declared_inductive Σ i md0 id0 -> ind_type_variance i md0 id0 = None ->
   deep_type_whnf Σ Γ (tInd i u args) m S ->
   ∑ nargs md id, m = nfInd i (normal_instance u) nargs ×
     deep_args Σ Γ args (List.rev (ind_telescope md id u)) nargs.
@@ -291,12 +291,12 @@ Lemma chain_bridge_reverse {Γ Δ X Z} :
   normal_ctx_bridge Σ Γ Δ -> wf_local Σ Δ -> Chain Σ Γ X Z -> Chain Σ Δ X Z.
 Proof.
   intros bridge wfΔ ch.
-  induction ch as [X|X Y Z [s st] ch IH|X s s' Z h w l ch IH|X s s' Z h w l ch IH].
+  induction ch as [X|X Y Z [s st] ch IH|X s s' Z cumulative h w l ch IH|X s s' Z cumulative h w l ch IH].
   - apply chain_nil.
   - eapply chain_cons; [|exact IH]. exists s.
     exact (normal_ctx_bridge_conv_reverse bridge wfΔ st).
-  - exact (chain_raise (normal_ctx_bridge_typing_reverse bridge wfΔ h) w l IH).
-  - exact (chain_lower (normal_ctx_bridge_typing_reverse bridge wfΔ h) w l IH).
+  - exact (chain_raise cumulative (normal_ctx_bridge_typing_reverse bridge wfΔ h) w l IH).
+  - exact (chain_lower cumulative (normal_ctx_bridge_typing_reverse bridge wfΔ h) w l IH).
 Qed.
 
 (** A chain between two types is a chain between their weak-head reducts,
@@ -337,7 +337,7 @@ Lemma raises_chain {Γ A B Z} :
   raises Σ Γ A B -> Chain Σ Γ B Z -> Chain Σ Γ A Z.
 Proof.
   induction 1; intro ch; [exact ch|].
-  apply IHX. exact (chain_raise t w l ch).
+  apply IHX. eapply chain_raise; eassumption.
 Qed.
 
 (** A chain from a lift-free non-product type to a weak head normal form
@@ -411,7 +411,7 @@ Lemma deep_type_whnf_indV_node {Γ B i s mi ma S} :
   deep_type_whnf Σ Γ B (nfIndV i s mi ma) S ->
   (forall s0 s1 A, B <> tUp s0 s1 A) ->
   ∑ u args md id v, (B = tInd i u args) × declared_inductive Σ i md id ×
-    (ind_var i md id = Some v).
+    (ind_type_variance i md id = Some v).
 Proof.
   intros cert notUp. unfold deep_type_whnf in cert.
   remember (nfIndV i s mi ma) as m eqn:em. depelim cert; try discriminate em.
@@ -437,7 +437,7 @@ Qed.
     form does not record the sort it was read at. *)
 Definition var_node (T : term) : Type :=
   ∑ i u args md id v, (T = tInd i u args) × declared_inductive Σ i md id ×
-    (ind_var i md id = Some v).
+    (ind_type_variance i md id = Some v).
 
 Lemma deep_type_whnf_lift_core {Γ B m S} :
   whnf Σ Γ B -> deep_type_whnf Σ Γ B m S ->
@@ -487,7 +487,7 @@ Proof.
   intros core cert whA whT tA tT conv (i & u & args & md & id & v & -> & hd & hv).
   pose proof (hInj Δ _ _ _ _ _ whT whA tT tA (conv_Sym _ _ _ _ _ _ conv)) as agree.
   assert (same : forall md' id', declared_inductive Σ i md' id' ->
-    ind_var i md' id' = None -> False).
+    ind_type_variance i md' id' = None -> False).
   { intros md' id' hd' hv'. pose proof hd as hdg. pose proof hd' as hdg'.
     unshelve eapply declared_inductive_to_gen in hdg, hdg'; tea.
     destruct (PCUICGlobalEnv.declared_inductive_inj hdg hdg') as [hmd hid]. subst.
@@ -754,11 +754,12 @@ Proof.
       * exact domainEl.
       * exact codomainEqual.
     + (* A lift: lower the left side along the chain. *)
+      pose proof (normal_derivation_type_sorting Σ _ hA0) as lifted.
       destruct (deep_type_whnf_up_inv Σ Γ A0 _ _ _ s hA0)
         as [A1 [-> [_ [w [_ [l hA1]]]]]].
       destruct (certified_whnf_up_body Σ Γ _ _ A1 whA0) as [whA1 _].
       pose proof (deep_type_whnf_to_type Σ _ _ _ _ whA1 hA1) as tA1.
-      pose proof (chain_raise (deep_type_has_type Σ _ _ _ _ tA1) w l ch0) as ch1.
+      pose proof (chain_raise (typing_tUp_cumulative lifted) (deep_type_has_type Σ _ _ _ _ tA1) w l ch0) as ch1.
       match goal with |- el_gen ?f ?phi _ (nfUp ?s0 ?s1 ?n') ?sy ?y = true =>
         change (el_gen f phi s0 n' sy y = true) end.
       eapply (IH (nf_size _)); [|

@@ -47,11 +47,11 @@ Proof.
   - destruct (IHht1 ht1) as [A0 [hhead [hprincipal ch]]].
     exists A0. split; [exact hhead|]. split; [exact hprincipal|].
     eapply chain_trans; [exact ch|].
-    refine (chain_raise (s := s) (s' := s') _ _ _ (chain_nil _ _ _)); assumption.
+    refine (chain_raise (s := s) (s' := s') _ _ _ _ (chain_nil _ _ _)); assumption.
   - destruct (IHht1 ht1) as [A0 [hhead [hprincipal ch]]].
     exists A0. split; [exact hhead|]. split; [exact hprincipal|].
     eapply chain_trans; [exact ch|].
-    refine (chain_lower (s := s) (s' := s') _ _ _ (chain_nil _ _ _)); assumption.
+    refine (chain_lower (s := s) (s' := s') _ _ _ _ (chain_nil _ _ _)); assumption.
 Qed.
 
 (** Two types of one term that are applied inductives convert at the first
@@ -879,16 +879,18 @@ Proof.
         unshelve eapply declared_inductive_to_gen in hg; tea.
         unshelve eapply declared_inductive_to_gen in hg'; tea.
         pose proof (declared_inductive_inj hg' hg). intuition congruence. }
-      pose proof (ind_var_no_let wfΣ _ _ _ _ hv) as hnl.
+      destruct (ind_type_variance_some _ _ _ _ hv) as [_ variance].
+      pose proof (ind_var_no_let wfΣ _ _ _ _ variance) as hnl.
       assert (hl' : #|pars'| = #|mdecl.(ind_params)|) by lia.
-      exact (node_indices_conv hl' hl' hch (ind_var_other_indices wfΣ _ _ _ _ hv)).
+      exact (node_indices_conv hl' hl' hch (ind_var_other_indices wfΣ _ _ _ _ variance)).
   - destruct ag as (md1 & id1 & v & hd1 & hv & _ & _ & hcv & hch).
     assert (md1 = mdecl /\ id1 = idecl) as [-> ->].
     { pose proof hd1 as hg'. pose proof hd as hg.
       unshelve eapply declared_inductive_to_gen in hg; tea.
       unshelve eapply declared_inductive_to_gen in hg'; tea.
       pose proof (declared_inductive_inj hg' hg). intuition congruence. }
-    pose proof (ind_var_no_let wfΣ _ _ _ _ hv) as hnl.
+    destruct (ind_type_variance_some _ _ _ _ hv) as [_ variance].
+    pose proof (ind_var_no_let wfΣ _ _ _ _ variance) as hnl.
     pose proof (firstn_skipn n args) as ea.
     set (pars := List.firstn n args) in *. set (fields := List.skipn n args) in *.
     assert (hl : #|pars| = #|mdecl.(ind_params)|) by lia.
@@ -902,7 +904,7 @@ Proof.
       rw context_assumptions_rev context_assumptions_subst_instance in dom.
       rw firstn_app_left in dom; [lia|]. exact dom. }
     pose proof (All_app (ctx_inst_All hwA)).2 as hty.
-    destruct (ctor_align_parts wfΣ hNorm hInj hw hdc (ind_var_movable _ _ _ _ hv).1 cu0 cup hl hl' hch ch hp htel hty)
+    destruct (ctor_align_parts wfΣ hNorm hInj hw hdc (ind_var_movable _ _ _ _ variance).1 cu0 cup hl hl' hch ch hp htel hty)
       as [hwalk [hA2 hidx]].
     assert (hall : All2 (retypable_conv Σ Γ) (pars' ++ idx')
         (pars' ++ cstr_node_indices i mdecl cdecl u' (pars' ++ fields)))
@@ -913,8 +915,7 @@ Proof.
         (tSort (idecl.(ind_sort)@[u']))).
     { eapply conv_Ind; [exact hw|exact hd|exact cup|exact cup|reflexivity
         |exact (conv_ctx_inst_of_All2 hwI hall)]. }
-    assert (hvar : mdecl.(ind_variance) = Some v).
-    { unfold ind_var in hv. destruct (ind_movable i mdecl idecl); [exact hv|discriminate]. }
+    pose proof (ind_var_movable _ _ _ _ variance).2 as hvar.
     pose proof (on_declared_inductive hd) as [oi _].
     eapply conv_Construct_irr with (v := v);
       [exact hw|exact hdc|exact hvar|exact cu0|exact cup|exact hcv
@@ -1442,7 +1443,7 @@ Proof.
   - (* a lift in the chain: lower it away and recurse *)
     destruct (inversion_tUp hA) as [hA0 [ws hl]].
     eapply ih; [eassumption|exact hA0|exact hP|].
-    exact (chain_trans ch (chain_lower hA0 ws hl (chain_nil _ _ _))).
+    exact (chain_trans ch (chain_lower (typing_tUp_cumulative hA) hA0 ws hl (chain_nil _ _ _))).
 Qed.
 
 (** The end of the walk: an arity a chain reaches from an applied inductive
@@ -1476,7 +1477,7 @@ Proof.
     eapply chain_snoc; [exact ch|]. eexists. exact czeta.
   - destruct (inversion_tUp hA) as [hA0 [ws hl]].
     eapply ih; [eassumption|exact hA0|exact hI|].
-    exact (chain_trans ch (chain_lower hA0 ws hl (chain_nil _ _ _))).
+    exact (chain_trans ch (chain_lower (typing_tUp_cumulative hA) hA0 ws hl (chain_nil _ _ _))).
 Qed.
 
 (** The walk itself: each argument of the spine consumes one binder of the
@@ -1759,7 +1760,7 @@ Fixpoint comp_residuals {cf : checker_flags} {gc : GuardChecker} {Σ : global_en
       comp_residuals h5 × comp_residuals h6 × comp_residuals h7 × comp_residuals h8
   | dn_neutral_fix _ _ _ _ _ _ _ _ _ _ _ _ _ h4 h5 h6 h7 =>
       comp_residuals h4 × comp_residuals h5 × comp_residuals h6 × comp_residuals h7
-  | dn_neutral_lower _ _ _ _ _ _ _ _ h => comp_residuals h
+  | dn_neutral_lower _ _ _ _ _ _ _ _ _ h => comp_residuals h
   | dn_neutral_red _ _ _ _ _ _ h1 h2 => comp_residuals h1 × comp_residuals h2
   | dn_spine_nil _ _ _ => unit
   | dn_spine_cons _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h2 _ h4 h5 _ h7 h8 h9 h10 h11 =>
@@ -1827,7 +1828,7 @@ Lemma up_refl_step_comparison_sound {cf : checker_flags} {gc : GuardChecker} {gc
 Proof.
   intros e ht. destruct (inversion_tUp ht) as [hA [ws hl]].
   eapply conversion_retype; [exact wfΣ| |exact ht].
-  eapply conv_up_refl; [exact hA|exact ws|]. now apply normal_sort_eqb_spec.
+  eapply conv_up_refl; [exact (typing_tUp_cumulative ht)|exact hA|exact ws|]. now apply normal_sort_eqb_spec.
 Qed.
 
 Lemma up_up_step_comparison_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
@@ -1838,7 +1839,7 @@ Proof.
   intros ht. destruct (inversion_tUp ht) as [hA1 [ws'' hl']].
   destruct (inversion_tUp hA1) as [hA [ws' hl]].
   eapply conversion_retype; [exact wfΣ| |exact ht].
-  eapply conv_up_up; eassumption.
+  eapply conv_up_up; [exact (typing_tUp_cumulative ht)|..]; eassumption.
 Qed.
 
 Lemma up_prod_step_comparison_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
@@ -1848,7 +1849,8 @@ Lemma up_prod_step_comparison_sound {cf : checker_flags} {gc : GuardChecker} {gc
   Σ ⨾ Γ ⊢ tUp s s' (tProd na sA sB A B) ≡
     tProd na sA s' A (tUp sB s' B) : T.
 Proof.
-  intros e ht. destruct (inversion_tUp ht) as [hP [ws' hl]].
+  intros e ht. pose proof (typing_tUp_cumulative ht) as cumulative.
+  destruct (inversion_tUp ht) as [hP [ws' hl]].
   apply normal_sort_eqb_spec in e.
   pose proof (annotated_prod_decl hP) as hj.
   pose proof (inversion_Prod_codom hP) as hB.
@@ -1858,7 +1860,7 @@ Proof.
   assert (c1 : convSpec0 typing Σ Γ  (tUp s s' (tProd na sA sB A B))
     (tUp (Sort.sort_of_product sA sB) s' (tProd na sA sB A B)) (tSort s')).
   { eapply conv_Up;
-      [exact (typing_wf_sort wfΣ hP)|exact ws'|exact (typing_wf_sort wfΣ hP')|exact ws'
+      [exact cumulative|exact (typing_wf_sort wfΣ hP)|exact ws'|exact (typing_wf_sort wfΣ hP')|exact ws'
       |exact e|reflexivity|exact hl|exact hl'|now apply conv_Refl]. }
   eapply conversion_retype; [exact wfΣ| |exact ht].
   eapply conv_Trans; [exact (wf_local_closed_context (typing_wf_local hP))|exact c1|].
@@ -1874,7 +1876,7 @@ Proof.
   intros ht ih. destruct (inversion_tUp ht) as [hA [ws' hl]].
   eapply conversion_retype; [exact wfΣ| |exact ht].
   pose proof (typing_wf_sort wfΣ hA) as ws.
-  eapply conv_Up; [exact ws|exact ws'|exact ws|exact ws'|reflexivity|reflexivity
+  eapply conv_Up; [exact (typing_tUp_cumulative ht)|exact ws|exact ws'|exact ws|exact ws'|reflexivity|reflexivity
     |exact hl|exact hl|exact (ih _ hA)].
 Qed.
 
@@ -1900,13 +1902,14 @@ Proof. intro h. depind h; eauto. Qed.
 (** A lift at an arity, of either kind. *)
 Lemma type_up_at {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext}
     {Γ X s s' sX sU g} :
+  use_cumulativity = true ->
   Σ ⨾ Γ ⊢ g : X -> Σ ⨾ Γ ⊢ X : tSort sX -> PCUICAst.arity_concl X = Some s ->
   PCUICAst.arity_relevant X ->
   wf_sort Σ s' -> leq_sort (global_ext_constraints Σ) s s' ->
   Σ ⨾ Γ ⊢ PCUICAst.arity_up X s' : tSort sU ->
   Σ ⨾ Γ ⊢ up_at X s' g : PCUICAst.arity_up X s'.
 Proof.
-  intros hg hX hc hrel hw hl hU. destruct X; cbn in hc; try discriminate.
+  intros cumulative hg hX hc hrel hw hl hU. destruct X; cbn in hc; try discriminate.
   - injection hc as ->. cbn. eapply type_Up; eassumption.
   - cbn [up_at]. eapply type_UpA; eassumption.
 Qed.
@@ -1919,14 +1922,16 @@ Lemma upA_step_comparison_sound {cf : checker_flags} {gc : GuardChecker} {gcc : 
   Σ ⨾ Γ ⊢ tUpA T s' f ≡ tUpA T s' f' : X.
 Proof.
   intros ht ih.
+  pose proof (typing_tUpA_cumulative ht) as cumulative.
   destruct (inversion_tUpA_parts ht)
     as (na & sA & sB & A & B & s & sT & sU & e & hg & hT & hc & hws & hle & hU).
   subst T. pose proof (ih _ hg) as hc'.
   pose proof (conv_typing wfΣ _ _ _ _ hc').2 as hg'.
   eapply conversion_retype; [exact wfΣ| |exact ht].
   eapply conv_UpA;
-    [exact (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hg hT hc (PCUICTyping.typing_tUpA_relevant ht) hws hle hU)
-    |exact (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hg' hT hc (PCUICTyping.typing_tUpA_relevant ht) hws hle hU)
+    [exact cumulative
+    |exact (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ cumulative hg hT hc (PCUICTyping.typing_tUpA_relevant ht) hws hle hU)
+    |exact (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ cumulative hg' hT hc (PCUICTyping.typing_tUpA_relevant ht) hws hle hU)
     |now apply conv_Refl
     |reflexivity
     |exact hc'].
@@ -1950,7 +1955,8 @@ Proof.
   destruct (inversion_tUpA_parts hf)
     as (na1 & sA1 & sB1 & A1 & B1 & s1 & sT & sU & e & hg & hT & hc1 & hws & hle & hU).
   injection e as <- <- <- <- <-.
-  pose proof (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ hg hT hc1 (PCUICTyping.typing_tUpA_relevant hf) hws hle hU) as hf2.
+  pose proof (typing_tUpA_cumulative hf) as cumulative.
+  pose proof (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ cumulative hg hT hc1 (PCUICTyping.typing_tUpA_relevant hf) hws hle hU) as hf2.
   pose proof (typing_unique wfΣ _ _ _ _ hf hf2) as ch. cbn [PCUICAst.arity_up] in ch.
   destruct (chain_product_collapse wfΣ hNorm hInj (type_Prod _ _ _ _ _ _ _ hj hB) ch)
     as [chA hcod].
@@ -1965,14 +1971,14 @@ Proof.
   pose proof (type_App _ _ _ _ _ _ _ _ _ hj' hB' hg ha') as happ.
   pose proof (PCUICTyping.typing_tUpA_relevant hf) as hrel. cbn [PCUICAst.arity_relevant] in hrel.
   move/andP: hrel=> [_ hrel].
-  pose proof (type_up_at happ hBa (subst_arity_concl [a] 0 B' s1 hc1)
+  pose proof (type_up_at cumulative happ hBa (subst_arity_concl [a] 0 B' s1 hc1)
     (subst_arity_relevant [a] 0 B' hrel) hws hle hUa) as hr.
   pose proof (hcod a ha) as chB.
   rw -(subst_arity_up [a] 0 B' s1 s' hc1) in hr.
   pose proof (type_chain_with_sortings (chain_sym chB) (chain_target_sortings_of wfΣ _) _ hr)
     as hr'.
   eapply conversion_retype; [exact wfΣ| |exact ht].
-  eapply conv_upA_beta; [exact hj|exact hB|exact ha|exact hc|exact hf|exact hr'].
+  eapply conv_upA_beta; [exact cumulative|exact hj|exact hB|exact ha|exact hc|exact hf|exact hr'].
 Qed.
 
 Lemma normal_derivation_elementary_reduction_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}

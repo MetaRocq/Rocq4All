@@ -3145,7 +3145,10 @@ Proof.
     match goal with h : lift_pair _ _ _ _ |- _ => depelim h end.
     pose proof (proj1 declared) as dg. pose proof d as dg0.
     unshelve eapply declared_inductive_to_gen in dg, dg0; tea.
-    destruct (declared_inductive_inj dg dg0) as [<- <-]. assumption.
+    destruct (declared_inductive_inj dg dg0) as [<- <-].
+    match goal with variance : ind_type_variance _ _ _ = Some _ |- _ =>
+      exact (ind_type_variance_some _ _ _ _ variance).2
+    end.
 Qed.
 
 Lemma constructor_parameter_only_spine {Γ ind ctor md id cd u args T} :

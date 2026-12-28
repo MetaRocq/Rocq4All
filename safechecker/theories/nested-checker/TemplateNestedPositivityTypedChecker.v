@@ -855,7 +855,8 @@ Local Open Scope type_scope.
 
 (** Keep the same abstract universe declaration and registered primitives as
     the certified source reader. *)
-Lemma nested_typed_container_reader_environment declarations (Σ : global_env) md
+Lemma nested_typed_container_reader_environment {cf : checker_flags}
+  declarations (Σ : global_env) md
   (translated : trans_global_decls Σ.(PCUICEnvironment.declarations) = Some declarations):
   nested_typed_container_reader declarations (template_positivity_environment_of Σ) md =
   nested_completed_reader declarations (template_universes (Σ, md.(Ast.Env.ind_universes))).

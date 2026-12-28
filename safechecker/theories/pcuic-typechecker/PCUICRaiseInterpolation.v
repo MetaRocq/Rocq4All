@@ -54,7 +54,7 @@ Lemma raise_antisym {Γ X P sX sP} :
   Raise Σ Γ X P -> Raise Σ Γ P X -> Chain Σ Γ X P.
 Proof.
   intros hX hP r. revert sX sP hX hP.
-  induction r as [Γ X A c|Γ X A a b c c' w l|Γ X A na sD sX D X' na' sD' sA D' A' c cd c' r IH];
+  induction r as [Γ X A c|Γ X A a b cumulative c c' w l|Γ X A na sD sX D X' na' sD' sA D' A' c cd c' r IH];
     intros sX0 sP hX hP back.
   - exact c.
   - pose proof (typing_wf_local hX) as wΓ.
@@ -86,15 +86,16 @@ Qed.
 
 (** A term whose type is a sort reaches every type raised from it by a lift. *)
 Lemma interpolate_sort {Γ t X x P} :
+  use_cumulativity = true ->
   Σ ⨾ Γ ⊢ t : X -> Chain Σ Γ X (tSort x) -> Raise Σ Γ X P ->
   ∑ c, Σ ⨾ Γ ⊢ tUp x c t : P.
 Proof.
-  intros ht cx r.
+  intros cumulative ht cx r.
   pose proof (chain_retype wfΣ cx ht) as htx.
   pose proof (typing_wf_sort wfΣ htx) as wx.
   destruct (raise_from_sort wfΣ hNorm hInj (typing_wf_local ht) wx
     (raise_chain_left Σ (chain_sym cx) r)) as [c [cc [wc l]]].
-  exists c. exact (chain_retype wfΣ cc (type_Up Σ Γ t x c htx wc l)).
+  exists c. exact (chain_retype wfΣ cc (type_Up Σ Γ t x c cumulative htx wc l)).
 Qed.
 
 (** A term reaches every type between its type and a chained one. *)
@@ -128,7 +129,7 @@ Lemma raise_interpolate {Γ Γ' Δ s B' B P sB' sB sP} :
 Proof.
   intros hs hB' hB hP r. remember (Γ ,,, Γ' ,,, Δ) as G eqn:eG.
   revert Δ eG sB' sB P sP hB' hB hP.
-  induction r as [G X A c|G X A a b c c' w l|G X A na sD sX D X' na' sD' sA D' A' c cd c' r IH];
+  induction r as [G X A c|G X A a b cumulative c c' w l|G X A na sD sX D X' na' sD' sA D' A' c cd c' r IH];
     intros Δ eG sB'0 sB0 P0 sP0 hB' hB hP r1 r2; subst G.
   - exists X, sB'0. split; [exact hB'|split; [exact (raise_chain _ _ _ _ (chain_nil _ _ _))|
       split; [exact (raise_chain _ _ _ _ c)|]]].
@@ -145,8 +146,8 @@ Proof.
     pose proof (chain_sorts wfΣ hNorm hInj wΓσ wp (chain_trans cp cq)) as e.
     exists (tSort p), (Sort.super p).
     split; [exact (type_Sort Σ _ p (typing_wf_local hB') wp)|split; [|split]].
-    + exact (raise_sort _ _ _ _ a p c (chain_nil _ _ _) wp lap).
-    + refine (raise_sort _ _ _ _ p b (chain_nil _ _ _) c' w _).
+    + exact (raise_sort _ _ _ _ a p cumulative c (chain_nil _ _ _) wp lap).
+    + refine (raise_sort _ _ _ _ p b cumulative (chain_nil _ _ _) c' w _).
       etransitivity; [|exact lqb]. now apply eq_leq_sort.
     + cbn. exact cp.
   - destruct (chain_target_sorted_any wfΣ c _ hB') as [s1 h1].

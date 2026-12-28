@@ -210,13 +210,13 @@ Lemma normal_ctx_bridge_chain_app {Γ Δ Θ X Z} :
 Proof.
   intros bridge ch.
   pose proof bridge as [Ξ [[_ [_ [wfΓ _]]] [data wfΞ]]].
-  induction ch as [X|X Y W [s step] ch IH|X s s' W h w l ch IH|X s s' W h w l ch IH].
+  induction ch as [X|X Y W [s step] ch IH|X s s' W cumulative h w l ch IH|X s s' W cumulative h w l ch IH].
   - apply chain_nil.
   - eapply chain_cons; [|exact IH].
     exists s. exact (normal_ctx_bridge_conv_app bridge step).
-  - eapply chain_raise; [|exact w|exact l|exact IH].
+  - eapply chain_raise; [exact cumulative| |exact w|exact l|exact IH].
     exact (normal_ctx_bridge_typing_app wfΣ bridge wfΓ (typing_wf_local h) h).
-  - eapply chain_lower; [|exact w|exact l|exact IH].
+  - eapply chain_lower; [exact cumulative| |exact w|exact l|exact IH].
     exact (normal_ctx_bridge_typing_app wfΣ bridge wfΓ (typing_wf_local h) h).
 Qed.
 
@@ -556,7 +556,7 @@ Proof.
   - exact (IHpath _ _ _ _ _ (comparison_spine_let_head typed) spine).
   - destruct (annotated_typing_boundary typed) as [sD sorted].
     destruct (inversion_tUp sorted) as (code & target & order).
-    exact (IHpath _ _ _ _ _ (type_Lower _ _ _ _ _ _ typed code target order) spine).
+    exact (IHpath _ _ _ _ _ (type_Lower _ _ _ _ _ _ (typing_tUp_cumulative sorted) typed code target order) spine).
 Qed.
 
 Definition spine_selected_normal_property (j : normalization_judgment) : Type :=
@@ -716,7 +716,7 @@ Proof.
   apply IHD.
   destruct (annotated_typing_boundary typed) as [sD sorted].
   destruct (inversion_tUp sorted) as (code & target & order).
-  exact (type_Lower _ _ _ _ _ _ typed code target order).
+  exact (type_Lower _ _ _ _ _ _ (typing_tUp_cumulative sorted) typed code target order).
 Qed.
 
 (** A certified application supplies typing for the recursive argument at
@@ -2012,7 +2012,7 @@ Proof.
       now apply normal_sort_eqb_spec. }
     exists A. split.
     + exact (comparison_neutral_whnf_positive_core shape relevant0 notUp cert2).
-    + exact (chain_lower (PCUICConversionBoundary.inversion_tUp t2).1 w l (chain_nil _ _ _)).
+    + exact (chain_lower (typing_tUp_cumulative t2) (PCUICConversionBoundary.inversion_tUp t2).1 w l (chain_nil _ _ _)).
   - exists A. split; [|apply chain_nil].
     exact (comparison_neutral_whnf_positive_core shape relevant lifted cert).
 Qed.
@@ -2583,7 +2583,7 @@ Proof.
         now apply normal_sort_eqb_spec. }
       exists A. split.
       * exact (nonrecord_constructor_whnf_positive_type_core declared nonrecord relevant0 notUp cert2).
-      * exact (chain_lower (PCUICConversionBoundary.inversion_tUp t2).1 w l (chain_nil _ _ _)).
+      * exact (chain_lower (typing_tUp_cumulative t2) (PCUICConversionBoundary.inversion_tUp t2).1 w l (chain_nil _ _ _)).
   - exists A. split; [|apply chain_nil].
     exact (nonrecord_constructor_whnf_positive_type_core declared nonrecord relevant lifted cert).
 Qed.

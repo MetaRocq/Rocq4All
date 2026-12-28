@@ -23,7 +23,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification 
   PCUICAnnotatedTypingBoundary PCUICAnnotatedCumulTyping PCUICWfUniverses.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity PCUICNormalComparisonInduction.
-From MetaRocq.SafeChecker Require PCUICRaiseLift.
+From MetaRocq.SafeChecker Require PCUICRaiseLift PCUICRaiseInterpolation.
 From MetaRocq.Utils Require Import MRSquash MRProd.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate TemplateNatLiteralInference.
 From MetaRocq.TemplatePCUIC Require TemplateSyntaxEquality.
@@ -3692,14 +3692,15 @@ Proof.
   - destruct (PCUICConversionBoundary.inversion_tUp typed) as [inner [valid le]].
     destruct (IHX _ inner) as [score [core chain]].
     exists score. split; [exact core|].
-    exact (chain_trans (chain_sym (chain_raise inner valid le (chain_nil _ _ _))) chain).
+    exact (chain_trans (chain_sym (chain_raise (typing_tUp_cumulative typed) inner valid le (chain_nil _ _ _))) chain).
   - exfalso. exact (TemplateConversionSimulations.TemplateConversionReduction.arity_lift_not_sorted wfΣ hInj hNorm typed).
 Qed.
 
 Local Lemma infer_sort_accepts_from_raise Γ inferred kind r s :
   typing Σ Γ kind (tSort r) -> wf_sort Σ s -> Raise Σ Γ kind (tSort s) ->
   inferred ↦ Some (quote Γ kind) ->
-  exists actual, leq_sort (global_ext_constraints Σ) actual s /\
+  exists actual, (leq_sort (global_ext_constraints Σ) actual s /\
+    (use_cumulativity = false -> eq_sort Σ actual s)) /\
     relevance_of_sort actual = relevance_of_sort s /\
     wf_sort Σ actual /\
     infer_sort declarations universes transparent (locals Γ) inferred ↦ Some actual.
@@ -3721,7 +3722,11 @@ Proof.
     exists u.
     assert (le : leq_sort (global_ext_constraints Σ) u a) by now apply eq_leq_sort.
     assert (lower : leq_sort (global_ext_constraints Σ) u s) by (etransitivity; eassumption).
-    split; [exact lower|]. split; [exact (leq_relevance_eq lower)|].
+    split.
+    { split; [exact lower|]. intro disabled.
+      exact (PCUICRaiseLift.raise_noncumulative_sort wfΣ hNorm hInj hComparison
+        disabled sorted valid chain raised). }
+    split; [exact (leq_relevance_eq lower)|].
     split; [exact (typing_sort_wf wfΣ core)|].
     unfold infer_sort. eapply bind_some_accepts; [exact observed|].
     unfold expose_sort. rewrite shape.
@@ -3736,7 +3741,8 @@ Proof.
   pose proof (chain := chain_trans (chain_sym (lift_core_chain typed))
     (chain_trans (chain_sym (chain_cons (r; reduced) (chain_nil _ _ _))) source)).
   pose proof (shape := chain_to_sort_head wfΣ hNorm hInj core stopped flat chain).
-  remember (lift_core result) as reduct eqn:reduct_shape in core, chain, shape.
+  pose proof (kind_core := chain_trans (chain_cons (r; reduced) (chain_nil _ _ _)) (lift_core_chain typed)).
+  remember (lift_core result) as reduct eqn:reduct_shape in core, chain, shape, kind_core.
   destruct reduct; try discriminate shape.
   match type of core with typing _ _ (tSort ?actual) _ =>
     exists actual;
@@ -3744,7 +3750,11 @@ Proof.
   end.
   assert (le : leq_sort (global_ext_constraints Σ) u a) by now apply eq_leq_sort.
   assert (lower : leq_sort (global_ext_constraints Σ) u s) by (etransitivity; eassumption).
-  split; [exact lower|]. split; [exact (leq_relevance_eq lower)|].
+  split.
+  { split; [exact lower|]. intro disabled.
+    exact (PCUICRaiseLift.raise_noncumulative_sort wfΣ hNorm hInj hComparison
+      disabled sorted valid kind_core raised). }
+  split; [exact (leq_relevance_eq lower)|].
   split; [exact (typing_sort_wf wfΣ core)|].
   rewrite <- (UntypedCompletenessSteps.trans_lift_core result), <- reduct_shape in head.
     rewrite <- !trans_local_length in head.
@@ -3770,7 +3780,7 @@ Proof.
     apply (TemplateLNNatShortcut.TemplateLNNatShortcut.run_short_sorted_cumul_of_cached
       leaf_guard wfΣ hInj hHeads hNorm hComparison translated _ valid_sort valid_instance
       valid_sort_spec valid_instance_spec head_progress leaf_guard_valid).
-    rewrite trans_local_length. exact (C.run_cached_sorted_cumul_complete_from_ln_certificates wfΣ hInj hNorm
+    rewrite trans_local_length. exact (C.run_cached_sorted_cumul_complete_from_ln_certificates wfΣ hInj hNorm hComparison
       certificates Γ actual expected s r sorted_actual sorted_expected raised).
   - apply hasdef_ret.
 Qed.
@@ -4635,9 +4645,9 @@ Lemma infer_casted_product_accepts_from_subterms valid_sort valid_instance guard
 Proof.
   intros wfA wfB relevant erased sortedA raisedA sortedB raisedB ranA ranB.
   destruct (infer_sort_accepts_from_raise Γ _ kindA rA sA sortedA wfA raisedA ranA)
-    as [a [lowerA [relA [wfActualA exposedA]]]].
+    as [a [[lowerA _] [relA [wfActualA exposedA]]]].
   destruct (infer_sort_accepts_from_raise (Γ ,, vass name sA A) _ kindB rB sB
-    sortedB wfB raisedB ranB) as [b [lowerB [_ [wfActualB exposedB]]]].
+    sortedB wfB raisedB ranB) as [b [[lowerB _] [_ [wfActualB exposedB]]]].
   exists (Sort.sort_of_product a b). split; [now apply leq_sort_product_mon|].
   cbn [infer_casts]. unfold infer_product.
   eapply bind_some_accepts; [exact exposedA|].
@@ -4658,17 +4668,20 @@ Lemma infer_at_product_accepts_from_subterms valid_sort valid_instance guard
   infer_read valid_sort valid_instance guard (Γ ,, vass name sA A) size (S depth) (trans B)
     ↦ Some (quote (Γ ,, vass name sA A) kindB) ->
   exists actual,
-    leq_sort (global_ext_constraints Σ) actual (Sort.sort_of_product sA sB) /\
+    (leq_sort (global_ext_constraints Σ) actual (Sort.sort_of_product sA sB) /\
+      (use_cumulativity = false -> eq_sort Σ actual (Sort.sort_of_product sA sB))) /\
     wf_sort Σ actual /\
     infer_read valid_sort valid_instance guard Γ size depth (Ast.tProd name (trans A) (trans B))
       ↦ Some (quote Γ (tSort actual)).
 Proof.
   intros lengths wfA wfB relevant sortedA raisedA sortedB raisedB ranA ranB.
   destruct (infer_sort_accepts_from_raise Γ _ kindA rA sA sortedA wfA raisedA ranA)
-    as [a [lowerA [relA [wfActualA exposedA]]]].
+    as [a [[lowerA strictA] [relA [wfActualA exposedA]]]].
   destruct (infer_sort_accepts_from_raise (Γ ,, vass name sA A) _ kindB rB sB
-    sortedB wfB raisedB ranB) as [b [lowerB [_ [wfActualB exposedB]]]].
-  exists (Sort.sort_of_product a b). split; [now apply leq_sort_product_mon|].
+    sortedB wfB raisedB ranB) as [b [[lowerB strictB] [_ [wfActualB exposedB]]]].
+  exists (Sort.sort_of_product a b). split.
+  { split; [now apply leq_sort_product_mon|]. intro disabled.
+    exact (PCUICUniverseComparison.eq_sort_product Σ _ _ _ _ (strictA disabled) (strictB disabled)). }
   split; [now apply wf_sort_product|].
   change (infer_product declarations universes transparent (locals Γ) name
     (infer_read valid_sort valid_instance guard Γ size depth (trans A))
@@ -4863,13 +4876,14 @@ Qed.
 Local Lemma direct_projection_no_variance p md id cd pd md' id'
     (declared : declared_projection Σ p md id cd pd)
     (family : declared_inductive Σ p.(proj_ind) md' id') :
-  ind_var p.(proj_ind) md' id' = None.
+  PCUICNormalSyntax.ind_type_variance p.(proj_ind) md' id' = None.
 Proof.
   destruct declared as [[original _] [at_projection _]].
   destruct (declared_inductive_inj
     (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) original)
     (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) family)) as [same_md same_id].
   subst md' id'.
+  unfold PCUICNormalSyntax.ind_type_variance. destruct use_cumulativity; [|reflexivity].
   destruct (ind_var p.(proj_ind) md id) as [v|] eqn:variance; [|reflexivity].
   rewrite (PCUICCumulativitySpec.ind_movable_no_projs _ _ _
     (PCUICChainCollapse.ind_var_movable _ _ _ _ variance).1) in at_projection.
@@ -5324,7 +5338,7 @@ Proof.
     rewrite (template_predicate_context_source wfΣ declared side block body).
     cbn [option_map]. rewrite encoded_extension.
     destruct (infer_sort_accepts_from_raise _ _ _ _ _ sorted_motive (typing_wf_sort wfΣ returns)
-      raised_motive motive_ready) as [s [le [_ [_ exposed]]]].
+      raised_motive motive_ready) as [s [[le _] [_ [_ exposed]]]].
     eapply bind_some_accepts; [exact exposed|].
     assert (shape : direct_case_shape ci rawmd rawid
       (Ast.map_predicate_k Datatypes.id (K.map_free (K.name_index (length (trans_local Γ)))) 0
@@ -5740,13 +5754,16 @@ Proof.
       as [kindB [rB [[[sortedB raiseB]] runB]]].
     pose proof (wfA := typing_wf_sort wfΣ hA).
     pose proof (wfB := typing_wf_sort wfΣ hB).
-    destruct (infer_at_product_accepts_from_subterms wellformed injectivity normalization certificates resources.(inference_guard)
+    destruct (infer_at_product_accepts_from_subterms wellformed injectivity normalization comparison certificates resources.(inference_guard)
       _ _ _ Γ size depth na A B sa sb kindA rA kindB rB
       lengths wfA wfB rel sortedA raiseA' sortedB raiseB runA runB)
-      as [actual [lower [valid observed]]].
+      as [actual [[lower strict] [valid observed]]].
     exists (tSort actual), (Sort.super actual). split; [|exact observed].
     constructor. split; [now apply type_Sort|].
-    eapply raise_sort; [apply chain_nil|apply chain_nil|now apply wf_sort_product|exact lower].
+    pose proof (target_wf := wf_sort_product wfA wfB).
+    destruct use_cumulativity eqn:mode.
+    + eapply raise_sort; [exact mode|apply chain_nil|apply chain_nil|exact target_wf|exact lower].
+    + apply raise_chain. exact (PCUICRaiseInterpolation.chain_sort_eq hw valid target_wf (strict eq_refl)).
   - intros Σ wfΣ Γ hw na A b B sa sb ready hdecl [[u [hu domain]] unused] hB codomain hb bodies
       resources size depth lengths.
     pose proof (declaration := hdecl).
@@ -5759,7 +5776,7 @@ Proof.
     exists (tProd na sa sT A T), (Sort.sort_of_product sa sT). split.
     + constructor. split; [now apply type_Prod|].
       eapply raise_prod; try apply chain_nil. exact raisedT.
-    + eapply (infer_at_lambda_accepts_from_subterms wellformed injectivity normalization certificates); try eassumption.
+    + eapply (infer_at_lambda_accepts_from_subterms wellformed injectivity normalization comparison certificates); try eassumption.
       exact (typing_wf_sort wfΣ hA).
   - intros Σ wfΣ Γ hw na v A t B sa sb ready hdecl [[u [hu domain]] values] hB codomain hb bodies
       resources size depth lengths.
@@ -5913,27 +5930,27 @@ Proof.
   - intros Σ wfΣ Γ hw t A B s ready ht accepted hB types conv resources size depth lengths.
     apply (inference_ready_chain resources Γ t A B size depth (chain_cons (s; conv) (chain_nil _ _ _))).
     exact (accepted resources size depth lengths).
-  - intros Σ wfΣ Γ hw A s s' ready hA accepted ws' l resources size depth lengths.
+  - intros Σ wfΣ Γ hw A s s' cumulative ready hA accepted ws' l resources size depth lengths.
     inference_facts resources.
     destruct (accepted resources size depth lengths) as [T [r [[[sorted raised]] observed]]].
     exists T, r. split; [|exact observed].
     constructor. split; [exact sorted|].
     exact (PCUICArityRaise.raise_up wellformed normalization injectivity hw
-      (typing_wf_sort wfΣ hA) ws' l (chain_nil _ _ _) raised).
-  - intros Σ wfΣ Γ hw t A s s' ready ht accepted hA readyA ws' l resources size depth lengths.
+      (typing_wf_sort wfΣ hA) ws' cumulative l (chain_nil _ _ _) raised).
+  - intros Σ wfΣ Γ hw t A s s' cumulative ready ht accepted hA readyA ws' l resources size depth lengths.
     exact (inference_ready_chain resources Γ t A (tUp s s' A) size depth
-      (chain_raise hA ws' l (chain_nil _ _ _)) (accepted resources size depth lengths)).
-  - intros Σ wfΣ Γ hw t A s s' ready ht accepted hA readyA ws' l resources size depth lengths.
+      (chain_raise cumulative hA ws' l (chain_nil _ _ _)) (accepted resources size depth lengths)).
+  - intros Σ wfΣ Γ hw t A s s' cumulative ready ht accepted hA readyA ws' l resources size depth lengths.
     exact (inference_ready_chain resources Γ t (tUp s s' A) A size depth
-      (chain_lower hA ws' l (chain_nil _ _ _)) (accepted resources size depth lengths)).
-  - intros Σ wfΣ Γ hw na sA sB A B s s' sT sU f ready hf readyf hT readyT concl hrel ws' l hU readyU
+      (chain_lower cumulative hA ws' l (chain_nil _ _ _)) (accepted resources size depth lengths)).
+  - intros Σ wfΣ Γ hw na sA sB A B s s' sT sU f cumulative ready hf readyf hT readyT concl hrel ws' l hU readyU
       resources size depth lengths.
     inference_facts resources.
     destruct (readyf resources size depth lengths) as [T [r [[[sorted raised]] observed]]].
     exists T, r. split; [|exact observed].
     constructor. split; [exact sorted|].
     exact (PCUICRaiseLift.raise_arity_up wellformed normalization injectivity (tProd na sA sB A B)
-      Γ T s s' r sT sorted hT concl ws' l raised).
+      Γ T s s' r sT sorted hT concl ws' cumulative l raised).
   - intros Σ wfΣ Γ hw key value md view globals ready found resources size depth lengths.
     pose proof (typedN := type_Nat Σ Γ key value md view hw found).
     apply (inference_ready_exact resources _ _ _ _ _ typedN).
@@ -5942,7 +5959,7 @@ Proof.
     inference_facts resources.
     eapply inference_ready_exact; [eapply type_Str; eassumption|].
     eapply infer_at_string_accepts;
-      [exact wellformed|exact injectivity|exact normalization|
+      [exact wellformed|exact injectivity|exact normalization|exact comparison|
         exact translated|exact certificates|exact (inference_instances _ resources)|
         exact lengths|exact typed|exact registered|exact shape|].
     intros s sorted.

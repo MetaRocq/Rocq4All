@@ -903,9 +903,10 @@ Theorem cumulative_complete Γ X Y s r :
   cumulative declarations universes valid_sort valid_instance (reference_leaves guard) (locals Γ) (quote Γ X) (quote Γ Y) ↦ Some true.
 Proof.
   intros tX tY raised. rewrite <- (trans_local_length Γ).
-  eapply (C.run_cumul_with_complete wfΣ hInj hNorm (head declarations universes (reference_leaves guard))
+  refine (C.run_cumul_with_complete wfΣ hInj hNorm (head declarations universes (reference_leaves guard))
     (sorted_shortcut declarations universes valid_sort valid_instance guard
-      (arithmetic_leaf declarations universes valid_sort valid_instance guard))); [exact sorted_head| |exact tX|exact tY|exact raised].
+      (arithmetic_leaf declarations universes valid_sort valid_instance guard))
+    sorted_head _ hComparison Γ X Y s r tX tY raised).
   intros Δ P Q u v tP tQ related. rewrite trans_local_length.
   exact (proj2 (sorted_shortcut_acceptance Δ P Q u v tP tQ) (sq related)).
 Qed.

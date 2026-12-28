@@ -76,19 +76,21 @@ Lemma mvp_lsc_le_p Σ cv : mvp_lsc_le Σ (mvp_lsc_p cv Σ).
 Proof. intros Γ T s e. exact (mvp_lsc_p_of cv Σ Γ T s e). Qed.
 
 Lemma mvp_lic_sound_p {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
-  {gcc : GuardCheckerCorrect} (Σ0 : global_env) {hup : mvp_up_sound (global_constraints Σ0)} (wfΣ0 : wf Σ0)
+  {gcc : GuardCheckerCorrect} (Σ0 : global_env) {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true} (wfΣ0 : wf Σ0)
   (cv : context -> Sort.t -> term -> term -> bool) (hcv : mvp_cvx_sound Σ0 cv) :
   mvp_lic_sound Σ0 (mvp_lic_p cv Σ0.(declarations)).
 Proof.
   intros φ Γ ts Δ h hw hu hΔ. rw /mvp_lic_p in h.
   destruct (mvp_lead_cvic cv Σ0.(declarations) Γ ts Δ) eqn:e.
-  - exact (mvp_lic_sound_cvic Σ0 wfΣ0 cv hcv φ Γ ts Δ e hw hu hΔ).
-  - exact (mvp_inst_check_cvpi_sound (lookup_global Σ0.(declarations)) mvp_poly_inst (Σ0, φ) wfΣ0 (fun _ => eq_refl)
+  - exact (mvp_lic_sound_cvic (cumulative := cumulative) Σ0 wfΣ0 cv hcv φ Γ ts Δ e hw hu hΔ).
+  - exact (mvp_inst_check_cvpi_sound (cumulative := cumulative) (lookup_global Σ0.(declarations)) mvp_poly_inst (Σ0, φ) wfΣ0 (fun _ => eq_refl)
       (mvp_poly_inst_sound (Σ0, φ)) cv (hcv φ) Γ ts Δ h hw hu hΔ).
 Qed.
 
 Lemma mvp_lsc_sound_p {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
-  {gcc : GuardCheckerCorrect} (Σ0 : global_env) {hup : mvp_up_sound (global_constraints Σ0)} (wfΣ0 : wf Σ0)
+  {gcc : GuardCheckerCorrect} (Σ0 : global_env) {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true} (wfΣ0 : wf Σ0)
   (cv : context -> Sort.t -> term -> term -> bool) (hcv : mvp_cvx_sound Σ0 cv) :
   mvp_lsc_sound Σ0 (mvp_lsc_p cv Σ0.(declarations)).
 Proof.
@@ -97,7 +99,7 @@ Proof.
   - exact (mvp_lsc_sound_lsc0 Σ0 φ Γ T s e hw hu).
   - destruct (mvp_infer_cvp (lookup_global Σ0.(declarations)) mvp_poly_inst cv Γ T) as [T0|] eqn:ei; [|discriminate].
     apply eqb_eq in h. subst T0.
-    exact (mvp_infer_cvp_sound (lookup_global Σ0.(declarations)) mvp_poly_inst (Σ0, φ) wfΣ0 (fun _ => eq_refl)
+    exact (mvp_infer_cvp_sound (cumulative := cumulative) (lookup_global Σ0.(declarations)) mvp_poly_inst (Σ0, φ) wfΣ0 (fun _ => eq_refl)
       (mvp_poly_inst_sound (Σ0, φ)) cv (hcv φ) T Γ _ ei hw hu).
 Qed.
 End Checks.
@@ -283,33 +285,34 @@ Context {guard_transport_all : forall F source target,
   PCUICInductiveRenaming.rename_inductives_agree F source target ->
   NestedInductiveRenamingTyping.guard_rename_stable F source target}.
 
-Context (Σ0 : global_env) {hup : mvp_up_sound (global_constraints Σ0)} {hpxs : mvp_px_sound hxf} (wfΣ0 : wf Σ0).
+Context (Σ0 : global_env) {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true} {hpxs : mvp_px_sound hxf} (wfΣ0 : wf Σ0).
 
 Definition born_ctor_idx_any_lv9 kn target md ik keys T :=
-  born_ctor_idx_any (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
-    (cvx := mvp_copy_cv8 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv8 Σ0 wfΣ0)
+  born_ctor_idx_any (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (cumulative := cumulative) (hpxs := hpxs)
+    (cvx := mvp_copy_cv8 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv8 (cumulative := cumulative) Σ0 wfΣ0)
     (lic := mvp_lic_p (mvp_copy_cvy8 Σ0.(declarations)) Σ0.(declarations))
-    (hlic := mvp_lic_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy8 Σ0 wfΣ0))
+    (hlic := mvp_lic_sound_p (cumulative := cumulative) Σ0 wfΣ0 _ (mvp_cvx_sound_cvy8 (cumulative := cumulative) Σ0 wfΣ0))
     (hlic_of := mvp_lic_le_p _ _ (mvp_cvy_le_cvy8 Σ0.(declarations)))
     (lsc := mvp_lsc_p (mvp_copy_cvy8 Σ0.(declarations)) Σ0.(declarations))
-    (hlsc := mvp_lsc_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy8 Σ0 wfΣ0))
+    (hlsc := mvp_lsc_sound_p (cumulative := cumulative) Σ0 wfΣ0 _ (mvp_cvx_sound_cvy8 (cumulative := cumulative) Σ0 wfΣ0))
     (hlsc_of := mvp_lsc_le_p _ _) Σ0 kn target md ik keys T wfΣ0.
 Definition born_ctor_typed_lv9 kn target md ik keys T :=
-  born_ctor_typed (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
-    (cvx := mvp_copy_cv8 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv8 Σ0 wfΣ0)
+  born_ctor_typed (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (cumulative := cumulative) (hpxs := hpxs)
+    (cvx := mvp_copy_cv8 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv8 (cumulative := cumulative) Σ0 wfΣ0)
     (lic := mvp_lic_p (mvp_copy_cvy8 Σ0.(declarations)) Σ0.(declarations))
-    (hlic := mvp_lic_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy8 Σ0 wfΣ0))
+    (hlic := mvp_lic_sound_p (cumulative := cumulative) Σ0 wfΣ0 _ (mvp_cvx_sound_cvy8 (cumulative := cumulative) Σ0 wfΣ0))
     (hlic_of := mvp_lic_le_p _ _ (mvp_cvy_le_cvy8 Σ0.(declarations)))
     (lsc := mvp_lsc_p (mvp_copy_cvy8 Σ0.(declarations)) Σ0.(declarations))
-    (hlsc := mvp_lsc_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy8 Σ0 wfΣ0))
+    (hlsc := mvp_lsc_sound_p (cumulative := cumulative) Σ0 wfΣ0 _ (mvp_cvx_sound_cvy8 (cumulative := cumulative) Σ0 wfΣ0))
     (hlsc_of := mvp_lsc_le_p _ _) Σ0 kn target md ik keys T wfΣ0.
 Definition born_ctor_any_typed_lv9 kn target md ik keys T :=
-  born_ctor_any_typed (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
-    (cvx := mvp_copy_cv8 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv8 Σ0 wfΣ0)
+  born_ctor_any_typed (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (cumulative := cumulative) (hpxs := hpxs)
+    (cvx := mvp_copy_cv8 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv8 (cumulative := cumulative) Σ0 wfΣ0)
     (lic := mvp_lic_p (mvp_copy_cvy8 Σ0.(declarations)) Σ0.(declarations))
-    (hlic := mvp_lic_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy8 Σ0 wfΣ0))
+    (hlic := mvp_lic_sound_p (cumulative := cumulative) Σ0 wfΣ0 _ (mvp_cvx_sound_cvy8 (cumulative := cumulative) Σ0 wfΣ0))
     (hlic_of := mvp_lic_le_p _ _ (mvp_cvy_le_cvy8 Σ0.(declarations)))
     (lsc := mvp_lsc_p (mvp_copy_cvy8 Σ0.(declarations)) Σ0.(declarations))
-    (hlsc := mvp_lsc_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy8 Σ0 wfΣ0))
+    (hlsc := mvp_lsc_sound_p (cumulative := cumulative) Σ0 wfΣ0 _ (mvp_cvx_sound_cvy8 (cumulative := cumulative) Σ0 wfΣ0))
     (hlsc_of := mvp_lsc_le_p _ _) Σ0 kn target md ik keys T wfΣ0.
 End Consumers9.

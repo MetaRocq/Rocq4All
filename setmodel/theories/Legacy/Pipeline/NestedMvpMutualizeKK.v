@@ -251,7 +251,8 @@ Qed.
 (** A replaced block fixed by the aliases: the target [tg] is added by the
     compile step (its [on_inductive] premise over Σ′rest is the source one,
     weakened), then the source block on top of it by weakening. *)
-Theorem mvp_kk_wf_repl univs retro rest kn md {hup : mvp_up_sound univs.2} {hpxs : mvp_px_sound hxf} :
+Theorem mvp_kk_wf_repl univs retro rest kn md {hup : mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true} {hpxs : mvp_px_sound hxf} :
   let d' := (mk rest).1 in
   let tg := mvp_target_name d' kn in
   let Σ0 := mk_global_env univs d' retro in
@@ -285,7 +286,7 @@ Proof.
       (PCUICWeakeningEnvTyp.weaken_env_prop_typing (gcc := structural_guard_checker_correct))
       (PCUICWeakeningEnvTyp.weaken_arities_prop_typing (gcc := structural_guard_checker_correct))
       ((hu, hd) : wf (positivity_criterion := pcuic_positivity_criterion) (mk_global_env univs rest retro)) wf0 ext on). }
-  have [wtg [onT shp]] := mvp_compiled_target_environment_gen (guard_transport_all := NestedInductiveRenamingTyping.structural_guard_rename_stable) (gcc := structural_guard_checker_correct)
+  have [wtg [onT shp]] := mvp_compiled_target_environment_gen (cumulative := cumulative) (guard_transport_all := NestedInductiveRenamingTyping.structural_guard_rename_stable) (gcc := structural_guard_checker_correct)
     (pst := mvp_kk_pst) (wd := true)
     univs retro d' kn tg md wf0 (fun _ _ _ h => h) hud fkn ftg ne onI hsrc hblk hpa hidx hfo hcv hord hsorts hcopy hdeps hs2.
   have ext' : extends (mk_global_env univs rest retro)
@@ -300,7 +301,8 @@ Qed.
 
 (** The newest block, renamed by the aliases: re-checked over Σ′rest by the
     extended checker ([mvp_k_keptb_stdp]); the result at [mvp_true_pc]. *)
-Theorem mvp_kk_wf_kept_chk univs retro rest kn md {hup : mvp_up_sound univs.2} :
+Theorem mvp_kk_wf_kept_chk univs retro rest kn md {hup : mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true} :
   let d' := (mk rest).1 in
   let md' := mvp_kk_ren (mk rest).2 kn md in
   let Σ0 := mk_global_env univs d' retro in
@@ -320,15 +322,15 @@ Proof.
   clearbody md'. subst md'.
   have hupΣ : mvp_up_sound (global_constraints Σ0) := hup.
   have hlka := mvp_ext_lookup_spec (Σ0, (mvp_rename_mib (mvp_rho ρ') md).(ind_universes)) kn (mvp_rename_mib (mvp_rho ρ') md).
-  have wfa := @mvp_k_wfa _ _ structural_guard_checker_correct _ Σ0 kn (mvp_rename_mib (mvp_rho ρ') md) wfr _ _ (fun _ => eq_refl) hupΣ _ _
-    (mvp_k_cvp_sound (pst := mvp_kk_pst) (gcc := structural_guard_checker_correct) (Σ0, (mvp_rename_mib (mvp_rho ρ') md).(ind_universes)) wfr _ (fun _ => eq_refl) (hup := hupΣ) _) _ (fun _ h => h) hk f hud
+  have wfa := @mvp_k_wfa _ _ structural_guard_checker_correct _ Σ0 kn (mvp_rename_mib (mvp_rho ρ') md) wfr _ _ (fun _ => eq_refl) hupΣ cumulative _ _
+    (mvp_k_cvp_sound (cumulative := cumulative) (pst := mvp_kk_pst) (gcc := structural_guard_checker_correct) (Σ0, (mvp_rename_mib (mvp_rho ρ') md).(ind_universes)) wfr _ (fun _ => eq_refl) (hup := hupΣ) _) _ (fun _ h => h) hk f hud
     (eq_trans (mvp_rename_mib_sorts_uniform _ _) (onSortsUniform onS)).
   have hs : forall i b, nth_error (mvp_rename_mib (mvp_rho ρ') md).(ind_bodies) i = Some b -> mvp_k_sorts_ok Σ0 (mvp_rename_mib (mvp_rho ρ') md) b
     := fun i b hi => mvp_k_sorts_ok_of_source (mk_global_env univs rest retro, md.(ind_universes)) (Σ0, (mvp_rename_mib (mvp_rho ρ') md).(ind_universes)) kn md _ eq_refl onS i b hi
          (mvp_k_keptb_nsp (cf := cf) _ _ _ _ _ _ _ _ _ hk hi).
-  have onI := @mvp_k_on_inductive _ _ structural_guard_checker_correct _ Σ0 kn (mvp_rename_mib (mvp_rho ρ') md) wfr _ _ (fun _ => eq_refl) hlka hupΣ _ _
-    (mvp_k_cvp_sound (pst := mvp_kk_pst) (gcc := structural_guard_checker_correct) (Σ0, (mvp_rename_mib (mvp_rho ρ') md).(ind_universes)) wfr _ (fun _ => eq_refl) (hup := hupΣ) _) _ (fun _ h => h) (fun _ h => h) wfa
-    (mvp_k_cvp_sound (pst := mvp_kk_pst) (gcc := structural_guard_checker_correct) (arities_env (Σ0, (mvp_rename_mib (mvp_rho ρ') md).(ind_universes)) kn (mvp_rename_mib (mvp_rho ρ') md)) wfa _ hlka (hup := hupΣ) _) hk hs
+  have onI := @mvp_k_on_inductive _ _ structural_guard_checker_correct _ Σ0 kn (mvp_rename_mib (mvp_rho ρ') md) wfr _ _ (fun _ => eq_refl) hlka hupΣ cumulative _ _
+    (mvp_k_cvp_sound (cumulative := cumulative) (pst := mvp_kk_pst) (gcc := structural_guard_checker_correct) (Σ0, (mvp_rename_mib (mvp_rho ρ') md).(ind_universes)) wfr _ (fun _ => eq_refl) (hup := hupΣ) _) _ (fun _ h => h) (fun _ h => h) wfa
+    (mvp_k_cvp_sound (cumulative := cumulative) (pst := mvp_kk_pst) (gcc := structural_guard_checker_correct) (arities_env (Σ0, (mvp_rename_mib (mvp_rho ρ') md).(ind_universes)) kn (mvp_rename_mib (mvp_rho ρ') md)) wfa _ hlka (hup := hupΣ) _) hk hs
     (eq_trans (mvp_rename_mib_sorts_uniform _ _) (onSortsUniform onS)).
   have [hu hd] : wf (positivity_criterion := mvp_true_pc) Σ0
     := wf_production_transfer mvp_true_pc_accepts _ wfr.

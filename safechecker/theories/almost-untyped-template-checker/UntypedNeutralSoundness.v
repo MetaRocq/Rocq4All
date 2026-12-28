@@ -207,7 +207,7 @@ Lemma up_not_ind {Γ s s' X i u l} :
  Σ ⨾ Γ ⊢ tUp s s' X : tInd i u l -> False.
 Proof.
  intro h. destruct (inversion_tUp h) as [hX [w l']].
- pose proof (ch := PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _ h (type_Up _ _ _ _ _ hX w l')).
+ pose proof (ch := PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _ h (type_Up _ _ _ _ _ (typing_tUp_cumulative h) hX w l')).
  destruct (annotated_typing_boundary (wfΣ := wfΣ) h) as [r hr].
  pose proof (la := PCUICChainCollapse.chain_lagree wfΣ hNorm hInj hr
    ltac:(apply TypingCertificates.dn_whnf_ind) ltac:(apply TypingCertificates.dn_whnf_sort) ch).
@@ -569,7 +569,7 @@ Qed.
 (** Two inductive nodes accepted by the masked comparison, with
     [untyped_convertible] arguments, are [untyped_convertible]. *)
 Lemma inductive_nodes_convertible Γ i v v' args args'
- (masked : template_masked_compare universes i v v' = Some true)
+ (masked : template_inductive_compare universes i v v' = Some true)
  (pairs : All2 (untyped_convertible (Σ := Σ) Γ) args args') :
  untyped_convertible (Σ := Σ) Γ (tInd i v args) (tInd i v' args').
 Proof.
@@ -578,10 +578,10 @@ Proof.
  destruct (inversion_tInd right) as (md' & id' & _ & declared' & consistent' & walkR).
  destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) declared')
    (declared_inductive_to_gen (wfΣ := wfΣ) declared)) as [<- <-].
- destruct (ind_var i md id) as [w|] eqn:hv.
- - apply (TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.template_masked_some wfΣ i md id w v v' declared hv) in masked.
+ destruct (PCUICNormalSyntax.ind_type_variance i md id) as [w|] eqn:hv.
+ - apply (TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.template_inductive_some wfΣ i md id w v v' declared hv) in masked.
    pose proof (lenw := PCUICIndMovable.declared_variance_length (wfΣ := wfΣ) _ _ _ _ _ declared
-     (PCUICChainCollapse.ind_var_movable _ _ _ _ hv).2 consistent).
+     (PCUICChainCollapse.ind_type_variance_movable _ _ _ _ hv).2 consistent).
    pose proof (cmp := PCUICNormalSound.masked_instance_eqb_cmp w v v' lenw masked).
    pose proof (sL := type_Ind Σ Γ i v args md id wfl declared consistent walkL).
    pose proof (sR := type_Ind Σ Γ i v' args' md id wfl declared consistent' walkR).
@@ -590,14 +590,14 @@ Proof.
    { intro u0. rewrite PCUICCtxInst.subst_telescope_empty. unfold ind_telescope, ind_declared_telescope.
      apply PCUICUnivSubst.rev_subst_instance. }
    assert (mov : movable_tel [] (ind_declared_telescope md id) = true).
-   { apply (ind_movable_tel i). exact (PCUICChainCollapse.ind_var_movable _ _ _ _ hv).1. }
+   { apply (ind_movable_tel i). exact (PCUICChainCollapse.ind_type_variance_movable _ _ _ _ hv).1. }
    assert (inv : PCUICSafeConversionNodeWalk.walk_inv (Σ := Σ) Γ [] [] []).
    { intros j l e. destruct j; discriminate e. }
    rewrite tel in walkL, walkR.
    destruct (untyped_movable_walk Γ v v' wfl _ [] [] [] args args' mov inv walkL walkR pairs) as [goal].
    pose proof (chn := PCUICSafeConversionElChains.ind_nodes_goal_chain wfΣ hNorm hInj hComparison declared hv sL sR cmp goal).
    exact (type_chain_convertible wfΣ hInj hNorm hComparison chn sL sR A B left right c).
- - apply (TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.template_masked_none wfΣ i md id v v' declared hv) in masked.
+ - apply (TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.template_inductive_none wfΣ i md id v v' declared hv) in masked.
    refine (convertible_of_joins wfΣ hInj hHeads hNorm hComparison _ A B left right c).
    intros A0 B0 l r. destruct (inductive_nodes_conversion Γ _ _ _ _ _ A0 B0 masked pairs l r) as [cv].
    exact (conversion_join wfΣ cv A0 B0 l r).
@@ -648,8 +648,8 @@ Proof.
      match type of execution with context [eqb ?a ?b] => destruct (eqb a b) eqn:names end;
        [|apply under_ret_inv in execution; discriminate execution].
      apply ReflectEq.eqb_eq in names. subst.
-     match type of execution with context [template_masked_compare _ ?i ?a ?b] =>
-       destruct (template_masked_compare universes i a b) as [[|]|] eqn:instances end;
+     match type of execution with context [template_inductive_compare _ ?i ?a ?b] =>
+       destruct (template_inductive_compare universes i a b) as [[|]|] eqn:instances end;
        try (apply under_ret_inv in execution; discriminate execution).
      apply under_all_conv_true in execution.
      destruct (template_trans_inductive_inv wfΣ hInj hNorm left ltac:(rewrite trans_strip_up_eq, et; reflexivity)) as [pargs [eleft eargs]].
@@ -734,9 +734,18 @@ Proof.
    destruct (ind_var ind md0 id0) as [w|] eqn:hv; [exfalso|exact (h md0 id0 (proj1 d0) hv)].
    destruct (construct_family wfΣ tx) as (a & S & ch & sF).
    destruct (typed_sort wfΣ tx) as [S' sP].
-   destruct (PCUICNormalComparisonSteps.ind_chain_core_right wfΣ hNorm hInj sF (proj1 d0) hv sP
-     ltac:(apply TypingCertificates.dn_whnf_ind) (PCUICConversionChain.chain_sym ch)) as (u0 & a0 & e & _).
-   cbn in e. injection e as ei _ _.
+   assert (ei : p.(proj_ind) = ind).
+   { destruct (PCUICChainCollapse.chain_ind_collapse wfΣ hNorm hInj sF
+       (PCUICConversionChain.chain_sym ch)) as [converted|nodes].
+     - destruct (type_ctor_inj_ind_left hInj Γ ind ui a _ S S' S
+         (TypingCertificates.dn_whnf_ind _ _ _ _ _)
+         (TypingCertificates.dn_whnf_ind _ _ _ _ _) sF sP converted) as
+         [(v & fields & md' & id' & shape & _)
+         |(v & fields & md' & id' & vr & declared' & variant & _ & _ & _ & _ & shape)].
+       + now injection shape.
+       + destruct shape as [shape|(lo & hi & shape)]; [now injection shape|discriminate shape].
+     - destruct nodes as (family & v & v' & xs & ys & md' & id' & vr & shapeL & shapeR & _).
+       congruence. }
    destruct dp as [[dI _] [hnth _]]. rewrite ei in dI.
    destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) dI)
      (declared_inductive_to_gen (wfΣ := wfΣ) (proj1 d0))) as [-> ->].

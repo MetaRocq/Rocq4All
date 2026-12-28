@@ -780,7 +780,7 @@ Local Open Scope type_scope.
 
 (** Recover the constructor-checking context from the translated prefix and the staged
      block. *)
-Lemma declaration_uniform_checked_setup (Σ : global_env) declarations kn md raw i body cd
+Lemma declaration_uniform_checked_setup {cf : checker_flags} (Σ : global_env) declarations kn md raw i body cd
   (prefix : trans_global_decls Σ.(PCUICEnvironment.declarations) = Some declarations)
   (block : trans_minductive_body kn md = Some raw):
   declaration_uniform_constructor declarations (template_positivity_environment_of Σ) kn raw i

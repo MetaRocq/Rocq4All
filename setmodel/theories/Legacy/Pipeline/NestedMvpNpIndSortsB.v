@@ -74,6 +74,7 @@ Context {orc : mvp_orc} {cf : checker_flags} {gc : GuardChecker} {pc : Positivit
   {hnpos : MvpNpPos pc} {gcc : GuardCheckerCorrect}.
 Context (Σ0 : global_env) (kn : kername) (md : mutual_inductive_body) (hok : mvp_np_okbw md = true).
 Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true}
   (wfΣ0 : wf Σ0) (hud : on_udecl Σ0.(universes) md.(ind_universes))
   (fkn : fresh_global kn Σ0.(declarations))
   (onI : on_inductive (lift_typing typing) (Σ0, md.(ind_universes)) kn md)
@@ -87,7 +88,7 @@ Context {hup : mvp_up_sound (global_constraints Σ0)}
 
 Theorem np_on_inductive_t : on_inductive (lift_typing typing) (Σ0, md.(ind_universes)) kn (mvp_np_md md).
 Proof.
-  apply (np_on_inductive_chk Σ0 kn md hok wfΣ0 hud fkn onI hvar hchk hwu hprojs).
+  apply (np_on_inductive_chk (cumulative := cumulative) Σ0 kn md hok wfΣ0 hud fkn onI hvar hchk hwu hprojs).
   intros i b e X. have hin := nth_error_In _ _ e.
   exact (np_check_ind_sorts _ kn md i b X _ _ (hfam b hin) (hgs b hin) eq_refl).
 Qed.
@@ -151,6 +152,7 @@ Context {orc : mvp_orc} {cf : checker_flags} {gc : GuardChecker} {pc : Positivit
   {hnpos : MvpNpPos pc} {gcc : GuardCheckerCorrect}.
 Context (Σ0 : global_env) (kn : kername) (md : mutual_inductive_body) (hok : mvp_np_okbw md = true).
 Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true}
   (wfΣ0 : wf Σ0) (hud : on_udecl Σ0.(universes) md.(ind_universes))
   (fkn : fresh_global kn Σ0.(declarations))
   (onI : on_inductive (lift_typing typing) (Σ0, md.(ind_universes)) kn md)
@@ -160,7 +162,7 @@ Context {hup : mvp_up_sound (global_constraints Σ0)}
 
 Theorem np_on_inductive_b : on_inductive (lift_typing typing) (Σ0, md.(ind_universes)) kn (mvp_np_md md).
 Proof.
-  apply (np_on_inductive_t Σ0 kn md hok wfΣ0 hud fkn onI (np_side_var _ _ hside) hchk hwu).
+  apply (np_on_inductive_t (cumulative := cumulative) Σ0 kn md hok wfΣ0 hud fkn onI (np_side_var _ _ hside) hchk hwu).
   - intros b hb. exact (proj1 (np_side_body _ _ hside b hb)).
   - intros b hb. exact (proj1 (proj2 (np_side_body _ _ hside b hb))).
   - intros b hb. exact (proj2 (proj2 (np_side_body _ _ hside b hb))).

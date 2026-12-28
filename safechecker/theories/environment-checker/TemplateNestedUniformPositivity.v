@@ -76,7 +76,7 @@ Definition declaration_uniform_signature_source kn (signature:template_mutual_si
     of a body prepares them once for all of its constructors. *)
 Definition declaration_uniform_signature_universes declarations environment kn
   (signature:template_mutual_signature) :=
-  template_environment_universes
+  template_environment_universes_with environment.(positivity_use_cumulativity)
     (UnivConstraintSet.union (constraints_of_udecl signature.(signature_universes))
       environment.(positivity_global_constraints)) environment.(positivity_retroknowledge)
     (staged_summary_of (stage_arities declarations kn signature)).
@@ -218,7 +218,7 @@ Proof.
   symmetry. apply trans_expand_lets.
 Qed.
 
-Lemma declaration_uniform_signature_setup (Σ:global_env) declarations kn md i s cd
+Lemma declaration_uniform_signature_setup {cf : checker_flags} (Σ:global_env) declarations kn md i s cd
   (prefix:trans_global_decls Σ.(PCUICEnvironment.declarations)=Some declarations):
   declaration_uniform_signature_constructor declarations (template_positivity_environment_of Σ) kn
     (trans_mutual_signature md) i

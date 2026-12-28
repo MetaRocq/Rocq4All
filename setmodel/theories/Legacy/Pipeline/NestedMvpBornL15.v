@@ -119,7 +119,7 @@ End Acc15.
 Section Consumers15.
 Context {orc : mvp_orc} {ft : mvp_ftab} {hxf : mvp_hxf}.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
-  {gcc : GuardCheckerCorrect}.
+  {gcc : GuardCheckerCorrect} {cumulative : use_cumulativity = true}.
 (** Guard renaming is a premise of this model construction. *)
 Context {guard_transport_all : forall F source target,
   PCUICInductiveRenaming.rename_inductives_agree F source target ->
@@ -128,44 +128,44 @@ Context {guard_transport_all : forall F source target,
 Context (Σ0 : global_env) {hup : mvp_up_sound (global_constraints Σ0)} {hpxs : mvp_px_sound hxf} (wfΣ0 : wf Σ0).
 
 Definition born_ctor_idx_any_lv15 kn target md ik keys T hud fkn ftg onI hblk hpa hidx hcps0 wfΣt mtb hmtb ue hue :=
-  born_ctor_idx_any_mtb (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
-    (cvx := mvp_copy_cv10 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv10 Σ0 wfΣ0)
+  born_ctor_idx_any_mtb (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (cumulative := cumulative) (hpxs := hpxs)
+    (cvx := mvp_copy_cv10 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv10 (cumulative := cumulative) Σ0 wfΣ0)
     (lic := mvp_lic_p (mvp_copy_cvy10 Σ0.(declarations)) Σ0.(declarations))
-    (hlic := mvp_lic_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy10 Σ0 wfΣ0))
+    (hlic := mvp_lic_sound_p (cumulative := cumulative) Σ0 wfΣ0 _ (mvp_cvx_sound_cvy10 (cumulative := cumulative) Σ0 wfΣ0))
     (hlic_of := mvp_lic_le_p _ _ (mvp_cvy_le_cvy10 Σ0.(declarations)))
     (lsc := mvp_lsc_p (mvp_copy_cvy10 Σ0.(declarations)) Σ0.(declarations))
-    (hlsc := mvp_lsc_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy10 Σ0 wfΣ0))
+    (hlsc := mvp_lsc_sound_p (cumulative := cumulative) Σ0 wfΣ0 _ (mvp_cvx_sound_cvy10 (cumulative := cumulative) Σ0 wfΣ0))
     (hlsc_of := mvp_lsc_le_p _ _)
     (xo := mvp_xoko_x Σ0.(declarations) ue)
     Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0
-    (mvp_xoko_x_sound (guard_transport_all := guard_transport_all) Σ0 kn target md _ wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 ue hue)
+    (mvp_xoko_x_sound (cumulative := cumulative) (guard_transport_all := guard_transport_all) Σ0 kn target md _ wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 ue hue)
     wfΣt mtb hmtb ue hue.
 
 Definition born_ctor_typed_lv15 kn target md ik keys T hud fkn ftg onI hblk hpa hidx hcps0 wfΣt mtb hmtb ue hue :=
-  born_ctor_typed_mtb (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
-    (cvx := mvp_copy_cv10 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv10 Σ0 wfΣ0)
+  born_ctor_typed_mtb (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (cumulative := cumulative) (hpxs := hpxs)
+    (cvx := mvp_copy_cv10 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv10 (cumulative := cumulative) Σ0 wfΣ0)
     (lic := mvp_lic_p (mvp_copy_cvy10 Σ0.(declarations)) Σ0.(declarations))
-    (hlic := mvp_lic_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy10 Σ0 wfΣ0))
+    (hlic := mvp_lic_sound_p (cumulative := cumulative) Σ0 wfΣ0 _ (mvp_cvx_sound_cvy10 (cumulative := cumulative) Σ0 wfΣ0))
     (hlic_of := mvp_lic_le_p _ _ (mvp_cvy_le_cvy10 Σ0.(declarations)))
     (lsc := mvp_lsc_p (mvp_copy_cvy10 Σ0.(declarations)) Σ0.(declarations))
-    (hlsc := mvp_lsc_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy10 Σ0 wfΣ0))
+    (hlsc := mvp_lsc_sound_p (cumulative := cumulative) Σ0 wfΣ0 _ (mvp_cvx_sound_cvy10 (cumulative := cumulative) Σ0 wfΣ0))
     (hlsc_of := mvp_lsc_le_p _ _)
     (xo := mvp_xoko_x Σ0.(declarations) ue)
     Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0
-    (mvp_xoko_x_sound (guard_transport_all := guard_transport_all) Σ0 kn target md _ wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 ue hue)
+    (mvp_xoko_x_sound (cumulative := cumulative) (guard_transport_all := guard_transport_all) Σ0 kn target md _ wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 ue hue)
     wfΣt mtb hmtb ue hue.
 
 Definition born_ctor_any_typed_lv15 kn target md ik keys T hud fkn ftg onI hblk hpa hidx hcps0 wfΣt mtb hmtb ue hue :=
-  born_ctor_any_typed_mtb (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
-    (cvx := mvp_copy_cv10 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv10 Σ0 wfΣ0)
+  born_ctor_any_typed_mtb (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (cumulative := cumulative) (hpxs := hpxs)
+    (cvx := mvp_copy_cv10 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv10 (cumulative := cumulative) Σ0 wfΣ0)
     (lic := mvp_lic_p (mvp_copy_cvy10 Σ0.(declarations)) Σ0.(declarations))
-    (hlic := mvp_lic_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy10 Σ0 wfΣ0))
+    (hlic := mvp_lic_sound_p (cumulative := cumulative) Σ0 wfΣ0 _ (mvp_cvx_sound_cvy10 (cumulative := cumulative) Σ0 wfΣ0))
     (hlic_of := mvp_lic_le_p _ _ (mvp_cvy_le_cvy10 Σ0.(declarations)))
     (lsc := mvp_lsc_p (mvp_copy_cvy10 Σ0.(declarations)) Σ0.(declarations))
-    (hlsc := mvp_lsc_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy10 Σ0 wfΣ0))
+    (hlsc := mvp_lsc_sound_p (cumulative := cumulative) Σ0 wfΣ0 _ (mvp_cvx_sound_cvy10 (cumulative := cumulative) Σ0 wfΣ0))
     (hlsc_of := mvp_lsc_le_p _ _)
     (xo := mvp_xoko_x Σ0.(declarations) ue)
     Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0
-    (mvp_xoko_x_sound (guard_transport_all := guard_transport_all) Σ0 kn target md _ wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 ue hue)
+    (mvp_xoko_x_sound (cumulative := cumulative) (guard_transport_all := guard_transport_all) Σ0 kn target md _ wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 ue hue)
     wfΣt mtb hmtb ue hue.
 End Consumers15.

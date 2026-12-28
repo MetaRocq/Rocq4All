@@ -20,7 +20,7 @@ Lemma literal_self_argument Γ key A (view : literal_self_view key A) :
 Proof.
  induction view as [|s s' A view ih];intros T t sorted typed;[exact typed|].
  destruct (inversion_tUp sorted) as [inner [target ordered]].
- exact (type_Raise _ _ _ _ _ _ (ih _ _ inner typed) inner target ordered).
+ exact (type_Raise _ _ _ _ _ _ (typing_tUp_cumulative sorted) (ih _ _ inner typed) inner target ordered).
 Qed.
 
 Lemma literal_self_argument_back Γ key A (view : literal_self_view key A) :
@@ -29,6 +29,6 @@ Lemma literal_self_argument_back Γ key A (view : literal_self_view key A) :
 Proof.
  induction view as [|s s' A view ih];intros T t sorted typed;[exact typed|].
  destruct (inversion_tUp sorted) as [inner [target ordered]].
- apply (ih _ t inner). exact (type_Lower _ _ _ _ _ _ typed inner target ordered).
+ apply (ih _ t inner). exact (type_Lower _ _ _ _ _ _ (typing_tUp_cumulative sorted) typed inner target ordered).
 Qed.
 End Typing.

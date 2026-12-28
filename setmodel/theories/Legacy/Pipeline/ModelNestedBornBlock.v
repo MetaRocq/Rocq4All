@@ -154,7 +154,8 @@ Section BornBlock.
 Context {orc : NestedMvpInfer.mvp_orc} {ft : NestedMvpCompile.mvp_ftab} {hxf : NestedMvpIContainer.mvp_hxf}.
 Context {cf : checker_flags} (univs : ContextSet.t) (retro : Retroknowledge.t)
   (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) (g0 gt : genv) (caps : nat -> nat).
-Context {hup : NestedMvpInfer.mvp_up_sound univs.2}.
+Context {hup : NestedMvpInfer.mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true}.
 Context {hpxs : NestedMvpIContainer.mvp_px_sound hxf}.
 Let tg := mvp_target_name rest kn.
 Context (mt : mutual_inductive_body)
@@ -260,7 +261,7 @@ Proof.
     v hv rest md Tf mt_npars hnd xokf nokf Bs Bsl fit (hk_xok φ v hv) (hk_nok φ v hv Bs hl fit) hk_decl hcu (hk_inst φ)
     hk_free (Pk φ) (hk_pnb φ) (hk_pm φ v hv Bs hl fit) (hk_args φ) hk_caps rdf rdok dk kpm rk utl hokb hrdok.
   intros k cmd b cs Is hin hkk hc hb hcs hfit.
-  exact (born_hreal_of_kb gt tg mt caps v rest md Tf dk kpm Bs hkb k cmd b cs Is hin (hkpm k hkk) hc hb hcs hfit).
+  exact (born_hreal_of_kb gt tg mt caps v rest md Tf dk kpm Bs (hkb cumulative) k cmd b cs Is hin (hkpm k hkk) hc hb hcs hfit).
 Qed.
 
 Theorem born_block_env_model_cons (clo : mvp_closedb (declared_name Σc) md) :

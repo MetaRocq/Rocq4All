@@ -50,7 +50,8 @@ Definition mvp_born_ixcb (ue : option LevelSet.t) (Γ : context) (k' : mvp_key) 
 Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
   (hlk : forall k, lk k = lookup_env Σ.1 k)
   (hoki : forall ud u, oki ud u -> forallb (wf_universeb Σ) u -> consistent_instance_ext Σ ud u)
-  {hup : mvp_up_sound (global_constraints Σ.1)}.
+  {hup : mvp_up_sound (global_constraints Σ.1)}
+  {cumulative : use_cumulativity = true}.
 
 Theorem mvp_born_ixcb_sound ue (hue : mvp_ue_ok ue (global_ext_levels Σ)) Γ k' bc idx :
   mvp_born_ixcb ue Γ k' bc idx -> wf_local Σ Γ ->
@@ -63,7 +64,7 @@ Proof.
   have hu2 : forallb (fun d => wf_universes Σ d.(decl_type)) (List.rev (mvp_key_indices k' bc)).
   { apply forallb_forall. intros d hd. move/forallb_forall: hΔ => /(_ d hd).
     exact (mvp_ufreeb_wf Σ ue _ hue). }
-  eapply ctx_inst_impl; [exact (mvp_inst_check_app_sound lk oki Σ hlk hoki Γ _ _ hc hw hu1 hu2)|].
+  eapply ctx_inst_impl; [exact (mvp_inst_check_app_sound (cumulative := cumulative) lk oki Σ hlk hoki Γ _ _ hc hw hu1 hu2)|].
   intros t T [ht _]. exact ht.
 Qed.
 
@@ -83,7 +84,8 @@ Let cps := mvp_copies_T D target md ik keys T.
 Let mt := nested_declaration_block target univs (mvp_params md) (mvp_originals D kn target md) cps.
 Let Σt := arities_env Σ target mt.
 Let uabs := abstract_ind_instance mt.
-Context {hup : mvp_up_sound (global_constraints Σ0)}.
+Context {hup : mvp_up_sound (global_constraints Σ0)}
+  {cumulative : use_cumulativity = true}.
 Context {hpxs : mvp_px_sound hxf}.
 (* Run 117 (T3 / D116-3): the conversion oracle of the index test is a
    parameter, with its soundness [mvp_cvx_sound] (NestedMvpCtorTyping.v);
@@ -109,7 +111,7 @@ Lemma born_copy_ref_typed_ix ue (hue : mvp_ue_ok ue (global_ext_levels Σ)) k' c
     (mvp_params_at #|md.(ind_params)| #|Ξ| ++ (args ++ idx)) : tSort (mvp_cap_sort (mvp_bcaps T k') k'.1.2 cmd' bc'.(ind_sort)@[k'.1.2]).
 Proof.
   pose proof (fun b1 bc1 h => @mvp_block_T_body hxf D kn target md ft univs ik keys T k' cmd' b1 bc1 hin hc h) as hcpb.
-  exact (copy_ref_typed_g Σ0 kn target md cps wfΣ0 hud onI hpa ue hue k' cmd' hc hcons (mvp_bcaps T k') mt hargs
+  exact (copy_ref_typed_g (cumulative := cumulative) Σ0 kn target md cps wfΣ0 hud onI hpa ue hue k' cmd' hc hcons (mvp_bcaps T k') mt hargs
     (mvp_base_in D (mvp_bkeys T) k') hcpb Ξ b0 bc' args idx hb hix hs hw ha hi).
 Qed.
 
@@ -130,7 +132,7 @@ Theorem born_copy_ref_typed_ixc ue (hue : mvp_ue_ok ue (global_ext_levels Σ)) k
     : tSort (mvp_cap_sort (mvp_bcaps T k') k'.1.2 cmd' bc'.(ind_sort)@[k'.1.2]).
 Proof.
   apply (born_copy_ref_typed_ix ue hue k' cmd' b0 bc' hin hc hcons hargs hb hix hs Ξ args _ hw ha).
-  refine (mvp_born_ixcb_sound (lookup_env Σt.1) mvp_mono_inst Σt (fun _ => eq_refl) _ ue hue _ k' bc' idx hck hw).
+  refine (mvp_born_ixcb_sound (cumulative := cumulative) (lookup_env Σt.1) mvp_mono_inst Σt (fun _ => eq_refl) _ ue hue _ k' bc' idx hck hw).
   intros ud u h _. exact (mvp_mono_inst_sound Σt ud u h).
 Qed.
 
@@ -167,6 +169,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   (hlk : forall k, lk k = lookup_env Σ.1 k)
   (hoki : forall ud u, oki ud u -> forallb (wf_universeb Σ) u -> consistent_instance_ext Σ ud u)
   {hup : mvp_up_sound (global_constraints Σ.1)}
+  {cumulative : use_cumulativity = true}
   (hcv : mvp_cv_sound Σ cv).
 
 Theorem mvp_born_ixcvb_sound ue (hue : mvp_ue_ok ue (global_ext_levels Σ)) Γ T k' bc idx :
@@ -181,7 +184,7 @@ Proof.
   { apply forallb_forall. intros d hd. move/forallb_forall: hΔ => /(_ d hd).
     exact (mvp_ufreeb_wf Σ ue _ hue). }
   eapply ctx_inst_impl;
-    [exact (mvp_inst_check_cvi_sound lk oki Σ wfΣ hlk hoki cv hcv Γ _ _ hc hw hu1 hu2)|].
+    [exact (mvp_inst_check_cvi_sound (cumulative := cumulative) lk oki Σ wfΣ hlk hoki cv hcv Γ _ _ hc hw hu1 hu2)|].
   intros t U [ht _]. exact ht.
 Qed.
 

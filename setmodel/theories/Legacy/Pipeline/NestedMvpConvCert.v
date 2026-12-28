@@ -106,7 +106,8 @@ Context (lk : kername -> option global_decl) (oki : universes_decl -> Instance.t
 Context (Σ : global_env_ext) (wfΣ : wf Σ)
   (hlk : forall k, lk k = lookup_env Σ.1 k)
   (hoki : forall ud u, oki ud u -> forallb (wf_universeb Σ) u -> consistent_instance_ext Σ ud u)
-  {hup : mvp_up_sound (global_constraints Σ.1)}.
+  {hup : mvp_up_sound (global_constraints Σ.1)}
+  {cumulative : use_cumulativity = true}.
 
 Lemma mvp_cv_c6_sound cv (hcv : mvp_cv_sound Σ cv) : mvp_cv_sound Σ (mvp_cv_c6 lk oki cv).
 Proof.
@@ -115,7 +116,7 @@ Proof.
   destruct (mvp_c6red lk T B) as [T'|] eqn:hr; [|discriminate].
   intros h hw t tT tB.
   pose proof (proj2 (andb_prop _ _ (typing_wf_universes wfΣ tT))) as huT.
-  pose proof (mvp_infer_cvs_sound lk oki Σ wfΣ hlk hoki (hup := hup) cv hcv T Γ _ hT hw huT) as tTs.
+  pose proof (mvp_infer_cvs_sound (cumulative := cumulative) lk oki Σ wfΣ hlk hoki (hup := hup) cv hcv T Γ _ hT hw huT) as tTs.
   have hlk' : forall k d, lk k = Some d -> lookup_env Σ.1 k = Some d.
   { intros k d e. rw -hlk. exact e. }
   pose proof (@mvp_nred2_sound lk mvp_c6nfl orc cf gc pc pst gcc Σ wfΣ hlk' (mvp_up_sound_ext Σ hup) _ Γ T T' _ tTs hr) as hc.
@@ -130,14 +131,14 @@ Proof.
       - cbn in hs. destruct (mvp_infer_cvs lk oki cv Γ B) as [[| | |s0| | | | | | | | | | | | | | | |]|] eqn:hB; try discriminate.
         apply eqb_eq in hs. subst s0.
         pose proof (proj1 (andb_prop _ _ (typing_wf_universes wfΣ tB))) as huB.
-        exact (mvp_infer_cvs_sound lk oki Σ wfΣ hlk hoki (hup := hup) cv hcv B Γ _ hB hw huB). }
+        exact (mvp_infer_cvs_sound (cumulative := cumulative) lk oki Σ wfΣ hlk hoki (hup := hup) cv hcv B Γ _ hB hw huB). }
     pose proof (PCUICAlphaCase.alpha_convSpec0_closed (wfΣ := wfΣ) tT's tBs (mvp_anb_eq_term Σ T' B ha)) as hcb.
     exact (type_Conv Σ Γ t T' B s' tt' tBs hcb).
 Qed.
 
 Theorem mvp_cv_d6_sound decls : mvp_cv_sound Σ (mvp_cv_d6 lk oki decls).
 Proof.
-  pose proof (mvp_cv_d5_sound lk oki Σ wfΣ hlk hoki (hup := hup) decls) as h5.
+  pose proof (mvp_cv_d5_sound (cumulative := cumulative) lk oki Σ wfΣ hlk hoki (hup := hup) decls) as h5.
   intros Γ s T B. rw /mvp_cv_d6.
   destruct (mvp_cv_d5 lk oki decls Γ s T B) eqn:h.
   - intros _. exact (h5 Γ s T B h).
@@ -162,7 +163,7 @@ Qed.
 Lemma mvp_cv_d6u_sound decls : mvp_cv_sound Σ (mvp_cv_d6u lk oki decls).
 Proof.
   pose proof (mvp_cv_d6_sound decls) as h6.
-  pose proof (@mvp_cv_upnd_sound lk oki orc cf gc pc pst gcc Σ wfΣ hlk hoki hup) as hu.
+  pose proof (@mvp_cv_upnd_sound lk oki orc cf gc pc pst gcc Σ wfΣ hlk hoki hup cumulative) as hu.
   intros Γ s T B. rw /mvp_cv_d6u.
   destruct (mvp_cv_d6 lk oki decls Γ s T B) eqn:h.
   - intros _. exact (h6 Γ s T B h).

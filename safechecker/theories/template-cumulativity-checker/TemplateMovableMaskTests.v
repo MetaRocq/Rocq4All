@@ -217,6 +217,18 @@ Proof. vm_compute. reflexivity. Qed.
 
 Example movable_ignores_different_level : compare "list"%bs list_block [set] [upper] = Some true.
 Proof. vm_compute. reflexivity. Qed.
+Definition strict_list_universes :=
+  template_environment_universes_with false UnivConstraintSet.empty
+    MetaRocq.Common.Environment.Retroknowledge.empty (summary "list"%bs list_block).
+
+Example strict_inductive_compares_full_instance :
+  template_inductive_compare strict_list_universes (ind "list"%bs) [set] [upper] = Some false.
+Proof. vm_compute. reflexivity. Qed.
+
+Example strict_constructor_retains_variance_mask :
+  template_masked_compare strict_list_universes (ind "list"%bs) [set] [upper] = Some true.
+Proof. vm_compute. reflexivity. Qed.
+
 Example nonmovable_compares_full_instance : compare "list"%bs coinductive_block [set] [upper] = Some false.
 Proof. vm_compute. reflexivity. Qed.
 Example nonmovable_accepts_same_instance : compare "list"%bs coinductive_block [set] [set] = Some true.

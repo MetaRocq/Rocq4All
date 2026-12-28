@@ -21,7 +21,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionPa
  TemplateConversionFoundations TemplateConversionSplitTypes TemplateConversionOrigins
  TemplateConversionSplitNeutrals PCUICSafeConversionView TemplateNatArithmeticValidation
  TemplateNatArithmeticEvaluator TemplateNatBooleanEvaluator TemplateNatWorkerEvaluator TemplateNatArithmeticBackend
- TemplateNatArithmeticBackendProofs TemplateNatBooleanBackend TemplateNatBooleanBackendProofs TemplateNatWorkerBackend TemplateNatWorkerBackendProofs TemplateNatZeroHead TemplateDirectCheckCompleteness TemplateDirectDeclarationCheckCompleteness TemplateCertifiedConversionProbe.
+ TemplateNatArithmeticBackendProofs TemplateNatBooleanBackend TemplateNatBooleanBackendProofs TemplateNatWorkerBackend TemplateNatWorkerBackendProofs TemplateNatZeroHead TemplateDirectCheckCompleteness TemplateDirectDeclarationCheckCompleteness TemplateCertifiedConversionProbe TemplateCertifiedStrategy.
 From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedConversionGraph UntypedSource UntypedGlobalCompleteness UntypedRecursiveCompleteness.
 From Partial Require Import Partial Util PFix.
 Import TemplateConversionTwoContextsInferredTotal TemplateConversionTwoContextsLocalModel.
@@ -42,6 +42,25 @@ Proof.
  - exact (@template_split_graph_execute _ _ backend).
 Defined.
 
+(** The inference-based proposal uses cumulative typing for its predicted
+    result types. The certified backend still checks those types directly
+    when this proposal is disabled. *)
+Definition arithmetic_source_backend declarations universes
+ (reference : template_split_backend declarations universes) :
+ template_split_backend declarations universes :=
+ template_reprobe_backend declarations universes reference
+   (arithmetic_worker_conversion_probe declarations universes reference).
+
+Lemma arithmetic_source_probe_disabled declarations universes reference Γ t u :
+ universes.(template_use_cumulativity) = false ->
+ @template_backend_conversion_probe declarations universes
+   (arithmetic_source_backend declarations universes reference) Γ t u ↦ None.
+Proof.
+ intro mode.
+ change (arithmetic_worker_conversion_probe declarations universes reference Γ t u ↦ None).
+ unfold arithmetic_worker_conversion_probe. rewrite mode. apply hasdef_ret.
+Qed.
+
 Section Correctness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
  {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
@@ -56,8 +75,9 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
 .
 
 Local Instance certified_backend : template_split_backend declarations (template_universes Σ) :=
- arithmetic_worker_certified_backend wfΣ hInj hHeads hNorm hComparison
-   declarations translated valid_sort valid_instance sorts instances.
+ arithmetic_source_backend declarations (template_universes Σ)
+   (arithmetic_worker_certified_backend wfΣ hInj hHeads hNorm hComparison
+     declarations translated valid_sort valid_instance sorts instances).
 Local Instance certified_source_reader : template_split_source_reader Σ declarations
  (template_universes Σ) certified_backend.
 Proof.
@@ -119,7 +139,7 @@ Proof.
    exact (infer_template_conversion_backend_total wfΣ hInj hHeads hNorm hComparison
      environment head_rule leaves arithmetic_backend_values (sq left) (sq right) (sq sorted)).
  - intros Γ X Y a b left right.
-   exact (infer_template_conversion_backend_types wfΣ hInj hHeads hNorm hComparison
+   exact (infer_template_types_conversion_backend wfΣ hInj hHeads hNorm hComparison
      environment head_rule leaves arithmetic_backend_values left right).
  - intros Γ t u answer impossible.
    apply arithmetic_validation_return_inv in impossible. discriminate.
@@ -494,12 +514,13 @@ Lemma arithmetic_probe_reference Γ t u answer :
  @template_backend_conversion_probe declarations (template_universes Σ) certified_backend Γ t u
   ↦ Some answer -> retained Γ t u ↦ Some answer.
 Proof.
- change ((if arithmetic_all_terms_selected declarations t u then
+ change ((if use_cumulativity then if arithmetic_all_terms_selected declarations t u then
   template_conversion_proposal_with
    (@template_split_execute declarations (template_universes Σ)
     (template_completed_backend declarations (template_universes Σ)))
    (arithmetic_checked_proposal declarations (template_universes Σ) valid_sort valid_instance) Γ t u
-  else p_ret None) ↦ Some answer -> retained Γ t u ↦ Some answer).
+  else p_ret None else p_ret None) ↦ Some answer -> retained Γ t u ↦ Some answer).
+ destruct use_cumulativity; [|intro run; apply template_probe_return_inv in run; discriminate].
  destruct (arithmetic_all_terms_selected declarations t u); [|intro impossible;apply template_probe_return_inv in impossible;discriminate].
  unfold template_conversion_proposal_with. intro observed.
  apply template_probe_bind_inv in observed as [[A|] [left rest]].
@@ -522,12 +543,13 @@ Lemma arithmetic_probe_from_reference Γ t u result :
   certified_backend Γ t u ↦ proposed.
 Proof.
  intro computed.
- change (exists proposed, (if arithmetic_all_terms_selected declarations t u then
+ change (exists proposed, (if use_cumulativity then if arithmetic_all_terms_selected declarations t u then
   template_conversion_proposal_with
    (@template_split_execute declarations (template_universes Σ)
     (template_completed_backend declarations (template_universes Σ)))
    (arithmetic_checked_proposal declarations (template_universes Σ) valid_sort valid_instance) Γ t u
-  else p_ret None) ↦ proposed).
+  else p_ret None else p_ret None) ↦ proposed).
+ destruct use_cumulativity; [|exists None; apply hasdef_ret].
  destruct (arithmetic_all_terms_selected declarations t u).
  - eapply template_conversion_proposal_total; [|exact computed].
    eapply arithmetic_checked_proposal_total; eassumption.
@@ -550,7 +572,7 @@ Proof.
    exact (infer_template_conversion_backend_total wfΣ hInj hHeads hNorm hComparison
      environment head_rule leaves arithmetic_backend_values (sq left) (sq right) (sq sorted)).
  - intros Γ X Y a b left right.
-   exact (infer_template_conversion_backend_types wfΣ hInj hHeads hNorm hComparison
+   exact (infer_template_types_conversion_backend wfΣ hInj hHeads hNorm hComparison
      environment head_rule leaves arithmetic_backend_values left right).
  - exact arithmetic_probe_reference.
  - intros Γ t u A s left right sorted.
@@ -558,8 +580,13 @@ Proof.
      translated (sq left) (sq right) (sq sorted)) as [answer [computed correct]].
    exact (arithmetic_probe_from_reference _ _ _ _ computed).
  - intros Γ X Y a b left right.
-   destruct (infer_template_conversion_split_types wfΣ hInj hHeads hNorm hComparison
-     translated left right) as [answer [computed correct]].
-   exact (arithmetic_probe_from_reference _ _ _ _ computed).
+   destruct use_cumulativity eqn:mode.
+   + destruct (infer_template_conversion_split_types wfΣ hInj hHeads hNorm hComparison
+       translated mode left right) as [answer [computed correct]].
+     exact (arithmetic_probe_from_reference _ _ _ _ computed).
+   + exists None. exact (arithmetic_source_probe_disabled declarations (template_universes Σ)
+       (arithmetic_worker_certified_backend wfΣ hInj hHeads hNorm hComparison
+         declarations translated valid_sort valid_instance sorts instances)
+       (trans_local Γ) (trans X) (trans Y) mode).
 Defined.
 End Correctness.

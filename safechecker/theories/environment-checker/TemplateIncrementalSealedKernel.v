@@ -58,9 +58,9 @@ Proof.
   - cbn [sealed_extend_declarations] in extended.
    unfold direct_bind in extended.
    apply hasdef_bind_inv in extended as [[prefix|] [first rest]].
-   + cbn [app sealed_declarations direct_sealed_declarations].
+   + cbn [app sealed_declarations direct_sealed_declarations direct_sealed_declarations_with_flags].
      unfold direct_bind. eapply hasdef_bind; [exact (IH _ previous first)|exact rest].
-   + cbn [app sealed_declarations direct_sealed_declarations].
+   + cbn [app sealed_declarations direct_sealed_declarations direct_sealed_declarations_with_flags].
      unfold direct_bind. eapply hasdef_bind; [exact (IH _ previous first)|exact rest].
 Qed.
 
@@ -122,7 +122,7 @@ Proof.
        sealed_checked := checked; sealed_execution := _ |})).
      exists (delta ++ kept). split; [|exact (sealed_keep_spec _ _)].
      assert (empty : sealed_declarations retro [] ↦ Some []).
-     { cbn [sealed_declarations direct_sealed_declarations]. apply hasdef_ret. }
+     { cbn [sealed_declarations direct_sealed_declarations direct_sealed_declarations_with_flags]. apply hasdef_ret. }
      assert (all_checked : sealed_declarations retro
        ((delta ++ kept) ++ []) ↦ Some checked).
      { eapply sealed_extend_reference; [exact empty|exact run]. }
@@ -144,7 +144,8 @@ Proof.
   exists {| Ast.Env.universes := ContextSet.empty; Ast.Env.declarations := raws;
    Ast.Env.retroknowledge := prefix.(sealed_retro) |}.
   split; [reflexivity|split; [reflexivity|]].
-  unfold run_template_sealed_kernel_environment,nested_sealed_environment,direct_sealed_environment.
+  unfold run_template_sealed_kernel_environment, run_template_sealed_kernel_environment_with_flags,
+    nested_sealed_environment_with_flags, direct_sealed_environment_with_flags.
   cbn [Ast.Env.universes Ast.Env.retroknowledge Ast.Env.declarations].
   destruct (on_global_univs_dec ContextSet.empty) as [valid|invalid].
   - unfold direct_bind. eapply hasdef_bind; [exact execution|apply hasdef_ret].

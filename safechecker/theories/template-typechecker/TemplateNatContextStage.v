@@ -647,6 +647,12 @@ Definition arithmetic_literal_frontend declarations universes valid_sort valid_i
    arithmetic_oracle_fuel context left right)
   (fun answer => match answer with Some true => p_ret (Some true) | _ => previous context left right end) end.
 
+Definition arithmetic_worker_mode_probe declarations universes valid_sort valid_instance guard Γ t u :=
+ if universes.(template_use_cumulativity) then
+   arithmetic_literal_frontend declarations universes valid_sort valid_instance guard
+     (arithmetic_inference_probe declarations universes valid_sort valid_instance guard) Γ t u
+ else p_ret None.
+
 Definition arithmetic_worker_driver declarations universes valid_sort valid_instance guard :
  template_split_driver declarations universes :=
  template_reprobe_driver declarations universes
@@ -655,8 +661,7 @@ Definition arithmetic_worker_driver declarations universes valid_sort valid_inst
   (arithmetic_oracle_proposal declarations universes valid_sort valid_instance guard)
    (arithmetic_oracle_selected declarations) (arithmetic_oracle_terms_selected declarations))
  (arithmetic_data_execution_selected declarations (arithmetic_oracle_selected declarations)))
- (arithmetic_literal_frontend declarations universes valid_sort valid_instance guard
-   (arithmetic_inference_probe declarations universes valid_sort valid_instance guard)).
+ (arithmetic_worker_mode_probe declarations universes valid_sort valid_instance guard).
 
 Definition direct_arithmetic_constant_check declarations universes valid_sort valid_instance
  guard retro kn raw :=
@@ -2118,8 +2123,7 @@ Definition arithmetic_worker_certified_backend :
   (arithmetic_oracle_selected declarations) (arithmetic_oracle_terms_selected declarations)
   arithmetic_oracle_proposal_sound arithmetic_oracle_proposal_total)
  (arithmetic_data_execution_selected declarations (arithmetic_oracle_selected declarations)))
- (arithmetic_literal_frontend declarations (template_universes Σ) valid_sort valid_instance guard
-   (arithmetic_inference_probe declarations (template_universes Σ) valid_sort valid_instance guard)).
+ (arithmetic_worker_mode_probe declarations (template_universes Σ) valid_sort valid_instance guard).
 End Stage6.
 End ProofStage6.
 Import ProofStage6.
@@ -2206,7 +2210,7 @@ Proof.
    exact (infer_template_conversion_backend_total wfΣ hInj hHeads hNorm hComparison
      environment head_rule leaves arithmetic_backend_values (sq left) (sq right) (sq sorted)).
  - intros Γ X Y a b left right.
-   exact (infer_template_conversion_backend_types wfΣ hInj hHeads hNorm hComparison
+   exact (infer_template_types_conversion_backend wfΣ hInj hHeads hNorm hComparison
      environment head_rule leaves arithmetic_backend_values left right).
  - intros Γ t u answer impossible.
    apply arithmetic_validation_return_inv in impossible. discriminate.
@@ -2885,9 +2889,11 @@ Lemma arithmetic_probe_reference Γ t u answer :
  @template_backend_conversion_probe declarations (template_universes Σ) certified_backend Γ t u
   ↦ Some answer -> retained Γ t u ↦ Some answer.
 Proof.
- change (arithmetic_literal_frontend declarations (template_universes Σ) valid_sort valid_instance guard
-  (arithmetic_inference_probe declarations (template_universes Σ) valid_sort valid_instance guard) Γ t u
-  ↦ Some answer -> retained Γ t u ↦ Some answer).
+ change ((if use_cumulativity then
+   arithmetic_literal_frontend declarations (template_universes Σ) valid_sort valid_instance guard
+   (arithmetic_inference_probe declarations (template_universes Σ) valid_sort valid_instance guard) Γ t u
+   else p_ret None) ↦ Some answer -> retained Γ t u ↦ Some answer).
+ destruct use_cumulativity; [|intro run; apply arithmetic_validation_return_inv in run; discriminate].
  unfold arithmetic_literal_frontend.
  destruct (data_hole_signed_nat Γ); [|now apply arithmetic_without_data_probe_reference]. intro observed.
  destruct (arithmetic_validation_bind_inv _ _ _ observed) as [result [first rest]].
@@ -2901,9 +2907,11 @@ Lemma arithmetic_probe_from_reference Γ t u result :
  infer_template_conversion_split declarations (template_universes Σ) Γ t u ↦ result ->
  exists proposed, @template_backend_conversion_probe declarations (template_universes Σ) certified_backend Γ t u ↦ proposed.
 Proof.
- intro computed. change (exists proposed, arithmetic_literal_frontend declarations (template_universes Σ)
-  valid_sort valid_instance guard
-  (arithmetic_inference_probe declarations (template_universes Σ) valid_sort valid_instance guard) Γ t u ↦ proposed).
+ intro computed. change (exists proposed, (if use_cumulativity then
+   arithmetic_literal_frontend declarations (template_universes Σ) valid_sort valid_instance guard
+   (arithmetic_inference_probe declarations (template_universes Σ) valid_sort valid_instance guard) Γ t u
+   else p_ret None) ↦ proposed).
+ destruct use_cumulativity; [|exists None; apply hasdef_ret].
  unfold arithmetic_literal_frontend.
  destruct (data_hole_signed_nat Γ); [|now apply arithmetic_without_data_probe_from_reference with (result := result)].
  destruct (arithmetic_data_layer_correct Γ t u) as [answer [run agrees]].
@@ -2930,7 +2938,7 @@ Proof.
    exact (infer_template_conversion_backend_total wfΣ hInj hHeads hNorm hComparison
      environment head_rule leaves arithmetic_backend_values (sq left) (sq right) (sq sorted)).
  - intros Γ X Y a b left right.
-   exact (infer_template_conversion_backend_types wfΣ hInj hHeads hNorm hComparison
+   exact (infer_template_types_conversion_backend wfΣ hInj hHeads hNorm hComparison
      environment head_rule leaves arithmetic_backend_values left right).
  - exact arithmetic_probe_reference.
  - intros Γ t u A s left right sorted.
@@ -2938,9 +2946,16 @@ Proof.
      translated (sq left) (sq right) (sq sorted)) as [answer [computed correct]].
    exact (arithmetic_probe_from_reference _ _ _ _ computed).
  - intros Γ X Y a b left right.
-   destruct (infer_template_conversion_split_types wfΣ hInj hHeads hNorm hComparison
-     translated left right) as [answer [computed correct]].
-   exact (arithmetic_probe_from_reference _ _ _ _ computed).
+   destruct use_cumulativity eqn:mode.
+   + destruct (infer_template_conversion_split_types wfΣ hInj hHeads hNorm hComparison
+       translated mode left right) as [answer [computed correct]].
+     exact (arithmetic_probe_from_reference _ _ _ _ computed).
+   + exists None.
+     change (arithmetic_worker_mode_probe declarations (template_universes Σ)
+       valid_sort valid_instance guard (trans_local Γ) (trans X) (trans Y) ↦ None).
+     unfold arithmetic_worker_mode_probe.
+     change (template_use_cumulativity (template_universes Σ)) with (@use_cumulativity cf).
+     rewrite mode. apply hasdef_ret.
 Defined.
 End Stage7.
 End ProofStage7.
@@ -3013,16 +3028,24 @@ Proof.
    - exact (@template_split_graph_execute _ _ certified_backend _ _ computed).
    - apply sq. split; [split; [exact (conv_typing wfΣ _ _ _ _ converted).2|exact converted]|exact normal]. }
  assert (types : forall Γ X Y a b, typing Σ Γ X (tSort a) -> typing Σ Γ Y (tSort b) ->
-   exists answer, @infer_template_backend_conversion declarations (template_universes Σ) certified_backend
+   exists answer, @infer_template_backend_types_conversion declarations (template_universes Σ) certified_backend
      (trans_local Γ) (trans X) (trans Y) ↦ Some answer /\
      (answer = true <-> ∥ PCUICConversionChain.Chain Σ Γ X Y ∥)).
  { intros Γ X Y a b hX hY.
-   change (exists answer, native_opaque_conversion declarations (template_universes Σ)
-     (trans_local Γ) (trans X) (trans Y) ↦ Some answer /\
-     (answer = true <-> ∥ PCUICConversionChain.Chain Σ Γ X Y ∥)).
-   exact (UntypedNativeBytes.native_opaque_types_complete wfΣ hInj hHeads hNorm hComparison
-     (arithmetic_untyped_source wfΣ hInj hHeads hNorm hComparison declarations translated
-       valid_sort valid_instance sorts instances guard guard_valid) Γ X Y a b hX hY). }
+   unfold infer_template_backend_types_conversion.
+   change (template_use_cumulativity (template_universes Σ)) with (@use_cumulativity cf).
+   destruct use_cumulativity eqn:mode.
+   - change (exists answer, native_opaque_conversion declarations (template_universes Σ)
+       (trans_local Γ) (trans X) (trans Y) ↦ Some answer /\
+       (answer = true <-> ∥ PCUICConversionChain.Chain Σ Γ X Y ∥)).
+     exact (UntypedNativeBytes.native_opaque_types_complete wfΣ hInj hHeads hNorm hComparison
+       (arithmetic_untyped_source wfΣ hInj hHeads hNorm hComparison declarations translated
+         valid_sort valid_instance sorts instances guard guard_valid) Γ X Y a b hX hY).
+   - pose proof (infer_template_types_conversion_backend wfΣ hInj hHeads hNorm hComparison
+       environment head_rule leaves arithmetic_backend_values hX hY) as compared.
+     unfold infer_template_types_conversion_with in compared.
+     change (template_use_cumulativity (template_universes Σ)) with (@use_cumulativity cf) in compared.
+     now rewrite mode in compared. }
  constructor.
  - exact heads.
  - intros Γ t u A s [left] [right] [sorted].
@@ -3033,7 +3056,7 @@ Proof.
      (arithmetic_untyped_source wfΣ hInj hHeads hNorm hComparison declarations translated
        valid_sort valid_instance sorts instances guard guard_valid) Γ t u A s left right sorted).
  - exact types.
- - exact (direct_cumul_complete wfΣ hInj hNorm declarations certified_backend heads types).
+ - exact (direct_cumul_complete wfΣ hInj hNorm hComparison declarations certified_backend heads types).
  - exact (direct_cumul_total wfΣ hInj hNorm declarations certified_backend heads types).
  - exact (direct_cumul_sound wfΣ hInj hHeads hNorm hComparison declarations certified_backend heads types).
  - intros Γ t u A s left right sorted.

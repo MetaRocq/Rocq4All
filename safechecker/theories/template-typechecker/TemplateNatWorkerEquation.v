@@ -206,19 +206,23 @@ End Correctness.
     In particular [global_levels] contains the always available zero level,
     even when the exported set of declared levels is empty. *)
 From MetaRocq.SafeChecker Require Import TemplateDirectUniverseLevels TemplateConversionFoundations.
-Definition arithmetic_worker_environment_check sprop (raw : Ast.Env.global_env)
+Definition arithmetic_worker_environment_check_with_flags (cf : checker_flags) (raw : Ast.Env.global_env)
  (uctx : universes_decl) ind context lhs rhs :=
  let levels := direct_ext_levels raw.(Ast.Env.universes) uctx in
  let constraints := direct_ext_constraints raw.(Ast.Env.universes) uctx in
  arithmetic_worker_equation_check raw.(Ast.Env.declarations)
-  (template_environment_universes constraints raw.(Ast.Env.retroknowledge)
+  (template_environment_universes_with (@use_cumulativity cf) constraints raw.(Ast.Env.retroknowledge)
     (template_summary_of raw.(Ast.Env.declarations)))
-  (direct_sortb sprop levels) (direct_instanceb levels constraints) ind context lhs rhs.
+  (direct_sortb (@use_sprop cf) levels) (direct_instanceb levels constraints) ind context lhs rhs.
+
+Definition arithmetic_worker_environment_check (sprop : bool) :=
+  arithmetic_worker_environment_check_with_flags
+    (if sprop then sprop_checker_flags else prop_checker_flags).
 
 Lemma arithmetic_worker_environment_translated {cf : checker_flags}
  (Σ : global_env_ext) raw ind context lhs rhs :
  trans_global_env Σ.1 = Some raw ->
- arithmetic_worker_environment_check use_sprop raw Σ.2 ind context lhs rhs =
+ arithmetic_worker_environment_check_with_flags cf raw Σ.2 ind context lhs rhs =
  arithmetic_worker_equation_check raw.(Ast.Env.declarations) (template_universes Σ)
   (direct_sortb use_sprop (global_ext_levels Σ))
   (direct_instanceb (global_ext_levels Σ) (global_ext_constraints Σ)) ind context lhs rhs.
@@ -227,7 +231,7 @@ Proof.
  destruct (trans_global_decls Σ.1.(PCUICEnvironment.declarations)) as [ds|] eqn:translated;
  [|discriminate].
  intros same;injection same as <-.
- unfold arithmetic_worker_environment_check, direct_ext_levels, direct_ext_constraints,
+ unfold arithmetic_worker_environment_check_with_flags, direct_ext_levels, direct_ext_constraints,
   template_universes, global_ext_levels, global_ext_constraints.
  cbn [fst snd Ast.Env.universes Ast.Env.retroknowledge Ast.Env.declarations].
  rewrite (TemplateConversionEnvironment.template_summary_translated _ _ translated).
@@ -245,7 +249,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
  (found : lookup_env Σ.1 key = Some (InductiveDecl md)).
 
 Theorem arithmetic_worker_environment_check_sound context lhs rhs :
- arithmetic_worker_environment_check use_sprop raw Σ.2 (mkInd key 0) context lhs rhs ↦ Some tt ->
+ arithmetic_worker_environment_check_with_flags cf raw Σ.2 (mkInd key 0) context lhs rhs ↦ Some tt ->
  ∥ arithmetic_worker_equation_certificate (Σ := Σ) (key := key) context lhs rhs ∥.
 Proof.
  rewrite (arithmetic_worker_environment_translated Σ raw _ _ _ _ translated).
@@ -258,7 +262,7 @@ Proof.
 Qed.
 
 Theorem arithmetic_worker_environment_check_total context lhs rhs :
- exists result, arithmetic_worker_environment_check use_sprop raw Σ.2
+ exists result, arithmetic_worker_environment_check_with_flags cf raw Σ.2
   (mkInd key 0) context lhs rhs ↦ result.
 Proof.
  rewrite (arithmetic_worker_environment_translated Σ raw _ _ _ _ translated).

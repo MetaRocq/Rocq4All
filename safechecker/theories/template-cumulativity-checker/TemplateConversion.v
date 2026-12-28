@@ -10,7 +10,7 @@ From MetaRocq.Template Require Import TemplateSyntaxSharing.
     construction occurs here. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.SafeChecker Require Export TemplateDeclarationIndex.
-From MetaRocq.Common Require Import BasicAst Universes UniversesDec.
+From MetaRocq.Common Require Import config BasicAst Universes UniversesDec.
 From MetaRocq.Template Require Import Ast AstUtils TemplateBasicAst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms.
 From MetaRocq.PCUIC Require PCUICAst.
@@ -24,6 +24,7 @@ Local Open Scope type_scope.
 
 #[local] Existing Instance TemplateSyntaxSharing.syntax_instance_term | 0.
 Record template_universe_comparison := {
+  template_use_cumulativity : bool;
   template_sort_compare : sort -> sort -> option bool;
   (** [leq_sort], used only by checks up to cumulativity (ruling 26). *)
   template_sort_leq : sort -> sort -> option bool;
@@ -51,14 +52,20 @@ Fixpoint template_blend_instance (v : list Variance.t) (u u' : Instance.t) : Ins
   | _, _, _ => u'
   end.
 
-(** The instance test at an inductive or constructor head and at an iota
-    redex: masked when the block has a mask. *)
+(** Constructor heads and iota redexes use the block's variance mask. *)
 Definition template_masked_compare (universes : template_universe_comparison)
     (ind : inductive) (u u' : Instance.t) : option bool :=
   match universes.(template_instance_mask) ind with
   | Some v => universes.(template_instance_compare) u (template_blend_instance v u u')
   | None => universes.(template_instance_compare) u u'
   end.
+
+(** Inductive type heads use the mask only in cumulative mode. *)
+Definition template_inductive_compare (universes : template_universe_comparison)
+    (ind : inductive) (u u' : Instance.t) : option bool :=
+  if universes.(template_use_cumulativity)
+  then template_masked_compare universes ind u u'
+  else universes.(template_instance_compare) u u'.
 
 (** A constant is a candidate quotient eliminator when its name is registered. *)
 Definition template_quot_registered (universes : template_universe_comparison) (kn : kername) : bool :=
@@ -170,7 +177,8 @@ Definition pcuic_summary_of (ds : PCUICAst.PCUICEnvironment.global_declarations)
 (** Exact equality settles equal universes. Unequal Type universes and
     instances require a constraint-aware oracle, rather than syntactic rejection. *)
 Definition template_exact_universes : template_universe_comparison :=
- {| template_sort_compare := fun s s' =>
+ {| template_use_cumulativity := true;
+    template_sort_compare := fun s s' =>
       if eqb s s' then Some true else
       match s,s' with Sort.sType _,Sort.sType _ => None | _,_ => Some false end;
     template_sort_leq := fun s s' =>
@@ -196,11 +204,12 @@ Defined.
 (** Reuse the universe decisions of the certified checker. These operations
     consume only universe constraints, sorts and instances; they construct no
     annotated terms or computational term normal forms. *)
-Definition template_prepared_universes (prepared : prepared_universes) (retro : MetaRocq.Common.Environment.Retroknowledge.t)
+Definition template_prepared_universes_with (cumulative : bool) (prepared : prepared_universes) (retro : MetaRocq.Common.Environment.Retroknowledge.t)
   (summary : template_env_summary) : template_universe_comparison :=
   let compare := prepared_universe_eq_dec prepared in
   let compare_sort := eq_sort__dec compare in
-  {| template_sort_compare := fun s t => Some (if compare_sort s t then true else false);
+  {| template_use_cumulativity := cumulative;
+     template_sort_compare := fun s t => Some (if compare_sort s t then true else false);
      template_sort_leq := fun s t =>
        Some (if template_prepared_leq_sort_dec prepared s t then true else false);
      template_instance_compare := fun u v =>
@@ -208,20 +217,25 @@ Definition template_prepared_universes (prepared : prepared_universes) (retro : 
      template_instance_mask := PCUICToTemplateMovable.mask_lookup summary.(summary_masks);
      template_retroknowledge := retro;
      template_quot_names := summary.(summary_quots) |}.
+Definition template_prepared_universes := template_prepared_universes_with true.
+
 (** Constraint-only universes register no primitive types. *)
 Definition template_constraint_universes constraints :=
   template_prepared_universes (prepare_universes constraints) MetaRocq.Common.Environment.Retroknowledge.empty template_empty_summary.
 (** The universes of an environment also carry its registered primitive types. *)
-Definition template_environment_universes constraints (retro : MetaRocq.Common.Environment.Retroknowledge.t)
-  (summary : template_env_summary) :=
-  template_prepared_universes (prepare_universes constraints) retro summary.
+Definition template_environment_universes_with cumulative constraints
+  (retro : MetaRocq.Common.Environment.Retroknowledge.t) (summary : template_env_summary) :=
+  template_prepared_universes_with cumulative (prepare_universes constraints) retro summary.
+
+Definition template_environment_universes := template_environment_universes_with true.
+
 (** The universes and primitive types of a PCUIC environment. *)
-Definition template_universes (Σ : PCUICAst.PCUICEnvironment.global_env_ext) :=
-  template_environment_universes (PCUICAst.PCUICLookup.global_ext_constraints Σ)
+Definition template_universes {cf : checker_flags} (Σ : PCUICAst.PCUICEnvironment.global_env_ext) :=
+  template_environment_universes_with use_cumulativity (PCUICAst.PCUICLookup.global_ext_constraints Σ)
     Σ.1.(PCUICAst.PCUICEnvironment.retroknowledge)
     (pcuic_summary_of Σ.1.(PCUICAst.PCUICEnvironment.declarations)).
 
-Lemma template_universes_retroknowledge (Σ : PCUICAst.PCUICEnvironment.global_env_ext) :
+Lemma template_universes_retroknowledge {cf : checker_flags} (Σ : PCUICAst.PCUICEnvironment.global_env_ext) :
   (template_universes Σ).(template_retroknowledge) = Σ.1.(PCUICAst.PCUICEnvironment.retroknowledge).
 Proof. reflexivity. Qed.
 

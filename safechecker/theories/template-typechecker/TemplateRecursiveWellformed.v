@@ -466,7 +466,7 @@ Proof using wfΣ hInj gcc pc pst.
     pose proof (IHt3 _ _ hf found) as head. exfalso.
     destruct t3; cbn [strip_up destInd] in head; try discriminate.
     + destruct (PCUICConversionBoundary.inversion_tUp hf) as (code & target & order).
-      exact (direct_sorted_not_product hNorm (type_Up _ _ _ _ _ code target order) hf).
+      exact (direct_sorted_not_product hNorm (type_Up _ _ _ _ _ (typing_tUp_cumulative hf) code target order) hf).
     + destruct (direct_typing_ind_sort hf) as [r hI].
       exact (direct_sorted_not_product hNorm hI hf).
   - exact found.
@@ -476,7 +476,7 @@ Proof using wfΣ hInj gcc pc pst.
     subst. pose proof (IHt2 _ _ hf found) as head. exfalso.
     destruct t2; cbn [strip_up destInd] in head; try discriminate.
     + destruct (PCUICConversionBoundary.inversion_tUp hf) as (code & target & order).
-      exact (direct_sorted_not_product hNorm (type_Up _ _ _ _ _ code target order) hf).
+      exact (direct_sorted_not_product hNorm (type_Up _ _ _ _ _ (typing_tUp_cumulative hf) code target order) hf).
     + destruct (direct_typing_ind_sort hf) as [r hI].
       exact (direct_sorted_not_product hNorm hI hf).
 Qed.

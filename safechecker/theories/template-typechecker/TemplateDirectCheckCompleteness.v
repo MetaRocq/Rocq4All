@@ -30,6 +30,8 @@ Import ssreflect ssrbool.
 From MetaRocq.PCUIC Require Import PCUICAnnotatedTypingUnique PCUICGlobalEnv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICChainCollapse PCUICRaiseJoin PCUICArityRaise PCUICErasureNormalDeterminism.
 From MetaRocq.SafeChecker Require Import TemplateConversionSimulations.
+From MetaRocq.SafeChecker Require PCUICRaiseInterpolation PCUICRaiseLift.
+From MetaRocq.PCUIC.Conversion Require PCUICUniverseComparison.
 From MetaRocq.SafeChecker Require TemplateConversionSplitInferred.
 From MetaRocq.PCUIC Require Import PCUICConversionChain.
 From MetaRocq.PCUIC.Conversion Require PCUICArityRaise.
@@ -102,22 +104,37 @@ Proof using All.
   eapply direct_bind_some; [exact compared|apply hasdef_ret].
 Qed.
 
+Local Lemma direct_sort_accepts_with_mode Γ t s inferred
+    (typed : Σ ⨾ Γ ⊢ t : tSort s)
+    (accepted : direct_inference_accepts Σ Γ t inferred) :
+  exists r, direct_sort declarations universes (trans_local Γ) inferred ↦ Some r /\
+    leq_sort (global_ext_constraints Σ) r s /\ wf_sort Σ r /\
+    (use_cumulativity = false -> eq_sort Σ r s).
+Proof using All.
+  destruct accepted as [A [B [sB [[[[typedA sortedB] raised]] executed]]]].
+  pose proof (wΓ := typing_wf_local typed).
+  pose proof (chA := typing_unique wfΣ _ _ _ _ typedA typed).
+  pose proof (toSort := PCUICArityRaise.raise_chain_right Σ raised chA).
+  destruct (PCUICArityRaise.raise_to_sort wfΣ hNorm hInj wΓ (typing_wf_sort wfΣ typed) toSort) as [b [cB lb]].
+  destruct (direct_head_sort_accepts Γ B sB b sortedB cB) as [b' [exposedB [eb wb]]].
+  exists b'. split; [|split; [|split; [exact wb|]]].
+  - unfold direct_sort. eapply direct_bind_some; [exact executed|].
+    eapply direct_bind_some; [exact exposedB|apply hasdef_ret].
+  - transitivity b; [now apply eq_leq_sort|exact lb].
+  - intros disabled. transitivity b; [exact eb|].
+    exact (PCUICRaiseLift.raise_noncumulative_sort wfΣ hNorm hInj hComparison
+      disabled sortedB (typing_wf_sort wfΣ typed) cB toSort).
+Qed.
+
 Lemma direct_sort_accepts Γ t s inferred
     (typed : Σ ⨾ Γ ⊢ t : tSort s)
     (accepted : direct_inference_accepts Σ Γ t inferred) :
   exists r, direct_sort declarations universes (trans_local Γ) inferred ↦ Some r /\
     leq_sort (global_ext_constraints Σ) r s /\ wf_sort Σ r.
 Proof using All.
-  destruct accepted as [A [B [sB [[[[typedA sortedB] raised]] executed]]]].
-  pose proof (wΓ := typing_wf_local typed).
-  pose proof (chA := typing_unique wfΣ _ _ _ _ typedA typed).
-  destruct (PCUICArityRaise.raise_to_sort wfΣ hNorm hInj wΓ (typing_wf_sort wfΣ typed)
-    (PCUICArityRaise.raise_chain_right Σ raised chA)) as [b [cB lb]].
-  destruct (direct_head_sort_accepts Γ B sB b sortedB cB) as [b' [exposedB [eb wb]]].
-  exists b'. split; [|split; [|exact wb]].
-  - unfold direct_sort. eapply direct_bind_some; [exact executed|].
-    eapply direct_bind_some; [exact exposedB|apply hasdef_ret].
-  - transitivity b; [now apply eq_leq_sort|exact lb].
+  destruct (direct_sort_accepts_with_mode Γ t s inferred typed accepted)
+    as [r [computed [below [valid _]]]].
+  exists r. now split.
 Qed.
 
 Lemma direct_arguments_accepts Γ Δ subs args inputs
@@ -422,6 +439,8 @@ Import ssreflect ssrbool Lia.
 From MetaRocq.SafeChecker Require PCUICSafeConversionElChains.
 From MetaRocq.PCUIC Require PCUICSubstitution PCUICSubslet PCUICAnnotatedProjection.
 From MetaRocq.SafeChecker Require Import TemplateConversionSimulations.
+From MetaRocq.SafeChecker Require PCUICRaiseInterpolation PCUICRaiseLift.
+From MetaRocq.PCUIC.Conversion Require PCUICUniverseComparison.
 From MetaRocq.PCUIC.Conversion Require PCUICArityRaise.
 From MetaRocq.PCUIC Require Import PCUICAnnotatedTypingUnique PCUICGlobalEnv.
 From MetaRocq.PCUIC Require Import PCUICConversionChain.
@@ -457,10 +476,10 @@ Lemma direct_product_accepts Γ na A B sa sb domain codomain
   direct_inference_accepts Σ Γ (tProd na sa sb A B)
     (direct_product declarations universes (trans_local Γ) na (trans A) domain codomain).
 Proof using All.
-  destruct (direct_sort_accepts wfΣ hInj hHeads hNorm hComparison translated conversion _ _ _ _ typedA acceptedA)
-    as [sa' [readA [la wa]]].
-  destruct (direct_sort_accepts wfΣ hInj hHeads hNorm hComparison translated conversion _ _ _ _ typedB acceptedB)
-    as [sb' [readB [lb wb]]].
+  destruct (direct_sort_accepts_with_mode wfΣ hInj hHeads hNorm hComparison translated conversion _ _ _ _ typedA acceptedA)
+    as [sa' [readA [la [wa strictA]]]].
+  destruct (direct_sort_accepts_with_mode wfΣ hInj hHeads hNorm hComparison translated conversion _ _ _ _ typedB acceptedB)
+    as [sb' [readB [lb [wb strictB]]]].
   assert (relevance : eqb (relevance_of_sort sa') na.(binder_relevance) = true).
   { now rw (leq_relevance_eq la) rel eqb_refl. }
   pose proof (wΓ := typing_wf_local typedA).
@@ -472,9 +491,13 @@ Proof using All.
       split; [exact tt|]. exists sa. split; [exact typedA|].
       constructor; split; [reflexivity|exact rel].
     + exact (type_Sort _ _ _ wΓ (wf_sort_product wa wb)).
-    + eapply PCUICArityRaise.raise_sort; [apply chain_nil|apply chain_nil| |].
-      * exact (wf_sort_product (typing_wf_sort wfΣ typedA) (typing_wf_sort wfΣ typedB)).
-      * exact (leq_sort_product_mon _ _ _ _ _ la lb).
+    + pose proof (ws := wf_sort_product (typing_wf_sort wfΣ typedA) (typing_wf_sort wfΣ typedB)).
+      destruct use_cumulativity eqn:mode.
+      * eapply PCUICArityRaise.raise_sort; [exact mode|apply chain_nil|apply chain_nil|exact ws|].
+        exact (leq_sort_product_mon _ _ _ _ _ la lb).
+      * apply PCUICArityRaise.raise_chain.
+        exact (PCUICRaiseInterpolation.chain_sort_eq wΓ (wf_sort_product wa wb) ws
+          (PCUICUniverseComparison.eq_sort_product Σ _ _ _ _ (strictA eq_refl) (strictB eq_refl))).
   - unfold direct_product. eapply direct_bind_some; [exact readA|]. rw relevance.
     eapply direct_bind_some; [exact readB|apply hasdef_ret].
 Qed.
@@ -642,13 +665,14 @@ Qed.
 Lemma direct_projection_no_variance p md id cd pd md' id'
     (declared : declared_projection Σ p md id cd pd)
     (family : declared_inductive Σ p.(proj_ind) md' id') :
-  ind_var p.(proj_ind) md' id' = None.
+  PCUICNormalSyntax.ind_type_variance p.(proj_ind) md' id' = None.
 Proof using All.
   destruct declared as [[original _] [at_projection _]].
   destruct (declared_inductive_inj
     (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) original)
     (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) family)) as [same_md same_id].
   subst md' id'.
+  unfold PCUICNormalSyntax.ind_type_variance. destruct use_cumulativity; [|reflexivity].
   destruct (ind_var p.(proj_ind) md id) as [v|] eqn:variance; [|reflexivity].
   rw (PCUICCumulativitySpec.ind_movable_no_projs _ _ _
     (PCUICChainCollapse.ind_var_movable _ _ _ _ variance).1) in at_projection.
@@ -1200,7 +1224,7 @@ Proof.
   destruct spec as [X [sX [[[hX raised]] run]]].
   exists X, sX. split; [|exact run].
   constructor. split; [exact hX|].
-  exact (raise_up wfΣ hNorm hInj wΓ ws ws' l (chain_nil _ _ _) raised).
+  exact (raise_up wfΣ hNorm hInj wΓ ws ws' (typing_tUp_cumulative typedUp) l (chain_nil _ _ _) raised).
 Qed.
 
 (** An arity lift is invisible in Template: the type inferred for the lifted
@@ -1218,7 +1242,7 @@ Proof.
   destruct spec as [X [sX [[[hX raised]] run]]].
   exists X, sX. split; [|exact run].
   constructor. split; [exact hX|].
-  exact (PCUICRaiseLift.raise_arity_up wfΣ hNorm hInj T Γ X s s' sX sT hX hT concl ws' l raised).
+  exact (PCUICRaiseLift.raise_arity_up wfΣ hNorm hInj T Γ X s s' sX sT hX hT concl ws' (typing_tUpA_cumulative typedUp) l raised).
 Qed.
 
 Lemma direct_ready_typed (settings : direct_complete_settings Σ) Γ t A (typed : Σ ⨾ Γ ⊢ t : A)
@@ -1657,17 +1681,17 @@ Proof.
   - intros Σ wfΣ Γ hw t A B s ready ht accepted hB types conv settings.
     exact (direct_ready_chain settings Γ t A B (type_Conv Σ Γ t A B s ht hB conv)
       (chain_cons (s; conv) (chain_nil _ _ _)) (accepted settings)).
-  - intros Σ wfΣ Γ hw A s s' ready hA readyA ws' l settings.
-    exact (direct_ready_up settings Γ A s s' ws' l (type_Up Σ Γ A s s' hA ws' l) (readyA settings)).
-  - intros Σ wfΣ Γ hw t A s s' ready ht readyt hA readyA ws' l settings.
-    exact (direct_ready_chain settings Γ t A (tUp s s' A) (type_Raise Σ Γ t A s s' ht hA ws' l)
-      (chain_raise hA ws' l (chain_nil _ _ _)) (readyt settings)).
-  - intros Σ wfΣ Γ hw t A s s' ready ht readyt hA readyA ws' l settings.
-    exact (direct_ready_chain settings Γ t (tUp s s' A) A (type_Lower Σ Γ t A s s' ht hA ws' l)
-      (chain_lower hA ws' l (chain_nil _ _ _)) (readyt settings)).
-  - intros Σ wfΣ Γ hw na sA sB A B s s' sT sU f ready hf readyf hT readyT concl hrel ws' l hU readyU settings.
+  - intros Σ wfΣ Γ hw A s s' cumulative ready hA readyA ws' l settings.
+    exact (direct_ready_up settings Γ A s s' ws' l (type_Up Σ Γ A s s' cumulative hA ws' l) (readyA settings)).
+  - intros Σ wfΣ Γ hw t A s s' cumulative ready ht readyt hA readyA ws' l settings.
+    exact (direct_ready_chain settings Γ t A (tUp s s' A) (type_Raise Σ Γ t A s s' cumulative ht hA ws' l)
+      (chain_raise cumulative hA ws' l (chain_nil _ _ _)) (readyt settings)).
+  - intros Σ wfΣ Γ hw t A s s' cumulative ready ht readyt hA readyA ws' l settings.
+    exact (direct_ready_chain settings Γ t (tUp s s' A) A (type_Lower Σ Γ t A s s' cumulative ht hA ws' l)
+      (chain_lower cumulative hA ws' l (chain_nil _ _ _)) (readyt settings)).
+  - intros Σ wfΣ Γ hw na sA sB A B s s' sT sU f cumulative ready hf readyf hT readyT concl hrel ws' l hU readyU settings.
     exact (direct_ready_upA settings Γ (tProd na sA sB A B) s s' f sT sU
-      (type_UpA Σ Γ na sA sB A B s s' sT sU f hf hT concl hrel ws' l hU) hT hU concl ws' l (readyf settings)).
+      (type_UpA Σ Γ na sA sB A B s s' sT sU f cumulative hf hT concl hrel ws' l hU) hT hU concl ws' l (readyf settings)).
   - intros Σ wfΣ Γ hw key value md view globals ready found.
     direct_settings.
     pose proof (typedN := type_Nat Σ Γ key value md view hw found).

@@ -85,6 +85,7 @@ Definition mvp_kk_axP (x : kername × global_decl) : Prop :=
 
 Section KKEnv.
 Context {orc : mvp_orc} {ft : mvp_ftab} {hxf : mvp_hxf} {cf : checker_flags} (cs : list kername).
+Context {cumulative : use_cumulativity = true}.
 Local Abbreviation mk := (@mvp_mutualize_kk hxf ft cs).
 
 #[local] Instance mvp_kke_pst : PositivityStable := PCUICWeakeningEnvTyp.comparison_positivity_stable.
@@ -129,7 +130,7 @@ Proof.
         (mk_global_env univs (mk rest).1 retro, (mvp_kk_ren (mk rest).2 kn md).(ind_universes)) kn
         (mvp_kk_ren (mk rest).2 kn md) by rw md'e; exact onI.
     case hr: (mvp_k_replb cs kn md).
-    + have [_ R] := mvp_kk_model_repl (pc := pcuic_positivity_criterion) cs univs retro rest kn md g
+    + have [_ R] := mvp_kk_model_repl (cumulative := cumulative) (pc := pcuic_positivity_criterion) cs univs retro rest kn md g
         hr wf0 (fun _ _ _ h => h) IH hud' fkn onI' clo htbl hck hs2.
       move: hs2 hck. rw md'e. set tg := mvp_target_name (mk rest).1 kn. move=> hs2.
       rw mvp_nested_cap_okb_r30_eq /mvp_nested_cap_okb_r30 /mvp_nested_cap_checksb /mvp_nested_transfer_okb -/tg.
@@ -137,10 +138,10 @@ Proof.
       move: hchk => /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [hshape hblk] hpa] hfo] hcv] hord] hsorts] hcopy] hdeps] hidx] _].
       have hsrc : mvp_source_okb md
         := mvp_source_okb_of_shape md hshape (mvp_fields_closed_typed univs retro (mk rest).1 kn md wf0 fkn hud onI).
-      have [_ [w [e _]]] := mvp_kk_wf_repl cs univs retro rest kn md hr hfix wfs wf0 ext fkn
+      have [_ [w [e _]]] := mvp_kk_wf_repl (cumulative := cumulative) cs univs retro rest kn md hr hfix wfs wf0 ext fkn
         hsrc hblk hpa hidx hfo hcv hord hsorts hcopy hdeps hs2.
       split; [exact w|]. split; [exact e|]. eexists; exact R.
-    + have R := mvp_kk_model_kept (pc := pcuic_positivity_criterion) (pst := mvp_kke_pst) (hup := hup) (hpxs := hpxs) cs univs retro rest kn md g
+    + have R := mvp_kk_model_kept (cumulative := cumulative) (pc := pcuic_positivity_criterion) (pst := mvp_kke_pst) (hup := hup) (hpxs := hpxs) cs univs retro rest kn md g
         hr hs2 wf0 (fun _ _ _ h => h) fkn IH hud' onI' clo htbl hck.
       have [w e] := mvp_kk_wf_kept_fixed cs univs retro rest kn md hr hfix wfs wf0 ext fkn.
       split; [exact w|]. split; [exact e|]. eexists; exact R.
@@ -220,14 +221,14 @@ Proof.
   move: hst; rw /mvp_kk_stepb; cbn [fst snd]; rw hn.
   move=> /andP [/mvp_kk_freshb_spec fkn /andP [/andP [/andP [/andP [hs2 clo] htbl] hck] /andP [/negbTE hr hk]]].
   have wfs' : wf (positivity_criterion := pcuic_positivity_criterion) (mk_global_env univs ((kn, InductiveDecl md) :: pre ++ base) retro) := wfs. destruct wfs' as [hu hd]. depelim hd. destruct o as [_ ud hud on].
-  have wT := mvp_kk_wf_kept_chk (hup := hup) cs univs retro (pre ++ base) kn md hr w fkn hud on hk.
+  have wT := mvp_kk_wf_kept_chk (cumulative := cumulative) (hup := hup) cs univs retro (pre ++ base) kn md hr w fkn hud on hk.
   split; [exact wT|].
   have [hu' hd'] : wf (positivity_criterion := mvp_true_pc)
       (mk_global_env univs ((kn, InductiveDecl (mvp_kk_ren (mk (pre ++ base)).2 kn md)) :: (mk (pre ++ base)).1) retro)
     by move: wT; rw /decls /= (mvp_kk_step_kept cs _ _ kn md hr).
   depelim hd'. destruct o as [_ ud' hud' onI'].
   eexists.
-  exact (mvp_kk_model_kept (pc := mvp_true_pc) (pst := mvp_kke_true_pst) (hup := hup) (hpxs := hpxs) cs univs retro (pre ++ base) kn md g
+  exact (mvp_kk_model_kept (cumulative := cumulative) (pc := mvp_true_pc) (pst := mvp_kke_true_pst) (hup := hup) (hpxs := hpxs) cs univs retro (pre ++ base) kn md g
     hr hs2 w mvp_true_pc_accepts fkn Rg hud' onI' clo htbl hck).
 Qed.
 

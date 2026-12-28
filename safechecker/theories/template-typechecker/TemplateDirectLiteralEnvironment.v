@@ -11,10 +11,13 @@ From MetaRocq.SafeChecker Require Import TemplateDirectEnvCheck TemplateDirectDe
 From Partial Require Import Util Partial.
 From Stdlib Require Import ssreflect ssrbool.
 
-Definition direct_literal_environment requests sprop guard check_ind univs retro raws :=
+Definition direct_literal_environment_with_flags requests flags guard check_ind univs retro raws :=
  literal_validate_walk requests
-   (direct_global_declarations sprop guard
+   (direct_global_declarations_with_flags flags guard
      (literal_validate_worker requests check_ind) univs retro) raws.
+
+Definition direct_literal_environment requests sprop :=
+ direct_literal_environment_with_flags requests (cumulative_checker_flags sprop).
 
 Lemma literal_worker_correct {cf : checker_flags} {gc : GuardChecker}
  {pc : PositivityCriterion} {pst : PositivityStable} requests check_ind :
@@ -43,7 +46,7 @@ Theorem direct_literal_environment_correct {cf : checker_flags} {gc : GuardCheck
  {gcc : PCUICGuardSpecification.GuardCheckerCorrect} requests guard check_ind
  (resources : direct_environment_resources guard check_ind) univs retro
  (valid_univs : on_global_univs univs) raws :
- exists result, direct_literal_environment requests use_sprop guard check_ind univs retro raws ↦ result /\
+ exists result, direct_literal_environment_with_flags requests cf guard check_ind univs retro raws ↦ result /\
  match result with
  | None => True
  | Some checked =>
@@ -74,7 +77,7 @@ Theorem direct_literal_environment_typed_registry {cf : checker_flags} {gc : Gua
  {gcc : PCUICGuardSpecification.GuardCheckerCorrect} requests guard check_ind
  (resources : direct_environment_resources guard check_ind) univs retro
  (valid_univs : on_global_univs univs) raws :
- exists result, direct_literal_environment requests use_sprop guard check_ind univs retro raws ↦ result /\
+ exists result, direct_literal_environment_with_flags requests cf guard check_ind univs retro raws ↦ result /\
  match result with
  | None => True
  | Some checked =>

@@ -278,7 +278,8 @@ Qed.
 (** A kept block: the τ step at the (possibly renamed) block over Σ′rest, as in K. *)
 Theorem mvp_kk_model_kept {cf : checker_flags} {pc : PositivityCriterion} {pst : PositivityStable}
   univs retro rest kn md (g : genv)
-  {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} :
+  {hup : NestedMvpInfer.mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} :
   let d' := (mk rest).1 in
   let md' := mvp_kk_ren (mk rest).2 kn md in
   let tg := mvp_target_name d' kn in
@@ -295,7 +296,7 @@ Theorem mvp_kk_model_kept {cf : checker_flags} {pc : PositivityCriterion} {pst :
     (nested_tau_step g kn tg (mvp_compile d' kn tg md') (mvp_caps_fn d' kn tg md') #|md'.(ind_bodies)|).
 Proof.
   intros d' md' tg hr. rw /= (mvp_kk_step_kept cs _ _ kn md hr) /=.
-  exact (nested_tau_cons_checked_gen_c univs retro d' kn md' g).
+  exact (nested_tau_cons_checked_gen_c (cumulative := cumulative) univs retro d' kn md' g).
 Qed.
 
 (** A replaced block: its compiled mutual block [tg] by the target step,
@@ -303,7 +304,8 @@ Qed.
     model of [kn] over [kn :: Σ′rest] transported across the insertion. *)
 Theorem mvp_kk_model_repl {cf : checker_flags} {pc : PositivityCriterion} {pst : PositivityStable}
   univs retro rest kn md (g : genv)
-  {hup : NestedMvpInfer.mvp_up_sound univs.2} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} :
+  {hup : NestedMvpInfer.mvp_up_sound univs.2}
+  {cumulative : use_cumulativity = true} {hpxs : NestedMvpIContainer.mvp_px_sound hxf} :
   let d' := (mk rest).1 in
   let md' := mvp_kk_ren (mk rest).2 kn md in
   let tg := mvp_target_name d' kn in
@@ -323,14 +325,14 @@ Proof.
   intros d' md' tg mt gT Σ0 hr. rw /= (mvp_kk_step_repl cs _ _ kn md hr) /=. fold d' md' tg mt.
   intros wfr acc IH hud fkn onI clo htbl hck hs2.
   have wfg : wf (positivity_criterion := pc) Σ0 := wf_production_transfer acc _ wfr.
-  have Rk := nested_tau_cons_checked_gen_c (pc := pc) (pst := pst) (hup := hup) (hpxs := hpxs) univs retro d' kn md' g hs2 wfr acc fkn IH hud onI clo htbl hck.
+  have Rk := nested_tau_cons_checked_gen_c (cumulative := cumulative) (pc := pc) (pst := pst) (hup := hup) (hpxs := hpxs) univs retro d' kn md' g hs2 wfr acc fkn IH hud onI clo htbl hck.
   move: hck. rw mvp_nested_cap_okb_r30_eq /mvp_nested_cap_okb_r30 /mvp_nested_cap_checksb /mvp_nested_transfer_okb -/tg.
   move=> /andP [/andP [/andP [/andP [/andP [hchk /andP [hmono hcnt]] cls] clt] nop] blk].
   move: hchk => /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [hshape hblk] hpa] hfo] hcv] hord] hsorts] hcopy] hdeps] hidx] hind].
   have hsrc : mvp_source_okb md'
     := mvp_source_okb_of_shape md' hshape (mvp_fields_closed_typed univs retro d' kn md' wfg fkn hud onI).
   have nopi : tau_nopib tg mt xpredT by move: (blk) => /andP [-> _].
-  destruct (nested_target_step_cap_gen univs retro d' kn md' g wfr acc IH hud fkn onI
+  destruct (nested_target_step_cap_gen (cumulative := cumulative) univs retro d' kn md' g wfr acc IH hud fkn onI
               hsrc hblk hpa hidx hfo hcv hord hsorts hcopy hdeps hs2) as [_ [modeled _]].
   split; [exact modeled|].
   have ne : tg <> kn := mvp_target_name_neq d' kn.

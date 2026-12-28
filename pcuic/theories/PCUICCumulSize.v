@@ -268,35 +268,35 @@ Section ConversionSize.
     (* 30 *) | conv_η_record _ _ _ _ _ _ _ _ _ _ Ht Hu Hrec =>
                  S (mx (tsize _ _ _ _ Ht)
                     (mx (tsize _ _ _ _ Hu) (convSpec0_size Hrec)))
-    (* 31 *) | conv_Raise _ _ _ _ _ c h _ _ =>
+    (* 31 *) | conv_Raise _ _ _ _ _ _ c h _ _ =>
                  S (mx (convSpec0_size c) (tsize _ _ _ _ h))
-    (* 32 *) | conv_Lower _ _ _ _ _ c h _ _ =>
+    (* 32 *) | conv_Lower _ _ _ _ _ _ c h _ _ =>
                  S (mx (convSpec0_size c) (tsize _ _ _ _ h))
-    (* 33 *) | conv_Up _ _ _ _ _ _ _ _ _ _ _ _ _ _ c =>
+    (* 33 *) | conv_Up _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ c =>
                  S (convSpec0_size c)
-    (* 34 *) | conv_up_refl _ _ _ h _ _ => S (tsize _ _ _ _ h)
-    (* 35 *) | conv_up_up _ _ _ _ h _ _ _ _ => S (tsize _ _ _ _ h)
-    (* 36 *) | conv_up_Prod _ _ _ _ _ _ lt hB _ _ =>
+    (* 34 *) | conv_up_refl _ _ _ _ h _ _ => S (tsize _ _ _ _ h)
+    (* 35 *) | conv_up_up _ _ _ _ _ h _ _ _ _ => S (tsize _ _ _ _ h)
+    (* 36 *) | conv_up_Prod _ _ _ _ _ _ _ lt hB _ _ =>
                  S (mx (lift_typing_size (tsize Σ Γ) _ lt) (tsize _ _ _ _ hB))
-    (* 37 *) | conv_up_dom _ _ _ _ _ _ lt hB hB' _ _ _ =>
+    (* 37 *) | conv_up_dom _ _ _ _ _ _ _ lt hB hB' _ _ _ =>
                  S (mx (lift_typing_size (tsize Σ Γ) _ lt)
                     (mx (tsize _ _ _ _ hB) (tsize _ _ _ _ hB')))
-    (* 38 *) | conv_case_up _ _ _ _ _ _ _ _ ht hu =>
+    (* 38 *) | conv_case_up _ _ _ _ _ _ _ _ _ ht hu =>
                  S (mx (tsize _ _ _ _ ht) (tsize _ _ _ _ hu))
-    (* 39 *) | conv_fix_up _ _ _ _ ht hu hm =>
+    (* 39 *) | conv_fix_up _ _ _ _ _ ht hu hm =>
                  S (mx (tsize _ _ _ _ ht) (mx (tsize _ _ _ _ hu)
                     (all2_size _ (fun _ _ h => convSpec0_size h.1) hm)))
-    (* 40 *) | conv_cofix_up _ _ _ _ ht hu hm =>
+    (* 40 *) | conv_cofix_up _ _ _ _ _ ht hu hm =>
                  S (mx (tsize _ _ _ _ ht) (mx (tsize _ _ _ _ hu)
                     (all2_size _ (fun _ _ h => convSpec0_size h.1) hm)))
-    (* 41 *) | conv_UpA _ _ _ _ _ _ _ ht hu cT _ cf =>
+    (* 41 *) | conv_UpA _ _ _ _ _ _ _ _ ht hu cT _ cf =>
                  S (mx (tsize _ _ _ _ ht) (mx (tsize _ _ _ _ hu)
                     (mx (convSpec0_size cT) (convSpec0_size cf))))
-    (* 42 *) | conv_upA_beta _ _ _ _ _ _ _ _ _ _ _ _ _ _ lt hB ha _ hh hr =>
+    (* 42 *) | conv_upA_beta _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ lt hB ha _ hh hr =>
                  S (mx (lift_typing_size (tsize Σ Γ) _ lt)
                     (mx (tsize _ _ _ _ hB) (mx (tsize _ _ _ _ ha)
                      (mx (tsize _ _ _ _ hh) (tsize _ _ _ _ hr)))))
-    (* 43 *) | conv_up_Ind _ _ _ _ _ _ _ _ _ w _ _ _ _ _ _ ha ha' _ _ _ _ =>
+    (* 43 *) | conv_up_Ind _ _ _ _ _ _ _ _ _ _ w _ _ _ _ _ _ ha ha' _ _ _ _ =>
                  S (mx (All_local_env_size (tsize Σ) _ w)
                     (mx (ctx_inst_size _ tsize ha) (ctx_inst_size _ tsize ha')))
     (* 44 *) | conv_Construct_irr _ _ _ _ _ _ _ _ _ _ _ _ _ w _ _ _ _ _ _ _ ht ht' ha =>
@@ -375,11 +375,11 @@ Fixpoint typing_size' {cf : checker_flags} {gc : GuardChecker}
   | type_Conv _ _ _ _ _ _ h1 h2 c =>
       S (mx (typing_size' _ _ _ _ h1)
          (mx (typing_size' _ _ _ _ h2) (convSpec0_size (@typing_size' cf gc) c)))
-  | type_Up _ _ _ _ _ h _ _ => S (typing_size' _ _ _ _ h)
-  | type_Raise _ _ _ _ _ _ h1 h2 _ _
-  | type_Lower _ _ _ _ _ _ h1 h2 _ _ =>
+  | type_Up _ _ _ _ _ _ h _ _ => S (typing_size' _ _ _ _ h)
+  | type_Raise _ _ _ _ _ _ _ h1 h2 _ _
+  | type_Lower _ _ _ _ _ _ _ h1 h2 _ _ =>
       S (mx (typing_size' _ _ _ _ h1) (typing_size' _ _ _ _ h2))
-  | type_UpA _ _ _ _ _ _ _ _ _ _ _ _ h1 h3 _ _ _ _ h2 =>
+  | type_UpA _ _ _ _ _ _ _ _ _ _ _ _ _ h1 h3 _ _ _ _ h2 =>
       S (mx (typing_size' _ _ _ _ h1) (mx (typing_size' _ _ _ _ h3) (typing_size' _ _ _ _ h2)))
   end.
 
@@ -1535,12 +1535,14 @@ Section CombinedInd.
 
     (* T15. type_Up *)
     (forall Γ A s s',
+        use_cumulativity = true ->
         Σ ⨾ Γ ⊢ A : tSort s -> Ptyping Γ A (tSort s) ->
         wf_sort Σ s' -> leq_sort (global_ext_constraints Σ) s s' ->
         Ptyping Γ (tUp s s' A) (tSort s')) ->
 
     (* T16. type_Raise *)
     (forall Γ t A s s',
+        use_cumulativity = true ->
         Σ ⨾ Γ ⊢ t : A -> Ptyping Γ t A ->
         Σ ⨾ Γ ⊢ A : tSort s -> Ptyping Γ A (tSort s) ->
         wf_sort Σ s' -> leq_sort (global_ext_constraints Σ) s s' ->
@@ -1548,6 +1550,7 @@ Section CombinedInd.
 
     (* T17. type_Lower *)
     (forall Γ t A s s',
+        use_cumulativity = true ->
         Σ ⨾ Γ ⊢ t : tUp s s' A -> Ptyping Γ t (tUp s s' A) ->
         Σ ⨾ Γ ⊢ A : tSort s -> Ptyping Γ A (tSort s) ->
         wf_sort Σ s' -> leq_sort (global_ext_constraints Σ) s s' ->
@@ -1555,6 +1558,7 @@ Section CombinedInd.
 
     (* T18. type_UpA *)
     (forall Γ na sA sB A B s s' sT sU f,
+        use_cumulativity = true ->
         wflP Γ ->
         Σ ⨾ Γ ⊢ f : tProd na sA sB A B -> Ptyping Γ f (tProd na sA sB A B) ->
         Σ ⨾ Γ ⊢ tProd na sA sB A B : tSort sT -> Ptyping Γ (tProd na sA sB A B) (tSort sT) ->
@@ -2008,6 +2012,7 @@ Section CombinedInd.
 
     (* C31. conv_Raise *)
     (forall Γ  t u A s s',
+        use_cumulativity = true ->
         conv_relationT Γ  t u A -> Pconversion Γ  t u A ->
         Σ ⨾ Γ ⊢ A : tSort s -> Ptyping Γ A (tSort s) ->
         wf_sort Σ s' -> leq_sort (global_ext_constraints Σ) s s' ->
@@ -2015,6 +2020,7 @@ Section CombinedInd.
 
     (* C32. conv_Lower *)
     (forall Γ  t u A s s',
+        use_cumulativity = true ->
         conv_relationT Γ  t u (tUp s s' A) -> Pconversion Γ  t u (tUp s s' A) ->
         Σ ⨾ Γ ⊢ A : tSort s -> Ptyping Γ A (tSort s) ->
         wf_sort Σ s' -> leq_sort (global_ext_constraints Σ) s s' ->
@@ -2022,6 +2028,7 @@ Section CombinedInd.
 
     (* C33. conv_Up *)
     (forall Γ  A A' s s' t t',
+        use_cumulativity = true ->
         wf_sort Σ s -> wf_sort Σ s' -> wf_sort Σ t -> wf_sort Σ t' ->
         eq_sort Σ  s t -> eq_sort Σ  s' t' ->
         leq_sort (global_ext_constraints Σ) s s' ->
@@ -2031,12 +2038,14 @@ Section CombinedInd.
 
     (* C34. conv_up_refl *)
     (forall Γ  A s s',
+        use_cumulativity = true ->
         Σ ⨾ Γ ⊢ A : tSort s -> Ptyping Γ A (tSort s) ->
         wf_sort Σ s' -> eq_sort Σ  s s' ->
         Pconversion Γ  (tUp s s' A) A (tSort s')) ->
 
     (* C35. conv_up_up *)
     (forall Γ  A s s' s'',
+        use_cumulativity = true ->
         Σ ⨾ Γ ⊢ A : tSort s -> Ptyping Γ A (tSort s) ->
         wf_sort Σ s' -> wf_sort Σ s'' ->
         leq_sort (global_ext_constraints Σ) s s' ->
@@ -2045,6 +2054,7 @@ Section CombinedInd.
 
     (* C36. conv_up_Prod *)
     (forall Γ  na A B sA sB s',
+        use_cumulativity = true ->
         lift_typing1 TP Γ (j_vass_s na A sA) ->
         Σ ⨾ Γ ,, vass na sA A ⊢ B : tSort sB ->
         Ptyping (Γ ,, vass na sA A) B (tSort sB) ->
@@ -2055,6 +2065,7 @@ Section CombinedInd.
 
     (* C37. conv_up_dom *)
     (forall Γ  na A B s1 s1' s2,
+        use_cumulativity = true ->
         lift_typing1 TP Γ (j_vass_s na A s1) ->
         Σ ⨾ Γ ,, vass na s1 A ⊢ B : tSort s2 ->
         Ptyping (Γ ,, vass na s1 A) B (tSort s2) ->
@@ -2068,6 +2079,7 @@ Section CombinedInd.
 
     (* C38. conv_case_up *)
     (forall Γ  ci p c brs s' T,
+        use_cumulativity = true ->
         wf_sort Σ s' ->
         leq_sort (global_ext_constraints Σ) p.(psort) s' ->
         Σ ⨾ Γ ⊢ tCase ci (lift_predicate p s') c brs : T -> Ptyping Γ (tCase ci (lift_predicate p s') c brs) T ->
@@ -2076,6 +2088,7 @@ Section CombinedInd.
 
     (* C39. conv_fix_up *)
     (forall Γ  mfix mfix' idx T,
+        use_cumulativity = true ->
         Σ ⨾ Γ ⊢ tFix mfix' idx : T -> Ptyping Γ (tFix mfix' idx) T ->
         Σ ⨾ Γ ⊢ tFix mfix idx : T -> Ptyping Γ (tFix mfix idx) T ->
         conv_mfixpoint_up (convP ) (leq_sort (global_ext_constraints Σ)) Γ mfix mfix' ->
@@ -2083,6 +2096,7 @@ Section CombinedInd.
 
     (* C40. conv_cofix_up *)
     (forall Γ  mfix mfix' idx T,
+        use_cumulativity = true ->
         Σ ⨾ Γ ⊢ tCoFix mfix' idx : T -> Ptyping Γ (tCoFix mfix' idx) T ->
         Σ ⨾ Γ ⊢ tCoFix mfix idx : T -> Ptyping Γ (tCoFix mfix idx) T ->
         conv_mfixpoint_up (convP ) (leq_sort (global_ext_constraints Σ)) Γ mfix mfix' ->
@@ -2090,6 +2104,7 @@ Section CombinedInd.
 
     (* C41. conv_UpA *)
     (forall Γ T T' s' t' f f' sU,
+        use_cumulativity = true ->
         Σ ⨾ Γ ⊢ tUpA T s' f : arity_up T s' -> Ptyping Γ (tUpA T s' f) (arity_up T s') ->
         Σ ⨾ Γ ⊢ tUpA T' t' f' : arity_up T s' -> Ptyping Γ (tUpA T' t' f') (arity_up T s') ->
         conv_relationT Γ T T' (tSort sU) -> Pconversion Γ T T' (tSort sU) ->
@@ -2099,6 +2114,7 @@ Section CombinedInd.
 
     (* C42. conv_upA_beta *)
     (forall Γ na sA sB A B na' sA' sB' A' B' s s' f a,
+        use_cumulativity = true ->
         lift_typing1 TP Γ (j_vass_s na A sA) ->
         Σ ⨾ Γ ,, vass na sA A ⊢ B : tSort sB ->
         Ptyping (Γ ,, vass na sA A) B (tSort sB) ->
@@ -2113,6 +2129,7 @@ Section CombinedInd.
 
     (* C43. conv_up_Ind *)
     (forall Γ i u u' args args' mdecl idecl v s',
+        use_cumulativity = true ->
         wflP Γ ->
         declared_inductive Σ i mdecl idecl ->
         mdecl.(ind_variance) = Some v ->
