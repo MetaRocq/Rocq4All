@@ -6086,3 +6086,146 @@ l.418, `guard/Nested/Model/RecursorView.v` l.280,
 SProp: nothing on the SProp side was changed. `propPi` and the ∅
 interpretation of propositional terms are untouched; `leq_sort_propositional`
 is now one directional but SProp is still below nothing else.
+
+## Set model stage, session four
+
+State at the end: `FAILED setmodel`, 8 errors (was 9; ModelGuardedCalls is
+green). Two commits on top of acf0a54b7. The session STOPPED on step 5:
+the field was proven, but its use by the guard files needs rulings.
+
+### Done
+
+- Step 5, model side. `decl_ok` carries `headok` of the body of a constant
+  (closed valuation, every valid universe valuation); `genv_fields` has the
+  new field `gm_body_ok` (projection `em_body_ok`): the instantiated body of
+  a declared constant is `headok` at every valuation and environment. The
+  transports are `headok_genv` (change of genv under `genv_agree`),
+  `headok_closed` (environments that agree below the bound of `wfm`) and
+  `headok_subst_instance`. Proven in `env_model_cons`; builders adapted in
+  ModelBlocks and NestedGuardDirect. All of setmodel/theories outside Legacy
+  compiles as before.
+- `fix_sol_guarded_calls` and `guarded_calls_of_typing` (ModelGuardedCalls)
+  take `dom_ok`.
+- Check (2): the fix at `guard/Tests/Rose/ModelClosedRecursor.v` l.149 is
+  the body `tFix [d] 0` of a DECLARED CONSTANT (the list recursor `kn`). Its
+  facts arrive through `rose_environment` (l.800), supplied by
+  `rose_hfix`, and in `ModelRoseGuard.realized_with` from `Ls.em_body` and
+  `Ls.em_type`.
+- R3: no non-Legacy file of setmodel or guard requires a Legacy file
+  (transitive closure of `.Makefile.rocq.d`: empty). No public theorem
+  depends on Legacy. `tests/Legacy/ModelNestedSourceTests.v` compiles.
+
+### New question R5: declared recursors seen through `guard_environment`
+
+`typed_singleton_unfold` needs `headok (tFix [d] 0)` and `uncn_lambdas`
+needs `dom_sem` of the body. In `ScopedFold.helper_unfold` and
+`ModelClosedRecursor.unfold_at`/`closed_apply` the fix is the body of a
+declared constant, known only through `guard_environment` (field
+`ge_constants : const_interp Σ g`), the public guard interface record of
+`SetModelGuardSpecification`. That record has neither fact. `dom_sem` is
+not derivable from membership in the Aczel encoding (a function with empty
+values does not determine its domain), so it has to come from the typed
+domain obligations of the declaration.
+Options: (a) add to `guard_environment` (or `const_interp`) a field giving
+`headok` of the body of a declared constant, provable from `gm_body_ok`,
+and a second field giving `dom_ok`/`dom_sem` for a body that is a fix; the
+second one mentions `guard_depth` and its proof needs the domain
+obligations to be kept by `decl_ok` (a further component), with transports
+along environment extension and instantiation; (b) restate the fold lemmas
+with the two facts as hypotheses up to their roots
+(`ScopedFoldInversion.declared_application`, `ModelListCallback`,
+`ScopedFoldTrace`), which only moves the question to the callers; (c)
+where `wf Σ` and `sound_in` are in scope (ModelRoseGuard `Realization`),
+derive them from the typing of the declaration by inversion of `type_Fix`.
+`ModelWalkGuard.fold_unfold` only needs `headok` and can use
+`Ls.em_body_ok`. Not implemented: (a) changes a public interface record.
+Blocked by R5: ScopedFold and its dependents (ScopedCover, ScopedFields,
+ScopedFoldInversion, ScopedFoldTrace, ScopedIteration, ScopedTransport,
+NestedListSem, NestedListGuardDirect, and all the guard tests under
+Tests/ and Nested/Tests).
+
+### New question R6: `guard_depth_inst` is false for RecursorView
+
+`RecursorView.checker` has `guard_depth := def_depth` and obligations
+`Nonrecursive.obligations`. For an independent (non recursive) block
+`Nonrecursive` accepts any body that avoids the binders of the block, with
+the single obligation that the body has its type. Take a body that is a
+context variable `tRel (n + x)` at a product type: `def_depth` is 0. The
+substitution of `x` by an abstraction gives depth 1. So the law
+`guard_depth_inst` (`map (guard_depth Σ) (inst_mfix mfix σ) = map
+(guard_depth Σ) mfix`) fails, and `correct` (l.280, the open proof) cannot
+be finished with this depth. No depth function of the definition alone
+repairs it: after substitution the definition is an ordinary abstraction at
+a product, whose depth must be at least 1 by `gsh_depth`. (By inspection;
+no counterexample was formalised.)
+Options: (a) `Nonrecursive.valid` refuses a body whose head under the
+matched abstractions is a variable facing a product (executable change of
+a setmodel-only guard); (b) the law in pcuic becomes an inequality or is
+restricted (pcuic change); (c) depth 0 for RecursorView, closing the laws
+with `constant_depth_laws`, at the price that its recursive blocks get no
+`dom_ok` (then `structural_solution` with `hdepth` cannot be used for
+them). The same question arises for every guard that includes the
+`Nonrecursive` branch with `def_depth`: AutomaticNested, MultipleBlocks,
+CertifiedCallbacks, AmbientMethods (not compiled yet, they are downstream
+of red files).
+Blocked by R6: RecursorView and its dependents (RecursorDirect,
+RecursorStructural, ScopedIndependence, and with other causes the Readback
+family, AutomaticNested, MultipleBlocks, AmbientMethods, ModelMutualGuard).
+
+### R2 enumeration: `type_Fix` from a boolean certificate
+
+None of the sites below has `wf Σ` together with normalization and
+injectivity in scope, so `domain_obligations_typed` does not apply, no
+typing of the fix is in scope to invert, and the depth of the guard is
+`def_depth` (not 0). None can be closed without a ruling.
+1. `guard/Nested/Model/CandidateTyping.v` l.418 `certificate_sound`
+   (public; generic `gc`, only `accepted`).
+2. `guard/Replay/Model/ReplayObligations.v` l.459 `checked_fix` (public,
+   restated in session three with the obligations as a premise).
+3. `guard/Replay/Semantics/ModelReplayGuard.v` l.1280 `staged_replay_fix`
+   (public), l.1300 `staged_replay_fix_cases` (public), l.1421
+   `erased_replay_fix` (public); guard `replay_guard`, depth `def_depth`.
+4. `guard/Replay/Model/ReplaySelection.v` l.127 `selected_fix` (public).
+5. `guard/Nested/Model/AmbientMethods.v` l.1109 `members`
+   (`GuardCheckerCorrect` in scope, no wf).
+6. `guard/Nested/Model/NestedCertificate.v` l.117 `members`.
+7. `guard/Nested/Model/MultipleBlocks.v` l.822 `members` and l.1014
+   `representative_iff` (here the certificate is the proposition `covers`,
+   which could be extended with the domain obligations without any
+   executable change; its forward direction `covers_of_typing` has them by
+   inversion).
+8. `guard/Nested/Model/AutomaticNested.v` l.177 `members`.
+9. Tests calling `checked_fix`: `guard/Replay/Regressions/ModelLeanGuardTests.v`
+   l.335 and l.1009, `setmodel/tests/Inductive/ReplayClosedNat.v` l.301
+   (closed concrete blocks: the obligations can be proven by hand there).
+10. Tests applying `type_Fix` to concrete blocks (obligations provable by
+   hand or premises of test theorems): GuardNonrecursiveBranches l.897,
+   925, 1053; LeanGuardBoundary l.302; ScopedDescentBoundary l.152, 165;
+   ScopedFixBoundary l.180; AutomaticNestedTests l.214; ReadbackSolvesTests
+   l.83, 110; NestedMethodTyping l.311, 331; ScopedFieldsTests l.83, 206;
+   ModelRoseGuard l.306 `checker_type_Fix`, ModelWalkGuard l.902
+   `callback_type_Fix`, ModelNestedListFixTests l.226 `tree_type_Fix`
+   (these three have depth 0 today, so the list is empty; after the switch
+   to `def_depth` they need the obligations as a premise).
+Only sites 1 and 3 (l.1280) were reached by the compiler; the others are
+downstream of red files and were read, not compiled.
+
+### Remaining work, in build order (after the rulings)
+
+1. R6, then `RecursorView.correct`; R5, then `ScopedFold.helper_unfold`;
+   R2, then CandidateTyping and ModelReplayGuard (and l.1061 to
+   `def_depth`). These three files gate 37 guard files and every guard test.
+2. `fix_sol_nested` callers: ModelMutualGuard l.180/l.199 (patch
+   `unverified-ModelMutualGuard.patch` in the handoff directory), ScopedCover
+   l.73, RecursorDirect l.153, NestedListSem l.2091, then in the tests
+   ModelWalkGuard l.692 and ModelClosedRecursor l.734; `fold_unfold` with
+   `Ls.em_body_ok`; `fix_sol_guarded_calls` caller ModelWalkGuard l.675.
+3. Depth laws of the `def_depth` guards (AutomaticNested, MultipleBlocks,
+   RepresentativeReplay, ReplayFallback, LookupReplay, ClosedReplay,
+   CertifiedCallbacks, AmbientMethods) with the pattern of
+   PCUICNestedMatchesCorrect l.213; the six depth-0 instances.
+4. Callers of the restated `structural_solution_of_environment`,
+   `structural_solution`, `nested_fix_solution`, `nested_fix_ok`,
+   `fix_ok_original`, `uncn_lambdas`.
+5. R1 files, then `make guard-tests` (`Makefile.tests` was regenerated; it
+   was stale) and `tests/Inductive/ReplayClosedNat.v`.

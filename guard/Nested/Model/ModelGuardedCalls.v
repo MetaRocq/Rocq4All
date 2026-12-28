@@ -183,6 +183,7 @@ Theorem fix_sol_guarded_calls outer ds
     (strip : forall k, k < #|defs| ->
        FixShape.strip_lambdas (m k) (fdbody defs k) = Some (inner k))
     (ok : forall k, k < #|defs| -> headok g v γ (fdty defs k))
+    (dom : dom_ok g v γ defs)
     (body : forall l, #|l| = #|defs| ->
        (forall k, k < #|defs| -> nth k l ∅ ∈ interp g v γ (fdty defs k)) ->
        forall k, k < #|defs| ->
@@ -192,7 +193,7 @@ Theorem fix_sol_guarded_calls outer ds
        trace render D B rep erased w (B t) (H t) (fstep g v γ defs m inner t)) :
   exS (list ZFSet) (uniqueS (fix_sol #|defs| (fix_tys g v γ defs) (fix_bods g v γ defs))).
 Proof.
-  refine (fix_sol_nested g v γ defs m body inner H rel strip ok _ _).
+  refine (fix_sol_nested g v γ defs m body inner H rel strip ok dom _ _).
   - exact (guarded_cover render D B rep erased H _ represented simulate outer ds checked).
   - exact (guarded_agreement render D B rep erased H _ represented simulate).
 Qed.
@@ -238,6 +239,8 @@ Theorem guarded_calls_of_typing outer ds inner
     (rel : forall k, k < #|defs| -> relprods (m k) (fdty defs k))
     (strip : forall k, k < #|defs| ->
        FixShape.strip_lambdas (m k) (fdbody defs k) = Some (inner k))
+    (dom : forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+       dom_ok g v γ defs)
     (simulation : forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
        let D := fnodes g v γ defs m in
        let B := fconcl g v γ defs m in
@@ -250,6 +253,7 @@ Proof.
   constructor. intros v γ hv hγ. destruct (simulation v γ hv hγ) as [cover sim].
   exact (fix_sol_guarded_calls render g v γ defs m inner (rep v γ) (H v γ) outer ds
     checked rel strip (ordinary_fix_headok Σ g T Γ defs types v γ hv hγ)
+    (dom v γ hv hγ)
     (ordinary_fix_bodies Σ g T Γ defs bodies v γ hv hγ) cover sim).
 Qed.
 

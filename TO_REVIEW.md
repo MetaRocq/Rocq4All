@@ -20232,3 +20232,42 @@ operations), `Inductive/ModelRel.v` (`cur_in_univ`),
   `Inductive/ModelNestedAlignment.v` (pattern), `Inductive/ModelConstSmall.v`
   (`app_inv`, `ctyb_sound`, `app_mono`), `Inductive/ModelDpi.v` (`lam_small'`),
   `Inductive/Instance/NestedGuardDirect.v` (depth argument from `gsh_depth`).
+
+### Set model stage (session four)
+
+Committed: bbd1b67d1 (field) and the following commit (ModelGuardedCalls).
+Every restated definition or statement of the session:
+
+- `setmodel/theories/Inductive/ModelGlobal.v`:
+  NEW lemmas `headok_genv g g' v P : genv_agree P g g' -> forall t k γ, wfm P k t -> headok g v γ t -> headok g' v γ t`,
+  `headok_closed g v P : forall t k γ γ', wfm P k t -> (forall n, n < k -> γ n ≡ γ' n) -> headok g v γ t -> headok g v γ' t`,
+  `headok_subst_instance g v u : genv_ok g -> forall t γ, headok g (subst_instance_valuation u v) γ t -> headok g v γ (subst_instance u t)`.
+  RESTATED record `genv_fields`: NEW field after `gm_body`
+  `gm_body_ok : forall φ c cb b u v γ, declared_constant Σ c cb -> cb.(cst_body) = Some b -> consistent_instance_ext (Σ, φ) cb.(cst_universes) u -> satisfies v (global_ext_constraints (Σ, φ)) -> Box (headok g v γ (subst_instance u b))`
+  with projection `em_body_ok` on `env_model`; `gm_weaken` passes it on.
+  RESTATED `decl_ok`, case `ConstantDecl cb`: the old conjunction is
+  unchanged and one component is appended after the membership `Box`:
+  `× Box (forall b, cb.(cst_body) = Some b -> forall v, satisfies v (global_ext_constraints (Σr, cst_universes cb)) -> headok g v (fun _ => ∅) b)`.
+  `env_model_cons`: statement unchanged, one new bullet.
+  The records `const_interp` (ModelSound) and `guard_environment`
+  (SetModelGuardSpecification) are NOT changed.
+- `setmodel/theories/Inductive/ModelBlocks.v`,
+  `setmodel/theories/Inductive/Instance/NestedGuardDirect.v`: proofs only
+  (the builders of `decl_ok` for a constant supply the new component from
+  the `headok` half of `Pty`).
+- `guard/Nested/Model/ModelGuardedCalls.v` (guard tree):
+  RESTATED `fix_sol_guarded_calls`: new hypothesis
+  `(dom : dom_ok g v γ defs)` between `ok` and `body`.
+  RESTATED `guarded_calls_of_typing` (section `FromTyping`): new hypothesis
+  `(dom : forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ -> dom_ok g v γ defs)`
+  before `simulation`. Neither is one of the public consistency theorems;
+  the only user is `guard/Tests/Walk/ModelWalkGuard.v` l.675 (not yet
+  adapted, blocked).
+- NOT committed, never compiled (its dependencies are red):
+  `/home/rocq4lean/metalean-handoff-20261204/r188/prople/unverified-ModelMutualGuard.patch`
+  (adds `dom` to `mutual_solution` and `callback_solution`, and takes it
+  from the domain obligations of `fix_prems` in `mutual_solutions`).
+
+Three questions for the user came out of this session; see the notes
+section "Set model stage, session four" (rulings R5 and R6, and the
+enumeration for R2).
