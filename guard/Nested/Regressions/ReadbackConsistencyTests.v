@@ -1,14 +1,12 @@
 (* Distributed under the terms of the MIT license. *)
-(** Run 339: the computable premises of [ReadbackConsistency] hold on a
-    concrete environment ([nat] alone, from [ReplayClosedNat]), well formed
-    under the [RecursorView] guard at the production criterion. Only
-    [em_hyp] remains. *)
+(** Consistency of reconstructed outputs, including the complete nested
+    rose-tree run and the plain [nat] and [Void] environments. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICGuard PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SetModel Require Import SetTheory ModelAxioms SupportedDec RecursorView ReplayClosedNat ReadbackConsistency.
-From MetaRocq.SetModel Require Import ReadbackEnvironment ReadbackPipeline RoseSizeGuardTests.
+From MetaRocq.SetModel Require Import ReadbackEnvironment ReadbackPipeline RoseSizeGuardTests RoseReadback.
 From MetaRocq.SafeChecker Require Import TemplateDirectInductiveCorrectness TemplateKernelView.
 From Partial Require Import Util Partial.
 Set Default Goal Selector "!".
@@ -122,20 +120,7 @@ Qed.
 Module Nested.
 Import RoseSizeData.
 
-(** Use the same nested block as RoseSizeData, replacing the shape-only
-    constructor result with the full type that readback checks. *)
-Definition rose_decl : mutual_inductive_body :=
-  let args := [vass (bn "l") sa roses] in
-  {| ind_finite := Finite; ind_npars := 0; ind_npars_rec := 0; ind_params := [];
-     ind_bodies := [{| ind_name := "rose"; ind_indices := []; ind_sort := sa;
-       ind_type := tSort sa; ind_type_sort := Sort.super sa;
-       ind_kelim := Some IntoAny;
-       ind_ctors := [{| cstr_name := "node"; cstr_args := args;
-          cstr_indices := []; cstr_type := it_mkProd_or_LetIn args sa rose; cstr_arity := 1 |}];
-       ind_projs := []; ind_relevance := Relevant |}];
-     ind_universes := Monomorphic_ctx; ind_variance := None |}.
-Definition trees := mk_global_env univs
-  (List.app wrapped_top ((rose_kn, InductiveDecl rose_decl) :: nl_env)) Retroknowledge.empty.
+Include RoseInput.
 
 Definition accepts_nested (env : global_env) :=
   match trans_global_env env with
@@ -151,11 +136,11 @@ Example rose_output :
   end.
 Proof. vm_compute. split; reflexivity. Qed.
 
-(** The checker returns the kernel view, which may change the raw
-    declaration syntax. Check the actual view before using the theorem. *)
-Definition tree_input :=
-  match trans_global_env trees with
-  | Some t => t | None => Ast.Env.empty_global_env end.
+Example rose_cache :
+  map fst (@ReadbackEnvironment.readback_cache sprop_checker_flags
+    RecursorView.checker RecursorView.decision (kernel_env_view tree_input)) =
+  [size_kn; add_kn; rose_kn; nat_kn; rl_kn].
+Proof. vm_compute. reflexivity. Qed.
 
 Example rose_view :
   trans_global_env trees = Some tree_input /\
@@ -178,6 +163,15 @@ Proof.
     vm_compute; reflexivity.
 Qed.
 
+(** The run and output checks are proved for this input. The only
+    remaining hypotheses are those of the generic nested model. *)
+Theorem rose_consistent
+    (kernel : direct_kernel_assumptions (cf:=sprop_checker_flags) (gc:=RecursorView.checker)
+      (pc:=@pcuic_positivity_criterion sprop_checker_flags RecursorView.checker))
+    (em : RC.S.D.em_hyp) (pairs : RC.S.D.Fold.pair_induction) :
+  @RC.consistent_output sprop_checker_flags (kernel_env_view tree_input).
+Proof. exact (rose_if_reconstructed kernel em pairs _ RoseExecution.rose_run). Qed.
+
 Example nat_nested : accepts_nested NatEnv.env0 = true.
 Proof. vm_compute. reflexivity. Qed.
 
@@ -186,12 +180,30 @@ Proof. vm_compute. reflexivity. Qed.
 Example missing_rose : accepts_nested wrapped_env = false.
 Proof. vm_compute. reflexivity. Qed.
 
-(** The same unreconstructed [add] is harmless above [rose], but it
-    leaves a hole when moved into the suffix used to check [rose]. *)
+(** The ordinary [add] now enters the cache even when it precedes
+    [rose]. A let-bound local fixpoint still exceeds the reader's
+    fragment. Its absence matters only below the nested declaration. *)
+Definition let_add : constant_body :=
+  {| cst_type := add_ty;
+     cst_body := Some (tLetIn (bn "f") Sort.type0 (tFix [add_def] 0) add_ty (tRel 0) add_ty);
+     cst_universes := Monomorphic_ctx; cst_relevance := Relevant; cst_quot := None;
+     cst_height := 0; cst_abbrev := false; cst_opaque := false |}.
+
+Definition before_rose (cb : constant_body) := mk_global_env univs
+  ((rose_kn, InductiveDecl rose_decl) :: (add_kn, ConstantDecl cb) :: nl_env)
+  Retroknowledge.empty.
+
+Example cached_older_constant : accepts_nested (before_rose add_cb) = true.
+Proof. vm_compute. reflexivity. Qed.
+
 Example missing_older_constant :
+  accepts_nested (before_rose let_add) = false.
+Proof. vm_compute. reflexivity. Qed.
+
+Example missing_newer_constant :
   accepts_nested (mk_global_env univs
-    ((rose_kn, InductiveDecl rose_decl) :: (add_kn, ConstantDecl add_cb) :: nl_env)
-    Retroknowledge.empty) = false.
+    ((add_kn, ConstantDecl let_add) :: (rose_kn, InductiveDecl rose_decl) :: nl_env)
+    Retroknowledge.empty) = true.
 Proof. vm_compute. reflexivity. Qed.
 End Nested.
 End ReadbackConsistencyTests.

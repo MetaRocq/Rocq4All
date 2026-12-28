@@ -216,10 +216,38 @@ the input environment containing the single declaration of `Void`, an
 inductive with no constructors. Both output theorems apply with computed
 side conditions. The nested rose test checks a translation containing
 `node : list rose → rose` and the wrapped size and addition definitions.
-The new check succeeds and the plain-field check fails. Moving the
-uncached addition definition below the rose declaration causes the
-new check to fail. The same positive and negative checks hold on the
-kernel view of the rose input. Using `run_with_view`, the theorem
-`rose_if_reconstructed` discharges all output checks for that input.
-Successful execution of this particular rose reconstruction remains a
-premise.
+Both the translation and its kernel view pass the nested check and fail
+the plain-field check. The cache now recovers ordinary `add` even below
+the rose declaration. A let-bound local fixpoint outside the reader's
+fragment exercises the missing-cache case. It prevents recovery of the
+older suffix when placed below `rose` and leaves the check unaffected
+when placed above it.
+
+## Execution of the nested example
+
+The two candidate-typing changes address distinct failures. The
+implementation of `add` names an argument where its signature has an
+anonymous binder. `lambda_target_sound` justifies this conversion using
+product congruence with equal relevance, sorts, domain and codomain.
+In `size`, a saturated successor constructor takes an application of a
+local fixpoint. `constructor_sound` checks its arguments recursively
+against the instantiated telescope. Both checks retain the existing
+typing alternatives.
+
+`RoseExecution.rose_run` proves definedness and the returned value of
+`ReadbackPipeline.reconstructed`. Each declaration is checked in the
+kernel view of the older declarations with the cache obtained by
+replaying that prefix. The proof composes these partial computations
+from `list` through `size`, using finite graph certificates and a rule
+for suspended conversion probes. `rose_pipeline` then proves that
+`ReadbackPipeline.run` succeeds without invoking the scoped fallback.
+
+`ReadbackConsistencyTests.Nested.rose_consistent` supplies this execution
+to `rose_if_reconstructed`. The direct kernel hypotheses, membership
+excluded middle and pair induction remain explicit. No hypothesis about
+successful readback or a pre-existing PCUIC witness is needed. This is
+a proof for the concrete translated environment. It does not assert
+termination on arbitrary inputs.
+
+A fresh build of `pipeline/readback_checker.exe` with the patched
+extraction plugin succeeded, as did the CLI and extracted readback tests.

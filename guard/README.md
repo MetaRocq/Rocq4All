@@ -487,9 +487,11 @@ This is a separate entry point from the fixed erased guard below.
 The [regressions](Nested/Regressions/ReadbackEnvironmentTests.v)
 exercise a recursive successor field, captured variables and functions,
 local aliases, projected fields, indexed families, earlier recursive
-constants and method application after nested case splits. After building the
-guard, run the full extracted examples with the patched
-arena extraction plugin and the project's Rocq switch active.
+constants and method application after nested case splits. The extracted
+tests also run the [nested rose-tree example](Nested/Regressions/RoseReadback.v)
+through the reconstruction branch directly. After building the guard, run
+them with the patched arena extraction plugin and the project's Rocq switch
+active.
 
 ```sh
 ROCQ_EXTRACTION_FINDLIB=/path/to/lean-arena-pipeline/findlib \
@@ -714,10 +716,15 @@ branch. `main_nested_consistency` keeps the scoped fallback separate.
 
 [ReadbackConsistencyTests](Nested/Regressions/ReadbackConsistencyTests.v)
 proves a successful reconstruction of a declaration of `Void` and applies
-both consistency theorems to it. Its rose-tree example uses the full
-constructor type and checks both the translation and its kernel view.
-`rose_if_reconstructed` proves consistency for any successful reconstruction
-of this input. Proving that this particular run succeeds remains open.
+both consistency theorems to it. [RoseReadback](Nested/Regressions/RoseReadback.v)
+proves that reconstruction succeeds for a natural-number declaration
+and for the complete nested rose-tree example. In the latter,
+`RoseExecution.rose_run` checks all five declarations and
+`rose_pipeline` proves that the pipeline returns the kernel view on
+its first branch. The cache contains `size`, `add`, `rose`, `nat` and
+`list`. The theorem `Nested.rose_consistent` uses that run to establish
+consistency under the direct kernel hypotheses, membership excluded
+middle and pair induction.
 
 [RoseSizeGuardTests](Nested/Tests/RoseSizeGuardTests.v) exercises both
 rules on `rose` with a `list rose` field. The regression checks the
@@ -955,8 +962,13 @@ PCUIC annotations. It checks every signature, the extended fixpoint
 context, and each body against its lifted type. For cases it checks
 predicate and branch caches against the inductive declaration, verifies
 the elimination conditions and types the scrutinee, motive and arms.
-It uses exact typing and selected beta conversions. Failure can mean
-that the annotation needs a conversion or term form outside this fragment.
+Alongside exact typing and selected beta conversions, the checker accepts
+a lambda whose product differs only in the binder name. It verifies
+relevance, sorts, domain and codomain and checks the target product.
+For saturated constructors it can recursively check arguments against
+the instantiated constructor telescope, including applications of local
+fixpoints. A failed check can still mean that an annotation needs a
+conversion or term form outside this fragment.
 
 In [MultipleBlocks](Nested/Model/MultipleBlocks.v), `validates` looks
 for one candidate with exactly the requested erasure that passes

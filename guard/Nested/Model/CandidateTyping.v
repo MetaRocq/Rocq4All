@@ -264,6 +264,64 @@ Proof.
   - rw sorteq. apply eq_sort_refl.
 Qed.
 
+(** The signature may use an anonymous product where the implementation
+    names its argument. Only the binder name may differ in this test. *)
+Definition lambda_target Γ (na : aname) s r A B T :=
+  compatible Γ (tProd na s r A B) T ||
+  match T with
+  | tProd nb _ _ _ _ =>
+      (na.(binder_relevance) == nb.(binder_relevance)) &&
+      (tProd nb s r A B == T) && wf_sortb Σ s && wf_sortb Σ r &&
+      exactb Σ Γ T (tSort (Sort.sort_of_product s r))
+  | _ => false end.
+
+Lemma lambda_target_sound Γ na s r A B b T :
+  wf_local Σ Γ ->
+  lift_typing typing Σ Γ (j_vass_s na A s) ->
+  Σ ⨾ Γ ⊢ A : tSort s ->
+  Σ ⨾ Γ ,, vass na s A ⊢ B : tSort r ->
+  Σ ⨾ Γ ,, vass na s A ⊢ b : B ->
+  lambda_target Γ na s r A B T = true ->
+  Σ ⨾ Γ ⊢ tLambda na s r A B b : T.
+Proof.
+  intros local bind dom cod body. unfold lambda_target.
+  have ty := type_Lambda Σ Γ na A b B s r bind cod body.
+  destruct (compatible _ _ _) eqn:ok.
+  - intros _. exact (compatible_sound _ _ _ _ local ty ok).
+  - destruct T; try discriminate. cbn [orb].
+    intros [[[[names same]%andb_prop ws]%andb_prop wr]%andb_prop sorted]%andb_prop.
+    apply eqb_eq in names, same. injection same as <- <- <- <-.
+    eapply type_Conv; [exact ty|exact (exactb_sound Σ _ _ _ local sorted)|].
+    apply conv_Prod; [exact names|apply eq_sort_refl| |apply eq_sort_refl| |
+      exact bind|apply conv_Refl; exact dom|apply conv_Refl; exact cod].
+    all: match goal with |- wf_sort _ ?u => destruct (wf_sort_reflect Σ (s:=u)); congruence end.
+Qed.
+
+(** Saturated constructors can contain local fixpoints. Check their
+    arguments against the instantiated telescope with the same recursive
+    checker used at applications. *)
+Definition constructor_check (rec : ReplayCases.test) Γ i j u xs T :=
+  node Σ i u (fun md id =>
+    match nth_error id.(ind_ctors) j with
+    | Some cd =>
+        actuals (rec Γ) xs (List.rev (cstr_telescope i md cd u)) &&
+        compatible Γ (cstr_node_type i md cd u xs) T
+    | None => false end).
+
+Lemma constructor_sound rec Γ i j u xs T :
+  ReplayCases.sound Σ rec -> wf_local Σ Γ ->
+  constructor_check rec Γ i j u xs T = true ->
+  Σ ⨾ Γ ⊢ tConstruct i j u xs : T.
+Proof.
+  intros ok local pass. unfold constructor_check in pass.
+  destruct (node_sound Σ _ _ _ pass) as [md [id [decl [inst test]]]].
+  destruct (nth_error id.(ind_ctors) j) as [cd|] eqn:ctor; [|discriminate].
+  apply andb_prop in test as [args same].
+  eapply compatible_sound; [exact local| |exact same].
+  eapply type_Construct; [exact local|exact (conj decl ctor)|exact inst|].
+  exact (actuals_sound Σ Γ _ _ _ (fun x A => ok _ _ _ local) args).
+Qed.
+
 Section WithMethods.
 Variable methods : context -> mfixpoint -> bool.
 Hypothesis checked : valid methods.
@@ -277,7 +335,7 @@ Fixpoint body_with fuel Γ t T :=
       let Δ := vass na s A :: Γ in
       (relevance_of_sort s == na.(binder_relevance)) &&
       exactb Σ Γ A (tSort s) && exactb Σ Δ B (tSort r) &&
-      body_with k Δ b B && compatible Γ (tProd na s r A B) T
+      body_with k Δ b B && lambda_target Γ na s r A B T
     | tCase ci p c bs => case_check (body_with k) Γ ci p c bs T
     | tApp na s r A B f x =>
       exactb Σ Γ t T || beta_target Σ Γ t T ||
@@ -285,6 +343,10 @@ Fixpoint body_with fuel Γ t T :=
        exactb Σ Γ A (tSort s) && exactb Σ (vass na s A :: Γ) B (tSort r) &&
        body_with k Γ f (tProd na s r A B) && body_with k Γ x A &&
        compatible Γ (B{0 := x}) T)
+    | tConstruct i j u xs =>
+      (exactb Σ Γ t T || beta_target Σ Γ t T ||
+       exactb Σ Γ t (reduce_motive Γ (size T) T)) ||
+      constructor_check (body_with k) Γ i j u xs T
     | tProj p u args s c => projection_check (body_with k) Γ p u args s c T
     | tFix mf i =>
       match nth_error mf i with
@@ -307,9 +369,8 @@ Proof.
   - intros [[[[rel dom]%andb_prop cod]%andb_prop term]%andb_prop eq]%andb_prop.
     apply eqb_eq in rel.
     have bind := checked_binder Σ _ _ _ _ rel (exactb_sound Σ _ _ _ local dom).
-    eapply compatible_sound; [exact local| |exact eq].
-    apply type_Lambda; [exact bind|eapply exactb_sound; [now constructor|exact cod]|
-      eapply ih; [now constructor|exact term]].
+    eapply lambda_target_sound; [exact local|exact bind|exact (exactb_sound Σ _ _ _ local dom)|
+      eapply exactb_sound; [now constructor|exact cod]|eapply ih; [now constructor|exact term]|exact eq].
   - match goal with |- ?test || _ = true -> _ => destruct test eqn:leaf end.
     + intro. match type of leaf with ?test || _ = true => destruct test eqn:hit end.
       * exact (exactb_sound Σ _ _ _ local hit).
@@ -323,6 +384,14 @@ Proof.
       eapply compatible_sound; [exact local| |exact eq].
       eapply type_App; [exact bind|eapply exactb_sound; [now constructor|exact cod]|
         exact (ih _ _ _ local fn)|exact (ih _ _ _ local arg)].
+  - match goal with |- ?test || _ = true -> _ => destruct test eqn:leaf end.
+    + intros _. match type of leaf with ?test || _ = _ => destruct test eqn:hit end.
+      * match type of hit with ?test || _ = _ => destruct test eqn:exact_ty end.
+        -- exact (exactb_sound Σ _ _ _ local exact_ty).
+        -- exact (beta_target_sound Σ _ _ _ local hit).
+      * apply (snd (reduce_sound _ (size T) _ _ local)).
+        exact (exactb_sound Σ _ _ _ local leaf).
+    + now apply constructor_sound.
   - now apply case_sound.
   - now apply projection_sound.
   - destruct (nth_error _ _) as [d|] eqn:sel; [|discriminate].

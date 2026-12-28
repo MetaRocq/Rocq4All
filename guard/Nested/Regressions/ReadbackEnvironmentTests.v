@@ -181,6 +181,26 @@ Definition compare_motive := CandidateTyping.compatible
 Example indexed_conversion : compare_motive natT = true /\ compare_motive arrow = false.
 Proof. vm_compute. split; reflexivity. Qed.
 
+(** A binder name may differ from the signature. Relevance and the
+    argument types and arity of a saturated constructor still matter. *)
+Local Definition check_annotation := CandidateTyping.body (mk_global_env u cache r, Monomorphic_ctx) 8 [].
+Local Definition named_id :=
+  tLambda {| binder_name := nNamed "x"; binder_relevance := Relevant |}
+    g_sort g_sort natT natT (tRel 0).
+
+Example named_argument :
+  check_annotation named_id arrow = true /\
+  check_annotation named_id
+    (tProd {| binder_name := nAnon; binder_relevance := Irrelevant |}
+      g_sort g_sort natT natT) = false.
+Proof. vm_compute. split; reflexivity. Qed.
+
+Example successor_arguments :
+  let check xs := check_annotation (tConstruct (mkInd nat_kn 0) 1 g_inst xs) natT in
+  check [zero] = true /\ check [named_id] = false /\
+  check [] = false /\ check [zero; zero] = false.
+Proof. vm_compute. repeat split. Qed.
+
 (** Two successive matches, followed by applying the captured method
     to the result of the recursive call. *)
 Definition nested_method i := fix1 0 (tLambda g_name g_sort g_sort natT natT

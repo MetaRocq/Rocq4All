@@ -3,7 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../../setmodel"
 make Makefile.tests
-make -f Makefile.tests ../guard/Nested/Regressions/ReadbackEnvironmentTests.vo
+make -f Makefile.tests ../guard/Nested/Regressions/ReadbackEnvironmentTests.vo \
+  ../guard/Nested/Regressions/RoseReadback.vo
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -16,7 +17,8 @@ if [[ -n ${ROCQ_EXTRACTION_FINDLIB:-} ]]; then
 fi
 
 cat > "$work/SmokeExtraction.v" <<EOF_V
-From MetaRocq.SetModel Require Import ReadbackEnvironmentTests.
+From MetaRocq.Common Require Import config.
+From MetaRocq.SetModel Require Import ReadbackEnvironmentTests ReadbackPipeline RoseReadback.
 From Stdlib Require Import ExtrOcamlBasic ExtrOCamlInt63 ExtrOCamlFloats ExtrOCamlPString ExtrOCamlPArray.
 Set Warnings "-extraction-opaque-accessed,-extraction-logical-axiom,-extraction-reserved-identifier".
 Extraction Language OCaml.
@@ -25,7 +27,8 @@ Separate Extraction EnvironmentTests.run EnvironmentTests.duplicate EnvironmentT
   EnvironmentTests.variable_run EnvironmentTests.method_run EnvironmentTests.mismatch_run
   EnvironmentTests.nested_run EnvironmentTests.let_run EnvironmentTests.two_run
   EnvironmentTests.alias_run EnvironmentTests.product_run EnvironmentTests.indexed_run EnvironmentTests.record_run
-  EnvironmentTests.helper_run EnvironmentTests.missing_helper.
+  EnvironmentTests.helper_run EnvironmentTests.missing_helper
+  ReadbackPipeline.reconstructed sprop_checker_flags RoseInput.tree_input.
 EOF_V
 rocq c "${paths[@]}" "$work/SmokeExtraction.v"
 cd "$work"
@@ -45,6 +48,9 @@ let test label computation expected =
   Printf.printf "%s: %s\n%!" label (if ok then "ACCEPT" else "REJECT");
   if ok <> expected then failwith label
 let () =
+  test "nested rose reconstruction"
+    (ReadbackPipeline.ReadbackPipeline.reconstructed Config.sprop_checker_flags
+       RoseReadback.RoseInput.tree_input) true;
   test "descending fix" (E.run O) true;
   test "non-decreasing fix" (E.run (S (S O))) false;
   test "captured variable" (E.variable_run O) true;
