@@ -170,15 +170,17 @@ Proof.
   have sound := snd (@sound_in_guard cf base pc pst (mk_global_env univs rest retro) cb.(cst_universes) _ hm w0 eq_refl
     other (hcof _) (hgs _ _ hm hpb hbm hu nd)).
   destruct (sound [] _ _ sorted) as [[scope [_ heads]] _].
-  destruct (sound [] _ _ typed) as [[bound [member _]] _].
+  destruct (sound [] _ _ typed) as [[bound [member heads_body]] _].
   refine (env_model_cons univs retro kn (ConstantDecl cb) rest _ w0 eq_refl fresh hm _).
   split; [exact ud|]. split; [exact scope|]. split.
   - intros b e. rw value in e. injection e as <-. exact bound.
   - split; [intros k eq; rw noquot in eq; discriminate|].
-    split; constructor.
+    split; [constructor|split; constructor].
     + intro eq. rw noquot in eq. discriminate.
     + intros v valid. unfold const_val. rw value.
       exact (member v (fun _ => ∅) valid ttS).
+    + intros b e v valid. rw value in e. injection e as <-.
+      exact (heads_body v (fun _ => ∅) valid ttS).
 Qed.
 
 (** The environments the direct route checks have their parameters closed

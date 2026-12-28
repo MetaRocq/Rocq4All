@@ -1204,10 +1204,13 @@ Proof.
         intros α r β f h x ht. rw -hT in ht.
         exact (quot_lift_facts univs retro rest q mk e _ α r β f h x IH wfr hq he ht). }
       destruct (cst_body cb) as [b|] eqn:hb; cbn in hbody'.
-      + destruct (snd [] _ _ hbody') as [hwb [hsem]].
+      + destruct (snd [] _ _ hbody') as [hwb [hsem hbok]].
         split; [intros b' e; injection e as <-; exact hwb|]. split; [exact hqi|]. split; [exact hql|].
-        constructor. intros v hv. unfold const_val. rw hb. exact (hsem v (fun _ => ∅) hv ttS).
+        split.
+        * constructor. intros v hv. unfold const_val. rw hb. exact (hsem v (fun _ => ∅) hv ttS).
+        * constructor. intros b' e v hv. injection e as <-. exact (hbok v (fun _ => ∅) hv ttS).
       + split; [intros b' e; discriminate e|]. split; [exact hqi|]. split; [exact hql|].
+        split; [|constructor; intros b' e; discriminate e].
         destruct (cst_quot cb) as [k|] eqn:hk.
         * destruct (quot_decl_info _ _ _ _ hquot hk) as [_ [hs hn]].
           constructor. intros v hv.

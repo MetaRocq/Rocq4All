@@ -329,6 +329,112 @@ Proof.
   intros hfresh ht. exact (interp_genv _ _ _ k _ _ _ ht (step_agree_fresh univs retro kn d rest hfresh)).
 Qed.
 
+(** Transports of [headok] (Prop below Type, set model stage, session
+    four): change of global interpretation on the names of the term, change
+    of environment above the scope of the term, instance substitution. *)
+Lemma headok_genv g g' v (P : kername -> bool) : genv_agree P g g' ->
+  forall t k γ, wfm P k t -> headok g v γ t -> headok g' v γ t.
+Proof.
+  intros hg.
+  assert (agree : forall γ k t, wfm P k t -> interp g' v γ t ≡ interp g v γ t).
+  { intros γ k t h. exact (sym (interp_genv _ _ _ k _ _ _ h hg)). }
+  induction t; intros k0 γ scoped ok; cbn [wfm headok] in scoped, ok |- *; try exact ok.
+  - exact (IHt _ _ scoped ok).
+  - apply andb_true_iff in scoped as [a b]. destruct ok as [ha hb].
+    split; [exact (IHt1 _ _ a ha)|]. intros x hx.
+    destruct (hb x (transpS (fun X => x ∈ X) (agree _ _ _ a) hx)) as [sort next].
+    split; [exact (transpS (fun X => X ∈ _) (sym (agree _ _ _ b)) sort)|].
+    exact (IHt2 _ _ b next).
+  - apply andb_true_iff in scoped as [[ [hb _]%andb_true_iff body]%andb_true_iff _].
+    exact (transpS (fun x => headok g' v (scons x γ) t3)
+      (sym (agree γ _ _ hb)) (IHt3 _ _ body ok)).
+  - apply andb_true_iff in scoped as [[_ f]%andb_true_iff _].
+    exact (IHt3 _ _ f ok).
+  - have items := forallb_All _ _ scoped.
+    assert (et : fix_tys g' v γ mfix ≡ fix_tys g v γ mfix).
+    { apply map_eqS. eapply All_impl; [exact items|]. intros d [a _]%andb_true_iff.
+      constructor. exact (agree _ _ _ a). }
+    assert (eb : forall i vals, nth i (fix_bods g' v γ mfix) (fun _ => ∅) vals ≡
+                                nth i (fix_bods g v γ mfix) (fun _ => ∅) vals).
+    { apply nth_map_fun_ext. eapply All_impl; [exact items|]. intros d [_ b]%andb_true_iff.
+      constructor. intros vals. exact (agree _ _ _ b). }
+    destruct ok as [l [hl hu]]. exists l. split.
+    + exact (fix_sol_ext _ _ _ _ _ _ (sym et) (fun i vals => sym (eb i vals)) hl).
+    + intros l' hl'. apply hu. exact (fix_sol_ext _ _ _ _ _ _ et eb hl').
+  - apply andb_true_iff in scoped as [_ f]. exact (IHt2 _ _ f ok).
+Qed.
+
+Lemma headok_closed g v (P : kername -> bool) :
+  forall t k γ γ', wfm P k t -> (forall n, n < k -> γ n ≡ γ' n) -> headok g v γ t -> headok g v γ' t.
+Proof.
+  assert (cl : forall t k γ γ', wfm P k t -> (forall n, n < k -> γ n ≡ γ' n) ->
+    interp g v γ t ≡ interp g v γ' t).
+  { intros t k γ γ' h e. exact (interp_closed _ _ k _ _ _ P h e). }
+  assert (ec : forall k x y γ γ', x ≡ y -> (forall n, n < k -> γ n ≡ γ' n) ->
+    forall n, n < S k -> scons x γ n ≡ scons y γ' n).
+  { intros k x y γ γ' exy e [|n] hn; [exact exy|]. apply e. lia. }
+  induction t; intros k0 γ γ' scoped e ok; cbn [wfm headok] in scoped, ok |- *; try exact ok.
+  - exact (IHt _ _ _ scoped e ok).
+  - apply andb_true_iff in scoped as [a b]. destruct ok as [ha hb].
+    split; [exact (IHt1 _ _ _ a e ha)|]. intros x hx.
+    destruct (hb x (transpS (fun X => x ∈ X) (sym (cl _ _ _ _ a e)) hx)) as [sort next].
+    have e' := ec k0 x x γ γ' (eqS_refl _) e.
+    split; [exact (transpS (fun X => X ∈ _) (cl _ _ _ _ b e') sort)|].
+    exact (IHt2 _ _ _ b e' next).
+  - apply andb_true_iff in scoped as [[ [hb _]%andb_true_iff body]%andb_true_iff _].
+    exact (IHt3 _ _ _ body (ec k0 _ _ γ γ' (cl _ _ _ _ hb e) e) ok).
+  - apply andb_true_iff in scoped as [[_ f]%andb_true_iff _].
+    exact (IHt3 _ _ _ f e ok).
+  - have items := forallb_All _ _ scoped.
+    assert (et : fix_tys g v γ mfix ≡ fix_tys g v γ' mfix).
+    { apply map_eqS. eapply All_impl; [exact items|]. intros d [a _]%andb_true_iff.
+      constructor. exact (cl _ _ _ _ a e). }
+    assert (eb : forall i vals, nth i (fix_bods g v γ mfix) (fun _ => ∅) vals ≡
+                                nth i (fix_bods g v γ' mfix) (fun _ => ∅) vals).
+    { apply nth_map_fun_ext. eapply All_impl; [exact items|]. intros d [_ b]%andb_true_iff.
+      constructor. intros vals. refine (cl _ _ _ _ b _). intros i hi. unfold ctx_env.
+      destruct (Nat.ltb_spec i #|mfix|); [reflexivity|]. apply e. lia. }
+    destruct ok as [l [hl hu]]. exists l. split.
+    + exact (fix_sol_ext _ _ _ _ _ _ et eb hl).
+    + intros l' hl'. apply hu. exact (fix_sol_ext _ _ _ _ _ _ (sym et) (fun i vals => sym (eb i vals)) hl').
+  - apply andb_true_iff in scoped as [_ f]. exact (IHt2 _ _ _ f e ok).
+Qed.
+
+Lemma headok_subst_instance g v u : genv_ok g ->
+  forall t γ, headok g (subst_instance_valuation u v) γ t -> headok g v γ (subst_instance u t).
+Proof.
+  intros hg.
+  assert (si : forall t γ, interp g v γ (subst_instance u t) ≡ interp g (subst_instance_valuation u v) γ t).
+  { intros t γ. exact (interp_subst_instance g v u t γ hg). }
+  induction t; intros γ ok; cbn [headok] in ok |- *; try exact I; try exact ttS.
+  - exact (IHt _ ok).
+  - destruct ok as [ha hb].
+    split; [exact (IHt1 _ ha)|]. intros x hx.
+    destruct (hb x (transpS (fun X => x ∈ X) (si _ _) hx)) as [sort next].
+    split; [|exact (IHt2 _ next)].
+    refine (transpS (fun X => X ∈ _) (sym (si _ _)) _).
+    unfold interp_sort. rw subst_instance_sort_val'. exact sort.
+  - exact (transpS (fun x => headok g v (scons x γ) (subst_instance u t3))
+      (sym (si _ _)) (IHt3 _ ok)).
+  - exact (IHt3 _ ok).
+  - change (exS (list ZFSet) (uniqueS (fix_sol #|map (map_def_su (subst_instance_sort u) (subst_instance u) (subst_instance u)) mfix|
+      (fix_tys g v γ (map (map_def_su (subst_instance_sort u) (subst_instance u) (subst_instance u)) mfix))
+      (fix_bods g v γ (map (map_def_su (subst_instance_sort u) (subst_instance u) (subst_instance u)) mfix))))).
+    rw length_map.
+    assert (et : fix_tys g (subst_instance_valuation u v) γ mfix ≡
+                 fix_tys g v γ (map (map_def_su (subst_instance_sort u) (subst_instance u) (subst_instance u)) mfix)).
+    { unfold fix_tys. rw map_map. apply map_eqS. apply All_refl. intros d. constructor. cbn.
+      exact (sym (si _ _)). }
+    assert (eb : forall i vals, nth i (fix_bods g (subst_instance_valuation u v) γ mfix) (fun _ => ∅) vals ≡
+        nth i (fix_bods g v γ (map (map_def_su (subst_instance_sort u) (subst_instance u) (subst_instance u)) mfix)) (fun _ => ∅) vals).
+    { unfold fix_bods. rw map_map length_map. apply nth_map_fun_ext. apply All_refl. intros d. constructor.
+      intros vals. cbn. exact (sym (si _ _)). }
+    destruct ok as [l [hl hu]]. exists l. split.
+    + exact (fix_sol_ext _ _ _ _ _ _ et eb hl).
+    + intros l' hl'. apply hu. exact (fix_sol_ext _ _ _ _ _ _ (sym et) (fun i vals => sym (eb i vals)) hl').
+  - exact (IHt2 _ ok).
+Qed.
+
 (** The interpretation of a term over the declarations before a fresh one
     does not see it. *)
 Lemma interp_genv_fresh univs retro kn d rest v γ k t :
@@ -849,6 +955,11 @@ Record genv_fields {cf : checker_flags} (Sp : global_env -> universes_decl -> va
     declared_constant Σ c cb -> cb.(cst_body) = Some b ->
     Box (g.(g_const) c u v ≡
          interp g v γ (subst_instance u b));
+  gm_body_ok : forall φ c cb b u v γ,
+    declared_constant Σ c cb -> cb.(cst_body) = Some b ->
+    consistent_instance_ext (Σ, φ) cb.(cst_universes) u ->
+    satisfies v (global_ext_constraints (Σ, φ)) ->
+    Box (headok g v γ (subst_instance u b));
   gm_quot : forall c cb k u v,
     declared_constant Σ c cb -> cb.(cst_quot) = Some k ->
     Box (g.(g_const) c u v ≡
@@ -984,6 +1095,7 @@ Definition env_model {cf : checker_flags} (Σ : global_env) : Type :=
 Definition em_wfm {cf : checker_flags} (Σ : global_env) (m : env_model Σ) := gm_wfm _ _ _ m.
 Definition em_type {cf : checker_flags} (Σ : global_env) (m : env_model Σ) := gm_type _ _ _ m.
 Definition em_body {cf : checker_flags} (Σ : global_env) (m : env_model Σ) := gm_body _ _ _ m.
+Definition em_body_ok {cf : checker_flags} (Σ : global_env) (m : env_model Σ) := gm_body_ok _ _ _ m.
 Definition em_quot {cf : checker_flags} (Σ : global_env) (m : env_model Σ) := gm_quot _ _ _ m.
 Definition em_quot_ty {cf : checker_flags} (Σ : global_env) (m : env_model Σ) := gm_quot_ty _ _ _ m.
 Definition em_quot_lift {cf : checker_flags} (Σ : global_env) (m : env_model Σ) := gm_quot_lift _ _ _ m.
@@ -1031,6 +1143,7 @@ Definition gm_weaken {cf : checker_flags} (Sp Sp' : global_env -> universes_decl
     (gm_wfm _ _ _ m)
     (gm_type _ _ _ m)
     (gm_body _ _ _ m)
+    (gm_body_ok _ _ _ m)
     (gm_quot _ _ _ m)
     (gm_quot_ty _ _ _ m)
     (gm_quot_lift _ _ _ m)
@@ -2041,7 +2154,10 @@ Definition decl_ok {cf : checker_flags} (Σr : global_env) (g : genv) (kn : kern
     (forall k, cb.(cst_quot) = Some k -> cb.(cst_body) = None /\ exists q m e, cb.(cst_type) = quot_type q m e k) ×
     Box (cb.(cst_quot) = Some QuotLift -> forall u v, lift_ok (g) (subst_instance_valuation u v) cb.(cst_type)) ×
     Box (forall v, satisfies v (global_ext_constraints (Σr, cst_universes cb)) ->
-           const_val (g) v cb ∈ interp (g) v (fun _ => ∅) cb.(cst_type))
+           const_val (g) v cb ∈ interp (g) v (fun _ => ∅) cb.(cst_type)) ×
+    Box (forall b, cb.(cst_body) = Some b ->
+           forall v, satisfies v (global_ext_constraints (Σr, cst_universes cb)) ->
+           headok (g) v (fun _ => ∅) b)
   | InductiveDecl mdecl => supported_decl kn mdecl × block_ok Σr g kn mdecl
   end.
 
@@ -2497,7 +2613,7 @@ Proof.
       * intros b hb. exact (wfm_impl _ _ _ _ (declared_name_cons _ _ _ _ _) (h2 b hb)).
   - intros φ c cb u v γ hc hcu hv. constructor.
     destruct (declared_cons_inv _ _ _ _ _ _ _ hfresh hc) as [[-> ->]|[hne hc']].
-    + destruct hdecl as [hud [hwty [_ [_ [_ [hsem]]]]]].
+    + destruct hdecl as [hud [hwty [_ [_ [_ [[hsem] _]]]]]].
       rw step_head.
       have hv' := instance_valuation_satisfies (pst:=pst) (mk_global_env univs ((kn, ConstantDecl cb) :: rest) retro)
                     Σ0 φ (cst_universes cb) u v wf0 e0 hud hcu hv.
@@ -2526,6 +2642,17 @@ Proof.
       refine (trans (interp_subst_instance _ _ _ _ _ hg0) _).
       refine (trans _ (sym (interp_subst_instance _ _ _ _ _ hg1))).
       exact (sym (interp_step_fresh (g:=g) univs retro kn d rest _ γ 0 _ hfresh (hwb b hb))).
+  - intros φ c cb b u v γ hc hb hcu hv. constructor.
+    destruct (declared_cons_inv _ _ _ _ _ _ _ hfresh hc) as [[-> ->]|[hne hc']].
+    + destruct hdecl as [hud [_ [hwb [_ [_ [_ [hok]]]]]]]. have hwb' := hwb b hb.
+      have hv' := instance_valuation_satisfies (pst:=pst) (mk_global_env univs ((kn, ConstantDecl cb) :: rest) retro)
+                    Σ0 φ (cst_universes cb) u v wf0 e0 hud hcu hv.
+      apply (headok_subst_instance _ _ _ hg1).
+      refine (headok_genv _ _ _ _ hgf _ 0 _ hwb' _).
+      refine (headok_closed _ _ _ _ 0 _ _ hwb' _ (hok b hb _ hv')). intros n hn. lia.
+    + destruct (gm_body_ok _ _ _ IH φ c cb b u v γ hc' hb hcu hv) as [h].
+      destruct (gm_wfm _ _ _ IH c cb hc') as [_ hwb].
+      exact (headok_genv _ _ _ _ hgf _ 0 _ (wfm_subst_instance _ _ _ _ (hwb b hb)) h).
   - intros c cb k u v hc hk. constructor.
     destruct (declared_cons_inv _ _ _ _ _ _ _ hfresh hc) as [[-> ->]|[hne hc']].
     + destruct hdecl as [_ [hwty [_ [hq _]]]]. destruct (hq k hk) as [hb _].
