@@ -1177,20 +1177,21 @@ Qed.
 Lemma structural_solution_of_environment {cf : checker_flags} {gc : GuardChecker}
     (Σ : global_env_ext) (g : genv) (env : guard_environment (cf:=cf) Σ g)
     Γ mfix :
+  (forall d, PCUICGuardDepth.def_depth d <= guard_depth Σ d) ->
   @structural_prems cf gc Σ g Γ mfix ->
   (forall obs (bf : block_facts Σ mfix obs),
      fix_block_checks (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf)) ->
   Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix)))).
 Proof.
-  intros hp hh.
+  intros hdepth hp hh.
   refine (fix_ok_block Σ g (ge_ok Σ g env)
     (ge_ctor Σ g env) (ge_closed Σ g env) (ge_branch Σ g env)
     (fun ind md id u v args x hd hinf hv hx =>
        let h := ge_ind_sub Σ g env ind md id u v args x hd hinf hv hx in
        mkAndS (fstS h) (fstS (sndS h)))
     (ge_single_ctors Σ g env) (ge_single_args Σ g env)
-    (ge_uniq Σ g env) (ge_rec Σ g env) Γ mfix hp _).
+    (ge_uniq Σ g env) (ge_rec Σ g env) Γ mfix hdepth hp _).
   intros obs bf.
   exact (block_hyps_of Σ g (ge_ok Σ g env) (ge_closed Σ g env) (ge_uniq Σ g env)
     (ge_recinst Σ g env) (ge_idxsem Σ g env)
@@ -1349,15 +1350,17 @@ Qed.
 
 Lemma gm_structural_solution (Σ : global_env) (g : genv) φ (Σ0 : global_env) :
   genv_model Sp Σ g -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
-  forall (other : GuardChecker) Γ mfix, @structural_prems cf other (Σ, φ) g Γ mfix ->
+  forall (other : GuardChecker) Γ mfix,
+    (forall d, PCUICGuardDepth.def_depth d <= @guard_depth other (Σ, φ) d) ->
+    @structural_prems cf other (Σ, φ) g Γ mfix ->
     (forall obs (bf : block_facts Σ mfix obs),
        fix_block_checks (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf)) ->
     Box (forall v γ, satisfies v (global_ext_constraints (Σ, φ)) -> sat_ctx g v γ Γ ->
       exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix)))).
 Proof.
-  intros hm wf0 e other Γ mfix hp hh.
+  intros hm wf0 e other Γ mfix hdepth hp hh.
   exact (structural_solution_of_environment (gc:=other) (Σ, φ) g
-    (gm_guard_environment Σ g φ Σ0 hm wf0 e) Γ mfix hp hh).
+    (gm_guard_environment Σ g φ Σ0 hm wf0 e) Γ mfix hdepth hp hh).
 Qed.
 
 Lemma gm_ind_fix_interp (Σ : global_env) (g : genv) φ (Σ0 : global_env) :
@@ -1366,7 +1369,7 @@ Lemma gm_ind_fix_interp (Σ : global_env) (g : genv) φ (Σ0 : global_env) :
 Proof.
   intros hm wf0 e. apply (gm_ind_fix_solutions Σ g φ Σ0 hm wf0 e gc).
   - intros Γ mfix hp. exact (gm_structural_solution Σ g φ Σ0 hm wf0 e gc Γ mfix
-      (shape_prems _ _ _ _ hp) (gs_fix GS (Σ, φ) g Γ mfix hp)).
+      (gsh_depth (Σ, φ)) (shape_prems _ _ _ _ hp) (gs_fix GS (Σ, φ) g Γ mfix hp)).
   - exact (gs_cofix GS (Σ, φ)).
 Qed.
 
@@ -1446,14 +1449,16 @@ Context {cf : checker_flags} {base : GuardChecker} {pc : PositivityCriterion}
 
 Lemma structural_solution (Σ : global_env) φ (Σ0 : global_env) :
   env_model Σ -> @wf pc cf base Σ0 -> Σ0.(universes) = Σ.(universes) ->
-  forall other Γ mfix, @structural_prems cf other (Σ, φ) (genv_of Σ.(declarations)) Γ mfix ->
+  forall other Γ mfix,
+    (forall d, PCUICGuardDepth.def_depth d <= @guard_depth other (Σ, φ) d) ->
+    @structural_prems cf other (Σ, φ) (genv_of Σ.(declarations)) Γ mfix ->
     Box (forall v γ, satisfies v (global_ext_constraints (Σ,φ)) ->
       sat_ctx (genv_of Σ.(declarations)) v γ Γ ->
       exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys (genv_of Σ.(declarations)) v γ mfix)
         (fix_bods (genv_of Σ.(declarations)) v γ mfix)))).
 Proof.
-  intros hm wf0 e other Γ mfix hp.
-  apply (gm_structural_solution _ (fun _ _ _ _ => I) Σ _ φ Σ0 (env_gm _ hm) wf0 e other Γ mfix hp).
+  intros hm wf0 e other Γ mfix hdepth hp.
+  apply (gm_structural_solution _ (fun _ _ _ _ => I) Σ _ φ Σ0 (env_gm _ hm) wf0 e other Γ mfix hdepth hp).
   intros obs bf. destruct (fix_prems_obligations_real _ _ _ _ hp) as [obs' ho].
   exact (kernel_fix_checks_ok Σ mfix obs' _ _ _ ho (bf_map _ _ _ bf)
     (bf_lookup _ _ _ bf) (bf_kn_eq _ _ _ bf)).
@@ -1486,7 +1491,7 @@ Definition shape_semantic_guard_sound {cf : checker_flags} {gc : GuardChecker}
 Proof.
   constructor.
   - intros Σ g _ env _ Γ mfix hp.
-    exact (structural_solution_of_environment Σ g env Γ mfix (shape_prems _ _ _ _ hp)
+    exact (structural_solution_of_environment Σ g env Γ mfix (gsh_depth Σ) (shape_prems _ _ _ _ hp)
       (fix_blocks_of_checks Σ g (kernel_fix_checks_ok Σ.1) Γ mfix hp)).
   - intros Σ g _ Γ mfix [_ [hg _]]. exact (gsh_cofix Σ Γ mfix hg).
 Defined.
@@ -3332,7 +3337,7 @@ Proof.
   refine (arities_rec_sound_source_par_with completed univs retro kn mdecl rest φ X
     wfr hfresh IH hma hXi _ _ hX).
   - intros env Γ mfix hp.
-    exact (structural_solution_of_environment _ _ env Γ mfix (shape_prems _ _ _ _ hp) (hfb Γ mfix hp)).
+    exact (structural_solution_of_environment _ _ env Γ mfix (gsh_depth _) (shape_prems _ _ _ _ hp) (hfb Γ mfix hp)).
   - intros Γ mfix [_ [hg _]]. exact (gs_cofix (GS _) _ _ _ hg).
 Qed.
 

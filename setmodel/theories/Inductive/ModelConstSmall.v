@@ -28,8 +28,7 @@ Fixpoint Sm (n k : nat) (X : ZFSet) : SProp :=
 
 Lemma app_inv X a z : z ∈ app X a -> exS ZFSet (fun b => ⟨ a ; b ⟩ ∈ X).
 Proof.
-  intros hz. apply ZFinunion in hz. destruct hz as [b [hb _]].
-  apply ZFincomp in hb. exists b. exact (sndS hb).
+  intros hz. apply in_app in hz. exists z. exact hz.
 Qed.
 
 Lemma Sm_guard n k : forall Y (P : SProp), (P -> Sm n k Y) -> (forall z, z ∈ Y -> P) -> Sm n k Y.
@@ -81,8 +80,10 @@ Proof.
     lazymatch type of hX with _ ∈ InformativeProducts.setPi ?A _ => intros a; apply (Sm_guard _ _ _ (a ∈ A)) end.
     + intros ha. exact (IH _ _ _ h (InformativeProducts.app_in_pi _ _ _ _ hX ha)).
     + intros z hz. destruct (app_inv X a z hz) as [b hb].
-      apply ZFincomp in hX. destruct hX as [harr _]. apply ZFincomp in harr. destruct harr as [hp _].
-      apply ZFinpower in hp. exact (fstS (setMkPair_detyping (hp _ hb))).
+      have hb' := transpS (fun F => ⟨ a ; b ⟩ ∈ F) (sym (InformativeProducts.lam_app_eta _ _ X hX)) hb.
+      apply in_lam in hb'. destruct hb' as [a' [ha' [z' [_ epair]]]].
+      destruct (pair_inj _ _ _ _ epair) as [ea _].
+      exact (transpS (fun x => x ∈ _) (sym ea) ha').
 Qed.
 
 (** The head constant of an application spine and its number of
@@ -122,11 +123,7 @@ Proof. exact (sub_small _ _ _ (propPi_sub A B) (oneS_in_univ n)). Qed.
 
 Lemma app_mono F F' a : F ⊂ F' -> app F a ⊂ app F' a.
 Proof.
-  intros h z hz. apply ZFinunion in hz. destruct hz as [b [hb hz]].
-  apply ZFincomp in hb. destruct hb as [hb1 hb2].
-  apply ZFinunion. exists b. split; [|exact hz]. apply ZFincomp. split; [|exact (h _ hb2)].
-  apply ZFinunion in hb1. destruct hb1 as [c [hc hbc]]. apply ZFinunion in hc. destruct hc as [d [hd hcd]].
-  apply ZFinunion. exists c. split; [|exact hbc]. apply ZFinunion. exists d. split; [exact (h _ hd)|exact hcd].
+  intros h z hz. apply in_app. apply in_app in hz. exact (h _ hz).
 Qed.
 
 Lemma app_lam_sub A f a : app (lam A f) a ⊂ f a.

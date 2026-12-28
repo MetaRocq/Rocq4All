@@ -104,14 +104,12 @@ Proof.
   intros hF.
   have h1 : ⋃ F ∈ 𝕍 n := union_in_univ n F hF (fun x hx => ZFuniv_trans _ _ _ hx hF).
   have h2 : ⋃ (⋃ F) ∈ 𝕍 n := union_in_univ n _ h1 (fun x hx => ZFuniv_trans _ _ _ hx h1).
-  unfold app. apply union_in_univ; [exact (setComp_sorting n h2)|].
-  intros b hb. apply ZFincomp in hb. exact (ZFuniv_trans _ _ _ (fstS hb) h2).
+  unfold app. exact (setComp_sorting n h2).
 Qed.
 
 Lemma lam_small n A f : A ∈ 𝕍 n -> (∀ a ∈ A, f a ∈ 𝕍 n) -> lam A f ∈ 𝕍 n.
 Proof.
-  intros hA hf. exact (repl_in_univ n A (fun x => ⟨ x ; f x ⟩) hA
-    (fun a ha => setMkPair_sorting (ZFuniv_trans _ _ _ ha hA) (hf a ha))).
+  intros hA hf. exact (lam_in_univ n A f hA hf).
 Qed.
 
 Lemma interp_strip_up0 g v γ t : interp g v γ (strip_up t) = interp g v γ t.

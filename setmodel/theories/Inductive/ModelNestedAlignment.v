@@ -46,7 +46,7 @@ Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
 Lemma entries_of_prems : entries Σ g mf v γ.
 Proof.
   intros i ob ho.
-  destruct hp as [original [block [(_ & _ & _ & _ & _ & obs) same]]].
+  destruct hp as [original [block [(_ & _ & _ & _ & _ & obs & _) same]]].
   rw same in ho.
   destruct (All_nth_error _ _ _ _ _ obs ho) as [ht _].
   destruct (tpx_tp Σ g ht) as [_ [_ both]].

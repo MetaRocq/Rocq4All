@@ -15,5 +15,6 @@ From MetaRocq.SetModel Require GuardShape.
 Proof.
   constructor.
   - exact PCUICStructuralGuard.structural_obligations_spec.
+  - intros Σ d. apply le_n.
   - exact PCUICGuardCorrectProofs.structural_cofix_guard_false.
 Qed.

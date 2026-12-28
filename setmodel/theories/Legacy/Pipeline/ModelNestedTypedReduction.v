@@ -323,7 +323,9 @@ Proof.
  destruct bound as [propositional|ordered].
  - rw (interp_sort_prop v s propositional) in member.
    apply sub_oneS_in_univ. now apply ZFinpower.
- - destruct s as [| |u']; cbn in ordered; try contradiction. cbn in member |- *.
+ - destruct s as [| |u']; cbn in ordered; try contradiction.
+   { apply sub_oneS_in_univ. now apply ZFinpower. }
+   cbn in member |- *.
    exact (univ_le_incl (ordered v hv) X member).
 Qed.
 End CheckedUnitArity.

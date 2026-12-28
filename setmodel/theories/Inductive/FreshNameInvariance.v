@@ -419,7 +419,7 @@ Proof.
     cbn. rw (Forall_fixed_map _ _ (ctx_inst_fixed _ _ _ _ f hargs hf)) (fst (hc f hf)).
     destruct p as [[pm pi] pn pa]. unfold nested_map_inductive. cbn in *. now rw hk.
   - (* Fix *)
-    intros Σ wfΣ Γ wfΓ mfix n decl types hg hn hΓ' _ htys _ hbods _ _ _ f hf.
+    intros Σ wfΣ Γ wfΓ mfix n decl types hg hn hΓ' _ htys _ hbods _ _ _ _ _ f hf.
     have hm := fix_fixed _ _ _ _ f hf htys hbods.
     split; [cbn; now rw hm|].
     have e := nth_error_fixed _ _ _ _ hm hn. apply (f_equal dtype) in e. exact e.

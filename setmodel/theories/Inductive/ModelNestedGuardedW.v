@@ -100,7 +100,7 @@ Section WBoundGen.
 
     Definition Dcl (R : ZFSet -> ZFSet -> ZFSet -> SProp) : SProp :=
       forall c nr f h, c ∈ K -> nr ∈ NR c -> Admissible c nr h -> ZFgraph f (Bset (lab c nr)) W ->
-        (forall p d, p < npos c -> d ∈ Dom c p nr -> R (cb c p nr d) (app f (pos p d)) (h p d)) ->
+        (forall p d, p < npos c -> d ∈ Dom c p nr -> R (cb c p nr d) (gapp f (pos p d)) (h p d)) ->
         R (bd c) (ZFpair (lab c nr) f) (mkv c nr h).
 
     Definition D (j t y : ZFSet) : SProp := forall R, Dcl R -> R j t y.
@@ -113,7 +113,7 @@ Section WBoundGen.
         exS ZFSet (fun f => ZFgraph f (Bset (lab c nr)) W ∧
           exS (nat -> ZFSet -> ZFSet) (fun h =>
             Admissible c nr h ∧
-            (forall p d, p < npos c -> d ∈ Dom c p nr -> D (cb c p nr d) (app f (pos p d)) (h p d)) ∧
+            (forall p d, p < npos c -> d ∈ Dom c p nr -> D (cb c p nr d) (gapp f (pos p d)) (h p d)) ∧
             t ≡ ZFpair (lab c nr) f ∧ y ≡ mkv c nr h))).
 
     Lemma D_inv j t y : D j t y -> Dinv j t y.
@@ -162,9 +162,9 @@ Section WBoundGen.
       apply (fequal (ZFpair (lab c nr))).
       apply (graph_ext f f' _ W hf hf').
       intros b hb. apply (in_Bset c nr b) in hb. destruct hb as [p [hp [d [hdd eb2]]]].
-      refine (transpS (fun z => app f z ≡ app f' z) (sym eb2) _).
+      refine (transpS (fun z => gapp f z ≡ gapp f' z) (sym eb2) _).
       apply (sndS (IH p d (ltS_lt _ _ hp) hdd)).
-      exact (transpS (fun z => D (cb c p nr d) (app f' (pos p d)) z) (sym (eh p d (ltS_lt _ _ hp) hdd))
+      exact (transpS (fun z => D (cb c p nr d) (gapp f' (pos p d)) z) (sym (eh p d (ltS_lt _ _ hp) hdd))
                (hch' p d (ltS_lt _ _ hp) hdd)).
     Qed.
 
@@ -253,7 +253,7 @@ Section WBoundGen.
             destruct (pair_inj _ _ _ _ eq) as [e1 e2].
             destruct (pos_inj _ _ _ _ (trans (trans (sym eb) e1) eb')) as [ep ed].
             destruct ep. destruct ed. exact (sym e2). }
-      assert (hat : forall p d, p < npos c -> d ∈ Dom c p nr -> app f (pos p d) ≡ tree_of (cb c p nr d) (h p d)).
+      assert (hat : forall p d, p < npos c -> d ∈ Dom c p nr -> gapp f (pos p d) ≡ tree_of (cb c p nr d) (h p d)).
       { intros p d hp hdd.
         assert (hb : pos p d ∈ Bset (lab c nr)).
         { apply (in_Bset c nr). exists p. split; [exact (lt_ltS _ _ hp)|]. exists d. split; [exact hdd|reflexivity]. }

@@ -639,11 +639,13 @@ Theorem nested_fix_solution (branches : nested_branch_obligation)
     (hbody : forall l, #|l| = #|mfix| ->
        (forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty mfix k)) ->
        forall k, k < #|mfix| ->
-         interp g v (ctx_env #|mfix| (List.rev l) γ) (fdbody mfix k) ∈ interp g v γ (fdty mfix k)) :
+         interp g v (ctx_env #|mfix| (List.rev l) γ) (fdbody mfix k) ∈ interp g v γ (fdty mfix k))
+    (hdom : dom_ok g v γ mfix) :
   exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix))).
 Proof.
   pose proof (solve_nodes branches) as solved_all.
-  refine (fix_sol_of_nodes g v γ mfix m inner hrel hstrip hok hbody V _ _ _).
+  refine (fix_sol_of_nodes g v γ mfix m inner hrel hstrip hok hbody
+    (fun l len ht k hk => hdom l len ht k (m k) (inner k) hk (hstrip k hk) (hrel k hk)) V _ _ _).
   - intros t ht. exact (answer_eq conclusion step _ (fstS (solved_all t ht))).
   - intros t ht. exact (eval_typed conclusion step _ _ (fstS (solved_all t ht))).
   - intros F _ eq t ht. exact (sndS (solved_all t ht) F eq).

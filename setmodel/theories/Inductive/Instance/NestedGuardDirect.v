@@ -142,7 +142,7 @@ Lemma shape_guard_solutions_at {cf : checker_flags} {gc : GuardChecker} {pc : Po
 Proof.
   intros Σ φ hm _ _ hu _ Γ mfix hp.
   exact (structural_solution Σ φ (mk_global_env Σ.(universes) [] Retroknowledge.empty) hm
-    (wf_univs (cf:=cf) (gc:=gc) (pc:=pc) _ _ hu) eq_refl gc Γ mfix (shape_prems _ _ _ _ hp)).
+    (wf_univs (cf:=cf) (gc:=gc) (pc:=pc) _ _ hu) eq_refl gc Γ mfix (gsh_depth (Σ, φ)) (shape_prems _ _ _ _ hp)).
 Qed.
 
 (** One definition typed under [other], over a model. *)

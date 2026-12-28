@@ -37,7 +37,7 @@ Local Abbreviation universes := (template_universes Σ).
 Definition representative := @direct_recursive_representative cf gc Σ.
 Definition witness_spec := @direct_recursive_guard_spec cf gc Σ.
 Definition witness_at := @direct_recursive_witness_at cf gc Σ.
-Definition keep_annotations := @direct_recursive_keep_annotations cf gc Σ.
+Definition keep_annotations := direct_recursive_keep_annotations wfΣ hInj hNorm.
 
 (** The recursive inference proof of TemplateDirectCheckEliminations,
     with witness selection before member lookup. *)

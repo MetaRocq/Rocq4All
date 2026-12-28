@@ -451,23 +451,23 @@ Section Trees.
     Bs ⊂ A ->
     (forall b, b ∈ Bs -> psnd (g b) ∈ 𝕍 n ∧ F b ∈ W ∧ (forall i z, g b ≡ ⟨ i ; z ⟩ -> Rel (F b) i z)) ->
     y ∈ Φ (sup Bs g) j ->
-    ZFpair Bs (lam Bs F) ∈ W ∧ Rel (ZFpair Bs (lam Bs F)) j y.
+    ZFpair Bs (glam Bs F) ∈ W ∧ Rel (ZFpair Bs (glam Bs F)) j y.
   Proof.
     intros hB hb hy.
     assert (hBs : Bs ∈ 𝒫 A) by (apply ZFinpower; exact hB).
-    assert (hgr : ZFgraph (lam Bs F) Bs W).
+    assert (hgr : ZFgraph (glam Bs F) Bs W).
     { split.
-      - intros p hp. apply in_lam in hp. destruct hp as [x [hx e]].
+      - intros p hp. apply in_glam in hp. destruct hp as [x [hx e]].
         exists x. split; [exact hx|]. exists (F x). split; [exact (fstS (sndS (hb x hx)))|exact e].
-      - intros x hx. exists (F x). split; [split; [exact (fstS (sndS (hb x hx)))|exact (pair_in_lam _ _ _ hx)]|].
-        intros y' [_ hy']. apply in_lam in hy'. destruct hy' as [x' [_ e]].
+      - intros x hx. exists (F x). split; [split; [exact (fstS (sndS (hb x hx)))|exact (pair_in_glam _ _ _ hx)]|].
+        intros y' [_ hy']. apply in_glam in hy'. destruct hy' as [x' [_ e]].
         destruct (pair_inj _ _ _ _ e) as [e1 e2]. destruct e1. exact (sym e2). }
     split.
-    - apply hW2. exists Bs. split; [exact hBs|]. exists (lam Bs F). split; [exact hgr|reflexivity].
-    - apply (Rel_closed Bs (lam Bs F) (sup Bs g) j y hBs hgr); [| |exact hy].
+    - apply hW2. exists Bs. split; [exact hBs|]. exists (glam Bs F). split; [exact hgr|reflexivity].
+    - apply (Rel_closed Bs (glam Bs F) (sup Bs g) j y hBs hgr); [| |exact hy].
       + apply sup_small; [exact hB|]. intros b h. exact (fstS (hb b h)).
       + intros i z hz. apply ZFincomp in hz. destruct hz as [_ [b [hbB e]]].
-        exists (F b). split; [exists b; exact (pair_in_lam _ _ _ hbB)|].
+        exists (F b). split; [exists b; exact (pair_in_glam _ _ _ hbB)|].
         exact (sndS (sndS (hb b hbB)) i z e).
   Qed.
 
@@ -488,7 +488,7 @@ Section Trees.
     Proof. intros X hX j x hx b hb. exact (fstS (sndS (hacc j X hX x hx)) b hb). Qed.
 
     Definition ctStep (t : ZFSet) (f : ZFSet -> ZFSet) : ZFSet :=
-      ZFpair (B (pfst t) (psnd t)) (lam (B (pfst t) (psnd t)) (fun b => f (g (pfst t) (psnd t) b))).
+      ZFpair (B (pfst t) (psnd t)) (glam (B (pfst t) (psnd t)) (fun b => f (g (pfst t) (psnd t) b))).
 
     Definition ct : ZFSet -> ZFSet := rval (Lpc Φ) (supChild B g) ctStep.
 
@@ -497,7 +497,7 @@ Section Trees.
       refine (rval_in (Lpc Φ) (supChild B g) (Lp_wf Φ B g acc_supp) ctStep (fun _ _ => TrueS)
         (fun _ _ _ _ => ttS) _ (fun t v => v ∈ W ∧ Rel v (pfst t) (psnd t)) _).
       - intros t f f' _ _ e. unfold ctStep. apply fequal.
-        apply lam_ext; [reflexivity|]. intros b hb. apply e. exists b. now split.
+        apply glam_ext; [reflexivity|]. intros b hb. apply e. exists b. now split.
       - intros t f ht IH. destruct (Lp_inv Φ _ _ ht) as [X0 [hX0 [_ hyX]]].
         destruct (hacc _ X0 hX0 _ hyX) as [hB [hg hs]].
         apply (node_rel _ (g (pfst t) (psnd t)) (fun b => f (g (pfst t) (psnd t) b))); [exact hB| |].
@@ -789,7 +789,7 @@ Proof.
 Qed.
 
 Definition Bmu (j y : ZFSet) : ZFSet := repl (V ⟨ j ; y ⟩) pfst.
-Definition gmu (j y p : ZFSet) : ZFSet := app (V ⟨ j ; y ⟩) p.
+Definition gmu (j y p : ZFSet) : ZFSet := gapp (V ⟨ j ; y ⟩) p.
 
 Theorem lfpP_acc : AccC n Nest (Paths n AX AY) Bmu gmu.
 Proof.
@@ -797,7 +797,7 @@ Proof.
   apply (in_mu n (Θ X) j y (inner_maps X hX)) in hy.
   destruct (V_inv X hX j y hy) as [h1 [h2 h3]].
   assert (happ : forall p o, ⟨ p ; o ⟩ ∈ V ⟨ j ; y ⟩ -> gmu j y p ≡ o).
-  { intros p o h. apply app_unique; [exact h|]. intros o' h'. exact (h2 _ _ _ h' h). }
+  { intros p o h. apply gapp_unique; [exact h|]. intros o' h'. exact (h2 _ _ _ h' h). }
   assert (hB : forall p, p ∈ Bmu j y ->
     exS ZFSet (fun o => ⟨ p ; o ⟩ ∈ V ⟨ j ; y ⟩ ∧ InT X o ∧ p ∈ Paths n AX AY)).
   { intros p hp. apply in_repl in hp. destruct hp as [q [hq e]].
@@ -891,7 +891,7 @@ Proof.
   apply (in_mu n (Θ X) j y (inner_maps X hX)) in hy.
   destruct (V_inv X hX j y hy) as [pair [uniq _]].
   assert (value : forall p z, ⟨ p ; z ⟩ ∈ V ⟨ j ; y ⟩ -> gmu j y p ≡ z).
-  { intros p z h. apply app_unique; [exact h|]. intros z' h'. exact (uniq _ _ _ h' h). }
+  { intros p z h. apply gapp_unique; [exact h|]. intros z' h'. exact (uniq _ _ _ h' h). }
   split.
   - intros path. destruct (visit_graph X hX j y o hy path) as [p hp].
     exists p. split; [|exact (value p o hp)].

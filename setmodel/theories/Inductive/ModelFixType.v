@@ -2197,16 +2197,18 @@ Section FixType.
       (forall k, k < #|original| -> nth k l ∅ ∈ interp g v γ (fdty original k)) ->
       forall k, k < #|original| ->
         interp g v (ctx_env #|original| (List.rev l) γ) (fdbody original k) ∈ interp g v γ (fdty original k)) ->
+    dom_ok g v γ original ->
     exS (list ZFSet) (uniqueS (fix_sol #|original| (fix_tys g v γ original) (fix_bods g v γ original))).
   Proof.
-    intros em strip body.
+    intros em strip body bdom.
     have dom : forall t, fnodes g v γ original tm t = valid t.
     { intros t. unfold valid, fnodes. now rw hlen hty. }
     assert (rel : forall k, k < #|original| -> relprods (tm k) (fdty original k)).
     { rw hlen. intros k hk. rw hty. exact (tm_rel _ hk). }
     assert (head : forall k, k < #|original| -> headok g v γ (fdty original k)).
     { rw hlen. intros k hk. rw hty. exact (hok _ hk). }
-    apply (fix_sol_rec g v γ original tm inner child); [| | |exact rel|exact strip|exact head|exact body].
+    have bdom' := fun l hl hin k hk => bdom l hl hin k (tm k) (inner k) hk (strip k hk) (rel k hk).
+    apply (fix_sol_rec g v γ original tm inner child); [| | |exact rel|exact strip|exact head|exact body|exact bdom'].
     - intros P ih t ht. rw dom in ht. refine (child_wf P _ t ht).
       intros c hc. apply ih. now rw dom.
     - intros t r s ht hr. apply old_local; [now rw dom in ht|].
@@ -2232,7 +2234,7 @@ Section FixType.
         intros e he. exact (total _ (fnodes_intro _ _ _ _ _ _ _ hk he)). }
       have len := length_fvals g v γ original tm s.
       destruct (fnodes_inv _ _ _ _ _ _ ht) as [hk [he]].
-      refine (transpS (fun z => z ∈ _) (finner_body g v γ original tm inner rel strip body l t len inside ht) _).
+      refine (transpS (fun z => z ∈ _) (finner_body g v γ original tm inner rel strip bdom' l t len inside ht) _).
       exact (uncn_in g v _ _ _ _ _ (rel _ hk) (body l len inside _ hk) he).
   Qed.
   End Original.
@@ -2242,11 +2244,13 @@ Section FixType.
       (forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty mfix k)) ->
       forall k, k < #|mfix| ->
         interp g v (ctx_env #|mfix| (List.rev l) γ) (fdbody mfix k) ∈ interp g v γ (fdty mfix k)) ->
+    dom_ok g v γ mfix ->
     exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix))).
   Proof.
-    intros hbody.
+    intros hbody hbdom.
     exact (fix_sol_rec g v γ mfix tm tinner child child_wf
-      (fstS structural_steps) (sndS structural_steps) tm_rel tm_strip hok hbody).
+      (fstS structural_steps) (sndS structural_steps) tm_rel tm_strip hok hbody
+      (fun l hl hin k hk => hbdom l hl hin k (tm k) (tinner k) hk (tm_strip k hk) (tm_rel k hk))).
   Qed.
 
   End Rec.
@@ -2445,6 +2449,7 @@ Theorem fix_ok_block {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_e
     rec_step g kn mdecl u v P ->
     forall j a x, x ∈ g.(g_ind) {| inductive_mind := kn; inductive_ind := j |} u v a -> P j a x)
   Γ mfix :
+  (forall d, PCUICGuardDepth.def_depth d <= guard_depth Σ d) ->
   structural_prems Σ g Γ mfix ->
   (forall obs (bf : block_facts Σ mfix obs),
      block_hyps Σ g Γ mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ×
@@ -2452,7 +2457,7 @@ Theorem fix_ok_block {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_e
   Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
          exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix)))).
 Proof.
-  intros hp hh. destruct (fix_prems_obligations_real Σ g Γ mfix hp) as [obs ho].
+  intros hdepth hp hh. destruct (fix_prems_obligations_real Σ g Γ mfix hp) as [obs ho].
   have bf := fix_obligations_facts _ _ _ ho.
   destruct (hh obs bf) as [bh hmot].
   set (Δf := match bf_shapes _ _ _ bf with sh :: _ => sh.(FixShape.fs_fixed) | [] => [] end).
@@ -2495,7 +2500,8 @@ Proof.
              (bh_recarg _ _ _ _ _ _ _ bh) hrec' (fix_prems_headok Σ g Γ mfix hp v γ hv hγ)
              (fix_prems_obligations_headok Σ g Γ mfix obs hp ho v γ hv hγ)
              (bh_idx _ _ _ _ _ _ _ bh Δf hfixed v γ hv hγ)
-             (fix_prems_bodies Σ g Γ mfix hp v γ hv hγ)).
+             (fix_prems_bodies Σ g Γ mfix hp v γ hv hγ)
+             (fix_prems_dom_ok Σ g Γ mfix hdepth hp v γ hv hγ)).
 Qed.
 
 

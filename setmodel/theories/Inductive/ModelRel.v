@@ -415,11 +415,9 @@ Proof.
   all: try solve [apply IHt3].
   destruct (Sort.is_propositional sB) eqn:hs2; [intros _ _; apply empty_in_univ|].
   intros [hA hB] hF.
-  change (repl (interp g v γ t1) (fun a => ⟨ a ; cur g v t2 (scons a γ) (fun e => F ⟨ a ; e ⟩) ⟩) ∈ 𝕍 n).
-  apply repl_in_univ; [exact hA|]. intros a ha. apply setMkPair_sorting.
-  - exact (ZFuniv_trans _ _ _ ha hA).
-  - apply IHt2; [exact (hB a ha)|]. intros e he. apply hF.
-    exact (pair_in_dset _ _ _ _ _ _ _ _ _ _ hs2 ha he).
+  apply lam_in_univ; [exact hA|]. intros a ha.
+  apply IHt2; [exact (hB a ha)|]. intros e he. apply hF.
+  exact (pair_in_dset _ _ _ _ _ _ _ _ _ _ hs2 ha he).
 Qed.
 
 (** A product whose conclusion has at most one element, [∅], has one

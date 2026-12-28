@@ -60,8 +60,7 @@ Qed.
 
 Lemma in_app_inv F a z : z ∈ app F a -> exS ZFSet (fun y => ⟨ a ; y ⟩ ∈ F).
 Proof.
-  intros h. unfold app in h. apply ZFinunion in h. destruct h as [y [hy _]].
-  apply ZFincomp in hy. exists y. exact (sndS hy).
+  intros h. apply in_app in h. exists z. exact h.
 Qed.
 
 Lemma appN_inhab F l z : z ∈ appN F l -> exS ZFSet (fun y => y ∈ F).

@@ -82,8 +82,11 @@ Proof.
   destruct f as [| | | | | |na' s' r' A' B' b| | | | | | | | | | | | | ]; try exact congr.
   clear congr. match goal with |- (if ?test then _ else _) = _ -> _ => destruct test eqn:h; [|discriminate] end. injection 1 as <-.
   apply andb_prop in h as [body fn].
-  exact (conv_beta _ _ _ na A b x B s r na' A' B' s' r' bind c
-    (exactb_sound Σ _ _ _ ext body) a (exactb_sound Σ _ _ _ wfΓ fn)).
+  have same := ReplayObligations.check_lambda_type Σ _ _ _ _ _ _ _ _ _ fn.
+  injection same as e1 e2 e3 e4 e5. subst na' s' r' A' B'.
+  have tb := exactb_sound Σ _ _ _ ext body.
+  exact (conv_beta _ _ _ na A b x B s r na A B s r bind c tb a bind c tb a
+    (exactb_sound Σ _ _ _ wfΓ fn)).
 Qed.
 
 Definition motive_step Γ T :=

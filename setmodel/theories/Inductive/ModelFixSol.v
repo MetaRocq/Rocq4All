@@ -967,7 +967,9 @@ Definition structural_prems {cf : checker_flags} {gc : GuardChecker}
   (All_local_env (lift_typing1 P) Γ × fix_guard Σ Γ mfix ×
    All (on_def_type (lift_typing1 P) Γ) mfix ×
    All (on_def_body (lift_typing1 P) (fix_context mfix) Γ) mfix ×
-   wf_fixpoint Σ mfix × All (on_obligation PX Γ) (FixShape.fix_obligation_list Σ mfix))%type.
+   wf_fixpoint Σ mfix × All (on_obligation PX Γ) (FixShape.fix_obligation_list Σ mfix) ×
+   All (fun ob => PX (Γ ,,, fix_context mfix ,,, ob_ctx ob) (ob_term ob) (ob_type ob))
+     (domain_obligations Σ mfix))%type.
 
 Lemma shape_prems {cf : checker_flags} {gc : GuardChecker} {gsh : GuardShape}
     (Σ : global_env_ext) (g : genv) Γ mfix :
@@ -984,7 +986,7 @@ Section Prems.
   Lemma fix_prems_obligations_real Γ mfix :
     structural_prems Σ g Γ mfix -> ∑ obs, FixShape.fix_obligations Σ mfix = Some obs.
   Proof.
-    intros (_ & _ & _ & _ & _ & hobs).
+    intros (_ & _ & _ & _ & _ & hobs & _).
     destruct (FixShape.fix_obligations Σ mfix) as [obs|] eqn:e; [now exists obs|exfalso].
     unfold FixShape.fix_obligation_list in hobs. rw e in hobs.
     inversion hobs as [|? ? p]. exact (PCUICGuardCorrectProofs.typing_annotation_mismatch (tpx_tp Σ g p.1).1).
@@ -997,7 +999,7 @@ Section Prems.
     All (fun ob => ((Σ ⨾ Γ ⊢ ob_lambda ob : ob_pi ob) × Pty Σ g Γ (ob_lambda ob) (ob_pi ob)) ×
                    ((Σ ⨾ Γ ⊢ ob_pi ob : tSort (ob_pi_sort ob)) × Pty Σ g Γ (ob_pi ob) (tSort (ob_pi_sort ob)))) obs.
   Proof.
-    intros (_ & _ & _ & _ & _ & hobs) ho. unfold FixShape.fix_obligation_list in hobs. rw ho in hobs.
+    intros (_ & _ & _ & _ & _ & hobs & _) ho. unfold FixShape.fix_obligation_list in hobs. rw ho in hobs.
     eapply All_impl; [exact hobs|]. intros ob [h1 h2]. exact (tpx_tp Σ g h1, tpx_tp Σ g h2).
   Qed.
 
@@ -1006,7 +1008,7 @@ Section Prems.
     structural_prems Σ g Γ mfix -> FixShape.fix_obligations Σ mfix = Some obs ->
     All (fun ob => PabsT Σ g Γ (ob_lambda ob)) obs.
   Proof.
-    intros (_ & _ & _ & _ & _ & hobs) ho. unfold FixShape.fix_obligation_list in hobs. rw ho in hobs.
+    intros (_ & _ & _ & _ & _ & hobs & _) ho. unfold FixShape.fix_obligation_list in hobs. rw ho in hobs.
     eapply All_impl; [exact hobs|]. intros ob [[_ [_ [h _]]] _]. exact h.
   Qed.
 
@@ -1044,6 +1046,97 @@ Section Prems.
       - refine (sat_ctx_ext _ _ _ _ _ _ hγ). intros i. rw fix_context_length ctx_env_after. reflexivity. }
     have h' := h v _ hv hE. refine (transpS (fun X => _ ∈ X) _ h').
     cbn. rw fix_context_length. refine (trans (interp_lift0 _ _ _ _ _) _). apply interp_ext. intros i. rw ctx_env_after. reflexivity.
+  Qed.
+
+  (** The domain obligations in the model, to any depth the guard records:
+      what [uncn_lambdas] asks of a body. *)
+  Lemma dom_agree_sem m : forall n Δ b T, m <= n -> dom_agree (Pty Σ g) n Δ b T ->
+    forall v E, satisfies v (global_ext_constraints Σ) -> sat_ctx g v E Δ -> dom_sem g v m T E E b.
+  Proof.
+    induction m as [|m IH]; intros n Δ b T hle h v E hv hE; [exact ttS|].
+    destruct n as [|n]; [lia|]. revert h. up_induct T.
+    destruct T; try solve [destruct nu]; try solve [intros []].
+    destruct b; try solve [intros []].
+    intros (p1 & p2 & p3 & p4 & h'). cbn [dom_sem strip_up]. intros a ha.
+    have hE' := mkAndS hE (mkAndS ha ttS).
+    destruct p2 as [_ hp2]. destruct (box2_fst hp2) as [q2].
+    destruct p3 as [_ hp3]. destruct (box2_fst hp3) as [q3].
+    destruct p4 as [_ hp4]. destruct (box2_fst hp4) as [q4].
+    split; [|split].
+    - exact (transpS (fun X => a ∈ X) (interp_lift0 _ _ _ _ _) (q2 v (scons a E) hv hE')).
+    - intros hp. split; [exact (q4 v (scons a E) hv hE')|].
+      have hs := q3 v (scons a E) hv hE'. rw interp_tSort (interp_sort_prop v _ hp) in hs.
+      apply ZFinpower in hs. exact hs.
+    - exact (IH n _ _ _ ltac:(lia) h' v (scons a E) hv hE').
+  Qed.
+
+  (** [PCUICTyping.typing_mismatch_absurd] without its unused instance argument. *)
+  Lemma mismatch_absurd_typing : mismatch_absurd (typing Σ).
+  Proof.
+    intros Γ d. remember (tEvar 0 []) as t eqn:eqt.
+    induction d; try discriminate; eauto.
+  Qed.
+
+  Lemma typed_fix_dom Γ mfix :
+    All (fun ob => ((Σ ;;; Γ ,,, fix_context mfix ,,, ob_ctx ob |- ob_term ob : ob_type ob) ×
+                    PtyX Σ g (Γ ,,, fix_context mfix ,,, ob_ctx ob) (ob_term ob) (ob_type ob))%type)
+      (domain_obligations Σ mfix) ->
+    forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+    forall l, #|l| = #|mfix| ->
+      (forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty mfix k)) ->
+      forall k d, nth_error mfix k = Some d -> forall m, m <= guard_depth Σ d ->
+        dom_sem g v m d.(dtype) γ (ctx_env #|mfix| (List.rev l) γ) d.(dbody).
+  Proof.
+    intros hdom v γ hv hγ l hl hin k d hd m hm.
+    have h1 := domain_obligations_agree
+      (fun Δ t T => ((Σ ;;; Δ |- t : T) × PtyX Σ g Δ t T)%type) (guard_depth Σ) Γ mfix (fix_context mfix)
+      (fun G h => mismatch_absurd_typing G h.1) hdom.
+    have h2 := nth_error_all hd h1.
+    have h3 := dom_agree_impl _ (Pty Σ g) _ _ _ _ h2 (fun _ _ _ x => x.2.1).
+    assert (hE : sat_ctx g v (ctx_env #|mfix| (List.rev l) γ) (fix_context mfix ++ Γ)).
+    { apply sat_ctx_ass_app.
+      - exact (fix_context_ass mfix).
+      - apply sat_ass_fix_context; [exact hl|]. intros k' hk'.
+        have h' := hin k' hk'. unfold fdty in h'.
+        destruct (nth_error mfix k') as [d'|] eqn:hd'; [|apply nth_error_None in hd'; lia].
+        rw (nth_fix_tys g v γ mfix k' d' hd'). exact h'.
+      - refine (sat_ctx_ext _ _ _ _ _ _ hγ). intros i. rw fix_context_length ctx_env_after. reflexivity. }
+    have h4 := dom_agree_sem m _ _ _ _ hm h3 v _ hv hE.
+    rw lift_rename in h4.
+    apply (dom_sem_rename g v m _ (lift_renaming #|mfix| 0) γ _ _ _) in h4; [exact h4|].
+    intros i. rw lift_renaming_spec. unfold shiftn, rshiftk. cbn. rw Nat.sub_0_r ctx_env_after. reflexivity.
+  Qed.
+
+  Lemma fix_prems_dom Γ mfix :
+    structural_prems Σ g Γ mfix ->
+    forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+    forall l, #|l| = #|mfix| ->
+      (forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty mfix k)) ->
+      forall k d, nth_error mfix k = Some d -> forall m, m <= guard_depth Σ d ->
+        dom_sem g v m d.(dtype) γ (ctx_env #|mfix| (List.rev l) γ) d.(dbody).
+  Proof. intros (_ & _ & _ & _ & _ & _ & hdom). exact (typed_fix_dom Γ mfix hdom). Qed.
+
+  Lemma typed_fix_dom_ok Γ mfix :
+    (forall d, PCUICGuardDepth.def_depth d <= guard_depth Σ d) ->
+    All (fun ob => ((Σ ;;; Γ ,,, fix_context mfix ,,, ob_ctx ob |- ob_term ob : ob_type ob) ×
+                    PtyX Σ g (Γ ,,, fix_context mfix ,,, ob_ctx ob) (ob_term ob) (ob_type ob))%type)
+      (domain_obligations Σ mfix) ->
+    forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ -> dom_ok g v γ mfix.
+  Proof.
+    intros hdepth hdom v γ hv hγ l hl hin k m inner hk hs hr.
+    unfold fdty, fdbody in *.
+    destruct (nth_error mfix k) as [d|] eqn:hd; [|apply nth_error_None in hd; lia].
+    refine (typed_fix_dom Γ mfix hdom v γ hv hγ l hl _ k d hd m _).
+    - exact hin.
+    - exact (Nat.le_trans _ _ _ (strip_rel_depth _ _ _ hs hr) (hdepth d)).
+  Qed.
+
+  Lemma fix_prems_dom_ok Γ mfix :
+    (forall d, PCUICGuardDepth.def_depth d <= guard_depth Σ d) ->
+    structural_prems Σ g Γ mfix ->
+    forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ -> dom_ok g v γ mfix.
+  Proof.
+    intros hdepth (_ & _ & _ & _ & _ & _ & hdom). exact (typed_fix_dom_ok Γ mfix hdepth hdom).
   Qed.
 
   Lemma fix_prems_bodies Γ mfix :

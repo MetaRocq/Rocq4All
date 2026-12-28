@@ -355,6 +355,13 @@ Lemma exactb_sound Γ t T :
   wf_local Σ Γ -> exactb Γ t T = true -> Σ ⨾ Γ ⊢ t : T.
 Proof. exact (check_sound _ _ _ _). Qed.
 
+Lemma check_lambda_type fuel Γ na s r A B b T :
+  check fuel Γ (tLambda na s r A B b) T = true -> T = tProd na s r A B.
+Proof.
+  destruct fuel; [discriminate|]. cbn [check]. intros h.
+  apply andb_true_iff in h as [_ h]. apply eqb_eq in h. now symmetry.
+Qed.
+
 Lemma beta_result_sound Γ T R u :
   wf_local Σ Γ -> beta_result Γ T = Some (R,u) ->
   (Σ ⨾ Γ ⊢ T : tSort u) × convSpec0 typing Σ Γ T R (tSort u).
@@ -375,10 +382,13 @@ Proof.
   pose proof (exactb_sound _ _ _ ext cod) as sortB.
   pose proof (exactb_sound _ _ _ wfΓ fn) as head.
   pose proof (exactb_sound _ _ _ wfΓ arg) as actual.
+  have same := check_lambda_type _ _ _ _ _ _ _ _ _ fn.
+  injection same as e1 e2 e3 e4 e5. subst na' s' r' A' B'.
+  pose proof (exactb_sound _ _ _ ext mot) as body.
   split.
   - exact (type_App _ _ _ na A (tSort v) s r x bind sortB head actual).
   - exact (conv_beta _ _ _ na A b x (tSort v) s r
-      na' A' B' s' r' bind sortB (exactb_sound _ _ _ ext mot) actual head).
+      na A (tSort v) s r bind sortB body actual bind sortB body actual head).
 Qed.
 
 Lemma beta_target_sound Γ t T :
@@ -451,10 +461,12 @@ Theorem checked_fix fuel Γ mf i d :
   All_def_type_c (typing Σ) Γ mf ->
   All_def_body_c (typing Σ) (fix_context mf) Γ mf -> wf_fixpoint Σ mf ->
   obligations fuel Γ (guard_obligations Σ mf) = true ->
+  All (fun ob => Σ ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+    (domain_obligations Σ mf) ->
   Σ ⨾ Γ ⊢ tFix mf i : d.(dtype).
 Proof.
-  intros wfΓ guarded idx types bodies shape obs.
-  exact (type_Fix _ _ _ _ _ wfΓ guarded idx types bodies shape (obligations_sound _ _ _ wfΓ obs)).
+  intros wfΓ guarded idx types bodies shape obs doms.
+  exact (type_Fix _ _ _ _ _ wfΓ guarded idx types bodies shape (obligations_sound _ _ _ wfΓ obs) doms).
 Qed.
 End Test.
 End ReplayObligations.

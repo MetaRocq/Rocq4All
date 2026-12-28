@@ -3,7 +3,7 @@ From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping PCUICCases.
-From MetaRocq.PCUIC Require Import PCUICFixObligation.
+From MetaRocq.PCUIC Require Import PCUICFixObligation PCUICSigmaCalculus PCUICGuardDepth.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelRel.
 
@@ -293,6 +293,25 @@ Proof.
   destruct t; cbn; try discriminate. intros h. eexists _, _, _, _, _, _. split; [reflexivity|exact h].
 Qed.
 
+(** The abstractions a guard strips from a body, against the relevant
+    products of its type, are within the depth of the domain obligations. *)
+Lemma strip_rel_dom_shape m : forall body t inner,
+  FixShape.strip_lambdas m body = Some inner -> relprods m t -> dom_shape m body t.
+Proof.
+  induction m as [|m IH]; intros body t inner hs hr; [reflexivity|].
+  destruct (strip_lambdas_S _ _ _ hs) as (na & s1 & s2 & A & B & b & -> & hs').
+  revert hr. up_induct t. intros hr.
+  destruct (relprods_S m t nu hr) as (na' & s1' & s2' & A' & B' & -> & _ & hr').
+  cbn. exact (IH _ _ _ hs' hr').
+Qed.
+
+Lemma strip_rel_depth m (d : def sort term) inner :
+  FixShape.strip_lambdas m d.(dbody) = Some inner -> relprods m d.(dtype) ->
+  m <= PCUICGuardDepth.def_depth d.
+Proof.
+  intros hs hr. exact (PCUICGuardDepth.matched_depth_ge _ _ _ (strip_rel_dom_shape _ _ _ _ hs hr)).
+Qed.
+
 Lemma in_dsetn_prod g v m na s1 s2 A B γ e :
   Sort.is_propositional s2 = false ->
   e ∈ dsetn g v (S m) (tProd na s1 s2 A B) γ ↔
@@ -394,46 +413,75 @@ Section PrefixLemmas.
     apply curn_ext. exact h.
   Qed.
 
-  Lemma lam_dom A f A' B a : lam A f ∈ InformativeProducts.setPi A' B -> a ∈ A' -> a ∈ A.
-  Proof.
-    intros h ha. apply ZFincomp in h. destruct h as [harr _].
-    have hr := setAppArr_inRel harr ha. unfold graphToRel in hr.
-    apply in_lam in hr. destruct hr as [x [hx e]]. destruct (pair_inj _ _ _ _ e) as [e1 _].
-    exact (transpS (fun y => y ∈ A) (sym e1) hx).
-  Qed.
+  (** The domain obligations of a body against its type, read in the
+      model ([PCUICGuard.dom_obligations]): along the first [m] products of
+      the type, an argument of the type's domain is in the domain the
+      abstraction is annotated with, and an abstraction annotated as a
+      proof has a body which is a proof. A function no longer determines
+      its domain, and a proof is not a function, so the reading of a body
+      at a tuple needs both. *)
+  Fixpoint dom_sem (m : nat) (t : term) (γ E : nat -> ZFSet) (body : term) : SProp :=
+    match m with
+    | 0 => TrueS
+    | S m =>
+      match body, strip_up t with
+      | tLambda _ _ s2L AL BL b', tProd _ _ _ A B =>
+        forall a, a ∈ interp g v γ A ->
+          a ∈ interp g v E AL
+          ∧ (Sort.is_propositional s2L = true ->
+               interp g v (scons a E) b' ∈ interp g v (scons a E) BL
+               ∧ interp g v (scons a E) BL ⊂ oneS)
+          ∧ dom_sem m B (scons a γ) (scons a E) b'
+      | _, _ => FalseS
+      end
+    end.
 
-  Lemma empty_not_in_pi A B a : ∅ ∈ InformativeProducts.setPi A B -> a ∈ A -> FalseS.
-  Proof.
-    intros h ha. apply ZFincomp in h. destruct h as [harr _].
-    have hr := setAppArr_inRel harr ha. unfold graphToRel in hr. exact (ZFinempty _ hr).
-  Qed.
-
-  (** A function given by [m] abstractions, in a type, read at a tuple, is
-      its body at the tuple. *)
+  (** A function given by [m] abstractions, with the domain obligations of
+      its type, read at a tuple, is its body at the tuple. *)
   Lemma uncn_lambdas m t γ body inner E e :
     FixShape.strip_lambdas m body = Some inner -> relprods m t ->
-    interp g v E body ∈ interp g v γ t -> e ∈ dsetn g v m t γ ->
+    dom_sem m t γ E body -> e ∈ dsetn g v m t γ ->
     uncn m t (interp g v E body) e ≡ interp g v (tenvn m E e) inner.
   Proof.
     induction m as [|m IH] in t, γ, body, E, e |- *.
     - cbn. intros h. injection h as ->. reflexivity.
     - intros hb. destruct (strip_lambdas_S _ _ _ hb) as (naL & s1L & s2L & AL & BL & b & -> & hb').
       up_induct t. intros hr. destruct (relprods_S _ _ nu hr) as (na & s1 & s2 & A & B & -> & hs2 & hr').
-      intros hf he. rw interp_prod_rel in hf; [exact hs2|].
+      intros hd he.
       apply (in_dsetn_prod _ _ _ _ _ _ _ _ _ _ hs2) in he. destruct he as [a [ha [e' [he' ee]]]].
       destruct (sym ee). cbn [uncn tenvn].
       refine (trans (fequal2 (fun x y => uncn m B (app (interp g v E (tLambda naL s1L s2L AL BL b)) x) y)
                        (pfst_pair a e') (psnd_pair a e')) _).
       refine (trans _ (fequal2 (fun x y => interp g v (tenvn m (scons x E) y) inner)
                          (sym (pfst_pair a e')) (sym (psnd_pair a e')))).
-      have hap := InformativeProducts.app_in_pi _ _ _ _ hf ha.
-      cbn [interp] in hf, hap |- *. destruct (Sort.is_propositional s2L) eqn:hsL.
-      + destruct (empty_not_in_pi _ _ _ hf ha).
-      + have haL := lam_dom _ _ _ _ _ hf ha.
-        have e1 := app_lam (interp g v E AL) (fun a => interp g v (scons a E) b) a haL.
-        refine (trans (fequal (fun f => uncn m B f e') e1) _).
-        apply (IH B (scons a γ)); [exact hb'|exact hr'| |exact he'].
-        exact (transpS (fun x => x ∈ _) e1 hap).
+      cbn [dom_sem strip_up] in hd. destruct (hd a ha) as [haL [hpL hd']].
+      cbn [interp]. destruct (Sort.is_propositional s2L) eqn:hsL.
+      + destruct (hpL eq_refl) as [hb1 hB1].
+        assert (e1 : interp g v (scons a E) b ≡ ∅) by (apply in_oneS; exact (hB1 _ hb1)).
+        refine (trans (fequal (fun f => uncn m B f e') (trans (app_empty a) (sym e1))) _).
+        apply (IH B (scons a γ)); [exact hb'|exact hr'|exact hd'|exact he'].
+      + refine (trans (fequal (fun f => uncn m B f e')
+                         (app_lam (interp g v E AL) (fun a => interp g v (scons a E) b) a haL)) _).
+        apply (IH B (scons a γ)); [exact hb'|exact hr'|exact hd'|exact he'].
+  Qed.
+  (** The obligations read the type of a definition lifted over the block;
+      [dom_sem] reads a type only through the values of its domains. *)
+  Lemma dom_sem_rename m t f γ γ' E body :
+    (forall i, γ' (f i) ≡ γ i) -> dom_sem m (rename f t) γ' E body -> dom_sem m t γ E body.
+  Proof.
+    induction m as [|m IH] in t, f, γ, γ', E, body |- *; [intros _ _; exact ttS|].
+    up_induct t.
+    destruct body; try (intros _ h; exact h).
+    destruct t; try (intros _ h; exact h); try solve [destruct nu].
+    cbn [rename strip_up dom_sem]. intros hf h a ha.
+    assert (ha' : a ∈ interp g v γ' (rename f t1)).
+    { exact (transpS (fun X => a ∈ X)
+        (sym (trans (interp_rename _ _ _ _ _) (interp_ext _ _ _ _ _ hf))) ha). }
+    destruct (h a ha') as [h1 [h2 h3]]. split; [exact h1|split; [exact h2|]].
+    apply (IH _ (shiftn 1 f) (scons a γ) (scons a γ')); [|exact h3].
+    intros [|i]; [reflexivity|].
+    replace (shiftn 1 f (S i)) with (S (f i)); [exact (hf i)|].
+    unfold shiftn. cbn. destruct i; reflexivity.
   Qed.
 End PrefixLemmas.
 
@@ -487,6 +535,10 @@ Section FixRec.
   Context (hbody : forall l, #|l| = #|mfix| ->
     (forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty k)) ->
     forall k, k < #|mfix| -> interp g v (ctx_env #|mfix| (List.rev l) γ) (fdbody k) ∈ interp g v γ (fdty k)).
+  Context (hdom : forall l, #|l| = #|mfix| ->
+    (forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty k)) ->
+    forall k, k < #|mfix| ->
+    dom_sem g v (m k) (fdty k) γ (ctx_env #|mfix| (List.rev l) γ) (fdbody k)).
 
   Lemma fnodes_intro k e : k < #|mfix| -> e ∈ dsetn g v (m k) (fdty k) γ -> fnodes (k, e).
   Proof. intros hk he. unfold fnodes. cbn. now rw (proj2 (Nat.ltb_lt _ _) hk). Qed.
@@ -541,7 +593,7 @@ Section FixRec.
     uncn (m t.1) (fdty t.1) (interp g v (ctx_env #|mfix| (List.rev l) γ) (fdbody t.1)) t.2 ≡ finner l t.
   Proof.
     intros hl hin ht. destruct (fnodes_inv t ht) as [hk [he]].
-    apply (uncn_lambdas _ _ _ _ γ); [exact (hstrip _ hk)|exact (hrel _ hk)|exact (hbody l hl hin _ hk)|exact he].
+    apply (uncn_lambdas _ _ _ _ γ); [exact (hstrip _ hk)|exact (hrel _ hk)|exact (hdom l hl hin _ hk)|exact he].
   Qed.
 
   (** The link to [fix_val] needs only a typed unique solution at
@@ -604,6 +656,14 @@ Section FixRec.
     intros F _. exact (rval_unique fnodes child hwf fstep (fun t y => y ∈ fconcl t) hmem hloc F).
   Qed.
 End FixRec.
+
+(** The domain facts of the bodies of a block, at every depth a guard reads. *)
+Definition dom_ok (g : genv) (v : valuation) (γ : nat -> ZFSet) (mfix : mfixpoint) : SProp :=
+  forall l, #|l| = #|mfix| ->
+    (forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty mfix k)) ->
+    forall k m inner, k < #|mfix| ->
+      FixShape.strip_lambdas m (fdbody mfix k) = Some inner -> relprods m (fdty mfix k) ->
+      dom_sem g v m (fdty mfix k) γ (ctx_env #|mfix| (List.rev l) γ) (fdbody mfix k).
 
 (** ** A block of proofs
 

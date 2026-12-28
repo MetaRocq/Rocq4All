@@ -376,7 +376,7 @@ Proof.
   move/andP: hc => [/andP [/andP [er esA] eA] eB].
   apply eqb_eq in er. apply eqb_eq in esA. apply eqb_eq in eA. apply eqb_eq in eB. subst sA' A' B'.
   destruct (PCUICAlphaAdmissible.inversion_tApp ht) as [hj [hB [hf ha]]].
-  destruct (PCUICAlphaAdmissible.inversion_tLambda hf) as [_ [_ hb]].
+  destruct (PCUICAlphaAdmissible.inversion_tLambda hf) as [hjL [hBL hb]].
   have hw := typing_wf_local hB.
   have hb' : Σ ;;; Γ ,, vass na sA A |- b : B.
   { refine (PCUICProofSubstitution.typing_alpha_context _ hw hb).
@@ -384,7 +384,7 @@ Proof.
     - apply PCUICEquality.compare_vass. symmetry. exact er.
     - exact (PCUICEquality.alpha_eq_reflexive Γ). }
   refine (PCUICAlphaAdmissible.conv_retarget _ ht).
-  exact (conv_beta typing Σ Γ na A b a B sA sB na' A B sA sB' hj hB hb' ha hf).
+  exact (conv_beta typing Σ Γ na A b a B sA sB na' A B sA sB' hj hB hb' ha hjL hBL hb ha hf).
 Qed.
 
 Lemma mvp_ndelta_sound Γ t t' Ty :

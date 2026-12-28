@@ -295,7 +295,9 @@ Qed.
 Theorem correct cf : @GuardCheckerCorrect cf policy.
 Proof.
   constructor; [apply correct_kind|apply correct_kind|].
-  constructor; try unfold GuardObligationsLookup; intros; reflexivity.
+  constructor; try unfold GuardObligationsLookup;
+    first [solve [intros; reflexivity]
+          | solve [cbn; PCUICGuardObligations.constant_depth_laws]].
 Qed.
 
 Definition template : TemplateGuardChecker :=
@@ -322,7 +324,7 @@ Proof.
   constructor; [exact injection|exact normalization|exact comparison|].
   intros Σ ds well tr. destruct (injection Σ well) as [inj].
   destruct (normalization Σ well) as [norm].
-  apply direct_recursive_keep_annotations.
+  apply (direct_recursive_keep_annotations well inj norm).
   intros co Γ mf local types bodies checked. destruct co.
   { apply andb_prop in checked as [guarded shape]. split.
     - exists Σ.1,mf,ds. split; [now constructor|]. split; [|constructor].

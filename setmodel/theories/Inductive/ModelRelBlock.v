@@ -2196,7 +2196,9 @@ Proof.
   have hle := proj1 (Forall_forall _ _) hall s hs.
   destruct hle as [hprop|hle].
   { rw (interp_sort_prop v s hprop) in hX. apply sub_oneS_in_univ. now apply ZFinpower. }
-  destruct s as [| |u]; cbn in hle; try contradiction. cbn in hX |- *.
+  destruct s as [| |u]; cbn in hle; try contradiction.
+  { apply sub_oneS_in_univ. now apply ZFinpower. }
+  cbn in hX |- *.
   exact (univ_le_incl (hle v hv) X hX).
 Qed.
 

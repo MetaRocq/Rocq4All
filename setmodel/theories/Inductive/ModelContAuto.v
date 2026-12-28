@@ -114,9 +114,10 @@ Proof.
   apply (sub_in_univ n _ (⋃ (repl A (fun a => appN (app F a) l)))).
   - intros z hz. destruct (appN_inhab _ l z hz) as [y hy].
     destruct (in_app_inv F a y hy) as [p hp].
-    have hF' := hF. apply ZFincomp in hF'. destruct hF' as [harr _].
-    apply ZFincomp in harr. destruct harr as [hsub _]. apply ZFinpower in hsub.
-    have ha := fstS (setMkPair_detyping (hsub _ hp)).
+    have hp' := transpS (fun X => ⟨ a ; p ⟩ ∈ X) (sym (InformativeProducts.lam_app_eta A B F hF)) hp.
+    apply in_lam in hp'. destruct hp' as [a' [ha' [z' [_ epair]]]].
+    destruct (pair_inj _ _ _ _ epair) as [ea _].
+    have ha := transpS (fun X => X ∈ A) (sym ea) ha'.
     apply ZFinunion. exists (appN (app F a) l).
     split; [exact (repl_in A (fun a => appN (app F a) l) a ha)|exact hz].
   - apply union_in_univ; [exact (repl_in_univ n A _ hA hv)|].
@@ -129,10 +130,10 @@ Qed.
 Lemma pi_elem_small n A B x : A ∈ 𝕍 n -> (forall a, a ∈ A -> forall y, y ∈ B a -> y ∈ 𝕍 n) ->
   x ∈ InformativeProducts.setPi A B -> x ∈ 𝕍 n.
 Proof.
-  intros hA hB hx. apply ZFincomp in hx. destruct hx as [hf _].
-  eapply setArr_big_typing; [exact hA| |exact hf].
-  intros y hy. apply InformativeProducts.in_pi_range in hy. destruct hy as [a [ha hy]].
-  exact (hB a ha y hy).
+  intros hA hB hx.
+  refine (transpS (fun X => X ∈ 𝕍 n) (InformativeProducts.lam_app_eta _ _ _ hx) _).
+  apply lam_in_univ; [exact hA|]. intros a ha.
+  exact (hB a ha _ (InformativeProducts.app_in_pi _ _ _ _ hx ha)).
 Qed.
 
 Section PiTel.

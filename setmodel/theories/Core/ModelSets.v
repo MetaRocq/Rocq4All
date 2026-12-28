@@ -93,19 +93,22 @@ Proof.
   - apply ZFinpairing. now right.
 Qed.
 
-(** *** Graphs of functions, given by a meta-level function *)
+(** *** Graphs of functions, given by a meta-level function
 
-Definition lam (A : ZFSet) (f : ZFSet -> ZFSet) : ZFSet :=
+    Used for containers and trees ([ModelAccess], [ModelW]); the functions
+    interpreting terms are [lam] and [app] below. *)
+
+Definition glam (A : ZFSet) (f : ZFSet -> ZFSet) : ZFSet :=
   ZFreplacement A (fun x y => y ≡ ⟨ x ; f x ⟩).
 
-Lemma in_lam A f p : p ∈ lam A f ↔ (∃ x ∈ A, p ≡ ⟨ x ; f x ⟩).
+Lemma in_glam A f p : p ∈ glam A f ↔ (∃ x ∈ A, p ≡ ⟨ x ; f x ⟩).
 Proof.
   apply ZFinreplacement. intros x _. exists ⟨ x ; f x ⟩. split; [reflexivity|].
   intros y e. exact (sym e).
 Qed.
 
-Lemma pair_in_lam A f a : a ∈ A -> ⟨ a ; f a ⟩ ∈ lam A f.
-Proof. intros ha. apply in_lam. exists a. now split. Qed.
+Lemma pair_in_glam A f a : a ∈ A -> ⟨ a ; f a ⟩ ∈ glam A f.
+Proof. intros ha. apply in_glam. exists a. now split. Qed.
 
 Lemma union_singl x : ⋃ (setSingl x) ≡ x.
 Proof.
@@ -118,10 +121,10 @@ Qed.
 (** Application of a graph, which does not need to know its codomain.  It
     is the union of the values the graph gives its argument, so that it is
     [∅] outside of the graph's domain. *)
-Definition app (F a : ZFSet) : ZFSet := ⋃ (ZFcomp (⋃ (⋃ F)) (fun b => ⟨ a ; b ⟩ ∈ F)).
+Definition gapp (F a : ZFSet) : ZFSet := ⋃ (ZFcomp (⋃ (⋃ F)) (fun b => ⟨ a ; b ⟩ ∈ F)).
 
-Lemma app_unique F a b :
-  ⟨ a ; b ⟩ ∈ F -> (forall b', ⟨ a ; b' ⟩ ∈ F -> b' ≡ b) -> app F a ≡ b.
+Lemma gapp_unique F a b :
+  ⟨ a ; b ⟩ ∈ F -> (forall b', ⟨ a ; b' ⟩ ∈ F -> b' ≡ b) -> gapp F a ≡ b.
 Proof.
   intros hb huniq.
   assert (h : ZFcomp (⋃ (⋃ F)) (fun b => ⟨ a ; b ⟩ ∈ F) ≡ setSingl b).
@@ -130,44 +133,44 @@ Proof.
     - intros b' hb'. apply inSetSingl in hb'. apply ZFincomp.
       refine (transpS (fun y => y ∈ _ ∧ _) (sym hb') _).
       split; [exact (snd_in_union_union _ _ _ hb)|exact hb]. }
-  unfold app. refine (trans (fequal ⋃ h) _). apply union_singl.
+  unfold gapp. refine (trans (fequal ⋃ h) _). apply union_singl.
 Qed.
 
-(** Outside of the domain, [app] is [∅]. *)
-Lemma app_out F a : (forall b, ⟨ a ; b ⟩ ∈ F -> FalseS) -> app F a ≡ ∅.
+(** Outside of the domain, [gapp] is [∅]. *)
+Lemma gapp_out F a : (forall b, ⟨ a ; b ⟩ ∈ F -> FalseS) -> gapp F a ≡ ∅.
 Proof.
   intros h. apply ZFext; [|apply empty_sub].
   intros y hy. apply ZFinunion in hy. destruct hy as [b [hb _]].
   apply ZFincomp in hb. destruct (h b (sndS hb)).
 Qed.
 
-Lemma app_empty a : app ∅ a ≡ ∅.
-Proof. apply app_out. intros b hb. exact (ZFinempty _ hb). Qed.
+Lemma gapp_empty a : gapp ∅ a ≡ ∅.
+Proof. apply gapp_out. intros b hb. exact (ZFinempty _ hb). Qed.
 
-Lemma app_lam A f a : a ∈ A -> app (lam A f) a ≡ f a.
+Lemma gapp_glam A f a : a ∈ A -> gapp (glam A f) a ≡ f a.
 Proof.
-  intros ha. apply app_unique; [now apply pair_in_lam|].
-  intros b' hb'. apply in_lam in hb'. destruct hb' as [x [hx e]].
+  intros ha. apply gapp_unique; [now apply pair_in_glam|].
+  intros b' hb'. apply in_glam in hb'. destruct hb' as [x [hx e]].
   destruct (pair_inj _ _ _ _ e) as [e1 e2].
   refine (trans e2 _). exact (fequal f (sym e1)).
 Qed.
 
-Lemma lam_ext A A' f f' :
-  A ≡ A' -> (∀ a ∈ A, f a ≡ f' a) -> lam A f ≡ lam A' f'.
+Lemma glam_ext A A' f f' :
+  A ≡ A' -> (∀ a ∈ A, f a ≡ f' a) -> glam A f ≡ glam A' f'.
 Proof.
   intros eA ef. destruct eA. apply ZFext.
-  - intros p hp. apply in_lam in hp. destruct hp as [x [hx e]].
-    apply in_lam. exists x. split; [exact hx|].
+  - intros p hp. apply in_glam in hp. destruct hp as [x [hx e]].
+    apply in_glam. exists x. split; [exact hx|].
     refine (trans e _). exact (fequal (setMkPair x) (ef x hx)).
-  - intros p hp. apply in_lam in hp. destruct hp as [x [hx e]].
-    apply in_lam. exists x. split; [exact hx|].
+  - intros p hp. apply in_glam in hp. destruct hp as [x [hx e]].
+    apply in_glam. exists x. split; [exact hx|].
     refine (trans e _). exact (fequal (setMkPair x) (sym (ef x hx))).
 Qed.
 
-(** On a graph of a function, [app] is the library's application. *)
-Lemma app_graph A B F a : F ∈ setArr A B -> a ∈ A -> app F a ≡ setAppArr A B F a.
+(** On a graph of a function, [gapp] is the library's application. *)
+Lemma gapp_graph A B F a : F ∈ setArr A B -> a ∈ A -> gapp F a ≡ setAppArr A B F a.
 Proof.
-  intros hF ha. apply app_unique; [exact (setAppArr_inRel hF ha)|].
+  intros hF ha. apply gapp_unique; [exact (setAppArr_inRel hF ha)|].
   pose proof hF as hF'. apply ZFincomp in hF'. destruct hF' as [hsub _].
   apply ZFinpower in hsub.
   intros b' hb'.
@@ -175,16 +178,16 @@ Proof.
            (setAppArr_typing hF ha) hb' (setAppArr_inRel hF ha)).
 Qed.
 
-Lemma lam_in_arr A C f : (∀ a ∈ A, f a ∈ C) -> lam A f ∈ setArr A C.
+Lemma glam_in_arr A C f : (∀ a ∈ A, f a ∈ C) -> glam A f ∈ setArr A C.
 Proof.
   intros hf. apply ZFincomp. split.
-  - apply ZFinpower. intros p hp. apply in_lam in hp. destruct hp as [x [hx e]].
+  - apply ZFinpower. intros p hp. apply in_glam in hp. destruct hp as [x [hx e]].
     refine (transpS (fun p => p ∈ setProd A (C)) (sym e) _).
     apply setMkPair_typing; [exact hx|exact (hf x hx)].
   - intros a ha. exists (f a). split.
-    + split; [exact (hf a ha)|]. exact (pair_in_lam A f a ha).
+    + split; [exact (hf a ha)|]. exact (pair_in_glam A f a ha).
     + intros b' [_ hb']. unfold graphToRel in hb'.
-      apply in_lam in hb'. destruct hb' as [x [hx e]].
+      apply in_glam in hb'. destruct hb' as [x [hx e]].
       destruct (pair_inj _ _ _ _ e) as [e1 e2].
       refine (trans (fequal f e1) (sym e2)).
 Qed.
@@ -202,157 +205,6 @@ Qed.
 
 Lemma repl_in A f a : a ∈ A -> f a ∈ repl A f.
 Proof. intros ha. apply in_repl. exists a. now split. Qed.
-
-(** *** Dependent products *)
-
-Module Export InformativeProducts.
-
-(** The union of the fibers supplies a codomain for the function graphs. *)
-Definition pi_range (A : ZFSet) (B : ZFSet -> ZFSet) : ZFSet :=
-  ⋃ (repl A B).
-
-Lemma in_pi_range A B y : y ∈ pi_range A B ↔ ∃ a ∈ A, y ∈ B a.
-Proof.
-  unfold pi_range. split.
-  - intros hy. apply ZFinunion in hy. destruct hy as [X [hX hy]].
-    apply in_repl in hX. destruct hX as [a [ha e]].
-    exists a. split; [exact ha|exact (transpS (fun X => y ∈ X) e hy)].
-  - intros [a [ha hy]]. apply ZFinunion. exists (B a).
-    split; [now apply repl_in|exact hy].
-Qed.
-
-(** The informative product is determined by its domain and fibers. *)
-Definition setPi (A : ZFSet) (B : ZFSet -> ZFSet) : ZFSet :=
-  { f ϵ A ⇒ pi_range A B ∣ ∀ a ∈ A, app f a ∈ B a }.
-
-(** Reuse the same graph with any codomain containing its values. *)
-Lemma setArr_change_codomain A C D f :
-  f ∈ A ⇒ C -> (∀ a ∈ A, app f a ∈ D) -> f ∈ A ⇒ D.
-Proof.
-  intros hf hD. pose proof hf as hf0.
-  apply ZFincomp in hf. destruct hf as [hp hr]. apply ZFinpower in hp.
-  apply ZFincomp. split.
-  - apply ZFinpower. intros x hx. pose proof (hp x hx) as hxp.
-    refine (transpS (fun X => X ∈ A ⨯ D) (sym (setPairη hxp)) _).
-    apply setMkPair_typing; [exact (setFstPair_typing hxp)|].
-    refine (transpS (fun X => X ∈ D) (sym (inSetArr_l hf0 hx)) _).
-    exact (transpS (fun X => X ∈ D)
-      (app_graph _ _ _ _ hf0 (setFstPair_typing hxp)) (hD _ (setFstPair_typing hxp))).
-  - intros a ha. exists (setAppArr A C f a). split.
-    + split.
-      * exact (transpS (fun X => X ∈ D) (app_graph _ _ _ _ hf0 ha) (hD a ha)).
-      * exact (setAppArr_inRel hf0 ha).
-    + intros b [_ hb]. apply sym, (funRel_unique (graphToRel_typing hf0) ha).
-      * exact (sndS (setMkPair_detyping (hp _ hb))).
-      * exact (setAppArr_typing hf0 ha).
-      * exact hb.
-      * exact (setAppArr_inRel hf0 ha).
-Qed.
-
-Lemma lam_in_pi A B f : (∀ a ∈ A, f a ∈ B a) -> lam A f ∈ setPi A B.
-Proof.
-  intros hf. apply ZFincomp. split.
-  - apply lam_in_arr. intros a ha. apply in_pi_range. exists a. now split.
-  - intros a ha. exact (transpS (fun x => x ∈ B a) (sym (app_lam A f a ha)) (hf a ha)).
-Qed.
-
-Lemma app_in_pi A B F a : F ∈ setPi A B -> a ∈ A -> app F a ∈ B a.
-Proof. intros hF ha. apply ZFincomp in hF. exact (sndS hF a ha). Qed.
-
-Lemma pi_funext A B F G :
-  F ∈ setPi A B -> G ∈ setPi A B -> (∀ a ∈ A, app F a ≡ app G a) -> F ≡ G.
-Proof.
-  intros hF hG e. apply ZFincomp in hF, hG.
-  destruct hF as [hF _], hG as [hG _].
-  apply (setArr_funext hF hG). intros a ha.
-  refine (trans (sym (app_graph _ _ _ _ hF ha)) _).
-  refine (trans (e a ha) _).
-  exact (app_graph _ _ _ _ hG ha).
-Qed.
-
-Lemma lam_app_eta A B f : f ∈ setPi A B -> lam A (app f) ≡ f.
-Proof.
-  intros hf. apply (pi_funext A B); [|exact hf|exact (app_lam A (app f))].
-  apply lam_in_pi. intros a ha. exact (app_in_pi A B f a hf ha).
-Qed.
-
-(** A graph in the product has a pair at every argument in its domain. *)
-Lemma setPi_pair A B f a :
-  f ∈ setPi A B -> a ∈ A -> ⟨ a ; app f a ⟩ ∈ f.
-Proof.
-  intros hf ha. apply ZFincomp in hf. destruct hf as [hf _].
-  refine (transpS (fun x => ⟨ a ; x ⟩ ∈ f)
-    (sym (app_graph _ _ _ _ hf ha)) (setAppArr_inRel hf ha)).
-Qed.
-
-(** The graph is total on [A] and its values lie in the stated fibers. *)
-Lemma in_setPi_iff A B f :
-  f ∈ setPi A B ↔ f ≡ lam A (app f) ∧ (∀ a ∈ A, app f a ∈ B a).
-Proof.
-  split.
-  - intros hf. split; [exact (sym (lam_app_eta A B f hf))|].
-    intros a ha. exact (app_in_pi A B f a hf ha).
-  - intros [e hf]. apply (transpS (fun x => x ∈ setPi A B) (sym e)).
-    now apply lam_in_pi.
-Qed.
-
-Lemma setPi_incl A B B' :
-  (∀ a ∈ A, B a ⊂ B' a) -> setPi A B ⊂ setPi A B'.
-Proof.
-  intros fiber f hf. apply in_setPi_iff in hf. destruct hf as [graph values].
-  apply in_setPi_iff. split; [exact graph|].
-  intros a ha. exact (fiber a ha _ (values a ha)).
-Qed.
-
-Lemma setPi_ext A A' B B' :
-  A ≡ A' -> (∀ a ∈ A, B a ≡ B' a) -> setPi A B ≡ setPi A' B'.
-Proof.
-  intros eA eB. destruct eA. apply ZFext.
-  - intros f hf. apply ZFincomp in hf. destruct hf as [hf hb].
-    assert (hb' : ∀ a ∈ A, app f a ∈ B' a).
-    { intros a ha. exact (transpS (fun X => app f a ∈ X) (eB a ha) (hb a ha)). }
-    apply ZFincomp. split; [|exact hb'].
-    eapply setArr_change_codomain; [exact hf|]. intros a ha.
-    apply in_pi_range. exists a. now split.
-  - intros f hf. apply ZFincomp in hf. destruct hf as [hf hb].
-    assert (hb' : ∀ a ∈ A, app f a ∈ B a).
-    { intros a ha. exact (transpS (fun X => app f a ∈ X) (sym (eB a ha)) (hb a ha)). }
-    apply ZFincomp. split; [|exact hb'].
-    eapply setArr_change_codomain; [exact hf|]. intros a ha.
-    apply in_pi_range. exists a. now split.
-Qed.
-
-(** The library's bounded product contains the same graphs whenever the fibers
-    fit in its ambient universe. *)
-Lemma setPi_bounded n A B :
-  (∀ a ∈ A, B a ⊂ 𝕍 n) -> setPi A B ≡ L.setPi n A B.
-Proof.
-  intros hB. apply ZFext.
-  - intros f hf. apply ZFincomp in hf. destruct hf as [hf hb].
-    assert (hf' : f ∈ A ⇒ 𝕍 n).
-    { eapply setArr_change_codomain; [exact hf|].
-      intros a ha. exact (hB a ha _ (hb a ha)). }
-    apply ZFincomp. split; [exact hf'|]. intros a ha.
-    exact (transpS (fun X => X ∈ B a) (app_graph _ _ _ _ hf' ha) (hb a ha)).
-  - intros f hf. apply ZFincomp in hf. destruct hf as [hf hb].
-    assert (hb' : ∀ a ∈ A, app f a ∈ B a).
-    { intros a ha. exact (transpS (fun X => X ∈ B a) (sym (app_graph _ _ _ _ hf ha)) (hb a ha)). }
-    apply ZFincomp. split; [|exact hb'].
-    eapply setArr_change_codomain; [exact hf|]. intros a ha.
-    apply in_pi_range. exists a. now split.
-Qed.
-
-Lemma setPi_typing n A B :
-  A ∈ 𝕍 n -> (∀ a ∈ A, B a ∈ 𝕍 n) -> setPi A B ∈ 𝕍 n.
-Proof.
-  intros hA hB.
-  assert (bound : ∀ a ∈ A, B a ⊂ 𝕍 n).
-  { intros a ha b hb. exact (ZFuniv_trans _ _ _ hb (hB a ha)). }
-  exact (transpS (fun X => X ∈ 𝕍 n) (sym (setPi_bounded n A B bound))
-    (L.setPi_typing n hA hB)).
-Qed.
-
-End InformativeProducts.
 
 (** A function into [B] is a function into any superset [C] of [B], with the
     same values; conversely a function into [C] whose values are in [D ⊂ C]
@@ -465,6 +317,208 @@ Proof.
   intros i hi. exists i. split; [split; [exact (hsub i hi)|reflexivity]|].
   intros x' [_ e]. exact (sym e).
 Qed.
+
+(** *** Functions and dependent products (Aczel's encoding)
+
+    A function is the set of the pairs [⟨ a ; z ⟩] with [z] an ELEMENT of its
+    value at [a].  The function with empty values is [∅], and [∅] applied
+    to anything is [∅], so that on a family of propositions the product
+    of sets is the impredicative product ([setPi_propPi]): this is what
+    makes [Prop <= Type] sound.  The price: the domain of a function cannot
+    be read off the function.  The graphs above ([glam], [gapp]) remain for
+    containers and trees. *)
+
+Definition lam (A : ZFSet) (f : ZFSet -> ZFSet) : ZFSet :=
+  ⋃ (repl A (fun a => repl (f a) (fun z => ⟨ a ; z ⟩))).
+
+Definition app (F a : ZFSet) : ZFSet := ZFcomp (⋃ (⋃ F)) (fun z => ⟨ a ; z ⟩ ∈ F).
+
+Lemma in_app F a z : z ∈ app F a ↔ ⟨ a ; z ⟩ ∈ F.
+Proof.
+  split.
+  - intros h. apply ZFincomp in h. exact (sndS h).
+  - intros h. apply ZFincomp. split; [exact (snd_in_union_union _ _ _ h)|exact h].
+Qed.
+
+Lemma in_lam A f p : p ∈ lam A f ↔ (∃ a ∈ A, (∃ z ∈ f a, p ≡ ⟨ a ; z ⟩)).
+Proof.
+  split.
+  - intros h. apply ZFinunion in h. destruct h as [y [hy hp]].
+    apply in_repl in hy. destruct hy as [a [ha e]]. exists a. split; [exact ha|].
+    have hp' := transpS (fun X => p ∈ X) e hp. apply in_repl in hp'.
+    destruct hp' as [z [hz e']]. exists z. split; [exact hz|exact e'].
+  - intros [a [ha [z [hz e]]]]. apply ZFinunion.
+    exists (repl (f a) (fun z => ⟨ a ; z ⟩)). split.
+    + apply in_repl. exists a. split; [exact ha|reflexivity].
+    + apply in_repl. exists z. split; [exact hz|exact e].
+Qed.
+
+Lemma app_lam A f a : a ∈ A -> app (lam A f) a ≡ f a.
+Proof.
+  intros ha. apply ZFext.
+  - intros z hz. apply in_app in hz. apply in_lam in hz.
+    destruct hz as [a' [_ [z' [hz' e]]]]. destruct (pair_inj _ _ _ _ e) as [e1 e2].
+    refine (transpS (fun X => X ∈ f a) (sym e2) _).
+    exact (transpS (fun X => z' ∈ f X) (sym e1) hz').
+  - intros z hz. apply in_app. apply in_lam. exists a. split; [exact ha|].
+    exists z. split; [exact hz|reflexivity].
+Qed.
+
+(** An abstraction applied with an element is applied in its domain. *)
+Lemma app_lam_dom A f a z : z ∈ app (lam A f) a -> a ∈ A.
+Proof.
+  intros hz. apply in_app in hz. apply in_lam in hz.
+  destruct hz as [a' [ha' [z' [_ e]]]]. destruct (pair_inj _ _ _ _ e) as [e1 _].
+  exact (transpS (fun X => X ∈ A) (sym e1) ha').
+Qed.
+
+Lemma app_empty a : app ∅ a ≡ ∅.
+Proof.
+  apply ZFext; [|apply empty_sub]. intros z hz. apply in_app in hz. destruct (ZFinempty _ hz).
+Qed.
+
+(** An application with an element has a pair at its argument. *)
+Lemma app_elem F a z : z ∈ app F a -> exS ZFSet (fun p => p ∈ F).
+Proof. intros hz. apply in_app in hz. exists ⟨ a ; z ⟩. exact hz. Qed.
+
+Lemma lam_ext A A' f f' :
+  A ≡ A' -> (∀ a ∈ A, f a ≡ f' a) -> lam A f ≡ lam A' f'.
+Proof.
+  intros eA ef. destruct eA. apply ZFext.
+  - intros p hp. apply in_lam in hp. destruct hp as [a [ha [z [hz e]]]].
+    apply in_lam. exists a. split; [exact ha|]. exists z. split; [|exact e].
+    exact (transpS (fun X => z ∈ X) (ef a ha) hz).
+  - intros p hp. apply in_lam in hp. destruct hp as [a [ha [z [hz e]]]].
+    apply in_lam. exists a. split; [exact ha|]. exists z. split; [|exact e].
+    exact (transpS (fun X => z ∈ X) (sym (ef a ha)) hz).
+Qed.
+
+(** A function with empty values is the empty set. *)
+Lemma lam_empty A f : (∀ a ∈ A, f a ≡ ∅) -> lam A f ≡ ∅.
+Proof.
+  intros h. apply ZFext; [|apply empty_sub]. intros p hp. apply in_lam in hp.
+  destruct hp as [a [ha [z [hz _]]]]. destruct (ZFinempty _ (transpS (fun X => z ∈ X) (h a ha) hz)).
+Qed.
+
+Lemma lam_in_univ n A f : A ∈ 𝕍 n -> (∀ a ∈ A, f a ∈ 𝕍 n) -> lam A f ∈ 𝕍 n.
+Proof.
+  intros hA hf. unfold lam.
+  assert (h1 : repl A (fun a => repl (f a) (fun z => ⟨ a ; z ⟩)) ∈ 𝕍 n).
+  { apply repl_in_univ; [exact hA|]. intros a ha. apply repl_in_univ; [exact (hf a ha)|].
+    intros z hz. apply setMkPair_sorting.
+    - exact (ZFuniv_trans _ _ _ ha hA).
+    - exact (ZFuniv_trans _ _ _ hz (hf a ha)). }
+  apply union_in_univ; [exact h1|]. intros x hx. exact (ZFuniv_trans _ _ _ hx h1).
+Qed.
+
+Module Export InformativeProducts.
+
+(** The union of the fibers. *)
+Definition pi_range (A : ZFSet) (B : ZFSet -> ZFSet) : ZFSet :=
+  ⋃ (repl A B).
+
+Lemma in_pi_range A B y : y ∈ pi_range A B ↔ ∃ a ∈ A, y ∈ B a.
+Proof.
+  unfold pi_range. split.
+  - intros hy. apply ZFinunion in hy. destruct hy as [X [hX hy]].
+    apply in_repl in hX. destruct hX as [a [ha e]].
+    exists a. split; [exact ha|exact (transpS (fun X => y ∈ X) e hy)].
+  - intros [a [ha hy]]. apply ZFinunion. exists (B a).
+    split; [now apply repl_in|exact hy].
+Qed.
+
+(** The informative product: the sets of the form [lam A f] with values in
+    the fibers.  No level. *)
+Definition setPi (A : ZFSet) (B : ZFSet -> ZFSet) : ZFSet :=
+  ZFcomp (𝒫 (lam A (fun a => ⋃ (B a))))
+    (fun F => F ≡ lam A (app F) ∧ (∀ a ∈ A, app F a ∈ B a)).
+
+Lemma lam_in_pi A B f : (∀ a ∈ A, f a ∈ B a) -> lam A f ∈ setPi A B.
+Proof.
+  intros hf. apply ZFincomp. split; [|split].
+  - apply ZFinpower. intros p hp. apply in_lam in hp. destruct hp as [a [ha [z [hz e]]]].
+    apply in_lam. exists a. split; [exact ha|]. exists z. split; [|exact e].
+    apply ZFinunion. exists (f a). split; [exact (hf a ha)|exact hz].
+  - apply lam_ext; [reflexivity|]. intros a ha. exact (sym (app_lam A f a ha)).
+  - intros a ha. exact (transpS (fun X => X ∈ B a) (sym (app_lam A f a ha)) (hf a ha)).
+Qed.
+
+Lemma app_in_pi A B F a : F ∈ setPi A B -> a ∈ A -> app F a ∈ B a.
+Proof. intros hF ha. apply ZFincomp in hF. exact (sndS (sndS hF) a ha). Qed.
+
+Lemma lam_app_eta A B f : f ∈ setPi A B -> lam A (app f) ≡ f.
+Proof. intros hF. apply ZFincomp in hF. exact (sym (fstS (sndS hF))). Qed.
+
+Lemma pi_funext A B F G :
+  F ∈ setPi A B -> G ∈ setPi A B -> (∀ a ∈ A, app F a ≡ app G a) -> F ≡ G.
+Proof.
+  intros hF hG e. refine (trans (sym (lam_app_eta _ _ _ hF)) (trans _ (lam_app_eta _ _ _ hG))).
+  apply lam_ext; [reflexivity|exact e].
+Qed.
+
+(** The function is its own abstraction on [A] and its values lie in the stated fibers. *)
+Lemma in_setPi_iff A B f :
+  f ∈ setPi A B ↔ f ≡ lam A (app f) ∧ (∀ a ∈ A, app f a ∈ B a).
+Proof.
+  split.
+  - intros hf. split; [exact (sym (lam_app_eta A B f hf))|].
+    intros a ha. exact (app_in_pi A B f a hf ha).
+  - intros [e hf]. apply (transpS (fun x => x ∈ setPi A B) (sym e)).
+    now apply lam_in_pi.
+Qed.
+
+Lemma setPi_incl A B B' :
+  (∀ a ∈ A, B a ⊂ B' a) -> setPi A B ⊂ setPi A B'.
+Proof.
+  intros fiber f hf. apply in_setPi_iff in hf. destruct hf as [graph values].
+  apply in_setPi_iff. split; [exact graph|].
+  intros a ha. exact (fiber a ha _ (values a ha)).
+Qed.
+
+Lemma setPi_ext A A' B B' :
+  A ≡ A' -> (∀ a ∈ A, B a ≡ B' a) -> setPi A B ≡ setPi A' B'.
+Proof.
+  intros eA eB. destruct eA. apply ZFext.
+  - intros f hf. apply in_setPi_iff in hf. destruct hf as [e hb]. apply in_setPi_iff.
+    split; [exact e|]. intros a ha. exact (transpS (fun X => app f a ∈ X) (eB a ha) (hb a ha)).
+  - intros f hf. apply in_setPi_iff in hf. destruct hf as [e hb]. apply in_setPi_iff.
+    split; [exact e|]. intros a ha. exact (transpS (fun X => app f a ∈ X) (sym (eB a ha)) (hb a ha)).
+Qed.
+
+Lemma setPi_typing n A B :
+  A ∈ 𝕍 n -> (∀ a ∈ A, B a ∈ 𝕍 n) -> setPi A B ∈ 𝕍 n.
+Proof.
+  intros hA hB. unfold setPi. apply setComp_sorting. apply ZFuniv_power.
+  apply lam_in_univ; [exact hA|]. intros a ha.
+  apply union_in_univ; [exact (hB a ha)|]. intros x hx. exact (ZFuniv_trans _ _ _ hx (hB a ha)).
+Qed.
+
+(** The empty set is the function with empty values. *)
+Lemma empty_in_setPi A B : (∀ a ∈ A, ∅ ∈ B a) -> ∅ ∈ setPi A B.
+Proof.
+  intros h. refine (transpS (fun X => X ∈ setPi A B) (lam_empty A (fun _ => ∅) (fun _ _ => eqS_refl _)) _).
+  apply lam_in_pi. exact h.
+Qed.
+
+(** On a family of propositions the product of sets is the impredicative
+    product.  Intuitionistic: no case analysis on membership. *)
+Theorem setPi_propPi A B : (∀ a ∈ A, B a ⊂ oneS) -> setPi A B ≡ propPi A B.
+Proof.
+  intros hB.
+  assert (hval : forall F, F ∈ setPi A B -> ∀ a ∈ A, app F a ≡ ∅).
+  { intros F hF a ha. apply in_oneS. exact (hB a ha _ (app_in_pi _ _ _ _ hF ha)). }
+  apply ZFext.
+  - intros F hF.
+    assert (e : F ≡ ∅).
+    { refine (trans (sym (lam_app_eta _ _ _ hF)) _). apply lam_empty. exact (hval F hF). }
+    refine (transpS (fun X => X ∈ propPi A B) (sym e) _). apply empty_in_propPi.
+    intros a ha. exact (transpS (fun X => X ∈ B a) (hval F hF a ha) (app_in_pi _ _ _ _ hF ha)).
+  - intros x hx. have ex : x ≡ ∅ := fstS (in_oneS x) (propPi_sub _ _ _ hx).
+    refine (transpS (fun X => X ∈ setPi A B) (sym ex) _).
+    apply empty_in_setPi. intros a ha. exact (propPi_app _ _ _ _ hx ha).
+Qed.
+
+End InformativeProducts.
 
 (** *** Projections of pairs *)
 
@@ -823,21 +877,6 @@ Proof.
   - apply in_repl in hy. destruct hy as [b [hb e]]. apply inSetSingl.
     exact (trans e (qcls_const A R F a b hF ha (sndS (qcls_inv _ _ _ _ hb)))).
   - apply inSetSingl in hy. apply in_repl. exists a. split; [exact (qcls_self _ _ _ ha)|exact hy].
-Qed.
-
-(** An application with an element has a pair at its argument. *)
-Lemma app_elem F a z : z ∈ app F a -> exS ZFSet (fun p => p ∈ F).
-Proof.
-  intros hz. apply ZFinunion in hz. destruct hz as [b [hb _]].
-  apply ZFincomp in hb. exact (exS_intro _ _ _ (sndS hb)).
-Qed.
-
-(** An abstraction applied with an element is applied in its domain. *)
-Lemma app_lam_dom A f a z : z ∈ app (lam A f) a -> a ∈ A.
-Proof.
-  intros hz. apply ZFinunion in hz. destruct hz as [b [hb _]].
-  apply ZFincomp in hb. have hp := fstS (in_lam _ _ _) (sndS hb). destruct hp as [x [hx e]].
-  destruct (pair_inj _ _ _ _ e) as [e1 _]. exact (transpS (fun y => y ∈ A) (sym e1) hx).
 Qed.
 
 (** The value of [Quot.mk], an abstraction over [α], [r] and [a] around

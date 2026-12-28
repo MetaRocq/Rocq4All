@@ -130,19 +130,14 @@ End Local.
 (** The interpretation of a fixpoint is the union of a separation
     indexed by unique solutions. A graph entry therefore witnesses a
     solution. The inhabited-domain premise is essential here. *)
-Lemma typed_singleton_unfold g v γ d X Y a :
+Lemma typed_singleton_unfold g v γ d :
   let f := interp g v γ (tFix [d] 0) in
-  f ∈ InformativeProducts.setPi X Y -> a ∈ X ->
+  headok g v γ (tFix [d] 0) ->
   f ≡ interp g v (ctx_env 1 [f] γ) d.(dbody).
 Proof.
-  intros f typed ha.
-  have entry := InformativeProducts.setPi_pair _ _ _ _ typed ha.
-  unfold f in entry. rw interp_tFix in entry.
-  unfold fix_val in entry. apply ZFinunion in entry.
-  destruct entry as [y [mem _]]. apply ZFincomp in mem.
-  destruct mem as [_ [l [sol _]]].
+  intros f [l sol].
   assert (e : f ≡ nth 0 l ∅).
-  { exact (fix_val_eq _ _ _ 0 _ sol ltac:(constructor)). }
+  { unfold f. rw interp_tFix. exact (fix_val_eq _ _ _ 0 _ sol ltac:(constructor)). }
   destruct (fstS sol) as [len components].
   destruct (components 0 ltac:(constructor)) as [_ eq].
   destruct l as [|h [|u l]].
@@ -174,6 +169,7 @@ Theorem fix_sol_nested inner H
     (strip : forall k, k < #|defs| ->
        FixShape.strip_lambdas (m k) (fdbody defs k) = Some (inner k))
     (ok : forall k, k < #|defs| -> headok g v γ (fdty defs k))
+    (dom : dom_ok g v γ defs)
     (cover : nested_le D (nested_lfp (determined D B H)))
     (agree : forall r, (forall t, D t -> r t ∈ B t) ->
        forall t, D t -> H t r ≡ fstep g v γ defs m inner t r) :
@@ -182,7 +178,9 @@ Proof.
   pose (V := solution D B H).
   have typed : forall t, D t -> V t ∈ B t :=
     fun t ht => fstS (solution_step D B H t (cover t ht)).
-  refine (fix_sol_of_nodes g v γ defs m inner rel strip ok body V _ typed _).
+  refine (fix_sol_of_nodes g v γ defs m inner rel strip ok body
+    (fun l len ht k hk => dom l len ht k (m k) (inner k) hk (strip k hk) (rel k hk))
+    V _ typed _).
   - intros t ht. exact (trans (sndS (solution_step D B H t (cover t ht))) (agree V typed t ht)).
   - intros F typedF eq t ht.
     refine (solution_unique D B H F _ t (cover t ht)).

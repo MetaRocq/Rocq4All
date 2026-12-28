@@ -476,8 +476,7 @@ Section ObType.
 
   Lemma app_inhabited F a z : z ∈ app F a -> exS ZFSet (fun y => ⟨ a ; y ⟩ ∈ F).
   Proof.
-    intros h. unfold app in h. apply ZFinunion in h. destruct h as [y [hy _]].
-    apply ZFincomp in hy. exists y. exact (sndS hy).
+    intros h. apply in_app in h. exists z. exact h.
   Qed.
 
   Lemma apps_inhabited F l z : z ∈ apps F l -> exS ZFSet (fun y => y ∈ F).

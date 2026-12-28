@@ -20040,3 +20040,195 @@ consistent universe graph); the block level statement (that a fixpoint block
 containing such an application has no `ej_mfix` derivation, by the same
 inversion under the block rules); the vacuity of the listed contracts on it,
 which is read off their premise.
+
+### Set model stage (session three)
+
+Implementation of the session two plan, steps 1 to 4 (steps 5, 6, 7 not
+reached, see `pcuic/PROP_LE_TYPE_EXPLORATION.md`, section "Set model
+stage, session three"). Every definition or statement whose text changed
+is listed with old and new text. SProp side: nothing changed; the
+propositional interpretation (`propPi`, ∅ for proofs, `interp_sort` at
+`𝒫 oneS`) is shared by Prop and SProp through `Sort.is_propositional` and
+was not edited; no `SProp <= Type` anywhere.
+
+#### `setmodel/theories/Core/ModelSets.v`
+
+- Graph encoding kept under new names (same statements, names only):
+  `lam` -> `glam`, `app` -> `gapp`, `in_lam` -> `in_glam`,
+  `pair_in_lam` -> `pair_in_glam`, `app_unique` -> `gapp_unique`,
+  `app_out` -> `gapp_out`, `app_empty` -> `gapp_empty`,
+  `app_lam` -> `gapp_glam`, `lam_ext` -> `glam_ext`,
+  `app_graph` -> `gapp_graph`, `lam_in_arr` -> `glam_in_arr`.
+  Users: `Core/ModelAccess.v` (`node_rel`, `ctStep`, `gmu`),
+  `Inductive/ModelW.v` (`graph_app`, `graph_ext`, positions).
+- REDEFINED (Aczel encoding, non propositional products only):
+  - old `lam A f := repl A (fun a => ⟨a ; f a⟩)`;
+    new `lam A f := ⋃ (repl A (fun a => repl (f a) (fun z => ⟨a ; z⟩)))`.
+  - old `app F a := ⋃ (ZFcomp (⋃ (⋃ F)) (fun y => ⟨a ; y⟩ ∈ F))` (the
+    value of a graph); new
+    `app F a := ZFcomp (⋃ (⋃ F)) (fun z => ⟨a ; z⟩ ∈ F)`.
+  - old `InformativeProducts.setPi A B` (set of graphs `lam A f` with
+    `f a ∈ B a`, by separation in the power set of pairs); new
+    `setPi A B := ZFcomp (𝒫 (lam A (fun a => ⋃ (B a)))) (fun F => F ≡ lam A (app F) ∧ ∀ a ∈ A, app F a ∈ B a)`.
+- RESTATED `in_lam`: old `p ∈ lam A f ↔ ∃ a ∈ A, p ≡ ⟨a ; f a⟩`; new
+  `p ∈ lam A f ↔ ∃ a ∈ A, ∃ z ∈ f a, p ≡ ⟨a ; z⟩`.
+- Interface lemmas kept with unchanged statements on the new operations:
+  `app_lam`, `app_lam_dom`, `app_empty`, `app_elem`, `lam_ext`,
+  `lam_in_pi`, `app_in_pi`, `lam_app_eta`, `pi_funext`, `in_setPi_iff`,
+  `setPi_incl`, `setPi_ext`, `setPi_typing`, `pi_range`, `in_pi_range`.
+- NEW: `in_app F a z : z ∈ app F a ↔ ⟨a ; z⟩ ∈ F`, `lam_empty`,
+  `lam_in_univ`, `empty_in_setPi`,
+  `setPi_propPi : (∀ a ∈ A, B a ⊂ oneS) -> setPi A B ≡ propPi A B`.
+- REMOVED (false or meaningless under Aczel, no remaining user):
+  `setPi_pair`, `setPi_bounded`, `setArr_change_codomain`.
+
+#### `setmodel/theories/Core/ModelSound.v`
+
+- RESTATED `leq_sort_propositional`: old
+  `leq_sort φ s s' -> Sort.is_propositional s = Sort.is_propositional s'`
+  (false with `Prop <= Type`); new
+  `leq_sort φ s s' -> Sort.is_propositional s' = true -> Sort.is_propositional s = true`.
+- REMOVED: `pi_pair`, `lam_dom_pi`, `empty_not_pi`, `dead_node`,
+  `lam_node_dom`, `dead_spine`, `dead_spine_some`, `args_env`,
+  `spine_pi_lam`.
+- NEW: `sapps` (iterated `app`), `xs_env`, `sapps_empty`, `sapps_pi_lam`,
+  `tele_in_env`, `tele_in_closed`, `spine_node`, `spine_sapps` (the uniform
+  spine lemma:
+  `spine_ok v γ (mkApps H l) -> ⟦mkApps H l⟧ ≡ sapps ⟦H⟧ (map ⟦arg⟧ l)`),
+  `spine_obl_tele`, `spine_obl_tele0`, `is_match`, `ptyx_atom_hd`.
+- RESTATED `top_ok` (internal head invariant): new clause
+  `| tCase _ p _ _ => interp g v γ T ∈ interp_sort v p.(psort)`; old: only
+  the `tApp` clause, `TrueS` elsewhere. Needed by `conv_case_up` when the
+  motive sort goes from Prop to Type: both matches then lie in a
+  proposition.
+- RESTATED `phd_noapp`: old `isApp t = false -> PHd Γ t T`; new
+  `isApp t = false -> is_match t = false -> PHd Γ t T`. `ptyx_atom` gains
+  the same premise `is_match t = false`.
+- RESTATED `fix_prems`: old last component
+  `All (fun ob => TPX Γ (ob_lambda ob) (ob_pi ob) × TPX Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (guard_obligations Σ mfix)`;
+  new: that component followed by
+  `× All (fun ob => TPX (Γ ,,, fix_context mfix ,,, ob_ctx ob) (ob_term ob) (ob_type ob)) (domain_obligations Σ mfix)`.
+  `ind_fix_interp.ri_fix` and `semantic_guard_sound_with_induction.sgs_fix`
+  mention `fix_prems` and so receive one more premise component (stronger
+  hypothesis for the guard instances, nothing to prove more).
+- Proof cases rewritten: `conv_beta` (new premises), `conv_quot_lift`
+  (through `spine_obligations`), `conv_quot_ind` (new product premise),
+  `conv_up_Prod` (kind premise), `conv_prod_up_out` (new case),
+  `conv_case_up`, `type_Case` (head invariant), `type_Conv` (transport of
+  the head invariant for matches), `type_Fix`/`conv_Fix` (domain
+  obligations).
+
+#### `setmodel/theories/Inductive/ModelFix.v`
+
+- REMOVED `lam_dom`, `empty_not_in_pi` (false under Aczel).
+- NEW `dom_sem` (text in the notes, session two (d)), `dom_sem_rename`,
+  `strip_rel_dom_shape`, `strip_rel_depth`, `dom_ok`.
+- RESTATED `uncn_lambdas`: old premise
+  `interp g v E body ∈ interp g v γ t`; new premise
+  `dom_sem m t γ E body`; other premises and conclusion unchanged.
+- Section `FixRec`: new hypothesis `hdom` (the `dom_sem` of each body at
+  the depth `m k`, in `ctx_env #|mfix| (rev l) γ`), so `finner_body`,
+  `fix_sol_of_nodes`, `fix_sol_rec` take one more argument after `hbody`.
+
+#### `setmodel/theories/Inductive/ModelFixSol.v`
+
+- RESTATED `structural_prems`: old last component
+  `All (on_obligation PX Γ) (FixShape.fix_obligation_list Σ mfix)`; new:
+  followed by
+  `× All (fun ob => PX (Γ ,,, fix_context mfix ,,, ob_ctx ob) (ob_term ob) (ob_type ob)) (domain_obligations Σ mfix)`.
+- NEW `dom_agree_sem`, `mismatch_absurd_typing` (local copy of
+  `PCUICTyping.typing_mismatch_absurd` without its unused
+  `PositivityCriterion` argument), `typed_fix_dom`, `fix_prems_dom`,
+  `fix_prems_dom_ok`.
+
+#### `setmodel/theories/Inductive/GuardShape.v` (TO CHECK BY THE USER)
+
+- Class `GuardShape` gains a field. Old fields: `gsh_obligations`,
+  `gsh_cofix`. New field between them:
+  `gsh_depth : forall (Σ : global_env_ext) d, PCUICGuardDepth.def_depth d <= guard_depth Σ d`.
+  Reason: with an abstract guard of depth 0 the type rule gives no domain
+  obligation and the structural solution cannot read the body under Aczel.
+  The only instance, `structural_guard_shape`
+  (`guard/Structural/Instance/GuardInst.v`), proves it by `le_n`.
+  `ConsistencyDirect.v` has `{gsh : GuardShape}` in the context of
+  `direct_model_safe`, `direct_consistency_gen`,
+  `direct_empty_inductive_gen`: their text is unchanged but their class
+  hypothesis is stronger by this field. `structural_consistency` and the
+  other closed theorems instantiate the structural guard and are unchanged
+  in meaning. Alternative if this is not wanted: an explicit depth
+  hypothesis on those three generic lemmas.
+
+#### `setmodel/theories/Inductive/ModelFixType.v`
+
+- RESTATED `fix_ok_original` and `fix_ok_type`: one more hypothesis after
+  the body hypothesis: `dom_ok g v γ original` (resp. `dom_ok g v γ mfix`).
+- RESTATED `fix_ok_block`: one more hypothesis before `structural_prems`:
+  `(forall d, PCUICGuardDepth.def_depth d <= guard_depth Σ d)`.
+
+#### `setmodel/theories/Inductive/ModelGlobal.v`
+
+- RESTATED `structural_solution_of_environment`, `gm_structural_solution`,
+  `structural_solution`: one more hypothesis before `structural_prems`:
+  `(forall d, PCUICGuardDepth.def_depth d <= guard_depth Σ d)` (at the
+  guard `other` for the last two). Internal callers use `gsh_depth`.
+
+#### Proof only changes (statements unchanged)
+
+`Core/ModelAccess.v`, `Inductive/ModelW.v` (renames to the graph
+operations), `Inductive/ModelRel.v` (`cur_in_univ`),
+`Inductive/ModelFixOk.v` (`app_inhabited`), `Inductive/ModelContainerFam.v`
+(`in_app_inv`), `Inductive/ModelDpi.v` (`app_small'`),
+`Inductive/ModelNestedAuto.v` (`app_small`, `lam_small`),
+`Inductive/ModelContAuto.v` (`pi_elem_small`),
+`guard/Structural/Instance/GuardInst.v` (new field of the instance).
+
+#### Added later in session three
+
+- `setmodel/theories/Inductive/ModelNestedGuard.v`: RESTATED
+  `nested_fix_solution`: new last hypothesis `(hdom : dom_ok g v γ mfix)`
+  after `hbody`.
+- `setmodel/theories/Inductive/ModelNestedGlobal.v`: RESTATED
+  `nested_fix_ok`: new hypothesis
+  `(hdepth : forall d, PCUICGuardDepth.def_depth d <= guard_depth Σ d)`
+  before `hp : fix_prems Σ g Γ mfix`. RESTATED `nested_sound_in_par`: new
+  hypothesis `(hdepth : forall d, PCUICGuardDepth.def_depth d <= guard_depth (Σ, φ) d)`
+  after `e`, before `ordinary`.
+- `setmodel/theories/Inductive/ModelFixSol.v`: NEW `typed_fix_dom_ok`
+  (domain obligations with `PtyX` give `dom_ok`), `fix_prems_dom_ok` is its
+  corollary; NEW local `mismatch_absurd_typing`.
+- `guard/Nested/Model/ModelNestedFix.v` (file of the guard tree):
+  RESTATED `typed_singleton_unfold`.
+  Old: `Lemma typed_singleton_unfold g v γ d X Y a : let f := interp g v γ (tFix [d] 0) in f ∈ InformativeProducts.setPi X Y -> a ∈ X -> f ≡ interp g v (ctx_env 1 [f] γ) d.(dbody).`
+  New: `Lemma typed_singleton_unfold g v γ d : let f := interp g v γ (tFix [d] 0) in headok g v γ (tFix [d] 0) -> f ≡ interp g v (ctx_env 1 [f] γ) d.(dbody).`
+  (`headok` of a `tFix` is the existence of the unique solution of the
+  block; under Aczel's encoding membership in a product no longer gives
+  it.) Its three callers (ModelWalkGuard `fold_unfold`, ScopedFold
+  `helper_unfold`, ModelClosedRecursor `unfold_at`) are NOT yet adapted.
+  RESTATED `fix_sol_nested`: new hypothesis `(dom : dom_ok g v γ defs)`
+  after `ok`. Its eight callers are NOT yet adapted.
+- `guard/Replay/Model/ReplayObligations.v` (guard tree): NEW
+  `check_lambda_type fuel Γ na s r A B b T : check fuel Γ (tLambda na s r A B b) T = true -> T = tProd na s r A B`;
+  proof of `beta_result_sound` adapted to the nine premises of `conv_beta`;
+  RESTATED `checked_fix`: new hypothesis
+  `All (fun ob => Σ ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob) (domain_obligations Σ mf)`
+  before the conclusion (the boolean checker does not check the domain
+  obligations of `type_Fix`). Its five callers are NOT yet adapted, see
+  the open design question in the notes.
+- `guard/Replay/Model/ReplayWitness.v` (guard tree): `keep_annotations` is
+  now `direct_recursive_keep_annotations wfΣ hInj hNorm` (all three were
+  already in the section Context; no new hypothesis).
+- `guard/Nested/Model/ScopedDescent.v` (guard tree): proof of `correct`
+  closes the depth laws with `constant_depth_laws`; `resources` calls
+  `direct_recursive_keep_annotations well inj norm` (in scope; no new
+  hypothesis). `guard_depth` of `policy` is still 0 there.
+- `guard/Nested/Model/CandidateTyping.v` (guard tree): proof of the beta
+  step adapted (uses `check_lambda_type`); statement unchanged. File still
+  red at `certificate_sound` (domain obligations).
+- Proof only: `Inductive/ModelNestedGuardedW.v` (`gapp`),
+  `Inductive/ModelRelBlock.v`, `Inductive/ModelBlocks.v`,
+  `Legacy/Pipeline/ModelNestedTypedReduction.v` (new case Prop below Type
+  of sort inclusion), `Inductive/FreshNameInvariance.v` (binders),
+  `Legacy/NestedMvpNorm.v` (`conv_beta` arity),
+  `Inductive/ModelNestedAlignment.v` (pattern), `Inductive/ModelConstSmall.v`
+  (`app_inv`, `ctyb_sound`, `app_mono`), `Inductive/ModelDpi.v` (`lam_small'`),
+  `Inductive/Instance/NestedGuardDirect.v` (depth argument from `gsh_depth`).

@@ -62,26 +62,26 @@ Proof.
   destruct (pair_inj _ _ _ _ e) as [_ e2]. exact (transpS (fun z => z ∈ Y) (sym e2) hy').
 Qed.
 
-Lemma graph_app f X Y x : ZFgraph f X Y -> x ∈ X -> app f x ∈ Y ∧ ZFpair x (app f x) ∈ f.
+Lemma graph_app f X Y x : ZFgraph f X Y -> x ∈ X -> gapp f x ∈ Y ∧ ZFpair x (gapp f x) ∈ f.
 Proof.
   intros hg hx. pose proof hg as [_ hu]. destruct (hu x hx) as [y [[hy hyf] huy]].
-  assert (e : app f x ≡ y).
-  { apply app_unique; [exact hyf|]. intros y' hy'.
+  assert (e : gapp f x ≡ y).
+  { apply gapp_unique; [exact hyf|]. intros y' hy'.
     exact (sym (huy y' (mkAndS (graph_snd f X Y x y' hg hy') hy'))). }
   split; [exact (transpS (fun z => z ∈ Y) (sym e) hy)|exact (transpS (fun z => ZFpair x z ∈ f) (sym e) hyf)].
 Qed.
 
 Lemma graph_ext f f' X Y : ZFgraph f X Y -> ZFgraph f' X Y ->
-  (forall x, x ∈ X -> app f x ≡ app f' x) -> f ≡ f'.
+  (forall x, x ∈ X -> gapp f x ≡ gapp f' x) -> f ≡ f'.
 Proof.
   intros hg hg' e.
-  assert (h : forall g g', ZFgraph g X Y -> ZFgraph g' X Y -> (forall x, x ∈ X -> app g x ≡ app g' x) ->
+  assert (h : forall g g', ZFgraph g X Y -> ZFgraph g' X Y -> (forall x, x ∈ X -> gapp g x ≡ gapp g' x) ->
             forall q, q ∈ g -> q ∈ g').
   { intros g g' hg1 hg2 e' q hq. pose proof hg1 as [hp _].
     destruct (hp q hq) as [x [hx [y [hy eq]]]].
     have hxy := transpS (fun z => z ∈ g) eq hq.
-    assert (ey : app g x ≡ y).
-    { apply app_unique; [exact hxy|]. intros y' hy'. pose proof hg1 as [_ hu].
+    assert (ey : gapp g x ≡ y).
+    { apply gapp_unique; [exact hxy|]. intros y' hy'. pose proof hg1 as [_ hu].
       destruct (hu x hx) as [y0 [[hy0 _] hu0]].
       exact (trans (sym (hu0 y' (mkAndS (graph_snd g X Y x y' hg1 hy') hy')))
                    (hu0 y (mkAndS hy hxy))). }
@@ -205,7 +205,7 @@ Section WBoundGen.
 
     Definition Dcl (R : ZFSet -> ZFSet -> ZFSet -> SProp) : SProp :=
       forall c nr f h, c ∈ K -> nr ∈ NR c -> ZFgraph f (Bset (lab c nr)) W ->
-        (forall p d, p < npos c -> d ∈ Dom c p nr -> R (cb c p nr d) (app f (pos p d)) (h p d)) ->
+        (forall p d, p < npos c -> d ∈ Dom c p nr -> R (cb c p nr d) (gapp f (pos p d)) (h p d)) ->
         R (bd c) (ZFpair (lab c nr) f) (mkv c nr h).
 
     Definition D (j t y : ZFSet) : SProp := forall R, Dcl R -> R j t y.
@@ -217,7 +217,7 @@ Section WBoundGen.
       ∃ c ∈ K, bd c ≡ j ∧ exS ZFSet (fun nr => nr ∈ NR c ∧
         exS ZFSet (fun f => ZFgraph f (Bset (lab c nr)) W ∧
           exS (nat -> ZFSet -> ZFSet) (fun h =>
-            (forall p d, p < npos c -> d ∈ Dom c p nr -> D (cb c p nr d) (app f (pos p d)) (h p d)) ∧
+            (forall p d, p < npos c -> d ∈ Dom c p nr -> D (cb c p nr d) (gapp f (pos p d)) (h p d)) ∧
             t ≡ ZFpair (lab c nr) f ∧ y ≡ mkv c nr h))).
 
     Lemma D_inv j t y : D j t y -> Dinv j t y.
@@ -266,9 +266,9 @@ Section WBoundGen.
       apply (fequal (ZFpair (lab c nr))).
       apply (graph_ext f f' _ W hf hf').
       intros b hb. apply (in_Bset c nr b) in hb. destruct hb as [p [hp [d [hdd eb2]]]].
-      refine (transpS (fun z => app f z ≡ app f' z) (sym eb2) _).
+      refine (transpS (fun z => gapp f z ≡ gapp f' z) (sym eb2) _).
       apply (sndS (IH p d (ltS_lt _ _ hp) hdd)).
-      exact (transpS (fun z => D (cb c p nr d) (app f' (pos p d)) z) (sym (eh p d (ltS_lt _ _ hp) hdd))
+      exact (transpS (fun z => D (cb c p nr d) (gapp f' (pos p d)) z) (sym (eh p d (ltS_lt _ _ hp) hdd))
                (hch' p d (ltS_lt _ _ hp) hdd)).
     Qed.
 
@@ -357,7 +357,7 @@ Section WBoundGen.
             destruct (pair_inj _ _ _ _ eq) as [e1 e2].
             destruct (pos_inj _ _ _ _ (trans (trans (sym eb) e1) eb')) as [ep ed].
             destruct ep. destruct ed. exact (sym e2). }
-      assert (hat : forall p d, p < npos c -> d ∈ Dom c p nr -> app f (pos p d) ≡ tree_of (cb c p nr d) (h p d)).
+      assert (hat : forall p d, p < npos c -> d ∈ Dom c p nr -> gapp f (pos p d) ≡ tree_of (cb c p nr d) (h p d)).
       { intros p d hp hdd.
         assert (hb : pos p d ∈ Bset (lab c nr)).
         { apply (in_Bset c nr). exists p. split; [exact (lt_ltS _ _ hp)|]. exists d. split; [exact hdd|reflexivity]. }
