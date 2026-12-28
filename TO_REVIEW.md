@@ -19173,6 +19173,38 @@ B. make consistency conditional on product domain injectivity (weakens the
 C. drop `conv_prod_up_out` and keep graphs;
 D. no restriction of the rule compatible with graphs was found.
 
+### Set model stage (session two): NOT DONE, design check negative on the elimination guard
+
+Nothing in `setmodel/` or `guard/` was changed and nothing was rebuilt.
+Changed definitions and statements: none. The status of the consistency
+theorems is that of session one above: none covers the extended
+specification on this branch.
+
+To review (decisions, not code):
+
+- The elimination guard (`guard/Elimination/PCUIC/PCUICFixElimGuard.v`,
+  `check_fix`) accepts blocks whose leading lambda annotations are compared
+  with the generated eliminator only through `annotation_skeleton`, which
+  erases the sort flags the model reads. Its model proof
+  (`unc_elim_body_at`) recovered the agreement of lambda domains from
+  membership in a graph product, which Aczel's encoding does not give, and
+  its `guard_depth` is 0, so `type_Fix` supplies no domain obligation.
+  Public instance concerned: `SetModelInstantiation.syntactic_elim`.
+  Options B1 (checker compares the model view of the lambda prefix; pcuic
+  package), B2 (nonzero depth; interface change), B3 (drop or condition the
+  instance) are in `pcuic/PROP_LE_TYPE_EXPLORATION.md`, section
+  "Set model stage, session two: design".
+- Planned restatements when the stage resumes, none made yet:
+  `uncn_lambdas` (hypothesis `dom_sem` in place of body membership),
+  `typed_singleton_unfold` (takes the unique solution; new field of
+  `genv_fields`), `fix_prems` (gains the domain obligations), removal of
+  `dead_node`, `dead_spine`, `dead_spine_some`, `empty_not_pi`,
+  `lam_dom_pi`, `lam_node_dom`, `spine_pi_lam`, `lam_dom`,
+  `empty_not_in_pi` (false under Aczel's encoding), and `guard_depth` of
+  six setmodel only guard instances from 0 to `def_depth`.
+- SProp: nothing touched; the plan changes only non propositional
+  functions and keeps the interpretation shared by Prop and SProp.
+
 ### Option A: domain agreement in beta
 
 SPEC CHANGE, `conv_beta` of `pcuic/theories/PCUICCumulativitySpec.v`.

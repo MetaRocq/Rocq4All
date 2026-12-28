@@ -5750,3 +5750,215 @@ Remaining, in build order:
 Still hand argument only: the two points of item 2 and the setmodel only
 laws. Everything in pcuic, template, export, safechecker, pipeline is
 compiled.
+
+## Set model stage, session two: design
+
+Date 2026-12-28. Tip at start 5699e2ac3. No source file was edited and no
+build was run: items (b) and (e) below are negative inside the files this
+stage may touch, so the stage stopped after the design check, as asked.
+Everything here is reading or hand argument unless marked "compiled"
+(compiled means: an existing compiled scratch file of
+`metalean-handoff-20261204/r188/prople/` or an existing lemma of a green
+package).
+
+Encoding plan that the check assumes. `Core/ModelSets.v` keeps the graph
+`lam`/`app` under other names for the genuine graph clients
+(`ModelAccess.node_rel`, `lfpP_acc`, `visit_support`, `ModelW.graph_app`,
+`graph_ext`, ZFAcc, ZFNat: containers and W trees, not interpretations of
+terms), and `lam`, `app`, `InformativeProducts.setPi` are redefined as
+`alam`, `aapp`, `aPi`. The propositional side (`propPi`, the value ∅ for
+propositional lambdas, applications, cases, projections) is untouched, and
+it is shared by Prop and SProp through `Sort.is_propositional`, so the user
+constraint holds by construction: no SProp definition or statement moves
+and no `SProp <= Type` appears. The interface lemmas `app_lam` (with
+`a ∈ A`), `lam_ext`, `lam_in_pi`, `app_in_pi`, `pi_funext`, `lam_app_eta`,
+`in_setPi_iff`, `app_empty`, `app_elem`, `app_lam_dom` all have compiled
+Aczel counterparts in `Aczel.v` (`aapp_alam`, `alam_ext`, `alam_in_aPi`,
+`aapp_in_aPi`, `aPi_funext`, `aPi_eta`, the definition of `aPi`,
+`aapp_empty`, `aapp_elem`, `aapp_alam_dom`); `aPi_propPi` (compiled) gives
+the outward rule.
+
+### (a) Graph specific facts: POSITIVE (hand argument over compiled Aczel lemmas)
+
+| fact | where | status under Aczel | replacement |
+|---|---|---|---|
+| `in_lam`, `pair_in_lam`, `app_unique`, `ZFgraph` uses | `Core/ModelAccess.v` l.460-470, 800, 894; `Inductive/ModelW.v` l.69, 84 | genuine graphs | keep on the renamed graph operations |
+| `unfold app` for smallness | `ModelDpi.v` l.337, `ModelNestedAuto.v` l.107, `ModelContainerFam.v` l.63, `ModelFixOk.v` l.479, `ModelContAuto.v` l.133 (`in_pi_range`) | proof scripts only | `aapp_elem`, `alam_in_univ`, `aPi_in_univ` (compiled) |
+| `app_lam_dom`, `app_elem` | 8 setmodel files, 4 guard files | TRUE (`aapp_alam_dom`, `aapp_elem`) | unchanged statements |
+| `pi_pair`, `lam_dom_pi`, `lam_node_dom` | `Core/ModelSound.v` l.335-440, case `conv_beta` l.3661 | FALSE (`AczelCheck.lam_dom_false`) | the four new premises of `conv_beta`; `AczelBeta.beta_sem` (compiled) |
+| `spine_pi_lam` | `Core/ModelSound.v`, cases `conv_quot_lift`, `conv_quot_ind` | FALSE as stated | `spine_obligations` premises; `AczelQuot.quot_spine_sem`, `quot_ind_reduct_sem` (compiled) |
+| `empty_not_pi`, `dead_node`, `dead_spine`, `dead_spine_some` | `Core/ModelSound.v` l.690-790, used l.3764-3820 | FALSE: `alam A (fun _ => ∅) ≡ ∅` (`alam_empty`), so ∅ is the zero function and `∅ ∈ aPi A B` when `∅ ∈ B a` (`empty_in_aPi`) | dropped. A uniform spine lemma replaces them: `spine_ok v γ (mkApps H l) -> ⟦mkApps H l⟧ ≡ sapps ⟦H⟧ (map ⟦arg⟧ l)`, because at a node annotated propositional `⟦f⟧ ∈ propPi A B` gives `⟦f⟧ ≡ ∅` and `aapp ∅ u ≡ ∅`. The case split "some node is propositional" disappears |
+| `close_prop` | `Core/ModelSound.v` | not graph specific (uses `interp_sort_prop`, `oneS_unique`) | kept; its combination with `dead_spine` in the quotient cases goes |
+| `lam_dom`, `empty_not_in_pi`, `uncn_lambdas` | `Inductive/ModelFix.v` l.396-430 | FALSE | item (d) |
+| `setPi_pair`, `typed_singleton_unfold` | `guard/Nested/Model/ModelNestedFix.v` l.129-160 | FALSE | item (e) |
+| `lam_dom`, `empty_not_in_pi` in `unc_elim_body_at` | `guard/Elimination/Instance/PCUICFixElimGuardSemanticsCorrect.v` l.399-432 | FALSE | item (b), no replacement found |
+
+The binders of the `conv_beta`, `conv_quot_lift`, `conv_quot_ind` cases of
+`ModelSound.v` still have the old arity, and `fix_prems` (l.2219) lacks the
+domain obligations; both must be updated whatever the encoding.
+
+### (b) Elimination guard at depth 0: NEGATIVE
+
+What is true. The generated block has syntactically agreeing annotations:
+`close_component` (pcuic `PCUICSyntacticPositivityEliminators.v` l.370)
+takes `dtype := close_prods sg.(elim_inputs) ...` and
+`dbody := close_lambdas (lift_context ninds 0 sg.(elim_inputs)) case`, so
+each leading lambda of a generated body carries the domain of the facing
+product, lifted over the fix context, with the same sorts. For the
+generated block itself the model proof needs no obligation.
+
+What fails. The guard does not accept only the generated block.
+`check_fix` (`guard/Elimination/PCUIC/PCUICFixElimGuard.v` l.165) accepts
+any `defs` such that
+1. `nl (tFix (map skeleton_def defs) 0)` equals the skeleton of the
+   generated block. `annotation_skeleton` replaces every sort annotation by
+   `Sort.type0` and erases `tUp`, so this fixes the lambda domains only up
+   to the sort flags the model reads inside them (`tProd` codomain sort,
+   `tApp` sort, `psort`, projection sort);
+2. `check_result_sorts`;
+3. `check_component_model_view`: equal `model_sort_view` of `dtype`, of the
+   entry let values and of the branch bodies. `eliminator_body_model_view`
+   skips `tLambda _ _ _ _ _ tail` without looking at its domain or sorts.
+
+So for an accepted block nothing syntactic relates the model reading of the
+domain `AL` (and the sort `s2L`) of a leading lambda of the user's body to
+the product it faces. The current proof gets `a ∈ ⟦A⟧ -> a ∈ ⟦AL⟧` and
+"`s2L` not propositional" from the body membership by `lam_dom` and
+`empty_not_in_pi`; under Aczel's encoding membership of
+`alam ⟦AL⟧ F` in `aPi ⟦A⟧ B` says only that the function is ∅ outside
+`⟦AL⟧`, so `aapp` at `a ∈ ⟦A⟧` cannot be computed, and the meta theory
+is intuitionistic (no case split on `a ∈ ⟦AL⟧`). The facts are true (they
+follow from the typing derivation of the body by inversion and product
+injectivity), but a guard soundness proof is an input of model soundness
+and cannot apply soundness to a derived conversion. `guard_depth = 0`
+(pcuic field `eliminator_guard_no_depth` of `GuardAcceptsEliminators`)
+means `type_Fix` supplies no domain obligation for these blocks.
+
+The instance is public: `SetModelInstantiation.syntactic_elim` (l.155), so
+it cannot be dropped silently. No repair exists inside setmodel and the
+guard model files. Options, all outside this stage:
+
+- B1 (smallest). Make the checker compare what the model reads:
+  extend `check_component_model_view` with the `model_sort_view` of the
+  leading lambda prefix of the body (domains and codomain sort flags)
+  against the generated one. Generated eliminators pass by reflexivity
+  (`check_component_model_view_refl`); the stability lemmas of
+  `PCUICFixElimGuardCorrect.v` (l.1443, 1706, 1797, 1820, 1863) and the
+  safechecker side that mirrors the check (`elim_model_views_agree`) must
+  follow. Depth stays 0, no spec change, no interface change. The guard
+  becomes stricter on hand written blocks whose lambda annotations differ
+  from the generated ones in sort flags only. The file is built by the
+  pcuic package (`pcuic/_RocqProject`), hence not allowed in this stage.
+- B2. Nonzero depth for the elimination guard: needs the obligations typed
+  for generated eliminators in `GuardAcceptsEliminators` and a field of
+  `TemplateGuardObligations` (interface change, already identified as a
+  stop condition in the guard_depth notes).
+- B3. Drop or make conditional the model instance `syntactic_elim`.
+
+### (c) Syntactic depth against the depth the model reads: POSITIVE
+
+- Structural guard: `def_shape_depth`
+  (`guard/Structural/Checker/PCUICStructuralGuardCorrect.v`, compiled,
+  green) states that for a block passing the check `def_depth d` is
+  `S rarg + nrest`, which is the `m` of `sf_body` (`ModelFixOk.v` l.110).
+- Replay and nested guards (`m = S rarg`, nested list guard `m = 1`):
+  the model guards have `strip_lambdas m body = Some inner` (syntactic
+  `tLambda` only) and `relprods m dtype` (products through `strip_up`).
+  `head_prod` reads through `tUp` exactly like `strip_up`
+  (`head_prod_strip_up`, compiled), so these two give `dom_shape m body
+  dtype`, and `PCUICGuardDepth.matched_depth_ge` (compiled) gives
+  `m <= def_depth d`. Hand argument for the small bridging lemma; it is
+  generic and belongs in `Inductive/ModelFix.v`.
+- The obligations of depth `m` are a prefix of those of any larger depth
+  with the same shape (the walk `dom_obligations` emits four obligations
+  per level before recursing), so `m <= guard_depth` suffices. Hand.
+- Finding: six setmodel only guard instances were given depth 0 in stage 3
+  although their model proofs read lambdas: `Tests/Walk/ModelWalkGuard.v`
+  l.832, `Tests/Global/ModelGlobalGuard.v` l.264,
+  `Tests/Rose/ModelRoseGuard.v` l.269, `Replay/Semantics/ModelReplayGuard.v`
+  l.1061 (`with_obs`), `Tests/Tree/ModelNestedListFixTests.v` l.194,
+  `Nested/Model/ScopedDescent.v` l.278. They must become `def_depth`.
+  This is inside guard model files. None of them instantiates
+  `GuardObligationsCorrect` (only the structural and elimination checkers
+  do, plus a negative test in `Tests/Global/ModelGlobalGuardTests.v`
+  l.156), and `setmodel/theories` never mentions the class, so the
+  "missing depth laws" of the setmodel only instances listed in the stage 3
+  notes are not needed by the model.
+
+### (d) `uncn_lambdas` over the open judgments: POSITIVE by hand, interp level not compiled
+
+Restated hypothesis, replacing `interp g v E body ∈ interp g v γ t`:
+
+```
+Fixpoint dom_sem m t γ E body : SProp := match m with 0 => TrueS | S m =>
+  match body, strip_up t with
+  | tLambda _ _ s2L AL BL b', tProd _ _ _ A B =>
+      forall a, a ∈ interp g v γ A ->
+        a ∈ interp g v E AL
+        ∧ (Sort.is_propositional s2L = true ->
+             interp g v (scons a E) b' ∈ interp g v (scons a E) BL
+             ∧ interp g v (scons a E) BL ⊂ oneS)
+        ∧ dom_sem m B (scons a γ) (scons a E) b'
+  | _, _ => FalseS end end.
+```
+
+`uncn_lambdas m t γ body inner E e : strip_lambdas m body = Some inner ->
+relprods m t -> dom_sem m t γ E body -> e ∈ dsetn g v m t γ ->
+uncn m t (interp g v E body) e ≡ interp g v (tenvn m E e) inner`.
+This is `AczelFix.fix_read_sem` (compiled) with `sok` read off `dom_sem`:
+at a non propositional lambda `aapp_alam` with `a ∈ ⟦AL⟧`; at a
+propositional one the value is ∅, `⟦b'⟧ ≡ ∅` from the two facts under the
+guard, and `sapps ∅ l ≡ ∅`. The four obligations of `dom_obligations` give
+exactly the conjuncts (`tRel 0 : lift0 1 AL`, `b' : BL`, `BL : tSort s2L`
+with `interp_sort_prop`) once `fix_prems` carries
+`All (TPX ...) (domain_obligations Σ mfix)`, in the environment
+`ctx_env #|mfix| (rev l) γ` of `hbody`, since the walk runs on
+`lift0 #|mfix| dtype` under `fix_context mfix`. `FixRec` gains a
+hypothesis `hdom` of the same shape as `hbody`; `finner_body` uses it and
+`fix_sol_of_nodes` is unchanged below that.
+Correction to session one: `finner_body` is not the sole caller. The
+others are `guard/Tests/Rose/ModelClosedRecursor.v` l.69,
+`guard/Nested/Instance/ScopedFold.v` l.45,
+`guard/Nested/Instance/NestedMatchesDirect.v` l.521; the last has the
+block's obligations at hand, the first two concern a declared constant and
+fall under (e).
+Not compiled at the level of `interp`: the scratch files only require
+`ModelSets`; `ModelInterp` depends on pcuic and its object is stale, a
+rebuild costs hours and was not started because of (b).
+
+### (e) `typed_singleton_unfold`: NEGATIVE as stated, repair proposed inside setmodel (not compiled, two open checks)
+
+Statement: `f := ⟦tFix [d] 0⟧`, `f ∈ setPi X Y`, `a ∈ X` give
+`f ≡ ⟦dbody⟧ (ctx_env 1 [f] γ)`. The proof takes a graph entry of `f`;
+`fix_val` is a union over witnesses of a unique solution, so an element is
+a witness. Under Aczel the statement is false in general, not only
+unprovable: without a unique solution `fix_val ≡ ∅`, and ∅ is the zero
+function, a member of `aPi X Y` when `∅ ∈ Y a`. A junk value for "no
+solution" cannot help: the meta theory is intuitionistic and ∅, a
+legitimate value, carries no witness.
+
+All callers concern a declared constant whose body is a singleton fix (the
+fold or recursor used by a nested guard): `ModelWalkGuard.fold_unfold`,
+`ScopedFold.helper_unfold` (through `valid_call`, produced by
+`ScopedFoldInversion.declared_application` and
+`ModelListCallback.fixed_valid`), `ModelClosedRecursor.unfold_at` (origin
+of its fix not checked yet).
+
+Repair: a field of `genv_fields` (`Inductive/ModelGlobal.v` l.838), surfaced
+in `const_interp`/`guard_environment`: for a declared constant with body
+`tFix mfix idx`, the instantiated block has a unique solution (boxed).
+It is provable where `gm_type` is established for a new constant
+(l.2503, 3116) from soundness on the prefix. `typed_singleton_unfold`
+then takes the unique solution in place of membership. The record is
+internal, the field makes guards easier to prove sound, and the public
+theorems keep their text. Open: (1) that the construction of `genv_model`
+under an abstract semantic guard can prove the field (it needs the
+`type_Fix` premises of the constant body, by a small inversion on typing
+derivations of a `tFix`); (2) `ModelClosedRecursor` l.149.
+
+### Verdict
+
+Stop. (a), (c), (d) positive; (e) repairable inside setmodel with two open
+checks; (b) has no repair inside setmodel and guard model files. The
+recommended way out is B1, a change to the elimination checker in the
+pcuic package, to be decided by the user.
