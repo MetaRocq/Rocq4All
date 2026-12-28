@@ -421,7 +421,9 @@ Proof.
     + apply IHcert2. eapply computational_mfix_relevances; eassumption.
     + apply IHcert3. eapply type_Fix; try eassumption;
         try (apply All_def_type_c_of; eassumption); try (apply All_def_body_c_of; eassumption).
-      exact (typing_wf_local t).
+      * exact (typing_wf_local t).
+      * destruct (annotated_mkApps_head t) as [U0 hU0].
+        exact (typing_fix_block hU0).2.2.2.2.2.
   - intro cache.
     destruct (computational_lift_ind_type _ _ _ _ _ _ _ cache w l)
       as [nU liftCache].

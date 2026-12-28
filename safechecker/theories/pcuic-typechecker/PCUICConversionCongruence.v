@@ -1041,13 +1041,14 @@ Proof.
   destruct wfΣ as [w]. destruct ht as [h]. destruct hu as [h'].
   destruct defs as [cd].
   destruct (inversion_tFix (wfΣ := w) h)
-    as [decl [wfΓ [guard [nth [types [bodies [wff obs]]]]]]].
+    as [decl [wfΓ [guard [nth [types [bodies [wff [obs dom]]]]]]]].
   destruct (inversion_tFix (wfΣ := w) h')
-    as [decl' [_ [guard' [_ [types' [bodies' [wff' obs']]]]]]].
+    as [decl' [_ [guard' [_ [types' [bodies' [wff' [obs' dom']]]]]]]].
   apply sq. eapply (conv_retarget (wfΣ := w)); [|exact h].
   eapply conv_Fix;
     [exact nth|exact wfΓ|exact guard|exact guard'|exact types|exact bodies
-    |exact types'|exact bodies'|exact wff|exact wff'|exact cd|exact obs|exact obs'].
+    |exact types'|exact bodies'|exact wff|exact wff'|exact cd|exact obs|exact obs'
+    |exact dom|exact dom'].
 Qed.
 
 Definition cofix_conversion {Γ mfix mfix' idx idx' T}

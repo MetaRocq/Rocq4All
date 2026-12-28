@@ -6127,14 +6127,14 @@ Proof.
   subst idx'.
   pose proof wfΣ as [w]. destruct ht as [h]. destruct hu as [h']. destruct chain as [chain].
   destruct (inversion_tFix (wfΣ := w) h)
-    as [decl [wfΓ [guard [nth [types [bodies [wff obs]]]]]]].
+    as [decl [wfΓ [guard [nth [types [bodies [wff [obs dom]]]]]]]].
   destruct (inversion_tFix (wfΣ := w) h')
-    as [decl' [_ [guard' [_ [types' [bodies' [wff' obs']]]]]]].
+    as [decl' [_ [guard' [_ [types' [bodies' [wff' [obs' dom']]]]]]]].
   destruct (chain_mfix_types_up (on_def_types_sorted types) (on_def_types_sorted types') chain)
     as [[ups convs]].
   apply sq. eapply (conv_retarget (wfΣ := w)); [|exact h].
   exact (fix_up_assembly Σ w Γ mfix mfix' idx decl nth wfΓ guard guard' types bodies
-    types' bodies' wff wff' obs obs' ups convs).
+    types' bodies' wff wff' obs obs' dom dom' ups convs).
 Qed.
 
 Definition cofix_chain_conversion {Γ mfix mfix' idx idx' T T'}

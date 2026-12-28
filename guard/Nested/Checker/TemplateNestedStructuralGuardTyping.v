@@ -3,6 +3,7 @@
     acceptance criteria. Characterise exactly which part of the Template
     decision can be justified by this instance. *)
 From Equations Require Import Equations.
+From MetaRocq.PCUIC.Conversion Require PCUICFixDomainTyping.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
@@ -142,21 +143,29 @@ Theorem nested_structural_fix_with_certificate univs udecl retro
     false (trans_local Γ) erased = true ->
   FixShape.fix_obligations Σ.1 defs = Some obs ->
   All (on_obligation (typing Σ) Γ) obs ->
-  Σ ⨾ Γ ⊢ tFix defs n : decl.(dtype).
+  ∥ Σ ⨾ Γ ⊢ tFix defs n : decl.(dtype) ∥.
 Proof.
   intros local member accepted generated checked.
   assert (shape : wf_fixpoint Σ defs).
   { exact (proj1 (nested_structural_fix_guard_characterization _ _ _ accepted)). }
-  apply (type_Fix Σ Γ defs n decl).
+  destruct (kernel_injectivity assumptions Σ wfΣ) as [inj].
+  destruct (kernel_normalization assumptions Σ wfΣ) as [norm].
+  assert (guarded : fix_guard Σ Γ defs).
+  { apply structural_guard_spec. exact (fix_obligations_skeleton _ _ _ generated). }
+  assert (obligations : All (on_obligation (typing Σ) Γ) (guard_obligations Σ defs)).
+  { rewrite structural_obligations_spec.
+    change (All (on_obligation (typing Σ) Γ) (FixShape.fix_obligation_list Σ.1 defs)).
+    unfold FixShape.fix_obligation_list. now rewrite generated. }
+  apply sq. apply (type_Fix Σ Γ defs n decl).
   - now apply wf_local_c_of_wf_local.
-  - apply structural_guard_spec. exact (fix_obligations_skeleton _ _ _ generated).
+  - exact guarded.
   - exact member.
   - exact (All_def_type_c_of types).
   - exact (All_def_body_c_of bodies).
   - exact shape.
-  - rewrite structural_obligations_spec.
-    change (All (on_obligation (typing Σ) Γ) (FixShape.fix_obligation_list Σ.1 defs)).
-    unfold FixShape.fix_obligation_list. now rewrite generated.
+  - exact obligations.
+  - exact (PCUICFixDomainTyping.domain_obligations_typed wfΣ norm inj Γ defs guarded
+      obligations bodies).
 Qed.
 (** Among accepted blocks with well-typed definitions, checking the
     generated minor premises is both necessary and sufficient. *)
@@ -180,8 +189,8 @@ Proof.
     + inversion checked as [| ? ? [body _] _].
       destruct (typing_annotation_mismatch body).
   - intros [obs [generated [checked]]].
-    exact (sq (nested_structural_fix_with_certificate _ _ _ _ _ _ local member
-      accepted generated checked)).
+    exact (nested_structural_fix_with_certificate _ _ _ _ _ _ local member
+      accepted generated checked).
 Qed.
 
 (** The strict dispatcher still has the independent PCUIC shape guarantee.

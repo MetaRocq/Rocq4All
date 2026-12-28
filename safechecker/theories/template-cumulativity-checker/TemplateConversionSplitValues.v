@@ -893,7 +893,9 @@ Proof.
    exists decl, nargs, A, cert3. split; [assumption|]. split.
    + apply sq. eapply type_Fix; try eassumption;
        try (apply All_def_type_c_of; eassumption); try (apply All_def_body_c_of; eassumption).
-     exact (typing_wf_local t).
+     * exact (typing_wf_local t).
+     * destruct (PCUICAnnotatedSpine.annotated_mkApps_head t) as [U0 hU0].
+       exact (PCUICNormalSound.typing_fix_block hU0).2.2.2.2.2.
    + change (csize cert3 < S (csize cert1 + csize cert2 + csize cert3)). lia.
  - unfold template_split_fix_spine_requests in *.
    destruct (decompose_app t) as [h spine] eqn:shape. destruct h; try exact I.

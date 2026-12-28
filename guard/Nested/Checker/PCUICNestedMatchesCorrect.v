@@ -153,8 +153,8 @@ Lemma depth_inst {gc : GuardChecker} {cf : checker_flags} {pc : PositivityCriter
 Proof.
   unfold accepts, obligations. destruct (Base.accepts Σ.1 mf) eqn:old.
   - intros _ Γ ty. exact (PCUICNestedStructuralCorrect.depth_inst Σ well mf σ old Γ ty).
-  - intros _ Γ ty. destruct (check _ (map canonical_def mf)) as [obs|] eqn:e;
-      [|inversion ty as [|? ? [bad _]]; exact (False_rect _ (typing_annotation_mismatch bad))].
+  - intros _ Γ hty. destruct (check _ (map canonical_def mf)) as [obs|] eqn:e;
+      [|inversion hty as [|? ? [bad _]]; exact (False_rect _ (typing_annotation_mismatch bad))].
     destruct (check_view _ _ _ e) as
       (d & na & sa & sc & i & n & s & r & A & B & t & m & l & eq & ar & typ & bod & _).
     destruct mf as [|x [|]]; try discriminate. injection eq as <-.

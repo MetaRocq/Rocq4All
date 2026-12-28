@@ -1,3 +1,4 @@
+From MetaRocq.PCUIC.Conversion Require PCUICFixDomainTyping.
 From MetaRocq.Template Require Import TemplateSyntaxSharing.
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.Utils Require utils.
@@ -1029,7 +1030,8 @@ Proof.
   - destruct cert as [gd shape]. apply sq. exists ds. split; [reflexivity|].
     intros n d sel. eapply type_CoFix; first [eassumption|eauto].
   - destruct cert as [gd [shape [obs]]]. apply sq. exists ds. split; [reflexivity|].
-    intros n d sel. eapply type_Fix; first [eassumption|eauto].
+    intros n d sel. eapply type_Fix; first [eassumption|eauto|idtac].
+    exact (PCUICFixDomainTyping.domain_obligations_typed wfΣ hNorm hInj Γ ds gd obs bodies).
 Qed.
 
 (** A single invocation needs a witness only for the actual erased

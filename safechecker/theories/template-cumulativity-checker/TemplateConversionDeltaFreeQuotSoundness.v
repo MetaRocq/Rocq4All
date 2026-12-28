@@ -216,7 +216,13 @@ Proof.
    (mkApps(tConst lift u)[n1;n2;n3;n4;n5;n6]) (mkApps n4.(aa_arg)[fa]) T6).
  { eapply conv_quot_lift with (decl:=decl) (decl':=declmk) (mk:=mk)
      (u':=instance) (m1:=m1) (m2:=m2) (m3:=m3) (fa:=fa) (args:=[]) (Tq:=n6.(aa_dom));
-     eassumption || reflexivity. }
+     first [eassumption | reflexivity | idtac].
+   - eapply (PCUICQuotReductRetyping.const_spine_obligations wfΣ hNorm hInj [n1;n2;n3;n4;n5;n6] []);
+       [exact declared|exact typed6
+       |eapply (PCUICInstTyp.quot_lift_spine_length (wfΣ:=wfΣ)); eassumption].
+   - eapply (PCUICQuotReductRetyping.const_spine_obligations wfΣ hNorm hInj [m1;m2;m3] []);
+       [exact declaredmk|pose proof checked6 as c6; rewrite matched in c6; exact c6
+       |eapply (PCUICInstTyp.quot_mk_spine_length (wfΣ:=wfΣ)); eassumption]. }
  pose proof (mkApps_head_comparison_sound wfΣ Γ _ _ suffix
    (fun B assigned=>conversion_retype wfΣ converted assigned) A whole_typed) as continued.
  eapply (result_follow_generic wfΣ P head_call); [exact relevant| |].

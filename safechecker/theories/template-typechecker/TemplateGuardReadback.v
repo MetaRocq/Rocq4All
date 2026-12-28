@@ -2,6 +2,7 @@
 (** Guard comparison for one checked block, independent of the choice of
     Template and PCUIC guards. Both fixpoints and cofixpoints are covered. *)
 From Stdlib Require Import ssreflect.
+From MetaRocq.PCUIC.Conversion Require PCUICFixDomainTyping.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
@@ -307,7 +308,9 @@ Proof.
       (All_def_body_c_of defs) shape).
   - pose proof (shape := direct_wf_fixpoint_sound well inj norm tr sigs defs formed).
     exact (type_Fix Σ Γ out n d local (ok shape yes) sel (All_def_type_c_of sigs)
-      (All_def_body_c_of defs) shape obs).
+      (All_def_body_c_of defs) shape obs
+      (PCUICFixDomainTyping.domain_obligations_typed well norm inj Γ out (ok shape yes) obs
+         defs)).
 Qed.
 End Recovery.
 

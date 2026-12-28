@@ -1590,11 +1590,11 @@ Proof.
         trans template_direct_infer_terms]. rw viewc.
       eapply (direct_projection_exact wfΣ' hInj hHeads hNorm hComparison translated conversion Γ p u args s c md id cd pd); eassumption.
   - intros Σ wfΣ Γ hw ds n decl Ξ guarded lookup ready types type_ready bodies body_ready checked
-      obligations obligations_ready.
+      obligations obligations_ready domains domains_ready.
     direct_settings.
     destruct (direct_recursive_ready type_ready body_ready config) as [readyTypes readyBodies].
     destruct (direct_recursive_inputs_ready config readyTypes readyBodies) as [erased [acceptedTypes acceptedBodies]].
-    pose proof (typedF := type_Fix Σ Γ ds n decl hw guarded lookup types bodies checked obligations).
+    pose proof (typedF := type_Fix Σ Γ ds n decl hw guarded lookup types bodies checked obligations domains).
     apply (direct_ready_typed config Γ _ _ typedF).
     + ready_unfold. cbn [config direct_complete_model direct_model_declarations direct_model_signatures direct_model_backend direct_complete_declarations direct_complete_instance trans direct_cast_view].
       f_equal. unfold direct_recursive_definitions, direct_complete_recursive_inputs, direct_view_with in erased.

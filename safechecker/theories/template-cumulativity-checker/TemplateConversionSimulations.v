@@ -1607,9 +1607,9 @@ Proof.
     eapply conversion_retype; [exact wfΣ| |exact left].
     eapply conv_CoFix; eassumption.
   - destruct (inversion_tFix (wfΣ := wfΣ) left)
-      as [decl [local [guard [selected [types [bodies [wf_block obs]]]]]]].
+      as [decl [local [guard [selected [types [bodies [wf_block [obs dom]]]]]]]].
     destruct (inversion_tFix (wfΣ := wfΣ) right)
-      as [decl' [local' [guard' [selected' [types' [bodies' [wf_block' obs']]]]]]].
+      as [decl' [local' [guard' [selected' [types' [bodies' [wf_block' [obs' dom']]]]]]]].
     eapply conversion_retype; [exact wfΣ| |exact left].
     eapply conv_Fix; eassumption.
 Qed.

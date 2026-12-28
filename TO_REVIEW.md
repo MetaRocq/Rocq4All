@@ -19850,6 +19850,94 @@ pcuic/theories/Conversion/PCUICFixDomainTyping.v; hypotheses `wf Σ`,
 guard obligations, typed bodies), by `lambda_at_product` (product
 injectivity through `chain_product_collapse`) and `guard_depth_shape`.
 
+#### Safechecker stage (session two): restated lemmas
+
+All compiled (`bk.sh safechecker`: BUILD OK, 0 errors). No axiom added.
+
+- `rebuild_fix_names` (`safechecker/theories/template-cumulativity-checker/TemplateConversionBinderNames.v`)
+  gained one hypothesis. Old:
+
+      upto_names (tFix ds i) (tFix es i) ->
+      (wf_fixpoint Σ ds -> wf_fixpoint Σ es) ->
+      All (on_obligation (typing Σ) Γ) (guard_obligations Σ es) ->
+      All2 recursive_name_component ds es ->
+      Σ ⨾ Γ ⊢ tFix ds i : T -> Σ ⨾ Γ ⊢ tFix ds i ≡ tFix es i : T
+
+  New: the same with, after the `guard_obligations` hypothesis,
+
+      All (fun ob => Σ ⨾ Γ ,,, fix_context es ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+        (domain_obligations Σ es) ->
+
+  Its one caller is `align_elim_fix`
+  (`guard/Elimination/Template/TemplateFixElimGuardCorrect.v`, statement
+  unchanged), at the elimination guard whose depth is 0: the new hypothesis
+  is discharged by `PCUICFixObligation.domain_obligations_at_zero`.
+  (The earlier note saying this lemma has no caller was wrong.)
+
+- `direct_recursive_keep_annotations`
+  (`safechecker/theories/template-typechecker/TemplateDirectCheckEliminations.v`,
+  `Section Correctness`). The text of the statement is unchanged:
+
+      Lemma direct_recursive_keep_annotations guard :
+        direct_recursive_guard_strong guard -> direct_recursive_guard_spec guard.
+
+  but its proof now uses the section hypotheses `wfΣ : wf Σ`,
+  `hInj : DeepTypeCtorInjStatement Σ` and
+  `hNorm : TypingCertificates.DeepNormalizationIn Σ` (to call
+  `PCUICFixDomainTyping.domain_obligations_typed`), so outside the section
+  it takes these three more arguments. Its two compiled callers,
+  `template_guard_sound` (TemplateGuardSpecification.v) and
+  `direct_unguarded_guard_spec`
+  (`guard/Unchecked/Checker/TemplateDirectUnguardedGuard.v`), already had
+  the three hypotheses and their statements are unchanged; they now call
+  `direct_recursive_keep_annotations wfΣ hInj hNorm`. NOT ADAPTED (setmodel,
+  not built): `guard/Replay/Model/ReplayWitness.v` l.40
+  (`Definition keep_annotations := @direct_recursive_keep_annotations cf gc Σ.`)
+  and `guard/Nested/Model/ScopedDescent.v` l.325.
+
+- `nested_structural_fix_with_certificate`
+  (`guard/Nested/Checker/TemplateNestedStructuralGuardTyping.v`): the
+  conclusion is now squashed. Old conclusion:
+
+      Σ ⨾ Γ ⊢ tFix defs n : decl.(dtype).
+
+  New conclusion:
+
+      ∥ Σ ⨾ Γ ⊢ tFix defs n : decl.(dtype) ∥.
+
+  Reason: the domain obligations are produced by
+  `domain_obligations_typed`, which needs injectivity and normalization,
+  and the section only has them squashed
+  (`kernel_injectivity assumptions`, `kernel_normalization assumptions`).
+  The one use (same file, the characterization that follows) already
+  squashed the result. TO REVIEW: this is a weakening of a `Theorem`; the
+  alternative is to take the two properties unsquashed as hypotheses.
+
+- `loop_fix_typed`, `loop_typed`, `loop_normalized`
+  (`guard/Tests/Checker/TemplateUncheckedGuardTests.v`,
+  `Section TypedCycle`, abstract guard): one more section hypothesis,
+
+      (depth : guard_depth cycle_env loop_def = 0)
+
+  next to `accepted` and `obligations`. Callers pass `eq_refl`
+  (same file; `guard/Tests/Irrelevant/PCUICIrrelevantGuardBoundaryTests.v`;
+  `setmodel/tests/Legacy/ModelNestedSourceTests.v`, edited but not
+  compiled).
+
+- Proofs only, statements unchanged: `typed_helper`
+  (`guard/Nested/Checker/TemplateNestedStructuralGuardBoundary.v`; the four
+  domain obligations of the one matched lambda are typed by hand, structural
+  guard, depth 1); `relevant_loop_fix_typed`
+  (`guard/Unchecked/Boundary/PCUICConstantTrueGuardRefutationTests.v`);
+  `irrelevant_guard_correct` (depth laws by `constant_depth_laws`);
+  `PCUICNestedMatchesCorrect.depth_inst` (a hypothesis named `ty` shadowed
+  the function `ty`); `guard_blocks_on` (TemplateGuardReadback.v),
+  `bidirectional_guard_blocks` (TemplateDirectInductiveCorrectness.v),
+  the Fix cases of TemplateDirectReconstruction.v,
+  TemplateDirectCheckCompleteness.v, TemplateLNKernelTyping.v,
+  TemplateLNKernelConversion.v. The class `TemplateGuardObligations` is
+  unchanged.
+
 ## Reannotation guard contracts say nothing about blocks that need a coercion (present on fully-annotated-syntax)
 
 This concerns the MAIN LINE, not only the Prop <= Type branch: the cited

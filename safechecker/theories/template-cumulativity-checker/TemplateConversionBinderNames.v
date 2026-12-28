@@ -543,13 +543,15 @@ Lemma rebuild_fix_names Γ ds es i T :
   upto_names (tFix ds i) (tFix es i) ->
   (wf_fixpoint Σ ds -> wf_fixpoint Σ es) ->
   All (on_obligation (typing Σ) Γ) (guard_obligations Σ es) ->
+  All (fun ob => Σ ⨾ Γ ,,, fix_context es ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+    (domain_obligations Σ es) ->
   All2 recursive_name_component ds es ->
   Σ ⨾ Γ ⊢ tFix ds i : T ->
   Σ ⨾ Γ ⊢ tFix ds i ≡ tFix es i : T.
 Proof.
-  intros same wellformed obligations paired typed.
+  intros same wellformed obligations domains paired typed.
   destruct (inversion_tFix (wfΣ := wfΣ) typed)
-    as [d [local [guard [selected [types [bodies [wff obs]]]]]]].
+    as [d [local [guard [selected [types [bodies [wff [obs dom]]]]]]]].
   destruct (rebuild_recursive_block Γ ds es local types bodies paired)
     as [new_types [new_bodies compared]].
   eapply (conv_retarget (wfΣ := wfΣ)); [|exact typed].

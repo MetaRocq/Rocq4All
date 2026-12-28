@@ -164,7 +164,8 @@ Proof.
      * reflexivity.
 Qed.
 Context (accepted:PCUICGuard.guard Fix cycle_env [] [loop_def])
- (obligations:guard_obligations cycle_env [loop_def]=[]).
+ (obligations:guard_obligations cycle_env [loop_def]=[])
+ (depth:guard_depth cycle_env loop_def=0).
 Lemma loop_fix_typed : cycle_env ⨾ [] ⊢ loop_fix : loop_type.
 Proof.
  apply type_Fix with(decl:=loop_def).
@@ -176,6 +177,7 @@ Proof.
    split;[exact(loop_type_typed _ loop_fix_local)|]. constructor;split;[exact I|reflexivity].
  - reflexivity.
  - rw obligations. constructor.
+ - unfold domain_obligations, domain_obligations_at. cbn [flat_map]. rw depth. constructor.
 Qed.
 Lemma loop_value_typed : cycle_env ⨾ [] ⊢ cycle_value : cycle_B.
 Proof.
@@ -228,7 +230,7 @@ Theorem proof_certificate_without_accessibility :
  (cycle_env ⨾ [] ⊢ loop_term : cycle_U) *
  (C.deep_normal cycle_env [] loop_term(nfProof loop_P_normal)cycle_U loop_P_normal sSProp *
  (~Acc(fun next source=>∥positivity_step cycle_env [] source next∥)loop_term)).
-Proof. exact(loop_typed I eq_refl,(loop_normalized I eq_refl,loop_inaccessible _ _)). Qed.
+Proof. exact(loop_typed I eq_refl eq_refl,(loop_normalized I eq_refl eq_refl,loop_inaccessible _ _)). Qed.
 
 (** The concrete partial uniformity worker has no result on this input,
     including [false]. This is stronger than failure to prove accessibility. *)

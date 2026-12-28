@@ -45,7 +45,7 @@ Lemma direct_unguarded_guard_spec {cf : checker_flags}
   staged_declarations_translation Σ.1.(declarations) raw ->
   direct_recursive_guard_spec (Σ := Σ) (direct_unguarded_guard univs udecl retro raw).
 Proof.
-  intro translated. apply direct_recursive_keep_annotations.
+  intro translated. apply (direct_recursive_keep_annotations wfΣ hInj hNorm).
   intros is_cofix Γ mfix wfΓ types bodies accepted.
   destruct is_cofix; cbn [direct_unguarded_guard] in accepted.
   - split; [exact I|].

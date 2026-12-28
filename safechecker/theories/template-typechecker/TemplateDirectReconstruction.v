@@ -1,3 +1,4 @@
+From MetaRocq.PCUIC.Conversion Require PCUICFixDomainTyping.
 From MetaRocq.Template Require Import TemplateSyntaxSharing.
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.Utils Require utils.
@@ -529,7 +530,8 @@ Proof.
            assert (typed : ∥ Σ ⨾ Γ ⊢ (if is_cofix then tCoFix out n else tFix out n) : d.(dtype) ∥).
            { destruct is_cofix.
              - destruct valid as [g shape]. apply sq. eapply type_CoFix; first [eassumption|eauto].
-             - destruct valid as [g [shape [obs]]]. apply sq. eapply type_Fix; first [eassumption|eauto]. }
+             - destruct valid as [g [shape [obs]]]. apply sq. eapply type_Fix; first [eassumption|eauto|idtac].
+               exact (PCUICFixDomainTyping.domain_obligations_typed wfΣ hNorm hInj Γ out g obs body_types). }
            destruct typed as [typed]. apply sq. exists (if is_cofix then tCoFix out n else tFix out n), d.(dtype).
            split; [split; [split; [exact typed|]|reflexivity]|exact (recursive Γ is_cofix _ out n d reconstructed selected typed)].
            destruct is_cofix; cbn [direct_cast_view]; rw erased_view; reflexivity.

@@ -250,6 +250,19 @@ Proof.
   - assert (obs : guard_obligations Σ [helper] = []).
     { rewrite structural_obligations_spec. vm_compute. reflexivity. }
     rewrite obs. constructor.
+  - pose proof (fl := fix_local Γ (empty_match Relevant empty_ty g_sort) local).
+    change (fix_context [fn (empty_match Relevant empty_ty g_sort)]) with (fix_context [helper]) in fl.
+    change (All (fun ob => Σ ⨾ (Γ ,,, fix_context [helper] ,,, ob_ctx ob) ⊢ ob_term ob : ob_type ob)
+      (dom_obligations 1 [] helper.(dbody) (lift0 1 helper.(dtype)))).
+    cbn.
+    constructor; [|constructor; [|constructor; [|constructor; [|constructor]]]];
+      cbn [ob_ctx ob_term ob_type app_context app].
+    + exact (empty_sorted _ fl).
+    + exact (empty_rel _ fl).
+    + refine (sorted_result (Γ ,,, fix_context [helper]) empty_ty g_sort empty_sorted _ fl).
+      apply wf_sort_type0.
+    + refine (empty_match_typed (Γ ,,, fix_context [helper]) Relevant empty_ty g_sort
+        empty_sorted _ _ fl); [apply wf_sort_type0|reflexivity].
 Qed.
 
 Local Lemma outer_bodies :

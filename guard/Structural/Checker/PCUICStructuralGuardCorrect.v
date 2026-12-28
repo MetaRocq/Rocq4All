@@ -66,8 +66,8 @@ Lemma head_prod_strip_up T na sA sB A B :
   strip_up T = tProd na sA sB A B -> head_prod T = Some B.
 Proof.
   induction T; cbn; try discriminate.
-  - intros [= _ _ _ _ <-]. reflexivity.
   - exact IHT.
+  - intros [= _ _ _ _ <-]. reflexivity.
 Qed.
 
 Lemma peel_count_strip n : forall t b,
@@ -169,10 +169,10 @@ Lemma structural_depth_inst lk mfix obs σ :
   map def_depth (inst_mfix mfix σ) = map def_depth mfix.
 Proof.
   intro e. have hsh := fix_obligations_shapes _ _ _ e.
-  rw /inst_mfix map_map. apply All_map_eq. eapply All_impl; [exact hsh|].
+  rw /inst_mfix map_map. refine (All_map_eq hsh _).
   intros d [sh hd]. destruct (def_shape_depth _ _ _ hd) as [(ci & p & c & brs & hp) hs].
   apply (def_depth_inst_at _ _ _ _ _ hs (matched_depth_le_peel _ _)).
-  have hle := matched_depth_le_peel (dbody d).[up #|mfix| σ] (dtype d).[σ].
+  have hle := matched_depth_le_peel (inst (up #|mfix| σ) (dbody d)) (inst σ (dtype d)).
   rw (peel_lambdas_inst _ _ _ _ _ _ _ hp) in hle. exact hle.
 Qed.
 
@@ -183,7 +183,7 @@ Proof. induction T; cbn; try reflexivity. exact IHT. Qed.
     nothing under it can face the codomain. *)
 Lemma def_depth_inst_one (d : def sort term) σ τ na s1 s2 A B t C :
   dbody d = tLambda na s1 s2 A B t -> head_prod (dtype d) = Some C ->
-  matched_depth t C = 0 -> (forall σ' τ', matched_depth t.[τ'] C.[σ'] = 0) ->
+  matched_depth t C = 0 -> (forall σ' τ', matched_depth (inst τ' t) (inst σ' C) = 0) ->
   def_depth (map_def (inst σ) (inst τ) d) = def_depth d.
 Proof.
   intros eb eC e0 e1. rw /def_depth. cbn. rw eb. cbn.

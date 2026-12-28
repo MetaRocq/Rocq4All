@@ -17,6 +17,7 @@ Local Open Scope type_scope.
 Set Default Goal Selector "!".
 From MetaRocq.SafeChecker Require Import TemplateUncheckedGuardTests.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
+From MetaRocq.PCUIC Require PCUICGuardObligations.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate.
 Module IrrelevantGuardBoundary.
 Definition guard_relevances (m:mfixpoint):=map(fun d=>binder_relevance(dname d))m.
@@ -36,6 +37,7 @@ Proof.
  all:try assumption.
  all:try reflexivity.
  all:try solve [constructor].
+ all:try solve [PCUICGuardObligations.constant_depth_laws].
  all:try solve [match goal with raised : raised_mfix ?m ?m' |- _ =>
    have same := raised_mfix_skeleton m m' raised;
    apply (f_equal guard_relevances) in same;
@@ -69,11 +71,11 @@ Proof. eapply rejects_relevant_member;[left;reflexivity|exact relevant]. Qed.
 Lemma accepts_proof_loop : PCUICGuard.guard Fix cycle_env [] [loop_def].
 Proof. reflexivity. Qed.
 Theorem irrelevant_loop_typed : cycle_env ⨾ [] ⊢ loop_term : cycle_U.
-Proof. exact(loop_typed accepts_proof_loop eq_refl). Qed.
+Proof. exact(loop_typed accepts_proof_loop eq_refl eq_refl). Qed.
 Theorem irrelevant_loop_normalized :
  TypingCertificates.deep_normal cycle_env [] loop_term(nfProof loop_P_normal)
  cycle_U loop_P_normal sSProp.
-Proof. exact(loop_normalized accepts_proof_loop eq_refl). Qed.
+Proof. exact(loop_normalized accepts_proof_loop eq_refl eq_refl). Qed.
 Theorem irrelevant_guard_boundary :
  GuardCheckerCorrect /\ ∥wf cycle_env∥ /\
  (∥cycle_env ⨾ [] ⊢ loop_term : cycle_U∥) /\

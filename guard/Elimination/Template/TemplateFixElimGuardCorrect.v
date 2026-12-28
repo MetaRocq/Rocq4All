@@ -3859,8 +3859,11 @@ Lemma align_elim_fix defs i :
 Proof.
   intros components Γ T typed. cbn [align_binder_names].
   pose proof (same := align_binder_names_upto_names (tFix defs i)).
-  eapply rebuild_fix_names; [exact wfΣ|exact same| |constructor| |exact typed].
+  eapply rebuild_fix_names; [exact wfΣ|exact same| | | | |exact typed].
   - now rw (wf_fixpoint_names (cf := cf) Σ.1 _ _ i same).
+  - constructor.
+  - unfold PCUICGuard.domain_obligations.
+    rewrite PCUICFixObligation.domain_obligations_at_zero; [reflexivity|constructor].
   - exact (align_fix_components defs components).
 Qed.
 

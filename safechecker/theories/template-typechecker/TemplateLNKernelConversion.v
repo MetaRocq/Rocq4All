@@ -17258,9 +17258,9 @@ Proof.
       (UntypedFixCompleteness.lift_mfix (length ([] : context)) ds)).
   { cbn [length]. rewrite lift_mfix_zero. exact bounded. }
   destruct (inversion_tFix (wfΣ := wfΣ) left)
-    as [decl [wfΓ [guard [nth [typedL [bodiesL [wff obs]]]]]]].
+    as [decl [wfΓ [guard [nth [typedL [bodiesL [wff [obs dom]]]]]]]].
   destruct (inversion_tFix (wfΣ := wfΣ) right)
-    as [decl' [_ [guard' [_ [typedR [bodiesR [wff' obs']]]]]]].
+    as [decl' [_ [guard' [_ [typedR [bodiesR [wff' [obs' dom']]]]]]]].
   destruct (UntypedFixCompleteness.block_complete wfΣ hInj hNorm hComparison
     bound (value_replay_progress bound earlier)
     Γ [] wfΓ wfΓ ds es typedL bodiesL typedR bodiesR lifted)

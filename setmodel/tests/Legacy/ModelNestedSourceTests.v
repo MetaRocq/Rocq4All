@@ -132,7 +132,7 @@ Lemma cyclic_proof_certificate n parameters :
  staged_uniform_source (convSpec0 typing) cycle_env cycle_N [] n parameters [] loop_term.
 Proof.
  apply sus_proof. exists cycle_U. split; apply conv_Refl.
- - exact (loop_typed I eq_refl).
+ - exact (loop_typed I eq_refl eq_refl).
  - exact (loop_P [] localenv_nil).
 Qed.
 Lemma cyclic_proof_mentions_owner : no_ind_occ cycle_N.(inductive_mind) loop_term = false.

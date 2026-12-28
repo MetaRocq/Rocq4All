@@ -86,6 +86,7 @@ Proof.
    split;[exact(relevant_loop_type_typed _ relevant_loop_fix_local)|]. constructor;split;[exact I|reflexivity].
  - reflexivity.
  - constructor.
+ - constructor.
 Qed.
 Lemma relevant_loop_typed : cycle_env ⨾ [] ⊢ relevant_loop_term : cycle_B.
 Proof.

@@ -1,3 +1,4 @@
+From MetaRocq.PCUIC.Conversion Require PCUICFixDomainTyping.
 From MetaRocq.SafeChecker Require Import TemplateNatStagedContext.
 From MetaRocq.SafeChecker Require Import TemplateRecursiveInstances.
 (* Distributed under the terms of the MIT license. *)
@@ -400,7 +401,9 @@ Proof.
   - exact (type_CoFix Σ Γ out n d local gd sel (All_def_type_c_of sigs)
       (All_def_body_c_of defs) (direct_wf_cofixpoint_sound well inj norm tr sigs shape)).
   - exact (type_Fix Σ Γ out n d local gd sel (All_def_type_c_of sigs)
-      (All_def_body_c_of defs) (direct_wf_fixpoint_sound well inj norm tr sigs defs shape) obs).
+      (All_def_body_c_of defs) (direct_wf_fixpoint_sound well inj norm tr sigs defs shape) obs
+      (PCUICFixDomainTyping.domain_obligations_typed well norm inj Γ out gd obs
+         defs)).
 Qed.
 End BidirectionalGuards.
 

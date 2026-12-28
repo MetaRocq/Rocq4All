@@ -7048,7 +7048,7 @@ Proof.
       as [result [observed [[sorted raised]]]].
     exists result, s. exact (conj (sq (sorted, raised)) observed).
   - intros Σ wfΣ Γ hw ds n decl Ξ guarded lookup ready types type_ready bodies body_ready checked
-      obligations obligations_ready resources size depth lengths.
+      obligations obligations_ready domains domains_ready resources size depth lengths.
     inference_facts resources.
     destruct (inference_recursive_inputs resources Γ ds size depth types type_ready body_ready lengths)
       as [readyTypes readyBodies].
