@@ -5378,3 +5378,44 @@ discharge it either (same two reasons).
   `/tmp/claude-1004/r188/bin/i70.checker.exe`.
 - Open items unchanged: elimination guard soundness (environment
   hypothesis ruling), `guard_depth` class change, set model.
+
+## Elimination guard parked: conditional Template soundness (2026-12-28)
+
+Decision of the user: option (c) of the previous section. The Template
+soundness of the elimination guard is stated conditionally on the agreement
+of model views until the reannotation contracts are restated over the
+lift-aware relation `DirectReconstruction.annotation_derivation`.
+
+- Applied `wip-elim1.patch` (it applied cleanly after the two rebases), then
+  removed the false `chain_prop_flag` and the 34 lemmas that depended on it
+  (list in TO_REVIEW.md, "Elimination guard parked").
+- Hypothesis: `elim_model_views_agree Σ defs = true`, where
+  `elim_model_views_agree` is the last conjunct of `PG.check_fix` taken
+  alone (`forallb2 check_component_model_view defs reference` for the
+  recovered header and the generated reference, `true` when either is not
+  recovered). Boolean, closed blocks discharge it by computation; necessary
+  for the PCUIC guard to accept (`elim_model_views_agree_of_check_fix`).
+  A hypothesis in the shape of `chain_prop_flag` was rejected: it is false
+  in every environment, so the theorem would have been vacuous.
+- It reaches the root `template_elim_guard_sound`,
+  `template_elim_guard_sound_plain`, `elim_guard_plain_readback_iff`, the
+  five lemmas of `Section Readback`, and the contract theorems
+  `elim_guard_compatible_on allow` / `elim_guard_sound_on allow` through
+  `elim_model_views_allowed allow` (the restriction implies the agreement).
+  No interface file changed. The `TemplateGuardCorrespondence` instance
+  stays removed (false with Prop <= Type, `PropLiftCx.v`).
+- Not proved: the hypothesis from a "no lift" side condition. That is the
+  H0 plan of the previous section (lift freeness of Σ, Γ and the block gives
+  flag preservation along chains); the comparison lemmas independent of the
+  false lemma were kept in the file for it.
+- Tests: `sound_resources` / `complete_resources` replaced by
+  `sound_contract`, `compatible_contract`, `obligation_resources`;
+  `lifted_cast_view_iff` kept with the hypotheses discharged by `eq_refl`;
+  second `conv_beta` step of `check_case` repaired.
+- State: `bk.sh safechecker` green, 0 errors. setmodel not built. The
+  READMEs `guard/README.md` l.29 and `safechecker/theories/README.md`
+  l.419-427 still describe the unconditional readback lemmas.
+- Main line finding written up at the end of TO_REVIEW.md: the reannotation
+  guard contracts are vacuous on blocks that need a coercion.
+- Open items: H0 discharge or restatement of the contracts over the
+  lift-aware relation; `guard_depth` class change; set model.

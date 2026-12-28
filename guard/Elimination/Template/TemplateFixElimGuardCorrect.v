@@ -16,7 +16,7 @@ From MetaRocq.SafeChecker Require TemplateConversionFoundations TemplateNestedPo
   TemplateDirectCheckCompleteness TemplateConversionSimulations PCUICCertifiedNormalComputation
   TemplateConversionSplitMovable TemplateDirectInductive TemplateCaseContextTransport
   PCUICConversionCongruence TemplateConversionSplitNeutrals TemplateConversionBinderNames
-  TemplateConversionVerdicts TemplateDirectInductiveCorrectness.
+  TemplateConversionVerdicts TemplateDirectInductiveCorrectness TemplateBidirectional.
 From MetaRocq.SafeChecker.ElimGuard Require TemplateFixElimGuard.
 From Stdlib Require ssreflect ssrbool Lia PeanoNat.
 From MetaRocq.PCUIC.ElimGuard Require PCUICFixElimGuard PCUICFixElimGuardCorrect.
@@ -1322,10 +1322,6 @@ Qed.
 
 (** Compare sort classes, including the distinction between Prop and SProp
     used when a constructor elimination is restricted. *)
-Local Lemma sort_family_leq φ s s' :
-  leq_sort φ s s' -> Sort.to_family s = Sort.to_family s'.
-Proof. destruct s, s'; cbn; intuition. Qed.
-
 Local Lemma sort_family_eq φ s s' :
   eq_sort φ s s' -> Sort.to_family s = Sort.to_family s'.
 Proof. destruct s, s'; cbn; intuition. Qed.
@@ -1787,6 +1783,27 @@ Inductive motive_application : term -> nat -> nat -> Type :=
 | ma_upA T s' t k n :
     motive_application t k n -> motive_application (tUpA T s' t) k n.
 
+(** No explicit lift on the spine that the guard reads to find the motive
+    application: the root, product codomains, lambda and let bodies,
+    application heads and the return predicate of a match. Annotation
+    caches are not inspected. The outputs of the bidirectional annotation
+    relation satisfy it. Since a lift can move a type from Prop to Type,
+    the sort family of a motive application is only determined on such
+    spines. *)
+Fixpoint plain_result_spine (t : term) : bool :=
+  match t with
+  | tUp _ _ _ | tUpA _ _ _ => false
+  | tProd _ _ _ _ B => plain_result_spine B
+  | tLambda _ _ _ _ _ body => plain_result_spine body
+  | tLetIn _ _ _ _ body _ => plain_result_spine body
+  | tApp _ _ _ _ _ f _ => plain_result_spine f
+  | tCase _ p _ _ => plain_result_spine p.(preturn)
+  | _ => true
+  end.
+
+Definition plain_result_def (d : BasicAst.def sort term) : bool :=
+  plain_result_spine d.(dtype) && plain_result_spine d.(dbody).
+
 Local Lemma arity_up_motive target t size n s' :
   motive_arity target t size n -> PCUICAst.arity_concl t = Some target ->
   motive_arity s' (PCUICAst.arity_up t s') size n.
@@ -1821,10 +1838,11 @@ Proof.
 Qed.
 
 (** Infer the residual arity of an application of an actual local motive.
-    Repeated applications consume its binders, and [tUpA] can only raise
-    the terminal sort within the same sort family. *)
+    Repeated applications consume its binders. The spine carries no
+    explicit lift, which could change the sort family. *)
 Local Lemma typed_motive_application Γ t k n :
   motive_application t k n ->
+  plain_result_spine t = true ->
   forall Actual decl target size rest,
     nth_error Γ k = Some decl ->
     motive_arity target (lift0 (S k) decl.(decl_type)) size (n + rest) ->
@@ -1835,59 +1853,36 @@ Local Lemma typed_motive_application Γ t k n :
       (Sort.to_family target = Sort.to_family result).
 Proof.
   intro view.
-  induction view; intros Actual decl target size rest selected arity typed.
+  induction view; intros plain Actual decl target size rest selected arity typed;
+    cbn [plain_result_spine] in plain; try discriminate plain.
   - exists (lift0 (S k) decl.(decl_type)), size, target. split; [exact arity|].
     split; [exact (type_Rel _ _ _ _ (typing_wf_local typed) selected)|reflexivity].
   - destruct (inversion_App_parts typed) as [_ [_ [head value]]].
     have arity' : motive_arity target (lift0 (S k) decl.(decl_type)) size (n + S rest).
     { now rw Nat.add_succ_r. }
-    destruct (IHview _ _ _ _ _ selected arity' head) as [Fn [sizeFn [result [remaining [headTyping family]]]]].
+    destruct (IHview plain _ _ _ _ _ selected arity' head) as [Fn [sizeFn [result [remaining [headTyping family]]]]].
     assert (applied : typing Σ Γ (mkApp {| aa_name := na; aa_sdom := sa; aa_scod := sb;
         aa_dom := A; aa_cod := B; aa_arg := arg |} f) Actual) by exact typed.
     destruct (typed_motive_apply_one _ _ _ _ _ _ _ _ remaining headTyping applied)
       as [R [sizeR [arityR resultTyping]]].
     exists R, sizeR, result. split; [exact arityR|]. now split.
-  - destruct (inversion_tUp typed) as [source [ws le]].
-    destruct (IHview _ _ _ _ _ selected arity source) as [R [sizeR [result [arityR [typedR family]]]]].
-    pose proof (annotated_typing_boundary (wfΣ := wfΣ) typedR) as [r sorted].
-    pose proof (type_Sort _ _ _ (typing_wf_local source) (typing_wf_sort wfΣ source)) as sortTyping.
-    pose proof (typing_unique wfΣ _ _ _ _ typedR source) as chain.
-    destruct (chain_motive_arity wfΣ hNorm hInj sizeR result _ _ (tSort s) _ _ _ _
-      arityR eq_refl sorted sortTyping chain) as [[m final] resultSource].
-    inversion final; subst rest.
-    exists (tSort s'), 0, s'. split; [constructor|].
-    split; [exact (type_Up _ _ _ _ _ source ws le)|].
-    exact (eq_trans family (eq_trans resultSource (sort_family_leq _ _ _ le))).
-  - destruct (ComputationalSoundness.inversion_tUpA_parts typed)
-      as (na & sa & sb & A & B & source & sT & sU & -> & head & sorted & final & ws & le & raised).
-    destruct (IHview _ _ _ _ _ selected arity head) as [R [sizeR [result [arityR [typedR family]]]]].
-    pose proof (annotated_typing_boundary (wfΣ := wfΣ) typedR) as [r sortedR].
-    pose proof (typing_unique wfΣ _ _ _ _ typedR head) as chain.
-    assert (observed : PCUICAst.arity_concl (tProd na sa sb A B) = Some source) by exact final.
-    destruct (chain_motive_arity wfΣ hNorm hInj sizeR result _ _ (tProd na sa sb A B) _ _ _ _
-      arityR observed sortedR sorted chain) as [[m arityOriginal] resultSource].
-    pose proof (arity_up_motive _ _ _ _ s' arityOriginal observed) as arityRaised.
-    exists (PCUICAst.arity_up (tProd na sa sb A B) s'), m, s'.
-    split; [exact arityRaised|].
-    split.
-    + exact (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ head sorted final (typing_tUpA_relevant typed) ws le raised).
-    + exact (eq_trans family (eq_trans resultSource (sort_family_leq _ _ _ le))).
 Qed.
 
 (** A saturated application of the declared motive has its terminal sort
-    family. This recovers the flags used by the guard while allowing all
-    explicit universe lifts of that motive. *)
+    family. This recovers the flags used by the guard on spines without
+    explicit lifts. *)
 Lemma motive_application_sort_family Γ t k n decl target size actual :
   motive_application t k n ->
+  plain_result_spine t = true ->
   nth_error Γ k = Some decl ->
   motive_arity target (lift0 (S k) decl.(decl_type)) size n ->
   typing Σ Γ t (tSort actual) ->
   Sort.to_family target = Sort.to_family actual.
 Proof.
-  intros application selected arity typed.
+  intros application plain selected arity typed.
   assert (arity' : motive_arity target (lift0 (S k) decl.(decl_type)) size (n + 0)).
   { now rw Nat.add_0_r. }
-  destruct (typed_motive_application _ _ _ _ application _ _ _ _ 0 selected arity' typed)
+  destruct (typed_motive_application _ _ _ _ application plain _ _ _ _ 0 selected arity' typed)
     as [T [sizeT [result [shape [retyped family]]]]].
   pose proof (annotated_typing_boundary (wfΣ := wfΣ) retyped) as [sT sorted].
   pose proof (type_Sort _ _ _ (typing_wf_local typed) (typing_wf_sort wfΣ typed)) as sortedActual.
@@ -2052,13 +2047,14 @@ Qed.
 Local Lemma typed_observed_motive_sort {cf : checker_flags} {Σ : global_env_ext}
     (wfΣ : wf Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
     (hInj : DeepTypeCtorInjStatement Σ) Γ term k n decl target actual :
+  plain_result_spine term = true ->
   read_template_motive_application (trans term) = Some (k, n) ->
   nth_error Γ k = Some decl ->
   read_template_motive (trans decl.(decl_type)) = Some (n, target) ->
   typing Σ Γ term (tSort actual) ->
   Sort.to_family target = Sort.to_family actual.
 Proof.
-  intros application selected motive typed.
+  intros spine application selected motive typed.
   pose proof (type_Rel _ _ _ _ (typing_wf_local typed) selected) as variable.
   destruct (annotated_typing_boundary (wfΣ := wfΣ) variable) as [s sorted].
   assert (plain : telescope_plain (lift0 (S k) decl.(decl_type))).
@@ -2071,7 +2067,7 @@ Proof.
   destruct (read_template_motive_correct (lift0 (S k) decl.(decl_type)) n target plain
     ltac:(now rw read_motive_lift)) as [size arity].
   exact (motive_application_sort_family wfΣ hNorm hInj _ _ _ _ _ _ _ _
-    view selected arity typed).
+    view spine selected arity typed).
 Qed.
 
 (** Facts to read from the erased shape of one generated component. The
@@ -2145,6 +2141,35 @@ Proof.
   - now apply (IHt2 _ opened).
 Qed.
 
+Local Lemma decomposed_plain_spine t s Δ terminal sd :
+  PCUICAnnotatedTerm.decompose_prod_decls t s = (Δ, terminal, sd) ->
+  plain_result_spine t = true -> plain_result_spine terminal = true.
+Proof.
+  induction t in s, Δ, terminal, sd |- *;
+    intros decomp plain; cbn [PCUICAnnotatedTerm.decompose_prod_decls plain_result_spine] in *;
+    try discriminate plain;
+    try solve [injection decomp as <- <- <-; exact plain].
+  - destruct (PCUICAnnotatedTerm.decompose_prod_decls t2 sB) as [[inner term] sort] eqn:body.
+    injection decomp as <- <- <-. exact (IHt2 _ _ _ _ body plain).
+  - destruct (PCUICAnnotatedTerm.decompose_prod_decls t3 s) as [[inner term] sort] eqn:body.
+    injection decomp as <- <- <-. exact (IHt3 _ _ _ _ body plain).
+Qed.
+
+Local Lemma opened_plain_return t Δ ci p c brs :
+  open_eliminator_body t = (Δ, tCase ci p c brs) ->
+  plain_result_spine t = true -> plain_result_spine p.(preturn) = true.
+Proof.
+  induction t in Δ |- *; intros opened plain;
+    cbn [open_eliminator_body plain_result_spine] in *;
+    try discriminate plain;
+    try solve [discriminate opened].
+  all: try solve [injection opened; intros; subst; exact plain].
+  - destruct (open_eliminator_body t3) as [inner last].
+    inversion opened; subst. now apply (IHt3 _ eq_refl).
+  - destruct (open_eliminator_body t3) as [inner last].
+    inversion opened; subst. now apply (IHt3 _ eq_refl).
+Qed.
+
 Section CandidateResults.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
   (hNorm : TypingCertificates.DeepNormalizationIn Σ)
@@ -2154,12 +2179,14 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
     checked motive application. *)
 Local Lemma declared_motive_cached_family Γ target d
     (view : declared_motive_readback target d) :
+  plain_result_spine d.(dtype) = true ->
   assumption_context (dmr_telescope _ _ view) ->
   on_def_type (lift_typing1 (typing Σ)) Γ d ->
   Sort.to_family target = Sort.to_family (dmr_sort _ _ view).
 Proof.
   destruct view as [Δ terminal sort k n decl opened isApp selected application motive].
-  cbn. intros assumptions typed.
+  cbn. intros spine assumptions typed.
+  pose proof (decomposed_plain_spine _ _ _ _ _ opened spine) as plain.
   pose proof (sorted_terminal_product Γ _ _ _ _ _ opened assumptions (direct_def_typed typed)) as result.
   eapply (typed_observed_motive_sort wfΣ hNorm hInj (Γ,,, Δ)); try eassumption.
   unfold app_context. now apply nth_error_app_left.
@@ -2168,6 +2195,7 @@ Qed.
 (** The terminal match checks elimination in its cached sort. The observed
     application of the declared motive puts that sort in the target family. *)
 Local Lemma case_motive_cached_family Γ Ξ target d (view : case_motive_readback target d) :
+  plain_result_spine d.(dbody) = true ->
   on_def_body (lift_typing1 (typing Σ)) Ξ Γ d ->
   (Sort.to_family target = Sort.to_family (cmr_predicate _ _ view).(psort)) ×
   (∑ mib component,
@@ -2175,7 +2203,8 @@ Local Lemma case_motive_cached_family Γ Ξ target d (view : case_motive_readbac
     is_allowed_ind_elimination component.(ind_kelim) target).
 Proof.
   destruct view as [Δ ci p c brs k n decl opened selected application motive].
-  cbn. intros [body _].
+  cbn. intros spine [body _].
+  pose proof (opened_plain_return _ _ _ _ _ _ opened spine) as plain.
   destruct (open_eliminator_body_typed wfΣ _ _ _ _ _ opened body) as [result typedCase].
   destruct (inversion_tCase (wfΣ := wfΣ) typedCase)
     as [mib [component [indices [ps [declared [returns [scrut [side [branch_types result_type]]]]]]]]].
@@ -2188,7 +2217,7 @@ Proof.
     rw nth_error_app_ge; [lia|].
     replace (#|case_predicate_context ci mib component p| + k - #|case_predicate_context ci mib component p|)%nat with k by lia.
     now apply nth_error_app_left. }
-  pose proof (typed_observed_motive_sort wfΣ hNorm hInj _ _ _ _ _ _ _ application slot motive returns) as family.
+  pose proof (typed_observed_motive_sort wfΣ hNorm hInj _ _ _ _ _ _ _ plain application slot motive returns) as family.
   split; [exact family|].
   exists mib, component. split; [exact declared|].
   destruct target, p.(psort), component.(ind_kelim) as [[| |]|]; cbn in family; try discriminate family; exact allowed.
@@ -2199,6 +2228,7 @@ Qed.
 Lemma checked_component_result_sorts Γ Ξ target d
     (signature : declared_motive_readback target d)
     (matching : case_motive_readback target d) :
+  plain_result_def d = true ->
   assumption_context (dmr_telescope _ _ signature) ->
   on_def_type (lift_typing1 (typing Σ)) Γ d ->
   on_def_body (lift_typing1 (typing Σ)) Ξ Γ d ->
@@ -2207,9 +2237,10 @@ Lemma checked_component_result_sorts Γ Ξ target d
     declared_inductive Σ (cmr_inductive _ _ matching).(ci_ind) mib component ×
     is_allowed_ind_elimination component.(ind_kelim) target).
 Proof.
-  intros noLets defined bodied.
-  pose proof (declared_motive_cached_family Γ target _ signature noLets defined) as resultFamily.
-  destruct (case_motive_cached_family Γ Ξ target _ matching bodied) as [caseFamily permission].
+  intros plain noLets defined bodied.
+  apply andb_prop in plain as [plainType plainBody].
+  pose proof (declared_motive_cached_family Γ target _ signature plainType noLets defined) as resultFamily.
+  destruct (case_motive_cached_family Γ Ξ target _ matching plainBody bodied) as [caseFamily permission].
   split; [|exact permission].
   unfold PCUICFixElimGuard.check_result_sorts.
   rewrite (decomposed_result_sort _ _ _ _ _ (dmr_open _ _ signature) (dmr_is_app _ _ signature)).
@@ -2458,6 +2489,7 @@ Lemma checked_block_result_sorts {cf : checker_flags} {Σ : global_env_ext}
     T.erase_binder_names (trans (tFix reference 0)) ->
   All (on_def_type (lift_typing1 (typing Σ)) Γ) actual ->
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context actual) Γ) actual ->
+  forallb plain_result_def actual = true ->
   (forall i d, nth_error reference i = Some d ->
     (∑ signature : declared_motive_readback target d, assumption_context (dmr_telescope _ _ signature)) ×
     (∑ matching : case_motive_readback target d,
@@ -2466,7 +2498,7 @@ Lemma checked_block_result_sorts {cf : checker_flags} {Σ : global_env_ext}
   (forallb (fun component => is_allowed_ind_elimination component.(ind_kelim) target)
     mib.(ind_bodies) = true).
 Proof.
-  intros lookup built erased types bodies canonical.
+  intros lookup built erased types bodies plain canonical.
   pose proof (erased_fix_defs _ _ erased) as same.
   assert (count : #|actual| = #|mib.(ind_bodies)|).
   { pose proof (f_equal (@length _) same) as compared.
@@ -2485,6 +2517,7 @@ Proof.
       (f_equal TemplateBasicAst.dtype sameDef) (direct_def_plain wfΣ hInj hNorm typed)) as [observed [_ observes]].
     destruct (transfer_case_motive _ _ _ matching (f_equal TemplateBasicAst.dbody sameDef)) as [observedCase observesCase].
     destruct (checked_component_result_sorts wfΣ hNorm hInj _ _ _ _ observed observedCase
+      (proj1 (forallb_forall _ _) plain _ (nth_error_In _ _ selected))
       (observes noLets) typed bodied) as [checks [md [component [declared allowed]]]].
     split; [exact checks|].
     exists md, component. split; [|exact allowed].
@@ -2961,40 +2994,6 @@ Local Lemma product_prop_flag sa sb :
   Sort.is_propositional (Sort.sort_of_product sa sb) = Sort.is_propositional sb.
 Proof. by destruct sa, sb. Qed.
 
-(** Conversion chains preserve the three sort families, even when a lift
-    changes a numerical universe level. *)
-Lemma chain_prop_flag {Γ A B s s'} :
-  Chain Σ Γ A B -> Σ ⨾ Γ ⊢ A : tSort s -> Σ ⨾ Γ ⊢ B : tSort s' ->
-  Sort.is_propositional s = Sort.is_propositional s'.
-Proof.
-  intro ch. induction ch as [A|A X B [r st] ch IH|A s0 s1 B h w l ch IH
-    |A s0 s1 B h w l ch IH] in s, s' |- *; intros hA hB.
-  - exact (direct_eq_sort_propositional _ _ _
-      (sort_of_type_compare wfΣ hNorm hInj hA hB)).
-  - destruct (conv_typing wfΣ Γ A X (tSort r) st) as [hAr hXr].
-    rw (direct_eq_sort_propositional _ _ _
-        (sort_of_type_compare wfΣ hNorm hInj hA hAr)).
-    exact (IH _ _ hXr hB).
-  - pose proof (type_Up _ _ _ _ _ h w l) as hU.
-    rw (direct_eq_sort_propositional _ _ _
-        (sort_of_type_compare wfΣ hNorm hInj hA h)).
-    destruct s0, s1; try contradiction; exact (IH _ _ hU hB).
-  - pose proof (type_Up _ _ _ _ _ h w l) as hU.
-    rw (direct_eq_sort_propositional _ _ _
-        (sort_of_type_compare wfΣ hNorm hInj hA hU)).
-    destruct s0, s1; try contradiction; exact (IH _ _ h hB).
-Qed.
-
-(** The propositional status of a subject's type is independent of the
-    type assigned to that subject. *)
-Lemma assigned_prop_flag {Γ t A B s s'} :
-  Σ ⨾ Γ ⊢ t : A -> Σ ⨾ Γ ⊢ t : B ->
-  Σ ⨾ Γ ⊢ A : tSort s -> Σ ⨾ Γ ⊢ B : tSort s' ->
-  Sort.is_propositional s = Sort.is_propositional s'.
-Proof.
-  intros ht hT hA hB. exact (chain_prop_flag (typing_unique wfΣ Γ t A B ht hT) hA hB).
-Qed.
-
 (** A paired substitution records erased equality for every image and a
     typed witness with matching flags for each variable in the raw term's
     scope. The numerical source depth is independent of the two typing
@@ -3006,19 +3005,6 @@ Record substituted_prop_flags Γ Δ depth (σ τ : substitutionT) := {
       (Σ ⨾ Γ ⊢ A : tSort s) × (Σ ⨾ Δ ⊢ B : tSort u) ×
       (Sort.is_propositional s = Sort.is_propositional u)
 }.
-
-Lemma substituted_rel_prop_flag Γ Δ depth σ τ i A B s u :
-  substituted_prop_flags Γ Δ depth σ τ -> i < depth ->
-  Σ ⨾ Γ ⊢ σ i : A -> Σ ⨾ Δ ⊢ τ i : B ->
-  Σ ⨾ Γ ⊢ A : tSort s -> Σ ⨾ Δ ⊢ B : tSort u ->
-  Sort.is_propositional s = Sort.is_propositional u.
-Proof.
-  intros keep scoped typed typed' sorted sorted'.
-  destruct (images_typed _ _ _ _ _ keep i scoped)
-    as [X [Y [sx [sy [hx [hy [hX [hY flag]]]]]]]].
-  exact (eq_trans (assigned_prop_flag typed hx sorted hX)
-    (eq_trans flag (assigned_prop_flag hy typed' hY sorted'))).
-Qed.
 
 Lemma substituted_prop_flags_extend Γ Δ depth σ τ t u A B s r :
   substituted_prop_flags Γ Δ depth σ τ -> ea t = ea u ->
@@ -3151,27 +3137,6 @@ Proof.
   rw single inst_assoc. apply inst_ext, Up_comp.
 Qed.
 
-(** A typed let exposes typing of its definition and of the body instantiated
-    at that definition. The body and let are typed at the same result sort
-    after allowing conversion at the let's use site. *)
-Lemma let_zeta_typed_flags Γ na sd value A body T R s :
-  Σ ⨾ Γ ⊢ tLetIn na sd value A body T : R -> Σ ⨾ Γ ⊢ R : tSort s ->
-  (Σ ⨾ Γ ⊢ value : A) × (Σ ⨾ Γ ⊢ A : tSort sd) ×
-  (∑ r, (Σ ⨾ Γ ⊢ body{0 := value} : T{0 := value}) ×
-    (Σ ⨾ Γ ⊢ T{0 := value} : tSort r) ×
-    (Sort.is_propositional s = Sort.is_propositional r)).
-Proof.
-  intros typed sorted.
-  destruct (inversion_tLetIn typed) as [sT [decl [Tty bty]]].
-  assert (zeta : Σ ⨾ Γ ⊢ tLetIn na sd value A body T ≡ body{0 := value} : T{0 := value}).
-  { eapply conv_zeta; eassumption. }
-  destruct (conv_typing wfΣ _ _ _ _ zeta) as [typed' body'].
-  destruct (annotated_typing_boundary (wfΣ := wfΣ) body') as [r sorted'].
-  split; [exact decl.1|split; [exact (conv_boundary_vass_typ (lift_sorting_forget_body decl))|]].
-  exists r. split; [exact body'|split; [exact sorted'|]].
-  exact (assigned_prop_flag typed typed' sorted sorted').
-Qed.
-
 (** Every codomain annotation recomputed by an arity lift is informative. *)
 Local Lemma arity_up_sort_informative T s :
   Sort.is_propositional (arity_up_sort T s) = false.
@@ -3195,91 +3160,10 @@ Proof.
   injection e; intros; subst. do 8 eexists. repeat split; eassumption.
 Qed.
 
-(** An arity lift preserves the propositional status of the function type,
-    including when the type at the use site was retyped by conversion. *)
-Lemma arity_lift_prop_flag Γ T s' f X sx :
-  Σ ⨾ Γ ⊢ tUpA T s' f : X -> Σ ⨾ Γ ⊢ X : tSort sx ->
-  ∑ sf, (Σ ⨾ Γ ⊢ f : T) × (Σ ⨾ Γ ⊢ T : tSort sf) ×
-    (Sort.is_propositional sf = Sort.is_propositional sx).
-Proof.
-  intros lifted sorted.
-  destruct (arity_lift_inversion _ _ _ _ _ lifted)
-    as [na [sa [sb [A [B [s [sf [su [-> [head [tTy [last [rel [well [le upTy]]]]]]]]]]]]]]].
-  exists sf. split; [exact head|split; [exact tTy|]].
-  have e : Sort.is_propositional sf =
-      Sort.is_propositional (Sort.sort_of_product sa sb).
-  { destruct (inversion_tProd tTy) as [dom codom].
-    exact (direct_eq_sort_propositional _ _ _
-      (sort_of_type_compare wfΣ hNorm hInj tTy (type_Prod _ _ _ _ _ _ _ dom codom))). }
-  have e' : Sort.is_propositional sx =
-      Sort.is_propositional (Sort.sort_of_product sa (arity_up_sort B s')).
-  { pose proof (canonical := type_UpA _ _ _ _ _ _ _ _ _ _ _ _
-      head tTy last rel well le upTy).
-    pose proof (flag := assigned_prop_flag lifted canonical sorted upTy).
-    cbn [arity_up] in upTy.
-    destruct (inversion_tProd upTy) as [dom codom].
-    rw flag.
-    exact (direct_eq_sort_propositional _ _ _
-      (sort_of_type_compare wfΣ hNorm hInj upTy (type_Prod _ _ _ _ _ _ _ dom codom))). }
-  rw e e' !product_prop_flag arity_up_sort_informative.
-  cbn [PCUICAst.arity_relevant] in rel. move/andP: rel => [/negbTE -> _]. reflexivity.
-Qed.
-
 Context (hComparison : DeclarativeComparisonInjectivity Σ).
-
-(** The same erased type in related contexts has the same propositional
-    status. Context movement keeps both typings available. *)
-Lemma erased_code_prop_flag {Γ Δ A B s s'} :
-  normal_ctx_move Σ Γ Δ -> ea A = ea B ->
-  Σ ⨾ Γ ⊢ A : tSort s -> Σ ⨾ Δ ⊢ B : tSort s' ->
-  Sort.is_propositional s = Sort.is_propositional s'.
-Proof.
-  intros move erased hA hB.
-  pose proof (normal_ctx_move_typing wfΣ move hB) as hB'.
-  eapply chain_prop_flag; [|exact hA|exact hB'].
-  eapply TemplateConversionTwoContextsMovableEntries.movable_erased_type_chain;
-    try eassumption.
-  exact (comparison_neutral_injectivity hComparison).
-Qed.
 
 (** An application reads the propositional status of the product that
     types its head. Comparing these flags needs only the typed heads. *)
-
-(** Every typed application has the propositional flag recorded at its
-    codomain, regardless of type conversions at the use site. *)
-Lemma app_assigned_prop_flag Γ na sa sb A B f a T r :
-  Σ ⨾ Γ ⊢ tApp na sa sb A B f a : T -> Σ ⨾ Γ ⊢ T : tSort r ->
-  Sort.is_propositional r = Sort.is_propositional sb.
-Proof.
-  intros typed sorted.
-  destruct (inversion_tApp typed) as [dom [codom [head arg]]].
-  exact (assigned_prop_flag typed (type_App _ _ _ _ _ _ _ _ _ dom codom head arg)
-    sorted (substitution0 (wfΣ := wfΣ) codom arg)).
-Qed.
-
-(** The projection's flag comes from its declaration. In particular,
-    cached instances may differ without affecting the flag. *)
-Lemma projection_assigned_prop_flags Γ Δ p u v args args' s s' c c' T T' r r' :
-  Σ ⨾ Γ ⊢ tProj p u args s c : T -> Σ ⨾ Δ ⊢ tProj p v args' s' c' : T' ->
-  Σ ⨾ Γ ⊢ T : tSort r -> Σ ⨾ Δ ⊢ T' : tSort r' ->
-  (Sort.is_propositional r = Sort.is_propositional r') ×
-  (Sort.is_propositional s = Sort.is_propositional s').
-Proof.
-  intros typed typed' sorted sorted'.
-  destruct (inversion_tProj typed) as [md [id [cd [pd [decl [cu [scrut [len [inst [out es]]]]]]]]]].
-  destruct (inversion_tProj typed') as [md' [id' [cd' [pd' [decl' [cu' [scrut' [len' [inst' [out' es']]]]]]]]]].
-  destruct (annotated_projection_unique (wfΣ := wfΣ) decl decl') as [<- [<- [<- <-]]].
-  have flags : Sort.is_propositional s = Sort.is_propositional s'.
-  { rw -(direct_eq_sort_propositional _ _ _ es) -(direct_eq_sort_propositional _ _ _ es').
-    by destruct pd.(proj_sort). }
-  pose proof (canonical := type_Proj _ _ _ _ _ _ _ _ _ _ _
-    decl cu scrut len inst out es).
-  pose proof (canonical' := type_Proj _ _ _ _ _ _ _ _ _ _ _
-    decl' cu' scrut' len' inst' out' es').
-  split; [|exact flags].
-  now rw (assigned_prop_flag typed canonical sorted out)
-    (assigned_prop_flag typed' canonical' sorted' out').
-Qed.
 
 (** Forming the result type of a match commutes with annotation erasure
     even when its predicate's cached sort differs. *)
@@ -3299,49 +3183,6 @@ Proof.
       now rw !map_app indcs /= ec.
 Qed.
 
-(** The match's flag comes from the sorted computed result type. This
-    comparison needs no transport between the two predicate contexts. *)
-Lemma case_assigned_prop_flags Γ Δ ci p p' c c' bs bs' T T' r r' :
-  normal_ctx_move Σ Γ Δ -> erase_predicate p = erase_predicate p' -> ea c = ea c' ->
-  Σ ⨾ Γ ⊢ tCase ci p c bs : T -> Σ ⨾ Δ ⊢ tCase ci p' c' bs' : T' ->
-  Σ ⨾ Γ ⊢ T : tSort r -> Σ ⨾ Δ ⊢ T' : tSort r' ->
-  (Sort.is_propositional r = Sort.is_propositional r') ×
-  (Sort.is_propositional p.(psort) = Sort.is_propositional p'.(psort)).
-Proof.
-  intros move ep ec left right sorted sorted'.
-  destruct (PCUICAlphaCase.inversion_tCase left)
-    as [md [id [idx [ps [decl [ret [scrut [side [branches out]]]]]]]]].
-  destruct (PCUICAlphaCase.inversion_tCase right)
-    as [md' [id' [idx' [ps' [decl' [ret' [scrut' [side' [branches' out']]]]]]]]].
-  assert (decls : md' = md /\ id' = id).
-  { pose proof (declared_inductive_to_gen (wfΣ := wfΣ) decl) as declL.
-    pose proof (declared_inductive_to_gen (wfΣ := wfΣ) decl') as declR.
-    exact (declared_inductive_inj declL declR). }
-  destruct decls as [<- <-].
-  pose proof (canonical := type_Case _ _ _ _ _ _ _ _ _ _
-    decl ret scrut (case_side_conditions_c_of side) (case_branch_typing_c_of branches) out).
-  pose proof (canonical' := type_Case _ _ _ _ _ _ _ _ _ _
-    decl' ret' scrut' (case_side_conditions_c_of side') (case_branch_typing_c_of branches') out').
-  inversion side; inversion side'; subst.
-  pose proof (same := case_type_erasure ci md' id' p p' c c' ep ec).
-  pose proof (flag := erased_code_prop_flag move same out out').
-  split; [|exact flag].
-  now rw (assigned_prop_flag left canonical sorted out)
-    (assigned_prop_flag right canonical' sorted' out').
-Qed.
-
-(** The same relation for the body sort of a lambda. *)
-Lemma lambda_assigned_prop_flag Γ na sa sb A B b T r :
-  Σ ⨾ Γ ⊢ tLambda na sa sb A B b : T -> Σ ⨾ Γ ⊢ T : tSort r ->
-  Sort.is_propositional r = Sort.is_propositional sb.
-Proof.
-  intros typed sorted.
-  destruct (inversion_tLambda typed) as [dom [codom body]].
-  pose proof (canonical := type_Lambda _ _ _ _ _ _ _ _ dom codom body).
-  pose proof (flag := assigned_prop_flag typed canonical sorted
-    (type_Prod _ _ _ _ _ _ _ dom codom)).
-  now rw product_prop_flag in flag.
-Qed.
 (** Compare the original syntax using typings of the two instantiations.
     The original raw nodes stay fixed as the induction traverses them. *)
 Definition substituted_model_comparison t u : Type :=
@@ -3352,179 +3193,6 @@ Definition substituted_model_comparison t u : Type :=
     Σ ⨾ Γ ⊢ T : tSort s -> Σ ⨾ Δ ⊢ U : tSort r ->
     (Sort.is_propositional s = Sort.is_propositional r) ×
     (eqb_term (model_sort_view t) (model_sort_view u) = true).
-
-(** Closed atomic observations with identical instantiated subjects are
-    compared by transporting the second typing to the first context. *)
-Lemma substituted_model_identical t :
-  (forall σ τ, t.[σ] = t.[τ]) -> substituted_model_comparison t t.
-Proof.
-  intros identical Γ Δ depth σ τ T U s r _ _ move keep typed typed' sorted sorted'.
-  rewrite -(identical σ τ) in typed'.
-  split; [|apply compare_model_views_refl].
-  exact (assigned_prop_flag typed (normal_ctx_move_typing wfΣ move typed') sorted
-    (normal_ctx_move_typing wfΣ move sorted')).
-Qed.
-
-(** Both occurrences of the same raw variable use the pointwise invariant. *)
-Lemma substituted_model_rel i :
-  substituted_model_comparison (tRel i) (tRel i).
-Proof.
-  intros Γ Δ depth σ τ T U s r sc _ move keep typed typed' sorted sorted'.
-  cbn [closedn] in sc. apply Nat.ltb_lt in sc.
-  split; [|apply compare_model_views_refl].
-  exact (substituted_rel_prop_flag _ _ _ _ _ _ _ _ _ _ keep sc typed typed' sorted sorted').
-Qed.
-
-(** The two raw lets are compared by zeta substitution on their typings.
-    Their result flags come from the instantiated bodies. *)
-Lemma substituted_model_let na na' sd sd' value value' A A' body body' T T' :
-  ea value = ea value' ->
-  substituted_model_comparison value value' ->
-  substituted_model_comparison body body' ->
-  substituted_model_comparison
-    (tLetIn na sd value A body T) (tLetIn na' sd' value' A' body' T').
-Proof.
-  intros erased values bodies Γ Δ depth σ τ X Y sx sy sc sc' move keep typed typed' sorted sorted'.
-  move/andP: sc => [/andP [/andP [vclosed Aclosed] bclosed] Tclosed].
-  move/andP: sc' => [/andP [/andP [vclosed' Aclosed'] bclosed'] Tclosed'].
-  rw !inst_letin in typed, typed'.
-  destruct (let_zeta_typed_flags _ _ _ _ _ _ _ _ _ typed sorted)
-    as [vty [Aty [r [bty [Tty eqL]]]]].
-  destruct (let_zeta_typed_flags _ _ _ _ _ _ _ _ _ typed' sorted')
-    as [vty' [Aty' [r' [bty' [Tty' eqR]]]]].
-  destruct (values Γ Δ depth σ τ _ _ _ _
-    vclosed vclosed' move keep vty vty' Aty Aty') as [same_v views_v].
-  have next := substituted_prop_flags_extend _ _ _ _ _ _ _ _ _ _ _
-    keep (substituted_prop_flags_erasure _ _ _ _ _ _ _ keep erased)
-    vty vty' Aty Aty' same_v.
-  rw !subst_let_body in bty, bty', Tty, Tty'.
-  destruct (bodies Γ Δ (S depth) _ _ _ _ _ _
-    bclosed bclosed' move next bty bty' Tty Tty') as [same_b views_b].
-  split.
-  - now rw eqL eqR.
-  - cbn [model_sort_view eqb_term]. now rw views_v views_b.
-Qed.
-
-(** Compare the domain of a product or lambda and extend both
-    substitutions under its binder. *)
-Local Lemma copied_assumption_contexts Γ Δ depth σ τ na na' A B s r :
-  normal_ctx_move Σ Γ Δ -> substituted_prop_flags Γ Δ depth σ τ ->
-  ea A = ea B ->
-  Σ ⨾ Γ ⊢ A.[σ] : tSort s -> Σ ⨾ Δ ⊢ B.[τ] : tSort r ->
-  wf_local Σ (Γ ,, vass na s A.[σ]) -> wf_local Σ (Δ ,, vass na' r B.[τ]) ->
-  normal_ctx_move Σ (Γ ,, vass na s A.[σ]) (Δ ,, vass na' r B.[τ]) ×
-  substituted_prop_flags (Γ ,, vass na s A.[σ]) (Δ ,, vass na' r B.[τ])
-    (S depth) (⇑ σ) (⇑ τ).
-Proof.
-  intros move keep eras L R wfL wfR.
-  pose proof (same := substituted_prop_flags_erasure _ _ _ _ _ _ _ keep eras).
-  pose proof (R' := normal_ctx_move_typing wfΣ move R).
-  assert (codes : Chain Σ Γ A.[σ] B.[τ]).
-  { eapply TemplateConversionTwoContextsMovableEntries.movable_erased_type_chain;
-      try eassumption. exact (comparison_neutral_injectivity hComparison). }
-  split.
-  - exact (normal_ctx_move_vass_chain wfΣ move wfL wfR codes).
-  - exact (substituted_prop_flags_under_assumptions _ _ _ _ _ _ _ _ _ _ _
-      keep wfL wfR L R (chain_prop_flag codes L R')).
-Qed.
-
-(** The codomain's sorting determines the model flag of a product. *)
-Lemma substituted_model_prod na na' sa sa' sb sb' A A' B B' :
-  ea A = ea A' -> ea B = ea B' ->
-  substituted_model_comparison A A' ->
-  substituted_model_comparison B B' ->
-  substituted_model_comparison (tProd na sa sb A B) (tProd na' sa' sb' A' B').
-Proof.
-  intros erasA erasB domains codomains Γ Δ depth σ τ X Y sx sy sc sc' move keep typed typed' sorted sorted'.
-  move/andP: sc => [Acl Bcl]. move/andP: sc' => [Acl' Bcl'].
-  rw !inst_prod in typed, typed'.
-  destruct (inversion_tProd typed) as [dom codom].
-  destruct (inversion_tProd typed') as [dom' codom'].
-  pose proof (LA := conv_boundary_vass_typ dom).
-  pose proof (RA := conv_boundary_vass_typ dom').
-  destruct (annotated_typing_boundary (wfΣ := wfΣ) LA) as [sLA LAS].
-  destruct (annotated_typing_boundary (wfΣ := wfΣ) RA) as [sRA RAS].
-  destruct (domains Γ Δ depth σ τ _ _ _ _ Acl Acl' move keep LA RA LAS RAS) as [_ views_A].
-  destruct (copied_assumption_contexts _ _ _ _ _ _ _ _ _ _ _ move keep erasA LA RA
-      (typing_wf_local codom) (typing_wf_local codom')) as [move' keep'].
-  destruct (annotated_typing_boundary (wfΣ := wfΣ) codom) as [sLB LBS].
-  destruct (annotated_typing_boundary (wfΣ := wfΣ) codom') as [sRB RBS].
-  destruct (codomains _ _ (S depth) _ _ _ _ _ _ Bcl Bcl' move' keep' codom codom' LBS RBS)
-    as [_ views_B].
-  pose proof (sameB := substituted_prop_flags_erasure _ _ _ _ _ _ _ keep' erasB).
-  pose proof (flags := erased_code_prop_flag move' sameB codom codom').
-  split.
-  - pose proof (L := type_Prod _ _ _ _ _ _ _ dom codom).
-    pose proof (R := type_Prod _ _ _ _ _ _ _ dom' codom').
-    have Ls : Σ ⨾ Γ ⊢ tSort (Sort.sort_of_product sa sb)
-         : tSort (Sort.super (Sort.sort_of_product sa sb)).
-    { apply type_Sort; [exact (typing_wf_local L)|exact (typing_wf_sort wfΣ L)]. }
-    have Rs : Σ ⨾ Δ ⊢ tSort (Sort.sort_of_product sa' sb')
-         : tSort (Sort.super (Sort.sort_of_product sa' sb')).
-    { apply type_Sort; [exact (typing_wf_local R)|exact (typing_wf_sort wfΣ R)]. }
-    rw (assigned_prop_flag typed L sorted Ls) (assigned_prop_flag typed' R sorted' Rs).
-    by destruct (Sort.sort_of_product sa sb), (Sort.sort_of_product sa' sb').
-  - apply (introP (eqb_term_spec _ _)). cbn [model_sort_view].
-    now rw flags (eqb_term_spec _ _ views_A) (eqb_term_spec _ _ views_B).
-Qed.
-
-(** At a lambda, compare the domains in the ambient contexts and the
-    bodies in the related contexts extended by the two binders. *)
-Lemma substituted_model_lambda na na' sa sa' sb sb' A A' B B' b b' :
-  ea A = ea A' ->
-  substituted_model_comparison A A' ->
-  substituted_model_comparison b b' ->
-  substituted_model_comparison (tLambda na sa sb A B b) (tLambda na' sa' sb' A' B' b').
-Proof.
-  intros erasA domains bodies Γ Δ depth σ τ X Y sx sy sc sc' move keep typed typed' sorted sorted'.
-  move/andP: sc => [/andP [Acl _] bcl]. move/andP: sc' => [/andP [Acl' _] bcl'].
-  rw !inst_lam in typed, typed'.
-  destruct (inversion_tLambda typed) as [dom [codom body]].
-  destruct (inversion_tLambda typed') as [dom' [codom' body']].
-  pose proof (LA := conv_boundary_vass_typ dom).
-  pose proof (RA := conv_boundary_vass_typ dom').
-  destruct (annotated_typing_boundary (wfΣ := wfΣ) LA) as [sLA LAS].
-  destruct (annotated_typing_boundary (wfΣ := wfΣ) RA) as [sRA RAS].
-  destruct (domains Γ Δ depth σ τ _ _ _ _ Acl Acl' move keep LA RA LAS RAS) as [_ views_A].
-  destruct (copied_assumption_contexts _ _ _ _ _ _ _ _ _ _ _ move keep erasA LA RA
-      (typing_wf_local codom) (typing_wf_local codom')) as [move' keep'].
-  destruct (bodies _ _ (S depth) _ _ _ _ _ _ bcl bcl' move' keep' body body' codom codom')
-    as [flags views_b].
-  split.
-  - now rw (lambda_assigned_prop_flag _ _ _ _ _ _ _ _ _ typed sorted)
-      (lambda_assigned_prop_flag _ _ _ _ _ _ _ _ _ typed' sorted').
-  - apply (introP (eqb_term_spec _ _)). cbn [model_sort_view].
-    now rw flags (eqb_term_spec _ _ views_A) (eqb_term_spec _ _ views_b).
-Qed.
-
-(** At an application, the compared heads determine the stored result
-    flags. Their products are sorted directly by the application premises. *)
-Lemma substituted_model_app na na' sa sa' sb sb' A A' B B' f f' a a' :
-  substituted_model_comparison f f' ->
-  substituted_model_comparison a a' ->
-  substituted_model_comparison
-    (tApp na sa sb A B f a) (tApp na' sa' sb' A' B' f' a').
-Proof.
-  intros heads args Γ Δ depth σ τ X Y sx sy sc sc' move keep typed typed' sorted sorted'.
-  move/andP: sc => [/andP [/andP [Aclosed Bclosed] fclosed] aclosed].
-  move/andP: sc' => [/andP [/andP [Aclosed' Bclosed'] fclosed'] aclosed'].
-  rw !inst_app in typed, typed'.
-  destruct (inversion_tApp typed) as [dom [codom [head arg]]].
-  destruct (inversion_tApp typed') as [dom' [codom' [head' arg']]].
-  destruct (heads Γ Δ depth σ τ _ _ _ _
-    fclosed fclosed' move keep head head'
-    (type_Prod _ _ _ _ _ _ _ dom codom) (type_Prod _ _ _ _ _ _ _ dom' codom'))
-    as [flags view_h].
-  destruct (args Γ Δ depth σ τ _ _ _ _
-    aclosed aclosed' move keep arg arg'
-    (conv_boundary_vass_typ dom) (conv_boundary_vass_typ dom')) as [_ view_a].
-  rw !product_prop_flag in flags.
-  split.
-  - now rw (app_assigned_prop_flag _ _ _ _ _ _ _ _ _ _ typed sorted)
-      (app_assigned_prop_flag _ _ _ _ _ _ _ _ _ _ typed' sorted').
-  - apply (introP (eqb_term_spec _ _)). cbn [model_sort_view].
-    now rw flags (eqb_term_spec _ _ view_h) (eqb_term_spec _ _ view_a).
-Qed.
 
 (** Compare typed argument lists using their individual typing witnesses. *)
 Lemma substituted_model_args Γ Δ depth σ τ args args' :
@@ -3546,157 +3214,6 @@ Proof.
   destruct (cmp Γ Δ depth σ τ _ _ _ _ ac ac' move keep sty sty' sA sA')
     as [_ view].
   cbn. rw view. now apply IH.
-Qed.
-
-(** The type of a saturated inductive node is a sort. Its assigned type
-    always has informative sort, independently of the index terms. *)
-Lemma substituted_model_ind ind u args args' :
-  All2 substituted_model_comparison args args' ->
-  substituted_model_comparison (tInd ind u args) (tInd ind u args').
-Proof.
-  intros comps Γ Δ depth σ τ T U sx sy sc sc' move keep typed typed' sorted sorted'.
-  cbn [inst] in typed, typed'.
-  destruct (inversion_tInd typed) as [m [d [wfL [decl [cons argL]]]]].
-  destruct (inversion_tInd typed') as [m' [d' [wfR [decl' [cons' argR]]]]].
-  pose proof (canonical := type_Ind _ _ _ _ _ _ _ wfL decl cons argL).
-  pose proof (canonical' := type_Ind _ _ _ _ _ _ _ wfR decl' cons' argR).
-  have sortL : Σ ⨾ Γ ⊢ tSort d.(ind_sort)@[u] : tSort (Sort.super (d.(ind_sort)@[u])).
-  { apply type_Sort; [exact wfL|exact (typing_wf_sort wfΣ canonical)]. }
-  have sortR : Σ ⨾ Δ ⊢ tSort d'.(ind_sort)@[u] : tSort (Sort.super (d'.(ind_sort)@[u])).
-  { apply type_Sort; [exact wfR|exact (typing_wf_sort wfΣ canonical')]. }
-  split.
-  - rw (assigned_prop_flag typed canonical sorted sortL)
-      (assigned_prop_flag typed' canonical' sorted' sortR).
-    by destruct (d.(ind_sort)@[u]), (d'.(ind_sort)@[u]).
-  - cbn [model_sort_view eqb_term].
-    rw !ReflectEq.eqb_refl /=.
-    exact (substituted_model_args _ _ _ _ _ _ _ move keep comps sc sc'
-      (PCUICAlphaAdmissible.ctx_inst_args_typed argL) (PCUICAlphaAdmissible.ctx_inst_args_typed argR)).
-Qed.
-
-(** The declared inductive sort determines a constructor's result flag. *)
-Lemma substituted_model_construct ind i u args args' :
-  All2 substituted_model_comparison args args' ->
-  substituted_model_comparison (tConstruct ind i u args) (tConstruct ind i u args').
-Proof.
-  intros comps Γ Δ depth σ τ T U sx sy sc sc' move keep typed typed' sorted sorted'.
-  cbn [inst] in typed, typed'.
-  destruct (inversion_tConstruct typed) as [m [d [c [wfL [decl [cons argL]]]]]].
-  destruct (inversion_tConstruct typed') as [m' [d' [c' [wfR [decl' [cons' argR]]]]]].
-  pose proof (canonical := type_Construct _ _ _ _ _ _ _ _ _ wfL decl cons argL).
-  pose proof (canonical' := type_Construct _ _ _ _ _ _ _ _ _ wfR decl' cons' argR).
-  destruct (annotated_typing_boundary (wfΣ := wfΣ) canonical) as [r sortL].
-  destruct (annotated_typing_boundary (wfΣ := wfΣ) canonical') as [r' sortR].
-  split.
-  - rw (assigned_prop_flag typed canonical sorted sortL)
-      (assigned_prop_flag typed' canonical' sorted' sortR).
-    unfold cstr_node_type in sortL, sortR.
-    destruct (inversion_tInd sortL) as [md [id [wL [hL [cuL argsL]]]]].
-    destruct (inversion_tInd sortR) as [md' [id' [wR [hR [cuR argsR]]]]].
-    assert (decls : md' = md /\ id' = id).
-    { exact (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) hL)
-        (declared_inductive_to_gen (wfΣ := wfΣ) hR)). }
-    destruct decls as [<- <-].
-    pose proof (codL := type_Ind _ _ _ _ _ _ _ wL hL cuL argsL).
-    pose proof (codR := type_Ind _ _ _ _ _ _ _ wR hR cuR argsR).
-    exact (eq_trans (direct_eq_sort_propositional _ _ _
-        (sort_of_type_compare wfΣ hNorm hInj sortL codL))
-      (eq_sym (direct_eq_sort_propositional _ _ _
-        (sort_of_type_compare wfΣ hNorm hInj sortR codR)))).
-  - cbn [model_sort_view eqb_term].
-    rw !ReflectEq.eqb_refl /=.
-    exact (substituted_model_args _ _ _ _ _ _ _ move keep comps sc sc'
-      (PCUICAlphaAdmissible.ctx_inst_args_typed argL) (PCUICAlphaAdmissible.ctx_inst_args_typed argR)).
-Qed.
-
-(** The model observes the projected record and the result sort family. *)
-Lemma substituted_model_proj p u u' args args' s s' c c' :
-  substituted_model_comparison c c' ->
-  substituted_model_comparison (tProj p u args s c) (tProj p u' args' s' c').
-Proof.
-  intros comp Γ Δ depth σ τ T U sx sy sc sc' move keep typed typed' sorted sorted'.
-  move/andP: sc => [_ cclosed]. move/andP: sc' => [_ cclosed'].
-  cbn [inst] in typed, typed'.
-  destruct (projection_assigned_prop_flags _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-    typed typed' sorted sorted') as [same flag].
-  destruct (inversion_tProj typed) as [md [id [cd [pd [decl [cu [scrut rest]]]]]]].
-  destruct (inversion_tProj typed') as [md' [id' [cd' [pd' [decl' [cu' [scrut' rest']]]]]]].
-  destruct (annotated_typing_boundary (wfΣ := wfΣ) scrut) as [r scrutT].
-  destruct (annotated_typing_boundary (wfΣ := wfΣ) scrut') as [r' scrutT'].
-  destruct (comp Γ Δ depth σ τ _ _ _ _ cclosed cclosed' move keep scrut scrut' scrutT scrutT')
-    as [_ view].
-  split; [exact same|].
-  apply (introP (eqb_term_spec _ _)). cbn [model_sort_view].
-  now rw flag (eqb_term_spec _ _ view).
-Qed.
-
-(** A sort lifts a code but leaves the flag of its assigned type unchanged.
-    Both assignments type the code at a universe, which itself is informative. *)
-Local Lemma universe_lift_prop_flag Γ s s' A T r :
-  Σ ⨾ Γ ⊢ tUp s s' A : T -> Σ ⨾ Γ ⊢ T : tSort r ->
-  (Σ ⨾ Γ ⊢ A : tSort s) × (Σ ⨾ Γ ⊢ tSort s : tSort (Sort.super s)) ×
-  (Sort.is_propositional r = Sort.is_propositional (Sort.super s)).
-Proof.
-  intros ty sortT.
-  destruct (inversion_tUp ty) as [tyA [well le]].
-  have canonical := type_Up _ _ _ _ _ tyA well le.
-  have sortL : Σ ⨾ Γ ⊢ tSort s : tSort (Sort.super s).
-  { apply type_Sort; [exact (typing_wf_local tyA)|exact (typing_wf_sort wfΣ tyA)]. }
-  have sortR : Σ ⨾ Γ ⊢ tSort s' : tSort (Sort.super s').
-  { apply type_Sort; [exact (typing_wf_local tyA)|exact well]. }
-  split; [exact tyA|split; [exact sortL|]].
-  rw (assigned_prop_flag ty canonical sortT sortR).
-  by destruct s, s'.
-Qed.
-
-Lemma substituted_model_up_l s s' A b :
-  substituted_model_comparison A b ->
-  substituted_model_comparison (tUp s s' A) b.
-Proof.
-  intros comp Γ Δ depth σ τ T U sx sy sc sc' move keep typed typed' sorted sorted'.
-  cbn [inst] in typed.
-  destruct (universe_lift_prop_flag _ _ _ _ _ _ typed sorted) as [code [sortT flag]].
-  destruct (comp Γ Δ depth σ τ _ _ _ _ sc sc' move keep code typed' sortT sorted')
-    as [matched view].
-  exact (eq_trans flag matched, view).
-Qed.
-
-Lemma substituted_model_up_r a s s' B :
-  substituted_model_comparison a B ->
-  substituted_model_comparison a (tUp s s' B).
-Proof.
-  intros comp Γ Δ depth σ τ T U sx sy sc sc' move keep typed typed' sorted sorted'.
-  cbn [inst] in typed'.
-  destruct (universe_lift_prop_flag _ _ _ _ _ _ typed' sorted') as [code [sortT flag]].
-  destruct (comp Γ Δ depth σ τ _ _ _ _ sc sc' move keep typed code sorted sortT)
-    as [matched view].
-  exact (eq_trans matched (eq_sym flag), view).
-Qed.
-
-Lemma substituted_model_upa_l Tf s f b :
-  substituted_model_comparison f b ->
-  substituted_model_comparison (tUpA Tf s f) b.
-Proof.
-  intros comp Γ Δ depth σ τ T U sx sy sc sc' move keep typed typed' sorted sorted'.
-  move/andP: sc => [_ fclosed].
-  cbn [inst] in typed.
-  destruct (arity_lift_prop_flag _ _ _ _ _ _ typed sorted) as [r [head [sortT flag]]].
-  destruct (comp Γ Δ depth σ τ _ _ _ _ fclosed sc' move keep head typed' sortT sorted')
-    as [matched view].
-  exact (eq_trans (eq_sym flag) matched, view).
-Qed.
-
-Lemma substituted_model_upa_r a Tg s g :
-  substituted_model_comparison a g ->
-  substituted_model_comparison a (tUpA Tg s g).
-Proof.
-  intros comp Γ Δ depth σ τ T U sx sy sc sc' move keep typed typed' sorted sorted'.
-  move/andP: sc' => [_ gclosed].
-  cbn [inst] in typed'.
-  destruct (arity_lift_prop_flag _ _ _ _ _ _ typed' sorted') as [r [head [sortT flag]]].
-  destruct (comp Γ Δ depth σ τ _ _ _ _ sc gclosed move keep typed head sorted sortT)
-    as [matched view].
-  exact (eq_trans matched flag, view).
 Qed.
 
 (** Compare the declarations of two copied recursive blocks before
@@ -3774,147 +3291,6 @@ Proof.
   exact (cmp Γ Δ depth σ τ T T' s r ld rd move keep ty ty' sL sR).2.
 Qed.
 
-Lemma substituted_model_fix ds ds' i :
-  All2 (fun d d' => (ea d.(dtype) = ea d'.(dtype)) ×
-      substituted_model_comparison d.(dtype) d'.(dtype) ×
-      substituted_model_comparison d.(dbody) d'.(dbody)) ds ds' ->
-  substituted_model_comparison (tFix ds i) (tFix ds' i).
-Proof.
-  intros paired Γ Δ depth σ τ X Y sx sy sc sc' move keep L R sX sY.
-  pose (bodyL := up #|ds| σ). pose (bodyR := up #|ds'| τ).
-  pose (instL := map_def (S := sort) (inst σ) (inst bodyL)).
-  pose (instR := map_def (S := sort) (inst τ) (inst bodyR)).
-  pose (defsL := map instL ds). pose (defsR := map instR ds').
-  change (forallb (test_def (closedn depth) (closedn (#|ds| + depth)%nat)) ds = true) in sc.
-  change (forallb (test_def (closedn depth) (closedn (#|ds'| + depth)%nat)) ds' = true) in sc'.
-  pose proof (closedL := forallb_All _ _ sc).
-  pose proof (closedR := forallb_All _ _ sc').
-  change (Σ ⨾ Γ ⊢ tFix defsL i : X) in L.
-  change (Σ ⨾ Δ ⊢ tFix defsR i : Y) in R.
-  destruct (inversion_tFix L) as [dL [wfL [guardL [atL [typesL [bodiesL [shapeL obsL]]]]]]].
-  destruct (inversion_tFix R) as [dR [wfR [guardR [atR [typesR [bodiesR [shapeR obsR]]]]]]].
-  pose proof (canonicalL := type_Fix _ _ _ _ _ wfL guardL atL typesL bodiesL shapeL obsL).
-  pose proof (canonicalR := type_Fix _ _ _ _ _ wfR guardR atR typesR bodiesR shapeR obsR).
-  pose proof (sortL := on_def_type_typing Σ typesL).
-  pose proof (sortR := on_def_type_typing Σ typesR).
-  assert (tyPairs : All2 (fun d d' => Chain Σ Γ d.(dtype).[σ] d'.(dtype).[τ] ×
-    eqb_term (model_sort_view d.(dtype)) (model_sort_view d'.(dtype)) = true) ds ds').
-  { eapply substituted_fix_types; [exact move|exact keep| | | | |].
-    - exact (All2_impl paired (fun _ _ h => (h.1,h.2.1))).
-    - exact (All_impl closedL (fun _ h => proj1 (proj1 (andb_true_iff _ _) h))).
-    - exact (All_impl closedR (fun _ h => proj1 (proj1 (andb_true_iff _ _) h))).
-    - exact (All_map_inv _ _ _ sortL).
-    - exact (All_map_inv _ _ _ sortR). }
-  pose proof (chains := All2_impl tyPairs (fun _ _ h => h.1)).
-  assert (mapChains : All2 (fun d d' => Chain Σ Γ d.(dtype) d'.(dtype)) defsL defsR)
-    by exact (All2_map (f := instL) (g := instR) chains).
-  pose proof (len := All2_length paired).
-  pose proof (ctxL := wf_local_fix_context wfL bodiesL).
-  pose proof (ctxR := wf_local_fix_context wfR bodiesR).
-  destruct (substituted_fix_contexts _ _ _ _ _ _ _ move keep ctxL ctxR mapChains)
-    as [recMove recFlags].
-  unfold defsL, defsR in recFlags. rw !length_map in recFlags.
-  assert (bodyViews : All2 (fun d d' => eqb_term
-      (model_sort_view d.(dbody)) (model_sort_view d'.(dbody)) = true) ds ds').
-  { eapply substituted_fix_bodies; [exact recMove|exact recFlags| | | | |].
-    - exact (All2_impl paired (fun _ _ h => h.2.2)).
-    - exact (All_impl closedL (fun _ h => proj2 (proj1 (andb_true_iff _ _) h))).
-    - rw len. exact (All_impl closedR (fun _ h => proj2 (proj1 (andb_true_iff _ _) h))).
-    - eapply All_impl; [exact (All_map_inv _ _ _ (PCUICErasureNormalDeterminism.def_body_typing bodiesL))|].
-      intros d ty. eexists. exact ty.
-    - eapply All_impl; [exact (All_map_inv _ _ _ (PCUICErasureNormalDeterminism.def_body_typing bodiesR))|].
-      intros d ty. eexists. exact ty. }
-  split.
-  - pose proof (tyL := All_nth_error _ _ _ _ _ sortL atL).
-    pose proof (tyR := All_nth_error _ _ _ _ _ sortR atR).
-    rw (assigned_prop_flag L canonicalL sX tyL) (assigned_prop_flag R canonicalR sY tyR).
-    exact (chain_prop_flag (All2_nth_error _ _ _ mapChains atL atR)
-      tyL (normal_ctx_move_typing wfΣ move tyR)).
-  - cbn [model_sort_view eqb_term].
-    rw ReflectEq.eqb_refl /=.
-    apply All2_forallb2, All2_map.
-    eapply All2_impl; [exact (All2_All2_mix _ _ tyPairs bodyViews)|].
-    intros d d' [views body]. apply box. cbn. now rw views.2 body.
-Qed.
-
-(** Primitive literals, including the array primitive, have informative
-    assigned types. Their model view is the common placeholder. *)
-Local Lemma prim_assigned_informative Γ p T s :
-  Σ ⨾ Γ ⊢ tPrim p : T -> Σ ⨾ Γ ⊢ T : tSort s ->
-  Sort.is_propositional s = false.
-Proof.
-  intros typed sorted.
-  destruct (inversion_tPrim typed) as [c [cd [w [registered [decl [inv hyps]]]]]].
-  pose proof (canonical := type_Prim _ _ _ _ _ w registered decl inv hyps).
-  destruct p as [tag m]. destruct m as [i|f|st|a].
-  1-3: cbn in inv; destruct inv as [ctype cbody cuniv];
-    assert (canonical_sort : Σ ⨾ Γ ⊢ tConst c [] : tSort (subst_instance_sort [] Sort.type0)) by
-      (change (tSort (subst_instance_sort [] Sort.type0)) with ((tSort Sort.type0)@[[]]);
-       rw -ctype; refine (type_Const _ _ c [] _ w decl _);
-       rw cuniv; reflexivity);
-    exact (assigned_prop_flag typed canonical sorted canonical_sort).
-  exact (assigned_prop_flag typed canonical sorted
-    (prim_type_array_sorting (wfΣ := wfΣ) w decl inv hyps)).
-Qed.
-
-Lemma substituted_model_prim p p' :
-  substituted_model_comparison (tPrim p) (tPrim p').
-Proof.
-  intros Γ Δ depth σ τ T U sx sy sc sc' move keep L R sX sY.
-  split; [|reflexivity]. cbn [inst] in L, R.
-  now rw (prim_assigned_informative _ _ _ _ L sX)
-    (prim_assigned_informative _ _ _ _ R sY).
-Qed.
-
-Lemma substituted_model_str n p e e' :
-  substituted_model_comparison e e' ->
-  substituted_model_comparison (tStr n p e) (tStr n p e').
-Proof.
-  intros ih Γ Δ depth σ τ T U sx sy sc sc' move keep L R sX sY.
-  cbn [inst] in L, R.
-  destruct (inversion_tStr L) as [eL [regL shapeL]].
-  destruct (inversion_tStr R) as [eR [regR shapeR]].
-  destruct (annotated_typing_boundary (wfΣ := wfΣ) eL) as [s sL].
-  pose proof (sR := normal_ctx_move_typing wfΣ
-    (normal_ctx_move_sym (typing_wf_local R) move) sL).
-  split.
-  - exact (eq_trans (assigned_prop_flag L (type_Str _ _ _ _ _ eL regL shapeL) sX sL)
-      (eq_sym (assigned_prop_flag R (type_Str _ _ _ _ _ eR regR shapeR) sY sR))).
-  - cbn [closedn] in sc, sc'.
-    destruct (ih _ _ _ _ _ _ _ _ _ sc sc' move keep eL eR sL sR) as [_ viewed].
-    apply (introP (eqb_term_spec _ _)). cbn [model_sort_view].
-    now rw (eqb_term_spec _ _ viewed).
-Qed.
-
-(** The model view discards cofixpoints. Their selected declarations
-    still determine the flag used when they occur as application heads. *)
-Lemma substituted_model_cofix ds ds' i :
-  All2 (fun (d d' : BasicAst.def sort term) => ea d.(dtype) = ea d'.(dtype)) ds ds' ->
-  substituted_model_comparison (tCoFix ds i) (tCoFix ds' i).
-Proof.
-  intros paired Γ Δ depth σ τ X Y sx sy sc sc' move keep L R sX sY.
-  pose (instL := map_def (S := sort) (inst σ) (inst (up #|ds| σ))).
-  pose (instR := map_def (S := sort) (inst τ) (inst (up #|ds'| τ))).
-  change (Σ ⨾ Γ ⊢ tCoFix (map instL ds) i : X) in L.
-  change (Σ ⨾ Δ ⊢ tCoFix (map instR ds') i : Y) in R.
-  destruct (inversion_tCoFix L) as [dL [wfL [guardL [atL [typesL [bodiesL shapeL]]]]]].
-  destruct (inversion_tCoFix R) as [dR [wfR [guardR [atR [typesR [bodiesR shapeR]]]]]].
-  pose proof (canonicalL := type_CoFix _ _ _ _ _ wfL guardL atL typesL bodiesL shapeL).
-  pose proof (canonicalR := type_CoFix _ _ _ _ _ wfR guardR atR typesR bodiesR shapeR).
-  pose proof (sortL := All_nth_error _ _ _ _ _ (on_def_type_typing Σ typesL) atL).
-  pose proof (sortR := All_nth_error _ _ _ _ _ (on_def_type_typing Σ typesR) atR).
-  split; [|reflexivity].
-  rw (assigned_prop_flag L canonicalL sX sortL) (assigned_prop_flag R canonicalR sY sortR).
-  assert (erased : ea dL.(dtype) = ea dR.(dtype)).
-  { rw nth_error_map in atL. rw nth_error_map in atR.
-    destruct (nth_error ds i) as [d|] eqn:lev; [|discriminate atL].
-    destruct (nth_error ds' i) as [d'|] eqn:rev; [|discriminate atR].
-    injection atL as <-. injection atR as <-.
-    exact (substituted_prop_flags_erasure _ _ _ _ _ _ _ keep
-      (All2_nth_error _ _ _ paired lev rev)). }
-  exact (erased_code_prop_flag move erased sortL sortR).
-Qed.
-
 (** Compare two erased lists using the induction hypotheses on the left. *)
 Local Lemma same_erased_argument_pairs args args' :
   All (fun a => forall a', ea a = ea a' -> substituted_model_comparison a a') args ->
@@ -3940,76 +3316,6 @@ Proof.
   - intros _. constructor.
   - intro e. injection e as _ et eb _ tl. constructor; [|exact (IHIH _ tl)].
     exact (et,(p.1 _ et,p.2 _ eb)).
-Qed.
-
-(** In the structural walk, strip the right term's leading lifts without
-    changing its view or strengthening the hypotheses for the left term. *)
-Local Lemma peel_right_model_lifts t u :
-  (forall v, (forall s s' A, v <> tUp s s' A) ->
-    (forall T s f, v <> tUpA T s f) ->
-    ea t = ea v -> substituted_model_comparison t v) ->
-  ea t = ea u -> substituted_model_comparison t u.
-Proof.
-  intros compare. induction u; intro erased.
-  all: try solve [apply compare; [discriminate|discriminate|exact erased]].
-  - apply substituted_model_up_r. exact (IHu erased).
-  - apply substituted_model_upa_r. exact (IHu2 erased).
-Qed.
-
-(** The case clause needs its own typed alignment of branch contexts.
-    The rest of the comparison is a structural walk over the raw syntax. *)
-Local Lemma same_erased_term_comparison
-  (case_walk : forall ci p c brs,
-    tCasePredProp (fun t => forall u, ea t = ea u -> substituted_model_comparison t u)
-      (fun t => forall u, ea t = ea u -> substituted_model_comparison t u) p ->
-    (forall u, ea c = ea u -> substituted_model_comparison c u) ->
-    tCaseBrsProp (fun t => forall u, ea t = ea u -> substituted_model_comparison t u) brs ->
-    forall p' c' brs', ea (tCase ci p c brs) = ea (tCase ci p' c' brs') ->
-    substituted_model_comparison (tCase ci p c brs) (tCase ci p' c' brs')) :
-  forall t u, ea t = ea u -> substituted_model_comparison t u.
-Proof.
-  induction t using term_forall_list_ind.
-  all: intros rhs same.
-  17: apply substituted_model_up_l; now apply IHt.
-  17: apply substituted_model_upa_l; now apply IHt2.
-  all: revert same; apply peel_right_model_lifts; intros v no_up no_upa same;
-    destruct v; try solve [exfalso; eapply no_up; reflexivity];
-    try solve [exfalso; eapply no_upa; reflexivity];
-    cbn [erase_annotations] in same; try discriminate.
-  - injection same as <-. apply substituted_model_rel.
-  - intros Γ Δ depth σ τ T U sx sy sc sc' move keep L R sX sY.
-    exact (False_rect _ (PCUICAlphaAdmissible.typing_tVar_absurd L)).
-  - intros Γ Δ depth σ τ T U sx sy sc sc' move keep L R sX sY.
-    exact (False_rect _ (PCUICAlphaAdmissible.typing_tEvar_absurd L)).
-  - injection same as <-. apply substituted_model_identical. reflexivity.
-  - injection same as _ left right. apply substituted_model_prod;
-      try eassumption; [now apply IHt1|now apply IHt2].
-  - injection same as _ left right. apply substituted_model_lambda;
-      try eassumption; [now apply IHt1|now apply IHt3].
-  - injection same as _ value declared body. apply substituted_model_let;
-      try eassumption; [now apply IHt1|now apply IHt3].
-  - injection same as head arg. apply substituted_model_app; [now apply IHt3|now apply IHt4].
-  - injection same as <- <-. apply substituted_model_identical. reflexivity.
-  - injection same as <- <- pairs. apply substituted_model_ind.
-    eapply same_erased_argument_pairs; eassumption.
-  - injection same as <- <- <- pairs. apply substituted_model_construct.
-    eapply same_erased_argument_pairs; eassumption.
-  - match type of same with
-    | tCase ?ci _ _ _ = tCase ?ci' _ _ _ =>
-      pose proof (f_equal (fun t => match t with tCase k _ _ _ => k | _ => ci end) same)
-        as same_ci
-    end.
-    cbn beta iota in same_ci. destruct same_ci.
-    eapply case_walk; eassumption.
-  - injection same as <- scrutinee. apply substituted_model_proj. now apply IHt.
-  - injection same as defs <-. apply substituted_model_fix.
-    eapply same_erased_definition_pairs; eassumption.
-  - injection same as defs <-. apply substituted_model_cofix.
-    eapply All2_impl; [eapply same_erased_definition_pairs; eassumption|].
-    intros d d' pair. exact pair.1.
-  - apply substituted_model_prim.
-  - injection same as <- <-. apply substituted_model_identical. reflexivity.
-  - injection same as <- <- expansions. apply substituted_model_str. now apply IHt.
 Qed.
 
 (** The local typing data needed for an aligned pair of branches. *)
@@ -4083,80 +3389,6 @@ Proof.
     constructor; [|exact (IHIH _ el)]. split.
     + now rw -(erase_context_length x.(bcontext)) ec erase_context_length.
     + now apply p.2.
-Qed.
-
-(** The branch context conversion is established on already typed cases.
-    This is the source-syntax traversal which uses it. *)
-Local Lemma substituted_model_case
-  (typed_branches : forall Γ Δ ci p p' c c' brs brs' T U,
-    normal_ctx_move Σ Γ Δ -> ea (tCase ci p c brs) = ea (tCase ci p' c' brs') ->
-    Σ ⨾ Γ ⊢ tCase ci p c brs : T -> Σ ⨾ Δ ⊢ tCase ci p' c' brs' : U ->
-    All2 (copied_branch_typing Γ Δ) brs brs')
-  ci p p' c c' brs brs' :
-  ea (tCase ci p c brs) = ea (tCase ci p' c' brs') ->
-  All2 substituted_model_comparison p.(pparams) p'.(pparams) ->
-  All2 substituted_model_comparison p.(pindices) p'.(pindices) ->
-  substituted_model_comparison c c' ->
-  All2 (fun (b b' : branch term) => #|b.(bcontext)| = #|b'.(bcontext)| ×
-      substituted_model_comparison b.(bbody) b'.(bbody)) brs brs' ->
-  substituted_model_comparison (tCase ci p c brs) (tCase ci p' c' brs').
-Proof.
-  intros shape args indargs scrut branches Γ Δ depth σ τ T U sx sy sc sc' move keep L R sX sY.
-  pose (P := map_predicate_shift inst up id σ p).
-  pose (Q := map_predicate_shift inst up id τ p').
-  pose (Bs := map (map_branch_shift inst up σ) brs).
-  pose (Ts := map (map_branch_shift inst up τ) brs').
-  change (Σ ⨾ Γ ⊢ tCase ci P c.[σ] Bs : T) in L.
-  change (Σ ⨾ Δ ⊢ tCase ci Q c'.[τ] Ts : U) in R.
-  pose proof (inst_shape := substituted_prop_flags_erasure _ _ _ _ _ _ _ keep shape).
-  change (ea (tCase ci P c.[σ] Bs) = ea (tCase ci Q c'.[τ] Ts)) in inst_shape.
-  destruct (erased_case_parts _ _ _ _ _ _ _ inst_shape) as [ep [ec eb]].
-  destruct (case_assigned_prop_flags _ _ _ _ _ _ _ _ _ _ _ _ _ move ep ec L R sX sY)
-    as [flag match_sort].
-  destruct (PCUICAlphaCase.inversion_tCase L)
-    as [md [id [idx [ps [decl [ret [scrutL [side [branchL out]]]]]]]]].
-  destruct (PCUICAlphaCase.inversion_tCase R)
-    as [md' [id' [idx' [ps' [decl' [ret' [scrutR [side' [branchR out']]]]]]]]].
-  pose proof (alignment := typed_branches _ _ _ _ _ _ _ _ _ _ _ move inst_shape L R).
-  pose proof (sortL := annotated_typing_boundary (wfΣ := wfΣ) scrutL).
-  pose proof (sortR := annotated_typing_boundary (wfΣ := wfΣ) scrutR).
-  move/andP: sc => [/andP [clp clc] clb]. move/andP: sc' => [/andP [clp' clc'] clb'].
-  unfold test_predicate_k in clp, clp'.
-  move/andP: clp => [/andP [/andP [/andP [_ clpars] clinds] _] _].
-  move/andP: clp' => [/andP [/andP [/andP [_ clpars'] clinds'] _] _].
-  destruct sortL as [s sL]. destruct sortR as [r sR].
-  destruct (scrut _ _ _ _ _ _ _ _ _ clc clc' move keep scrutL scrutR sL sR)
-    as [_ scrut_view].
-  pose proof (branches_view := substituted_model_branches _ _ _ _ _ _ _ _ _
-    keep branches clb clb' alignment).
-  destruct side as [np wp cons local alpha allowed rel ci_inst cofinite eta eind esort].
-  destruct side' as [np' wp' cons' local' alpha' allowed' rel' ci_inst' cofinite' eta' eind' esort'].
-  pose proof (parsL := (All_app (PCUICAlphaAdmissible.ctx_inst_args_typed ci_inst)).1).
-  pose proof (parsR := (All_app (PCUICAlphaAdmissible.ctx_inst_args_typed ci_inst')).1).
-  pose proof (pars_view := substituted_model_args _ _ _ _ _ _ _
-    move keep args clpars clpars' parsL parsR).
-  pose proof (indsL := (All_app (PCUICAlphaAdmissible.ctx_inst_args_typed ci_inst)).2).
-  pose proof (indsR := (All_app (PCUICAlphaAdmissible.ctx_inst_args_typed ci_inst')).2).
-  rw -eind in indsL. rw -eind' in indsR.
-  pose proof (inds_view := substituted_model_args _ _ _ _ _ _ _
-    move keep indargs clinds clinds' indsL indsR).
-  pose proof (inst_eq := (erase_predicate_parts _ _ ep).1).
-  split; [exact flag|].
-  have terms (xs ys : list term) : forallb2 eqb_term xs ys -> xs = ys.
-  { intro checked. apply forallb2_All2 in checked.
-    induction checked as [|x y xs ys [h] _ ih]; [reflexivity|].
-    now rw (eqb_term_spec _ _ h) ih. }
-  apply (introP (eqb_term_spec _ _)). cbn [model_sort_view].
-  change (p.(puinst) = p'.(puinst)) in inst_eq.
-  change (Sort.is_propositional p.(psort) = Sort.is_propositional p'.(psort)) in match_sort.
-  rw inst_eq match_sort (terms _ _ pars_view) (terms _ _ inds_view)
-    (eqb_term_spec _ _ scrut_view).
-  f_equal. apply forallb2_All2 in branches_view.
-  clear - branches_view.
-  induction branches_view as [|b b' bs bs' [h] _ ih]; [reflexivity|].
-  move/andP: h => [size body]. apply Nat.eqb_eq in size.
-  unfold map_branches in *. cbn [map]. rw ih. unfold map_branch.
-  now rw !map_cst_repeat size (eqb_term_spec _ _ body).
 Qed.
 
 (** Split a typed inductive spine at its parameters. *)
@@ -4305,44 +3537,6 @@ Proof.
     move wfL cons cons' instances parsL (ctx_inst_bridge wfΣ related parsR) args ep
     0 _ _ _ _ branchesL branchesR eb).
   intros j cd found. split; [exact decl|exact found].
-Qed.
-
-(** The exact-erasure comparison supplies the model flags of a typed
-    copied term in a context related to its original context. *)
-Lemma copied_model_view_exact Γ Δ t u T U :
-  normal_ctx_move Σ Γ Δ -> ea t = ea u ->
-  Σ ⨾ Γ ⊢ t : T -> Σ ⨾ Δ ⊢ u : U ->
-  eqb_term (model_sort_view t) (model_sort_view u) = true.
-Proof.
-  intros move erased left right.
-  assert (case_walk : forall ci p c brs,
-    tCasePredProp (fun t => forall u, ea t = ea u -> substituted_model_comparison t u)
-      (fun t => forall u, ea t = ea u -> substituted_model_comparison t u) p ->
-    (forall u, ea c = ea u -> substituted_model_comparison c u) ->
-    tCaseBrsProp (fun t => forall u, ea t = ea u -> substituted_model_comparison t u) brs ->
-    forall p' c' brs', ea (tCase ci p c brs) = ea (tCase ci p' c' brs') ->
-    substituted_model_comparison (tCase ci p c brs) (tCase ci p' c' brs')).
-  { intros ci p c bs [parIH [indIH _]] scrutIH brIH p' c' bs' same.
-    destruct (erased_case_parts _ _ _ _ _ _ _ same) as [eP [eC eB]].
-    eapply substituted_model_case; [exact copied_case_branch_typings|exact same| | | |].
-    - exact (same_erased_argument_pairs _ _ parIH (erase_predicate_parts _ _ eP).2.1).
-    - exact (same_erased_argument_pairs _ _ indIH (erase_predicate_parts _ _ eP).2.2.1).
-    - exact (scrutIH _ eC).
-    - exact (same_erased_branch_pairs _ _ brIH eB). }
-  pose proof (compare := same_erased_term_comparison case_walk _ _ erased).
-  have wfL := typing_wf_local left.
-  have wfR := typing_wf_local right.
-  pose proof (revMove := normal_ctx_move_sym wfR move).
-  pose proof (keep := substituted_prop_flags_ids _ _ revMove wfL).
-  have lens : #|Γ| = #|Δ| by exact (All2_length move.2.2.2).
-  pose proof (ct := subject_closed (wfΣ := wfΣ) left).
-  pose proof (cu := subject_closed (wfΣ := wfΣ) right).
-  rw -lens in cu.
-  destruct (annotated_typing_boundary (wfΣ := wfΣ) left) as [s sL].
-  destruct (annotated_typing_boundary (wfΣ := wfΣ) right) as [r sR].
-  have L : Σ ⨾ Γ ⊢ t.[ids] : T by now rw subst_ids.
-  have R : Σ ⨾ Δ ⊢ u.[ids] : U by now rw subst_ids.
-  exact (compare Γ Δ #|Γ| ids ids T U s r ct cu move keep L R sL sR).2.
 Qed.
 
 End Flags.
@@ -4741,23 +3935,6 @@ Proof.
   exact (comparison_neutral_injectivity hComparison).
 Qed.
 
-(** Model-sort views ignore binder names. Compare the aligned representatives
-    using their exact erasures and transfer the comparison to the originals. *)
-Lemma copied_model_view_aligned Γ Δ t u T U :
-  normal_ctx_move Σ Γ Δ ->
-  typed_name_alignment Γ Δ t u T U ->
-  eqb_term (model_sort_view t) (model_sort_view u) = true.
-Proof.
-  intros move [a [b [a_names [b_names [same [a_typed b_typed]]]]]].
-  rw (model_sort_view_upto_names t Conv 0 a a_names)
-    (model_sort_view_upto_names u Conv 0 b b_names).
-  pose proof (erased :=
-    TemplateConversionErasureCoherence.template_erasure_agreement wfΣ hInj hNorm
-      _ _ _ _ _ _ same a_typed b_typed).
-  exact (copied_model_view_exact wfΣ hInj hNorm hComparison
-    Γ Δ a b T U move erased a_typed b_typed).
-Qed.
-
 End Alignment.
 End TemplateFixElimGuardNameAlignment.
 
@@ -4888,9 +4065,36 @@ Proof.
 Qed.
 End ModelBlock.
 
+(** The comparison of model sort views made by ElimGuard, alone: the last
+    conjunct of [PG.check_fix], between the block and the reference block
+    generated from its recovered header. It is true when no header or no
+    reference is recovered. Since the spec has Prop <= Type, typing no longer
+    determines the propositional flags of the sort caches read by
+    [model_sort_view], and Template erasure forgets them. Template soundness
+    below is therefore stated under this agreement. *)
+Definition elim_model_views_agree (Σ : global_env_ext) (defs : mfixpoint) : bool :=
+  match PG.recover_eliminator_header Σ.1 (map skeleton_def defs) with
+  | Some (mib, kn, u, s) =>
+    match Gen.gen_elim_block mib kn u s with
+    | Some reference => forallb2 PG.check_component_model_view defs reference
+    | None => true
+    end
+  | None => true
+  end.
+
+(** The agreement is necessary for ElimGuard to accept. *)
+Lemma elim_model_views_agree_of_check_fix (Σ : global_env_ext) Γ defs :
+  PG.check_fix Σ Γ defs = true -> elim_model_views_agree Σ defs = true.
+Proof.
+  unfold PG.check_fix, elim_model_views_agree.
+  destruct (PG.recover_eliminator_header _ _) as [[[[mib kn] u] s]|]; [|reflexivity].
+  destruct (Gen.gen_elim_block _ _ _ _); [|reflexivity].
+  intros accepted. now rewrite !Bool.andb_true_iff in accepted.
+Qed.
+
 (** Assemble the soundness argument from the information read from the
-    candidate's typing derivations. The premises describe only the remaining
-    comparisons and use the exact reference recovered by the Template guard. *)
+    candidate's typing derivations. The agreement of model views uses the
+    exact reference recovered by the Template guard. *)
 Lemma template_elim_guard_sound_from_recovery {cf : checker_flags}
     (Σ : global_env_ext) ds Γ defs
     (wfΣ : wf Σ)
@@ -4901,18 +4105,12 @@ Lemma template_elim_guard_sound_from_recovery {cf : checker_flags}
   All (on_def_type (lift_typing1 (typing Σ)) Γ) defs ->
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context defs) Γ) defs ->
   wf_fixpoint Σ defs ->
+  forallb plain_result_def defs = true ->
+  elim_model_views_agree Σ defs = true ->
   TG.check_fix ds (trans_local Γ) (map template_erased_definition defs) = true ->
-  (forall A B s r,
-    nl (annotation_skeleton A) = nl (annotation_skeleton B) ->
-    typing Σ Γ A (tSort s) -> typing Σ Γ B (tSort r) -> ∥ Chain Σ Γ A B ∥) ->
-  (forall Δ Ξ t u T U,
-    erasure_move (Σ := Σ) Δ Ξ ->
-    nl (annotation_skeleton t) = nl (annotation_skeleton u) ->
-    typing Σ Δ t T -> typing Σ Ξ u U ->
-    eqb_term (model_sort_view t) (model_sort_view u) = true) ->
   PG.check_fix Σ Γ defs = true.
 Proof.
-  intros local types bodies formed accepted code_chain model_views.
+  intros local types bodies formed plain model_views accepted.
   destruct (template_acceptance_reference Σ ds wfΣ staged hInj hNorm Γ defs types accepted)
     as [mib [ind [u [target [reference
       [header [lookup [instance [completed [generated [closed [erased source]]]]]]]]]]]].
@@ -4922,7 +4120,7 @@ Proof.
   have formed_ind : on_inductive (lift_typing typing) (Σ.1, mib.(ind_universes)) ind.(inductive_mind) mib.
   { now apply (on_declared_minductive wfΣ declared). }
   destruct (checked_block_result_sorts wfΣ hNorm hInj Γ defs reference
-    mib ind.(inductive_mind) u target lookup generated erased types bodies)
+    mib ind.(inductive_mind) u target lookup generated erased types bodies plain)
     as [results permitted].
   { intros i d found.
     destruct (generated_block_component_at _ _ _ _ _ _ _ generated found) as [component selected_at].
@@ -4938,8 +4136,8 @@ Proof.
     types bodies reference_types reference_bodies closed erased) as [checked same].
   eapply check_fix_from_generated_layout;
     [exact header|exact generated|exact checked|exact same|exact results|].
-  exact (compare_generated_model_block wfΣ Γ defs reference
-    code_chain model_views local types reference_types bodies reference_bodies same).
+  unfold elim_model_views_agree in model_views.
+  now rw header generated in model_views.
 Qed.
 
 (** Typing provides representatives that agree literally under Template
@@ -4965,8 +4163,11 @@ Proof.
 Qed.
 
 (** The Template guard accepts an erased block only when ElimGuard accepts
-    its typed PCUIC source. The premises are available before type_Fix. *)
-Theorem template_elim_guard_sound {cf : checker_flags}
+    its typed PCUIC source, provided the source carries no explicit lift on
+    its result spines and its model views agree with those of the generated
+    reference. Erasure hides such a lift, while it can move the result from
+    Prop to Type, which ElimGuard rejects. *)
+Theorem template_elim_guard_sound_plain {cf : checker_flags}
     (Σ : global_env_ext) ds Γ defs
     (wfΣ : wf Σ)
     (staged : staged_declarations_translation Σ.1.(declarations) ds)
@@ -4977,39 +4178,173 @@ Theorem template_elim_guard_sound {cf : checker_flags}
   All (on_def_type (lift_typing1 (typing Σ)) Γ) defs ->
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context defs) Γ) defs ->
   wf_fixpoint Σ defs ->
+  forallb plain_result_def defs = true ->
+  elim_model_views_agree Σ defs = true ->
   TG.check_fix ds (trans_local Γ) (map template_erased_definition defs) = true ->
   PG.check_fix Σ Γ defs = true.
 Proof.
-  intros local types bodies formed accepted.
-  eapply template_elim_guard_sound_from_recovery;
-    [exact wfΣ|exact staged|exact hInj|exact hNorm|exact local|exact types|
-      exact bodies|exact formed|exact accepted| |].
-  - intros A B s r same typed typed'. apply sq.
-    eapply copied_type_chain_aligned; try eassumption.
-    exact (align_checked_pair _ wfΣ _ _ _ _ _ _ same typed typed').
-  - intros Δ Ξ t u T U [move _] same typed typed'.
-    exact (copied_model_view_aligned wfΣ hInj hNorm hComparison Δ Ξ t u T U
-      (normal_ctx_move_sym (typing_wf_local typed) move)
-      (align_checked_pair _ wfΣ _ _ _ _ _ _ same typed typed')).
+  intros local types bodies formed plain views accepted.
+  exact (template_elim_guard_sound_from_recovery Σ ds Γ defs wfΣ staged hInj hNorm
+    local types bodies formed plain views accepted).
+Qed.
+
+(** The bidirectional annotation relation never produces an explicit lift
+    on a result spine: its outputs are built from the Template input, which
+    has no lift node, and lifts only occur in the annotations it copies. *)
+Section Reannotation.
+Import TemplateBidirectional.
+Local Existing Instance PG.elim_guard_checker.
+Local Existing Instance PCUICFixElimGuardCorrect.elim_guard_checker_correct.
+Local Existing Instances PCUICSyntacticPositivityCorrect.syntactic_positivity_criterion
+  PCUICSyntacticPositivityCorrect.syntactic_positivity_stable.
+Context {cf : checker_flags} {Σ : global_env_ext}
+  (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ)
+  (hHeads : DeclarativeNeutralInjectivity Σ)
+  (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ).
+
+Local Definition plain_judgment (j : elaboration_judgment) : Prop :=
+  match j with
+  | ej_infer _ _ t _ | ej_check _ _ t _ | ej_sort _ _ t _ => plain_result_spine t = true
+  | ej_product _ _ t _ _ _ _ _ | ej_inductive _ _ t _ _ _ => plain_result_spine t = true
+  | ej_mfix _ _ _ defs => forallb plain_result_def defs = true
+  | _ => True
+  end.
+
+Local Lemma plain_lambda_telescope Δ T s t :
+  plain_result_spine t = true ->
+  plain_result_spine (it_mkLambda_or_LetIn Δ T s t) = true.
+Proof.
+  unfold it_mkLambda_or_LetIn.
+  generalize (T, s). intros Ts. revert t Ts.
+  induction Δ as [|d Δ IH]; intros t Ts plain; [exact plain|].
+  cbn [fold_left]. apply IH. cbn [fst].
+  unfold mkLambda_or_LetIn. destruct (decl_body d); exact plain.
+Qed.
+
+Lemma reannotated_plain_judgment j :
+  annotation_derivation wfΣ hInj hHeads hNorm hComparison j -> plain_judgment j.
+Proof.
+  induction 1; cbn [plain_judgment plain_result_spine preturn] in *; auto.
+  - now apply plain_lambda_telescope.
+  - now apply plain_lambda_telescope.
+  - unfold plain_result_def. now apply andb_true_intro.
+Qed.
+
+Lemma reannotated_plain_result Γ Ξ source defs :
+  annotation_derivation wfΣ hInj hHeads hNorm hComparison (ej_mfix Γ Ξ source defs) ->
+  forallb plain_result_def defs = true.
+Proof. exact (reannotated_plain_judgment _). Qed.
+End Reannotation.
+
+(** The Template guard accepts the erasure of a bidirectionally reannotated
+    block only when ElimGuard accepts that block, provided its model views
+    agree with those of the generated reference. The premises are available
+    before type_Fix. *)
+Theorem template_elim_guard_sound {cf : checker_flags}
+    (Σ : global_env_ext) ds Γ source defs
+    (wfΣ : wf Σ)
+    (staged : staged_declarations_translation Σ.1.(declarations) ds)
+    (hInj : DeepTypeCtorInjStatement Σ)
+    (hHeads : DeclarativeNeutralInjectivity Σ)
+    (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+    (hComparison : DeclarativeComparisonInjectivity Σ) :
+  wf_local Σ Γ ->
+  @TemplateBidirectional.annotation_derivation cf PG.elim_guard_checker
+    PCUICSyntacticPositivityCorrect.syntactic_positivity_criterion
+    PCUICSyntacticPositivityCorrect.syntactic_positivity_stable
+    PCUICFixElimGuardCorrect.elim_guard_checker_correct Σ
+    wfΣ hInj hHeads hNorm hComparison
+    (TemplateBidirectional.ej_mfix Γ (fix_context defs) source defs) ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) defs ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context defs) Γ) defs ->
+  wf_fixpoint Σ defs ->
+  elim_model_views_agree Σ defs = true ->
+  TG.check_fix ds (trans_local Γ) (map template_erased_definition defs) = true ->
+  PG.check_fix Σ Γ defs = true.
+Proof.
+  intros local trace types bodies formed views accepted.
+  exact (template_elim_guard_sound_plain Σ ds Γ defs wfΣ staged hInj hNorm hComparison
+    local types bodies formed (reannotated_plain_result _ _ _ _ _ _ _ _ _ trace) views accepted).
 Qed.
 
 End TemplateFixElimGuardSound.
 Import TemplateFixElimGuardSound TemplateGuardSpecification PCUICSyntacticPositivityCorrect config
   ssreflect ssrbool.
 
-(** Both guard directions use the same staged environment witnesses.
-    Neither ElimGuard accepts cofixpoints. *)
-#[global] Instance elim_guard_correspondence {cf : checker_flags} :
-  @TemplateGuardCorrespondence cf PG.elim_guard_checker syntactic_positivity_criterion
-    syntactic_positivity_stable TG.elim_guard_checker.
+(** Both guard directions on typed blocks without explicit lifts on their
+    result spines, whose model views agree with those of the generated
+    reference (only soundness on fixpoints uses the agreement). Neither
+    ElimGuard accepts cofixpoints. Since the spec has
+    Prop <= Type, the class [TemplateGuardCorrespondence], which quantifies
+    over every typed block, does not hold for ElimGuard: a lift from Prop to
+    Type at the motive application is erased by the Template translation and
+    rejected by [check_result_sorts]. *)
+Section PlainReadback.
+Import utils PCUICAst PCUICTyping PCUICCumulativitySpec TemplateStaged
+  TemplateConversionFoundations.TemplateConversionContexts PCUICToTemplate
+  PCUICNormalInjectivity PCUICNormalCertificate PCUICNormalComparisonInduction.
+Local Existing Instance PG.elim_guard_checker.
+Local Existing Instance TG.elim_guard_checker.
+Local Existing Instances syntactic_positivity_criterion syntactic_positivity_stable.
+
+Theorem elim_guard_plain_readback_iff {cf : checker_flags}
+    (Σ : global_env_ext) ds (co : bool) Γ out
+    (well : wf Σ)
+    (staged : staged_declarations_translation Σ.1.(declarations) ds)
+    (inj : DeepTypeCtorInjStatement Σ)
+    (norm : TypingCertificates.DeepNormalizationIn Σ)
+    (cmp : DeclarativeComparisonInjectivity Σ) :
+  wf_local Σ Γ ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) out ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context out) Γ) out ->
+  (if co then wf_cofixpoint Σ out else wf_fixpoint Σ out) ->
+  forallb TemplateFixElimGuardReference.plain_result_def out = true ->
+  (co = false -> elim_model_views_agree Σ out = true) ->
+  (template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds co
+     (trans_local Γ) (map template_erased_definition out) = true <->
+   if co then cofix_guard Σ Γ out else fix_guard Σ Γ out).
 Proof.
-  constructor.
-  - intros Σ ds is_cofix Γ defs wfΣ staged hInj hNorm hComparison
-      local types bodies formed accepted.
-    destruct is_cofix; [discriminate accepted|].
-    exact (template_elim_guard_sound Σ ds Γ defs wfΣ staged hInj hNorm hComparison
-      local types bodies formed accepted).
-  - exact C.elim_guard_acceptance_complete.
+  intros local types bodies formed plain views. split.
+  - intro accepted. destruct co; [discriminate accepted|].
+    exact (template_elim_guard_sound_plain Σ ds Γ out well staged inj norm cmp
+      local types bodies formed plain (views eq_refl) accepted).
+  - exact (C.elim_guard_acceptance_complete Σ ds co Γ out well staged inj norm cmp
+      local types bodies formed).
+Qed.
+End PlainReadback.
+
+(** The correspondence in the form used for reannotated blocks: on every
+    checked bidirectional reannotation whose restriction gives the agreement
+    of model views, the Template verdict on the cast view agrees with
+    ElimGuard on the output. *)
+Definition elim_model_views_allowed
+    (allow : TemplateGuardReadback.block_restriction) : Prop :=
+  forall Σ ds co Γ source out, allow Σ ds co Γ source out ->
+    co = false -> elim_model_views_agree Σ out = true.
+
+Theorem elim_guard_compatible_on {cf : checker_flags} allow :
+  elim_model_views_allowed allow ->
+  @TemplateGuardReadback.guard_compatible_on cf PG.elim_guard_checker
+    syntactic_positivity_criterion syntactic_positivity_stable
+    PCUICFixElimGuardCorrect.elim_guard_checker_correct TG.elim_guard_checker allow.
+Proof.
+  intros views Σ ds co Γ source out well inj norm cmp tr local
+    [[[allowed trace] types] bodies] same formed.
+  rw same.
+  exact (elim_guard_plain_readback_iff Σ ds co Γ out well tr inj norm cmp local types bodies
+    formed (reannotated_plain_result _ _ _ _ _ _ _ _ _ trace)
+    (views Σ ds co Γ source out allowed)).
+Qed.
+
+Corollary elim_guard_sound_on {cf : checker_flags} allow :
+  elim_model_views_allowed allow ->
+  @TemplateGuardReadback.guard_sound_on cf PG.elim_guard_checker
+    syntactic_positivity_criterion syntactic_positivity_stable
+    PCUICFixElimGuardCorrect.elim_guard_checker_correct TG.elim_guard_checker allow.
+Proof.
+  intros views.
+  exact (TemplateGuardReadback.compatible_sound_on allow (elim_guard_compatible_on allow views)).
 Qed.
 
 (** ElimGuard emits no additional typing obligations. *)
@@ -5022,8 +4357,10 @@ Qed.
 (** The bidirectional rules can remove casts. For a typed, well-shaped
     reconstruction, the exact condition for agreement on the original
     source is that reading back the reconstructed block preserves the
-    Template decision. This applies to every such output independently
-    of the derivation used to produce it. *)
+    Template decision. This applies to every such output without explicit
+    lifts on its result spines whose model views agree with those of the
+    generated reference, independently of the derivation used to produce
+    it. *)
 Section Readback.
 Import utils PCUICAst PCUICTyping PCUICCumulativitySpec TemplateStaged
   TemplateConversionFoundations.TemplateConversionContexts PCUICToTemplate
@@ -5040,7 +4377,9 @@ Context {cf : checker_flags} (Σ : global_env_ext) ds (co : bool) Γ out
     (local : wf_local Σ Γ)
     (types : All (on_def_type (lift_typing1 (typing Σ)) Γ) out)
     (bodies : All (on_def_body (lift_typing1 (typing Σ)) (fix_context out) Γ) out)
-    (shape : if co then wf_cofixpoint Σ out else wf_fixpoint Σ out).
+    (shape : if co then wf_cofixpoint Σ out else wf_fixpoint Σ out)
+    (plain : forallb TemplateFixElimGuardReference.plain_result_def out = true)
+    (views : co = false -> elim_model_views_agree Σ out = true).
 Local Abbreviation accepts := (template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
   ds co (trans_local Γ)).
 Local Abbreviation guarded := (if co then cofix_guard Σ Γ out else fix_guard Σ Γ out).
@@ -5048,16 +4387,17 @@ Local Abbreviation guarded := (if co then cofix_guard Σ Γ out else fix_guard �
 Lemma elim_guard_readback_iff :
   accepts (map template_erased_definition out) = true <-> guarded.
 Proof.
-  exact (TemplateGuardReadback.guard_readback_iff Σ ds co Γ out well staged inj norm
-    types bodies cmp local shape).
+  exact (elim_guard_plain_readback_iff Σ ds co Γ out well staged inj norm cmp
+    local types bodies shape plain views).
 Qed.
 
 Theorem elim_guard_source_iff raw :
   (accepts raw = true <-> guarded) <->
   accepts raw = accepts (map template_erased_definition out).
 Proof.
-  exact (TemplateGuardReadback.guard_source_iff Σ ds co Γ out well staged inj norm
-    types bodies cmp local raw shape).
+  rw -elim_guard_readback_iff.
+  destruct (accepts raw), (accepts (map template_erased_definition out));
+    intuition discriminate.
 Qed.
 
 Corollary elim_guard_iff_on_exact_readback raw
@@ -5082,7 +4422,10 @@ Theorem elim_recursive_guard_view_iff source
     (trans_local Γ) (template_guard_view Σ ds source) = true <->
   guarded /\ (if co then wf_cofixpoint Σ out else wf_fixpoint Σ out).
 Proof.
-  exact (TemplateGuardReadback.recursive_guard_view_iff Σ ds co Γ out well staged inj norm
-    types bodies cmp local source same).
+  apply (TemplateGuardReadback.recursive_guard_agreement_iff Σ ds co Γ out well staged
+    inj norm types bodies source same).
+  intro formed. rw same.
+  exact (elim_guard_plain_readback_iff Σ ds co Γ out well staged inj norm cmp
+    local types bodies formed plain views).
 Qed.
 End Readback.

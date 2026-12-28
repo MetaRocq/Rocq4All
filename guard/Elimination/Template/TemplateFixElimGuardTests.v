@@ -527,19 +527,35 @@ From MetaRocq.PCUIC.SyntacticPositivity Require Import PCUICSyntacticPositivityC
 From MetaRocq.SafeChecker Require Import TemplateDirectInductiveCorrectness.
 From MetaRocq.SafeChecker.ElimGuard Require Import TemplateFixElimGuardCorrect.
 
-(** Both kernel resource builders must resolve correspondence and obligations. *)
+(** The two kernel resource builders [template_guard_resources] and
+    [template_guard_resources_complete] need [TemplateGuardCorrespondence],
+    which quantifies over every typed block. With Prop <= Type that class
+    does not hold for ElimGuard (see [PropLift] in the exploration notes), so
+    the former tests [sound_resources] and [complete_resources] cannot be
+    stated. The guard is registered through the reannotation contracts
+    instead, conditionally on the agreement of model views, and the
+    obligation class must still resolve. *)
 Section KernelIntegration.
   Context {cf : config.checker_flags}.
   Local Existing Instance elim_guard_checker_correct.
   Local Existing Instances syntactic_positivity_criterion syntactic_positivity_stable.
 
-  Definition sound_resources :=
-    template_guard_resources (cf := cf) (gc := PCUICFixElimGuard.elim_guard_checker)
-      (pc := syntactic_positivity_criterion) (tgc := TemplateFixElimGuard.elim_guard_checker).
+  Definition sound_contract allow (views : elim_model_views_allowed allow) :
+    TemplateGuardReadback.guard_sound_on (cf := cf)
+      (gc := PCUICFixElimGuard.elim_guard_checker)
+      (tgc := TemplateFixElimGuard.elim_guard_checker) allow :=
+    elim_guard_sound_on allow views.
 
-  Definition complete_resources :=
-    template_guard_resources_complete (cf := cf) (gc := PCUICFixElimGuard.elim_guard_checker)
-      (pc := syntactic_positivity_criterion) (tgc := TemplateFixElimGuard.elim_guard_checker).
+  Definition compatible_contract allow (views : elim_model_views_allowed allow) :
+    TemplateGuardReadback.guard_compatible_on (cf := cf)
+      (gc := PCUICFixElimGuard.elim_guard_checker)
+      (tgc := TemplateFixElimGuard.elim_guard_checker) allow :=
+    elim_guard_compatible_on allow views.
+
+  Definition obligation_resources :
+    TemplateGuardSpecification.TemplateGuardObligations
+      (gc := PCUICFixElimGuard.elim_guard_checker)
+      (tgc := TemplateFixElimGuard.elim_guard_checker) := _.
 End KernelIntegration.
 
 (** * Bidirectional reannotation of an empty eliminator
@@ -805,7 +821,7 @@ Proof.
     as [types bodies].
   exact (elim_recursive_guard_view_iff Σ candidate_staged_declarations false []
     [lifted_fix_def] environment_wf candidate_staged_translation inj norm cmp
-    localenv_nil types bodies [cast_member] eq_refl).
+    localenv_nil types bodies eq_refl (fun _ => eq_refl) [cast_member] eq_refl).
 Qed.
 
 Local Lemma infer_case inv Γ (w : wf_local Σ (cx Γ)) :
@@ -851,7 +867,7 @@ Proof.
   refine (annotate_check _ _ _ _ _ _ _ _ redex (px 1) lo full result (infer_case inv Γ w) _).
   apply (isconv_term_view_iff _ _ _ _ _ _ _ _).2. apply sq.
   exact (conv_beta typing Σ _ b E (px 2) (tRel 0) (tSort lo)
-    lo hi b E (tSort lo) lo hi j cod ret arg lam).
+    lo hi b E (tSort lo) lo hi j cod ret arg j cod ret arg lam).
 Qed.
 
 Local Lemma infer_body inv Γ (w : wf_local Σ Γ) :
