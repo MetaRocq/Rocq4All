@@ -820,13 +820,17 @@ Proof.
 Qed.
 End Flags.
 
-Theorem structural_certificate_fails sprop :
-  ~ @direct_kernel_environment_certificate structural_guard_checker lean_template_guard sprop.
+Theorem structural_certificate_fails_with_flags (cf : checker_flags) :
+  ~ @direct_kernel_environment_certificate_with_flags structural_guard_checker lean_template_guard cf.
 Proof.
-  intros [cf gcc blocks _ assumptions].
+  intros [gcc blocks assumptions].
   apply (@accepted_without_witness cf gcc assumptions).
   exact (blocks Σ ds environment_wf translated [] false raw).
 Qed.
+
+Theorem structural_certificate_fails sprop :
+  ~ @direct_kernel_environment_certificate structural_guard_checker lean_template_guard sprop.
+Proof. exact (structural_certificate_fails_with_flags _). Qed.
 End StructuralBoundary.
 
 Module Replay (Z : IZFU) (C : ChoiceOp Z).
@@ -1131,21 +1135,29 @@ Proof.
   intros mf gd. apply Select.fallback_accepts. now right.
 Qed.
 
-Theorem fallback_certificate_fails sprop :
-  ~ @direct_kernel_environment_certificate Select.fallback lean_template_guard sprop.
+Theorem fallback_certificate_fails_with_flags (cf : checker_flags) :
+  ~ @direct_kernel_environment_certificate_with_flags Select.fallback lean_template_guard cf.
 Proof.
-  intros [cf gcc blocks _ assumptions].
+  intros [gcc blocks assumptions].
   apply (@no_open_witness cf Select.fallback gcc (fun _ gd => gd) assumptions).
   exact (blocks Σ ds environment_wf translated [method_arg] false open_raw).
 Qed.
 
-Theorem closed_certificate_fails sprop :
-  ~ @direct_kernel_environment_certificate Select.closed_replay lean_template_guard sprop.
+Theorem fallback_certificate_fails sprop :
+  ~ @direct_kernel_environment_certificate Select.fallback lean_template_guard sprop.
+Proof. exact (fallback_certificate_fails_with_flags _). Qed.
+
+Theorem closed_certificate_fails_with_flags (cf : checker_flags) :
+  ~ @direct_kernel_environment_certificate_with_flags Select.closed_replay lean_template_guard cf.
 Proof.
-  intros [cf gcc blocks _ assumptions].
+  intros [gcc blocks assumptions].
   refine (@no_open_witness cf Select.closed_replay gcc _ assumptions _).
   - intros mf gd. apply Select.fallback_accepts. now right.
   - exact (blocks Σ ds environment_wf translated [method_arg] false open_raw).
 Qed.
+
+Theorem closed_certificate_fails sprop :
+  ~ @direct_kernel_environment_certificate Select.closed_replay lean_template_guard sprop.
+Proof. exact (closed_certificate_fails_with_flags _). Qed.
 End Replay.
 End NonrecursiveBranches.

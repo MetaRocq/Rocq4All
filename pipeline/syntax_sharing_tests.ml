@@ -701,7 +701,8 @@ let () =
     bbody=Rocq_tApp(Rocq_tLambda(binder,sort,rel 0),[rel 0])} in
   let ctor fields = Rocq_tApp(Rocq_tConstruct(box,nat 0,[]),sort::fields) in
   let run delayed compare fields branches =
-    let us = {TemplateConversion.template_instance_compare=(fun _ _ -> compare);
+    let us = {TemplateConversion.template_use_cumulativity=true;
+      template_instance_compare=(fun _ _ -> compare);
       template_instance_mask=(fun _ -> None);template_sort_compare=(fun _ _ -> None);
       template_sort_leq=(fun _ _ -> None);template_quot_names=[];
       template_retroknowledge=env.Env.retroknowledge} in
@@ -846,7 +847,8 @@ let remember_bool scope c fuel ctx t u run =
 
 let () =
   let module F = TemplateLNFastConversion.FastConversion in
-  let us = {TemplateConversion.template_instance_compare=(fun x y -> Some (x=y));
+  let us = {TemplateConversion.template_use_cumulativity=true;
+    template_instance_compare=(fun x y -> Some (x=y));
     template_instance_mask=(fun _ -> None);template_sort_compare=(fun x y -> Some (x=y));
     template_sort_leq=(fun x y -> Some (x=y));template_quot_names=[];
     template_retroknowledge=TemplateNestedKernelTests.nested_env_positive.Env.retroknowledge} in

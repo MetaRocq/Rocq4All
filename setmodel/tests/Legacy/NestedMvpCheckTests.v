@@ -43,6 +43,7 @@ Proof. vm_compute; reflexivity. Qed.
 
 Section GuardTree.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
+  {cumulative : use_cumulativity = true}
   {guard_transport_all : forall F source target,
     rename_inductives_agree F source target -> guard_rename_stable F source target}
   (univs : ContextSet.t) (retro : Retroknowledge.t)
@@ -58,7 +59,7 @@ Theorem nmbc_guard_tree_target :
    (supported_decl nmb_target nmc_out /\ plain_decl nmb_target nmc_out) ×
    forall sel, iblock_shape nmc_out sel).
 Proof.
-  exact (mvp_compiled_target_environment (guard_transport_all := guard_transport_all)
+  exact (mvp_compiled_target_environment (cumulative := cumulative) (guard_transport_all := guard_transport_all)
     univs retro nmc_env nm_source nmb_target guard_tree_block
     wfbase hud nmbc_fresh_source nmbc_fresh_target nmbc_distinct source nmc_source_ok nmc_block_ok
     nmbc_params nmbc_indexed nmc_fields_ok nmc_copies_valid nmc_order_ok nmc_copy_sorts (mvp_copy_okb_capb _ _ _ _ eq_refl nmc_copy_ok nmbc_deps) nmbc_deps (mvp_s2_keys_okb_off _ _ _ _ eq_refl)).
@@ -69,7 +70,7 @@ Module NmbcModel (Import Z : IZFU) (Import C : ChoiceOp Z).
 Module Import M := MvpCompiledTargetModel Z C.
 Import M.T.
 
-Theorem nmbc_guard_tree_model {cf : checker_flags} univs retro :
+Theorem nmbc_guard_tree_model {cf : checker_flags} {cumulative : use_cumulativity = true} univs retro :
   wf (mk_global_env univs nmc_env retro) -> env_model (mk_global_env univs nmc_env retro) ->
   on_udecl univs guard_tree_block.(ind_universes) ->
   on_inductive (lift_typing typing) (mk_global_env univs nmc_env retro, guard_tree_block.(ind_universes))
@@ -78,7 +79,7 @@ Theorem nmbc_guard_tree_model {cf : checker_flags} univs retro :
   env_model (mk_global_env univs ((nmb_target, InductiveDecl nmc_out) :: nmc_env) retro).
 Proof.
   intros wfbase model hud source.
-  exact (mvp_compiled_target_model univs retro nmc_env nm_source nmb_target guard_tree_block
+  exact (mvp_compiled_target_model (cumulative := cumulative) univs retro nmc_env nm_source nmb_target guard_tree_block
     wfbase model hud nmbc_fresh_source nmbc_fresh_target nmbc_distinct source nmc_source_ok nmc_block_ok
     nmbc_params nmbc_indexed nmc_fields_ok nmc_copies_valid nmc_order_ok nmc_copy_sorts (mvp_copy_okb_capb _ _ _ _ eq_refl nmc_copy_ok nmbc_deps) nmbc_deps).
 Qed.

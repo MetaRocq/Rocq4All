@@ -84,7 +84,7 @@ Lemma nested_kernel_declaration_sound_at (ds : global_declarations)
   (translated:trans_global_decls ds=Some decls)
   (hretro:retroknowledge_wellformed_env (mk_global_env univs ds retro))
   (surface:surface_inductives (mk_global_env univs ds retro)) kn raw checked
-  (execution:direct_global_declaration use_sprop (direct_completed_guard guard) check_ind
+  (execution:direct_global_declaration_with_flags cf (direct_completed_guard guard) check_ind
    univs retro decls kn raw ↦ Some checked) :
   ∥ ∑ d,on_global_decls_data (lift_typing typing) univs retro ds kn d *
    (trans_global_decl kn d=Some checked) *
@@ -107,7 +107,7 @@ Proof.
     { eapply direct_hasdef_unique; [exact computed|exact execution]. }
     subst result. destruct sound as [[d [[[[typed erased] _] ready] fields]]].
     apply sq. exists d. exact (((typed, erased), ready), fields).
-  - unfold direct_global_declaration in execution. try rw direct_declaration_universes_prepare in execution. fold (on_udecl_dec univs) in execution.
+  - unfold direct_global_declaration_with_flags in execution. try rw direct_declaration_universes_prepare in execution. fold (on_udecl_dec univs) in execution.
    destruct(direct_freshb kn decls) eqn:rawFresh.
    2:{ destruct execution as [domain impossible]. discriminate(impossible domain). }
    pose proof (proj1 (direct_freshb_spec _ _ _ translated) rawFresh) as fresh.
@@ -640,13 +640,13 @@ Proof.
     match goal with |- context [if ?b then _ else _] => destruct b end; reflexivity.
 Qed.
 
-Lemma nested_kernel_inductive_inv sprop guard positivity (env : Ast.Env.global_env_ext) kn raw checked :
-  check_inductive sprop guard positivity env kn raw ↦ Some checked ->
+Lemma nested_kernel_inductive_inv_with_flags (flags : checker_flags) guard positivity (env : Ast.Env.global_env_ext) kn raw checked :
+  check_inductive_with_flags flags guard positivity env kn raw ↦ Some checked ->
   checked = kernel_inductive_view env.1.(Ast.Env.universes) env.1.(Ast.Env.declarations) kn raw /\
   kernel_decl_ok (Ast.Env.InductiveDecl raw).
 Proof.
-  unfold check_inductive,check_inductive_with_arities,check_inductive_with_arities_and_flags. cbv zeta.
-  unfold direct_prepared_arities_worker, direct_prepared_arities_worker_with_cumulativity. rw direct_arities_with_prepared_universes. intros h.
+  unfold check_inductive_with_flags,check_inductive_with_arities_and_flags. cbv zeta.
+  unfold direct_prepared_arities_worker_with_cumulativity. rw direct_arities_with_prepared_universes. intros h.
   apply kernel_direct_bind_inv in h as [signature [hsignature h]].
   apply kernel_arities_inv in hsignature as [-> hok].
   apply kernel_direct_bind_inv in h as [bodies [hbodies h]].
@@ -658,11 +658,17 @@ Proof.
   split; [reflexivity|exact hok].
 Qed.
 
-Lemma nested_kernel_global_declaration_inv sprop guard iguard positivity univs retro decls kn raw d :
-  direct_global_declaration sprop guard (check_inductive sprop iguard positivity) univs retro decls kn raw ↦ Some d ->
+Lemma nested_kernel_inductive_inv sprop guard positivity (env : Ast.Env.global_env_ext) kn raw checked :
+  check_inductive sprop guard positivity env kn raw ↦ Some checked ->
+  checked = kernel_inductive_view env.1.(Ast.Env.universes) env.1.(Ast.Env.declarations) kn raw /\
+  kernel_decl_ok (Ast.Env.InductiveDecl raw).
+Proof. exact (nested_kernel_inductive_inv_with_flags (cumulative_checker_flags sprop) guard positivity env kn raw checked). Qed.
+
+Lemma nested_kernel_global_declaration_inv_with_flags (flags : checker_flags) guard iguard positivity univs retro decls kn raw d :
+  direct_global_declaration_with_flags flags guard (check_inductive_with_flags flags iguard positivity) univs retro decls kn raw ↦ Some d ->
   d = kernel_decl_view univs retro decls kn raw /\ kernel_decl_ok raw.
 Proof.
-  unfold direct_global_declaration, direct_global_declaration_with_flags. try rw direct_declaration_universes_prepare. fold (on_udecl_dec univs). intros h.
+  unfold direct_global_declaration_with_flags. try rw direct_declaration_universes_prepare. fold (on_udecl_dec univs). intros h.
   destruct (direct_freshb _ _); [|kernel_none].
   destruct (on_udecl_dec _ _); [|kernel_none].
   destruct raw as [c|m].
@@ -673,33 +679,61 @@ Proof.
       apply kernel_ret_inv in h. injection h as <-. split; [reflexivity|exact I].
   - apply kernel_direct_bind_inv in h as [checked [hchecked h]].
     apply kernel_ret_inv in h. injection h as <-.
-    apply nested_kernel_inductive_inv in hchecked as [-> hok]. split; [reflexivity|exact hok].
+    apply nested_kernel_inductive_inv_with_flags in hchecked as [-> hok]. split; [reflexivity|exact hok].
+Qed.
+
+Lemma nested_kernel_global_declaration_inv sprop guard iguard positivity univs retro decls kn raw d :
+  direct_global_declaration sprop guard (check_inductive sprop iguard positivity) univs retro decls kn raw ↦ Some d ->
+  d = kernel_decl_view univs retro decls kn raw /\ kernel_decl_ok raw.
+Proof.
+  exact (nested_kernel_global_declaration_inv_with_flags (cumulative_checker_flags sprop)
+    guard iguard positivity univs retro decls kn raw d).
+Qed.
+
+Lemma nested_kernel_global_declarations_inv_with_flags (flags : checker_flags) guard iguard positivity univs retro raws ds :
+  direct_global_declarations_with_flags flags guard (check_inductive_with_flags flags iguard positivity) univs retro raws ↦ Some ds ->
+  ds = kernel_decls_view univs retro raws /\ Forall (fun kd => kernel_decl_ok kd.2) raws.
+Proof.
+  induction raws as [|[kn raw] rest ih] in ds |- *; cbn [direct_global_declarations_with_flags kernel_decls_view].
+  - intros h. apply kernel_ret_inv in h. injection h as <-. split; [reflexivity|constructor].
+  - intros h. apply kernel_direct_bind_inv in h as [decls [hdecls h]].
+    apply ih in hdecls as [-> hok].
+    apply kernel_direct_bind_inv in h as [d [hd h]].
+    apply kernel_ret_inv in h. injection h as <-.
+    apply nested_kernel_global_declaration_inv_with_flags in hd as [-> hd]. split; [reflexivity|now constructor].
 Qed.
 
 Lemma nested_kernel_global_declarations_inv sprop guard iguard positivity univs retro raws ds :
   direct_global_declarations sprop guard (check_inductive sprop iguard positivity) univs retro raws ↦ Some ds ->
   ds = kernel_decls_view univs retro raws /\ Forall (fun kd => kernel_decl_ok kd.2) raws.
 Proof.
-  induction raws as [|[kn raw] rest ih] in ds |- *; cbn [direct_global_declarations direct_global_declarations_with_flags kernel_decls_view].
-  - intros h. apply kernel_ret_inv in h. injection h as <-. split; [reflexivity|constructor].
-  - intros h. apply kernel_direct_bind_inv in h as [decls [hdecls h]].
-    apply ih in hdecls as [-> hok].
-    apply kernel_direct_bind_inv in h as [d [hd h]].
-    apply kernel_ret_inv in h. injection h as <-.
-    apply nested_kernel_global_declaration_inv in hd as [-> hd]. split; [reflexivity|now constructor].
+  exact (nested_kernel_global_declarations_inv_with_flags (cumulative_checker_flags sprop)
+    guard iguard positivity univs retro raws ds).
 Qed.
 
-Lemma nested_kernel_environment_inv sprop guard positivity raw Σt :
-  nested_kernel_environment sprop guard positivity raw ↦ Some Σt -> Σt = kernel_env_view raw /\ kernel_env_ok raw.
+Lemma nested_kernel_environment_inv_with_flags (flags : checker_flags) guard positivity raw Σt :
+  nested_kernel_environment_with_flags flags guard positivity raw ↦ Some Σt -> Σt = kernel_env_view raw /\ kernel_env_ok raw.
 Proof.
-  unfold nested_kernel_environment, nested_kernel_environment_with_flags,
+  unfold nested_kernel_environment_with_flags,
     direct_global_environment_with_flags. intros h.
   destruct (on_global_univs_dec _); [|kernel_none].
   apply kernel_direct_bind_inv in h as [ds [hds h]].
   apply kernel_ret_inv in h. injection h as <-.
-  apply nested_kernel_global_declarations_inv in hds as [-> hok]. split; [reflexivity|exact hok].
+  apply nested_kernel_global_declarations_inv_with_flags in hds as [-> hok]. split; [reflexivity|exact hok].
 Qed.
 
+Lemma nested_kernel_environment_inv sprop guard positivity raw Σt :
+  nested_kernel_environment sprop guard positivity raw ↦ Some Σt -> Σt = kernel_env_view raw /\ kernel_env_ok raw.
+Proof. exact (nested_kernel_environment_inv_with_flags (cumulative_checker_flags sprop) guard positivity raw Σt). Qed.
+
+
+Theorem run_template_nested_kernel_environment_with_flags_view {tgc : TemplateGuardChecker}
+    (flags : checker_flags) raw checked :
+  run_template_nested_kernel_environment_with_flags flags raw ↦ Some checked ->
+  checked = kernel_env_view raw /\ kernel_env_ok raw.
+Proof.
+  intro computed. exact (nested_kernel_environment_inv_with_flags _ _ _ _ _ computed).
+Qed.
 
 Theorem run_template_nested_kernel_environment_view {tgc : TemplateGuardChecker}
     sprop raw checked :

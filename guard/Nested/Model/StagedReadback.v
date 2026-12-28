@@ -294,12 +294,20 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}.
 Variable decide : global_env_ext -> context -> mfixpoint -> bool.
 Hypothesis sound : forall Σ Γ mf, decide Σ Γ mf = true -> fix_guard Σ Γ mf.
 
+Theorem environment_with_flags :
+  direct_kernel_assumptions ->
+  @direct_kernel_environment_certificate_with_flags gc (template decide) cf.
+Proof.
+  intros kernel.
+  exact (certify_direct_blocks_with_flags _ (blocks decide sound) kernel).
+Qed.
+
 Theorem environment sprop :
-  sprop = use_sprop -> direct_kernel_assumptions ->
+  sprop = use_sprop -> use_cumulativity = true -> direct_kernel_assumptions ->
   @direct_kernel_environment_certificate gc (template decide) sprop.
 Proof.
-  intros flags kernel.
-  exact (certify_direct_blocks sprop (blocks decide sound) flags kernel).
+  intros flags cumulative kernel.
+  exact (certify_direct_blocks sprop (blocks decide sound) flags cumulative kernel).
 Qed.
 End Environment.
 
@@ -327,8 +335,13 @@ Definition nested := template decision.
 Theorem nested_blocks : @direct_kernel_blocks cf policy _ nested.
 Proof. exact (blocks decision decision_sound). Qed.
 
+Theorem nested_environment_with_flags :
+  direct_kernel_assumptions ->
+  @direct_kernel_environment_certificate_with_flags policy nested cf.
+Proof. exact (environment_with_flags decision decision_sound). Qed.
+
 Theorem nested_environment sprop :
-  sprop = use_sprop -> direct_kernel_assumptions ->
+  sprop = use_sprop -> use_cumulativity = true -> direct_kernel_assumptions ->
   @direct_kernel_environment_certificate policy nested sprop.
 Proof. exact (environment decision decision_sound sprop). Qed.
 

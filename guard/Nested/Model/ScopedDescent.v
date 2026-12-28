@@ -81,7 +81,7 @@ Proof.
     try solve [apply rewrites_refl; exact typed].
   - destruct (inversion_tUp typed) as [inside [target_sort ordered]].
     destruct (IHt k _ _ inside) as [next [erased [_ converted]]].
-    pose proof (conv_Up typing Σ Γ t next s s' s s'
+    pose proof (conv_Up typing Σ Γ t next s s' s s' (typing_tUp_cumulative typed)
       (typing_wf_sort well inside) target_sort (typing_wf_sort well inside) target_sort
       (eq_sort_refl s) (eq_sort_refl s') ordered ordered converted) as lifted.
     pose proof (conversion_retype well lifted typed) as whole.
@@ -340,7 +340,7 @@ Proof.
     constructor. constructor.
 Qed.
 
-Definition run := @run_template_nested_kernel_environment template use_sprop.
+Definition run := @run_template_nested_kernel_environment_with_flags template cf.
 
 Theorem sound (kernel : direct_kernel_assumptions) raw checked :
     run raw ↦ Some checked -> kernel_checked checked.

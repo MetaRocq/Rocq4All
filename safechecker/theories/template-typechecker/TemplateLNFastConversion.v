@@ -893,6 +893,8 @@ Fixpoint leq (c : cache) (fuel : nat) (probe : bool) Γ t u :=
     let equal := Memo.deq p ds us (ordering ds) c 96 Γ in
     match template_cumul_heads x y with
     | cumul_heads_sorts b a =>
+        (* Without cumulativity a sort lift is not a raise; decline. *)
+        template_use_cumulativity us &&
         match template_sort_leq us b a with Some true => true | _ => false end
     | cumul_heads_prods na D B na' D' A =>
         ReflectEq.eqb (binder_relevance na) (binder_relevance na') &&
@@ -987,10 +989,12 @@ Proof.
   destruct (cumul_heads_cases x y)
     as [[(b & a & -> & ->) | (na & D & B' & na' & D' & A' & -> & ->)] | other].
   - cbn [template_cumul_heads] in ok.
+    apply andb_true_iff in ok as [cumulative ok].
+    change (template_use_cumulativity universes) with use_cumulativity in cumulative.
     destruct (template_sort_leq universes b a) as [[|]|] eqn:le; try discriminate.
     pose proof (trans_strip_up_sort _ _ pB tB) as eB. rewrite sHB in eB. subst HB.
     pose proof (trans_strip_up_sort _ _ pA tA) as eA. rewrite sHA in eA. subst HA.
-    exact (sq (raise_sort _ _ _ _ b a chB (chain_sym chA)
+    exact (sq (raise_sort _ _ _ _ b a cumulative chB (chain_sym chA)
       (typing_sort_wf wfΣ hHA) (template_sort_leq_sound _ _ _ le))).
   - cbn [template_cumul_heads] in ok.
     apply andb_true_iff in ok as [dom body]. apply andb_true_iff in dom as [_ dom].

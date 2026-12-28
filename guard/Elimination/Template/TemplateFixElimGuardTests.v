@@ -797,12 +797,12 @@ Proof. exact candidate_predctx. Qed.
 
 (** The same cast view also recovers the erasure of the typed lifted
     representative. The combined test proves both kernel checks. *)
-Example lifted_cast_view_iff :
+Example lifted_cast_view_iff (cumulative : use_cumulativity = true) :
   template_recursive_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
     candidate_staged_declarations false [] (viewed [cast_member]) = true <->
   PCUICGuard.fix_guard Σ [] [lifted_fix_def] /\ wf_fixpoint Σ [lifted_fix_def].
 Proof.
-  destruct (@lifted_empty_typed_premises cf PCUICFixElimGuard.elim_guard_checker)
+  destruct (@lifted_empty_typed_premises cf PCUICFixElimGuard.elim_guard_checker cumulative)
     as [types bodies].
   exact (elim_recursive_guard_view_iff Σ candidate_staged_declarations false []
     [lifted_fix_def] environment_wf candidate_staged_translation inj norm cmp

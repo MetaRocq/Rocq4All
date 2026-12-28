@@ -28,7 +28,7 @@ let () =
  let prepared=TemplateDirectEnvCheck.direct_declaration_universes env.Env.universes
    (PCUICEnvUniverses.prepare_ambient_universes env.Env.universes) ud in
  let levels=TemplateDirectEnvCheck.direct_ext_levels env.Env.universes ud in
- let universes=TemplateConversion.template_prepared_universes prepared checked.Env.retroknowledge
+ let universes=TemplateConversion.template_prepared_universes_with true prepared checked.Env.retroknowledge
    (TemplateConversion.template_summary_of (Obj.magic ds)) in
  let vs=TemplateDirectEnvCheck.direct_sortb true levels in
  let vi=TemplateDirectCheck.direct_prepared_instanceb levels prepared in

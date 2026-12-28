@@ -245,8 +245,8 @@ Proof.
     split; [exact (proj1 (ReadbackEnvironment.run_with_view (gc:=ReadbackPipeline.policy)
       RecursorView.decision raw checked first_run))|].
     now left.
-  - split; [exact (proj1 (@run_template_nested_kernel_environment_view ScopedDescent.template
-      use_sprop raw checked next))|].
+  - split; [exact (proj1 (@run_template_nested_kernel_environment_with_flags_view ScopedDescent.template
+      cf raw checked next))|].
     right. now split.
 Qed.
 End Branches.

@@ -380,12 +380,21 @@ Definition direct_kernel_environment_certificate
     {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop :=
   @direct_kernel_environment_certificate_with_flags gc tgc (cumulative_checker_flags sprop).
 
-Definition certify_direct_blocks {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop
-    {gcc : @PCUICGuardSpecification.GuardCheckerCorrect (cumulative_checker_flags sprop) gc} :
-    @direct_kernel_blocks (cumulative_checker_flags sprop) gc _ tgc ->
-    @direct_kernel_assumptions (cumulative_checker_flags sprop) gc _ _ ->
-    direct_kernel_environment_certificate sprop :=
-  @certify_direct_blocks_with_flags gc tgc (cumulative_checker_flags sprop) gcc.
+(** The [sprop]-indexed certificate fixes the cumulative flags, so a
+    certificate for arbitrary [cf] needs cumulativity to be enabled. *)
+Lemma cumulative_checker_flags_eq {cf : checker_flags} sprop :
+  sprop = use_sprop -> use_cumulativity = true -> cf = cumulative_checker_flags sprop.
+Proof. destruct cf as [s c]. cbn. now intros -> ->. Qed.
+
+Lemma certify_direct_blocks {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop
+    {cf : checker_flags} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} :
+    direct_kernel_blocks -> sprop = use_sprop -> use_cumulativity = true ->
+    direct_kernel_assumptions -> direct_kernel_environment_certificate sprop.
+Proof.
+  intros blocks flags cumulative assumptions.
+  pose proof (cumulative_checker_flags_eq sprop flags cumulative) as e. subst cf.
+  exact (certify_direct_blocks_with_flags _ blocks assumptions).
+Qed.
 
 (** The guard equivalence is conditional on a derivation. For the
     environment checker we also need to recover a typed block for each
@@ -443,14 +452,24 @@ Proof.
 Qed.
 End BidirectionalGuards.
 
+Lemma certify_bidirectional_kernel_environment_with_flags {gc : GuardChecker} {tgc : TemplateGuardChecker}
+    {cf : checker_flags} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    {compat : TemplateGuardCompatibility} :
+    direct_kernel_reannotations -> direct_kernel_assumptions ->
+    @direct_kernel_environment_certificate_with_flags gc tgc cf.
+Proof.
+  intros recover assumptions.
+  exact (certify_direct_blocks_with_flags _ (bidirectional_guard_blocks recover assumptions) assumptions).
+Qed.
+
 Lemma certify_bidirectional_kernel_environment {gc : GuardChecker} {tgc : TemplateGuardChecker}
     sprop {cf : checker_flags} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
     {compat : TemplateGuardCompatibility} :
-    direct_kernel_reannotations -> sprop = use_sprop -> direct_kernel_assumptions ->
-    direct_kernel_environment_certificate sprop.
+    direct_kernel_reannotations -> sprop = use_sprop -> use_cumulativity = true ->
+    direct_kernel_assumptions -> direct_kernel_environment_certificate sprop.
 Proof.
-  intros recover flags assumptions.
-  exact (certify_direct_blocks sprop (bidirectional_guard_blocks recover assumptions) flags assumptions).
+  intros recover flags cumulative assumptions.
+  exact (certify_direct_blocks sprop (bidirectional_guard_blocks recover assumptions) flags cumulative assumptions).
 Qed.
 
 (** Existing correspondence and obligation proofs give a certificate by
@@ -460,7 +479,7 @@ Lemma certify_direct_kernel_environment_with_flags {gc : GuardChecker} {tgc : Te
     {tgco : @TemplateGuardCorrespondence cf gc _ _ tgc} {tgob : @TemplateGuardObligations cf gc _ _ tgc} :
     @direct_kernel_assumptions cf gc _ _ -> direct_kernel_environment_certificate_with_flags cf.
 Proof.
-  intros assumptions. apply certify_direct_blocks_with_flags; [|exact assumptions].
+  intros assumptions. refine (@certify_direct_blocks_with_flags gc tgc cf gcc _ assumptions).
   intros Σ ds well tr. apply direct_recursive_guard_blocks.
   exact (direct_inductive_guard _ (template_guard_resources assumptions) Σ ds well tr).
 Qed.

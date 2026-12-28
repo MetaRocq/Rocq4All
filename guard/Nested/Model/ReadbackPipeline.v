@@ -84,8 +84,8 @@ Proof.
       RecursorView.decision (fun _ _ _ h => h) kernel _ _ first_run)
       as [[Σ [[well [tr]] _]]].
     apply sq. exists cf, Σ. exact (well,tr).
-  - pose proof (@run_template_nested_kernel_environment_view ScopedDescent.template
-      use_sprop raw checked next) as view.
+  - pose proof (@run_template_nested_kernel_environment_with_flags_view ScopedDescent.template
+      cf raw checked next) as view.
     split; [exact (proj1 view)|]. right.
     eapply printed_check_of_view; [exact imported|exact view| |exact printed].
     exact (@ScopedDescent.sound cf descent raw checked next).

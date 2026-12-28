@@ -1157,15 +1157,26 @@ End Certificates.
 
 Local Instance all_laws (cf : checker_flags) : @GuardCheckerCorrect cf checker := correct cf.
 
+Theorem environment_with_flags {cf : checker_flags} :
+  @coverage cf (@pcuic_positivity_criterion cf checker) ->
+  @direct_kernel_assumptions cf checker (@pcuic_positivity_criterion cf checker)
+    (@comparison_positivity_stable cf checker (correct cf)) ->
+  @direct_kernel_environment_certificate_with_flags checker lean_template_guard cf.
+Proof.
+  intros recover kernel.
+  exact (@certify_direct_blocks_with_flags checker lean_template_guard cf (correct cf)
+    (proj2 kernel_blocks_iff recover) kernel).
+Qed.
+
 Theorem environment {cf : checker_flags} sprop :
-  @coverage cf (@pcuic_positivity_criterion cf checker) -> sprop = use_sprop ->
+  @coverage cf (@pcuic_positivity_criterion cf checker) -> sprop = use_sprop -> use_cumulativity = true ->
   @direct_kernel_assumptions cf checker (@pcuic_positivity_criterion cf checker)
     (@comparison_positivity_stable cf checker (correct cf)) ->
   @direct_kernel_environment_certificate checker lean_template_guard sprop.
 Proof.
-  intros recover flags kernel.
+  intros recover flags cumulative kernel.
   exact (@certify_direct_blocks checker lean_template_guard sprop cf (correct cf)
-    (proj2 kernel_blocks_iff recover) flags kernel).
+    (proj2 kernel_blocks_iff recover) flags cumulative kernel).
 Qed.
 
 End Registry.

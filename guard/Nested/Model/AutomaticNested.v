@@ -247,13 +247,22 @@ Qed.
 End Certificates.
 
 Local Instance all_laws (cf : checker_flags) : @GuardCheckerCorrect cf checker := correct cf.
+Theorem environment_with_flags {cf : checker_flags} :
+  @recover cf (@pcuic_positivity_criterion cf checker) _ ->
+  direct_kernel_assumptions ->
+  @direct_kernel_environment_certificate_with_flags checker lean_template_guard cf.
+Proof.
+  intros recover kernel.
+  exact (certify_direct_blocks_with_flags _ (blocks recover kernel) kernel).
+Qed.
+
 Theorem environment {cf : checker_flags} sprop :
-  @recover cf (@pcuic_positivity_criterion cf checker) _ -> sprop = use_sprop ->
+  @recover cf (@pcuic_positivity_criterion cf checker) _ -> sprop = use_sprop -> use_cumulativity = true ->
   direct_kernel_assumptions ->
   @direct_kernel_environment_certificate checker lean_template_guard sprop.
 Proof.
-  intros recover flags kernel.
-  exact (certify_direct_blocks sprop (blocks recover kernel) flags kernel).
+  intros recover flags cumulative kernel.
+  exact (certify_direct_blocks sprop (blocks recover kernel) flags cumulative kernel).
 Qed.
 
 Import B.U D D.L.
