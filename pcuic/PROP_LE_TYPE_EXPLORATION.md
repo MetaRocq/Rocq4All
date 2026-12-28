@@ -5679,3 +5679,74 @@ for each guard (structural `S rarg + nrest`, nested and replay `S rarg`);
 the laws for the setmodel only instances (fields added, proofs not
 written); the model side (`uncn_lambdas` restated over the open
 judgments, as in AczelFix.v `fix_read_sem`).
+
+## Option A, fixpoints: guard_depth, stage 3 session two
+
+State: safechecker GREEN (commit 10b6788cf), pipeline green, binary i71,
+chain i71 against i70 clean. Set model NOT built.
+
+Step 0 (the open question of the handoff). `direct_recursive_keep_annotations`
+(TemplateDirectCheckEliminations.v) sits in `Section Correctness`, whose
+Context already has `wfΣ : wf Σ`, `hInj : DeepTypeCtorInjStatement Σ` and
+`hNorm : TypingCertificates.DeepNormalizationIn Σ`. The certificate
+`direct_recursive_guard_strong` gives the guard, the shape and the typed
+guard obligations, the lemma's own hypothesis gives typed bodies, so
+`PCUICFixDomainTyping.domain_obligations_typed wfΣ hNorm hInj` supplies the
+new premise. No root theorem gained a hypothesis and the class
+`TemplateGuardObligations` is unchanged. The only visible effect: the lemma
+now uses these three section variables, so outside the section it takes
+three more arguments. Its two compiled callers (`template_guard_sound`,
+`direct_unguarded_guard_spec`) had them in scope.
+
+Changed statements (old and new text in TO_REVIEW.md, sub-subsection
+"Safechecker stage (session two): restated lemmas"):
+- `rebuild_fix_names` (TemplateConversionBinderNames.v): one more hypothesis,
+  the typed `domain_obligations Σ es`. It has one caller, `align_elim_fix`
+  (TemplateFixElimGuardCorrect.v), discharged by `domain_obligations_at_zero`
+  since the elimination guard has depth 0. The earlier note "no caller" was
+  wrong.
+- `nested_structural_fix_with_certificate`
+  (TemplateNestedStructuralGuardTyping.v): conclusion is now squashed,
+  because its section only has squashed injectivity and normalization
+  (`kernel_injectivity assumptions`, `kernel_normalization assumptions`).
+  Used once, in the same file, under a squash. TO REVIEW: this is a weaker
+  Theorem; the alternative is to take the two hypotheses unsquashed.
+- `loop_fix_typed`, `loop_typed`, `loop_normalized`
+  (TemplateUncheckedGuardTests.v, Section TypedCycle over an abstract guard):
+  new section hypothesis `depth : guard_depth cycle_env loop_def = 0`;
+  callers pass one more `eq_refl`.
+- `direct_recursive_keep_annotations`: text unchanged, three more implicit
+  section arguments as said above.
+
+Proof only changes: `typed_helper` (TemplateNestedStructuralGuardBoundary.v,
+structural guard, depth 1: the four domain obligations are typed by hand
+from `empty_sorted`, `empty_rel`, `sorted_result`, `empty_match_typed`),
+`relevant_loop_fix_typed`, `irrelevant_guard_correct`
+(`constant_depth_laws`), `PCUICNestedMatchesCorrect.depth_inst` (a
+hypothesis name shadowed the function `ty`), `guard_blocks_on`,
+`bidirectional_guard_blocks`, the Fix cases of TemplateDirectReconstruction,
+TemplateDirectCheckCompleteness, TemplateLNKernelTyping,
+TemplateLNKernelConversion. nested-checker/PCUICNativeTypingData.v and the
+PCUICNativeTyping tests passed with no source change (the mirror is computed
+from the quoted inductive).
+
+Chain `chain.sh i71 i70`: tests `failures: 0`, `BINARY NEW`, `38 ACCEPT`,
+`VERDICTS SAME`, `ASSUM SAME 60`, `FIX DIFF`. The fixture difference is the
+known one against the old reference out/fix_rb.txt (fixtures MutualProp32
+ACCEPT and QuotProp32 DECLINED added at i49); fixture verdicts of i71 and i70
+are identical.
+
+Remaining, in build order:
+1. Set model (not built here). Known to be broken before any model work:
+   guard/Replay/Model/ReplayWitness.v l.40
+   (`@direct_recursive_keep_annotations cf gc Σ` needs wfΣ, hInj, hNorm),
+   guard/Nested/Model/ScopedDescent.v l.325 (same lemma),
+   setmodel/tests/Legacy/ModelNestedSourceTests.v l.135 (edited blind to pass
+   the extra `eq_refl`), and the depth laws of the setmodel only guard
+   instances (fields added, laws not written).
+2. Model side: `uncn_lambdas` restated over the open judgments, and the
+   argument that `def_depth` covers the depth the model reads.
+
+Still hand argument only: the two points of item 2 and the setmodel only
+laws. Everything in pcuic, template, export, safechecker, pipeline is
+compiled.
