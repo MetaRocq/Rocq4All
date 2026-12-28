@@ -5600,3 +5600,82 @@ guard instances above, then users of `inversion_tFix`, `typing_fix_block`,
 quotient rules (TemplateConversionDeltaFreeQuotSoundness.v, the
 PCUICNativeTyping tests), the mirror nested-checker/PCUICNativeTypingData.v;
 pipeline; binary i71 and `chain.sh i71 i70`.
+
+## Option A, fixpoints: guard_depth, stage 3 in progress (2026-12-28, handoff)
+
+Committed state: stage 1 commit (pcuic green, template and export rebuilt
+with 0 errors after it). safechecker and pipeline RED, setmodel red as
+before. Uncommitted safechecker work is saved as
+/home/rocq4lean/metalean-handoff-20261204/r188/prople/wip-depth1.patch
+(diff against this branch tip before this notes commit, applies with
+`git apply`; 11 files).
+
+What the patch contains and what compiled with it.
+- guard/Structural/Checker/PCUICStructuralGuardCorrect.v: COMPILES (0
+  errors), all depth laws of the structural guard proved (fixes to the
+  version in the stage 1 commit: case order in `head_prod_strip_up`,
+  `All_map_eq` in `structural_depth_inst`, `inst` written without the sigma
+  notation). The stage 1 commit version of this file does NOT compile
+  without the patch.
+- safechecker, compiled with the patch: pcuic-typechecker/
+  PCUICConversionCongruence.v and PCUICSafeConversionView.v (`inversion_tFix`
+  patterns with the new component, `fix_up_assembly` with `dom dom'`),
+  template-cumulativity-checker/PCUICCertifiedNormalComputation.v and
+  TemplateConversionSplitValues.v (domain obligations recovered by
+  `annotated_mkApps_head` and `typing_fix_block`),
+  TemplateConversionSimulations.v, TemplateConversionBinderNames.v
+  (`rebuild_fix_names` gains a hypothesis: typed `domain_obligations Σ es`,
+  next to its obligations hypothesis; the lemma has no caller; CHANGED
+  STATEMENT to add to TO_REVIEW.md), TemplateConversionDeltaFreeQuotSoundness.v
+  (`conv_quot_lift` producer through `const_spine_obligations` and the two
+  spine length lemmas), almost-untyped-template-checker/UntypedFixCompleteness.v.
+  The nested checker guard files of the stage 1 commit (Nested/Checker/*,
+  Unchecked/Checker/PCUICUncheckedGuard.v) were reached by these builds
+  without error as far as the log shows, but check them again.
+- In the patch, NOT compiled: template-typechecker/TemplateGuardReadback.v
+  (`guard_blocks_on`) and TemplateDirectInductiveCorrectness.v
+  (`bidirectional_guard_blocks`): the `type_Fix` call gets
+  `(PCUICFixDomainTyping.domain_obligations_typed well norm inj Γ out gd obs
+  (All_def_body_c_of defs))`; a `Require` of
+  `MetaRocq.PCUIC.Conversion.PCUICFixDomainTyping` may be missing.
+
+First red file: safechecker
+template-typechecker/TemplateDirectCheckEliminations.v l.1033
+(`direct_recursive_keep_annotations`, `eapply type_Fix; first
+[eassumption|eauto]`). The certificate `direct_recursive_guard_strong`
+(same file, about l.1000) gives guard, shape and typed guard obligations
+but no domain obligations. To decide there: if the section has `wf Σ`,
+`DeepNormalizationIn`, `DeepTypeCtorInjStatement`, use
+`domain_obligations_typed` with the typed bodies; if this is on the path
+of an UNCONDITIONAL root theorem, this is the stop condition of the brief
+and must be reported, not worked around. The same question for the class
+`TemplateGuardObligations` (TemplateGuardSpecification.v l.184, no
+injectivity hypothesis).
+
+Remaining in build order after it (from grep, not yet visited):
+template-typechecker/TemplateDirectReconstruction.v l.532,
+TemplateDirectCheckCompleteness.v l.1597 (typing induction case, takes the
+new premise as two more intros), TemplateGuardReadback.v l.309,
+TemplateDirectInductiveCorrectness.v l.402, TemplateLNKernelTyping.v
+l.7057, TemplateLNKernelConversion.v (`inversion_tFix` patterns l.17260,
+19000, 60550), template-cumulativity-checker/TemplateAnnotationSearch.v
+l.143 and TemplateConversionVerdicts.v l.593 passed already;
+nested-checker/PCUICNativeTypingData.v (mirror of `typing`,
+`actual_type_Fix_preserved`) and the PCUICNativeTyping*Tests.v for the
+quotient rules; guard files compiled by safechecker with `type_Fix` or
+`inversion_tFix` users (Elimination/Template/TemplateFixElimGuardCorrect.v
+l.1318, Nested/Checker/TemplateNestedStructuralGuard{Boundary,Typing}.v,
+Structural/Checker/{PCUICGuardCorrectProofs,PCUICStructuralGuardTests,
+TemplateStructuralGuardTyping}.v, Tests/Checker/TemplateUncheckedGuardTests.v,
+Tests/Irrelevant/PCUICIrrelevantGuardBoundaryTests.v whose law proof still
+needs `constant_depth_laws`, Unchecked/Boundary/
+PCUICConstantTrueGuardRefutationTests.v); then pipeline, binary i71,
+`chain.sh i71 i70`. `guard_depth` is a class field of the guard used by
+the executable: expect it to be extracted if the extracted record is kept;
+behaviour should not change (the checker never calls it).
+
+Hand argument only: that `def_depth` is at least the depth the model reads
+for each guard (structural `S rarg + nrest`, nested and replay `S rarg`);
+the laws for the setmodel only instances (fields added, proofs not
+written); the model side (`uncn_lambdas` restated over the open
+judgments, as in AczelFix.v `fix_read_sem`).
