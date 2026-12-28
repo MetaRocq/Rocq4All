@@ -205,7 +205,9 @@ Lemma inversion_tFix {Γ mfix n T} :
     × All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix
     × All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix
     × wf_fixpoint Σ mfix
-    × All (fun ob => (Σ ⨾ Γ ⊢ ob_lambda ob : ob_pi ob) × (Σ ⨾ Γ ⊢ ob_pi ob : tSort (ob_pi_sort ob))) (guard_obligations Σ mfix).
+    × All (fun ob => (Σ ⨾ Γ ⊢ ob_lambda ob : ob_pi ob) × (Σ ⨾ Γ ⊢ ob_pi ob : tSort (ob_pi_sort ob))) (guard_obligations Σ mfix)
+    × All (fun ob => Σ ⨾ Γ ,,, fix_context mfix ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+        (domain_obligations Σ mfix).
 Proof using All.
   intro h. depind h; [|eauto..]. eexists; repeat split; first [eassumption|eauto].
 Qed.
@@ -749,8 +751,8 @@ Lemma alpha_Fix {Γ  mfix mfix' idx T T'} :
   Σ ⨾ Γ ⊢ tFix mfix idx ≡ tFix mfix' idx : T.
 Proof using wfΣ gc gcc positivity_stable.
   intros hall hl hr.
-  destruct (inversion_tFix hl) as (decl & wfΓ & g1 & hnth & hty1 & hbod1 & hwf1 & hob1).
-  destruct (inversion_tFix hr) as (decl' & _ & g2 & _ & hty2 & hbod2 & hwf2 & hob2).
+  destruct (inversion_tFix hl) as (decl & wfΓ & g1 & hnth & hty1 & hbod1 & hwf1 & hob1 & hdom1).
+  destruct (inversion_tFix hr) as (decl' & _ & g2 & _ & hty2 & hbod2 & hwf2 & hob2 & hdom2).
   eapply conv_retarget; [|exact hl].
   eapply conv_Fix; try eassumption.
   exact (alpha_mfixpoint wfΓ hty1 hbod1 hty2 hbod2 hall).

@@ -74,7 +74,8 @@ Definition decision (tgc : TemplateGuardChecker) (b : FixCoFix) (Σ : global_env
 
 Definition checker (tgc : TemplateGuardChecker) obs : GuardChecker :=
   {| guard := fun b Σ Γ mf => decision tgc b Σ Γ mf = true;
-     guard_obligations := obs |}.
+     guard_obligations := obs;
+     guard_depth := fun _ d => PCUICGuardDepth.def_depth d |}.
 
 Theorem coincidence {cf : checker_flags} tgc obs
     {pc : PositivityCriterion} {pst : PositivityStable}

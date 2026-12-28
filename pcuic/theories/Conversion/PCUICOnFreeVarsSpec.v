@@ -595,7 +595,7 @@ Proof.
         apply closedn_on_free_vars. exact (Hprojty _ _ _ _ _ hdecl).
 
   (* --- 15. conv_Fix ------------------------------------------ proved -- *)
-  - intros Γ  mfix mfix' idx decl hnth _ _ _ hty1 hbod1 hty2 hbod2 _ _ _ _ _ hΓ.
+  - intros Γ  mfix mfix' idx decl hnth _ _ _ hty1 hbod1 hty2 hbod2 _ _ _ _ _ _ _ hΓ.
     assert (hdtype : forall m, All (on_def_type (lift_typing1 (typing Σ)) Γ) m ->
               All (fun d => on_free_vars (shiftnP #|Γ| xpred0) d.(dtype)) m).
     { intros m hm. eapply All_impl; tea.
@@ -841,14 +841,14 @@ Proof.
   (* --- 26. conv_quot_lift ------------------------------------- proved -- *)
   (* Both endpoints are typed. *)
   - intros Γ  lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T
-      _ _ _ _ _ _ _ _ _ ht hu hΓ.
+      _ _ _ _ _ _ _ _ _ ht hu _ _ hΓ.
     destruct (Hty _ _ _ hΓ ht) as [ht' hA].
     destruct (Hty _ _ _ hΓ hu) as [hu' _].
     repeat split => //.
 
   (* --- 27. conv_quot_ind -------------------------------------- proved -- *)
-  - intros Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T
-      _ _ _ _ _ _ _ _ ht hu hΓ.
+  - intros Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T na4 sA4 sB4 A4 B4
+      _ _ _ _ _ _ _ _ ht hu _ _ hΓ.
     destruct (Hty _ _ _ hΓ ht) as [ht' hA].
     destruct (Hty _ _ _ hΓ hu) as [hu' _].
     repeat split => //.

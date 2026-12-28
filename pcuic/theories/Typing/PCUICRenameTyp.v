@@ -531,6 +531,99 @@ Proof.
   refine (wfl_conj_impl Σ _ X _). intros ? ? ? _ h; exact h.
 Qed.
 
+(** The domain obligations of a fixpoint body under a renaming.  The walk
+    extends the context with the binders of the TYPE; the extended target
+    context is well formed by the first obligation of each step, with the
+    relevance mark read off the context of the second. *)
+Lemma dom_agree_rename T : forall n b Γ P Δ f,
+  dom_agree (fun Γ' t T => ((Σ ⨾ Γ' ⊢ t : T) × rename_typing_pred Γ' t T)%type) n Γ b T ->
+  renaming (shiftnP #|Γ| P) Σ Γ Δ f ->
+  dom_agree (typing Σ) n Δ (rename f b) (rename f T).
+Proof.
+  induction T; intros [|dn] b Γ P Δ f H hf; try exact tt; try (cbn in H; contradiction).
+  - cbn in H |- *.
+    match goal with IH : forall n b Γ P Δ f, _ -> _ -> _ |- _ => exact (IH (S dn) _ _ _ _ _ H hf) end.
+  - destruct b; try (cbn in H; contradiction). cbn in H |- *.
+    destruct H as ([hA ihA] & [hr ihr] & [hBL ihBL] & [hb ihb] & rec).
+    assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na (rename f T1) sA)).
+    { pose proof (typing_wf_local hr) as w. depelim w.
+      destruct l as [_ (s' & hs' & [[e hrel]])].
+      cbn in e, hrel. subst s'.
+      split; [exact tt|]. exists sA. split; [exact (ihA _ _ _ hf)|].
+      constructor. split; [reflexivity|exact hrel]. }
+    assert (hren : renaming (shiftnP #|Γ ,, vass na sA T1| P) Σ (Γ ,, vass na sA T1)
+                     (Δ ,, vass na sA (rename f T1)) (shiftn 1 f)).
+    { eapply renaming_extP; [cbn; now rw -(shiftnP_add 1)|].
+      eapply renaming_vass; [|exact hf].
+      constructor; [apply hf|exact HA]. }
+    repeat split.
+    + exact (ihA _ _ _ hf).
+    + pose proof (ihr _ _ _ hren) as h. cbn in h.
+      relativize (lift0 1 _); [exact h|].
+      rw -{1}(Nat.add_0_r 1) rename_shiftnk.
+      f_equal. apply (rename_ext _ _ (shiftn0 f)).
+    + exact (ihBL _ _ _ hren).
+    + exact (ihb _ _ _ hren).
+    + exact (IHT2 _ _ _ _ _ _ rec hren).
+Qed.
+
+(** The arguments of a quotient spine at the declared telescope: the
+    declared type is closed, so a renaming only moves the arguments. *)
+Lemma spine_obligations_rename f args : forall T,
+  spine_obligations (map (rename f) args) (rename f T)
+  = map (fun p => (rename f p.1, rename f p.2)) (spine_obligations args T).
+Proof.
+  induction args as [|a l ih]; intros T; [reflexivity|].
+  destruct T; try reflexivity. cbn. f_equal.
+  rewrite <- ih. f_equal. now rw rename_subst10.
+Qed.
+
+Lemma spine_obligations_rename_typed {Γ P Δ f c decl u} {nodes : list app_annot} :
+  declared_constant Σ c decl ->
+  All (fun p => ((Σ ⨾ Γ ⊢ p.1 : p.2) × rename_typing_pred Γ p.1 p.2)%type)
+    (spine_obligations (map aa_arg nodes) decl.(cst_type)@[u]) ->
+  renaming (shiftnP #|Γ| P) Σ Γ Δ f ->
+  All (fun p => Σ ⨾ Δ ⊢ p.1 : p.2)
+    (spine_obligations (map aa_arg (map (map_annot_shift rename shiftn f) nodes)) decl.(cst_type)@[u]).
+Proof.
+  intros hd H hf.
+  assert (e : rename f decl.(cst_type)@[u] = decl.(cst_type)@[u]).
+  { rw rename_subst_instance. f_equal.
+    rw rename_closed. 2: reflexivity.
+    eapply (declared_constant_closed_type (wfΣ := wfΣ)); eassumption. }
+  rewrite <- e.
+  replace (map aa_arg (map (map_annot_shift rename shiftn f) nodes))
+    with (map (rename f) (map aa_arg nodes)).
+  2:{ rewrite !map_map. apply map_ext. intros []; reflexivity. }
+  rewrite spine_obligations_rename. apply All_map.
+  eapply All_impl; [exact H|]. intros p [_ ih]. exact (ih _ _ _ hf).
+Qed.
+
+Lemma domain_obligations_rename {Γ mfix P Δ f} :
+  fix_guard Σ Γ mfix ->
+  All (fun ob => ((Σ ⨾ Γ ,,, fix_context mfix ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+         × rename_typing_pred (Γ ,,, fix_context mfix ,,, ob_ctx ob) (ob_term ob) (ob_type ob))%type)
+    (domain_obligations Σ mfix) ->
+  renaming (shiftnP #|Γ ,,, fix_context mfix| P) Σ (Γ ,,, fix_context mfix)
+    (Δ ,,, rename_context f (fix_context mfix)) (shiftn #|mfix| f) ->
+  All (fun ob => Σ ⨾ Δ ,,, fix_context (map (map_def (rename f) (rename (shiftn #|mfix| f))) mfix)
+                   ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+    (domain_obligations Σ (map (map_def (rename f) (rename (shiftn #|mfix| f))) mfix)).
+Proof.
+  intros hg H hren.
+  refine (domain_obligations_transport
+            (fun Γ' t T => ((Σ ⨾ Γ' ⊢ t : T) × rename_typing_pred Γ' t T)%type) (typing Σ)
+            (guard_depth Σ) (guard_depth Σ) Γ Δ mfix _ (fix_context mfix) _ _ _ _ H).
+  - intros Γ' [h _]. exact (typing_mismatch_absurd Σ Γ' h).
+  - exact (guard_depth_rename Σ Γ mfix f hg).
+  - apply All2_map_right, All2_same. intros d n hd. cbn. rw length_map.
+    pose proof (dom_agree_rename _ _ _ _ _ _ _ hd hren) as h.
+    rw rename_fix_context.
+    relativize (lift0 _ _); [exact h|].
+    rw -{1}(Nat.add_0_r #|mfix|) rename_shiftnk.
+    f_equal. apply (rename_ext _ _ (shiftn0 f)).
+Qed.
+
 (** The eta expansion of a record is a constructor NODE whose arguments are the
     parameters and the projections of the value, so a renaming reaches exactly
     those. *)
@@ -1276,7 +1369,15 @@ Proof.
     + exact (eq_sym e0).
 
   (* T12. type_Fix *)
-  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix hobs P Δ f hf.
+  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix hobs hdom P Δ f hf.
+    assert (hren : renaming (shiftnP #|Γ ,,, fix_context mfix| P) Σ (Γ ,,, fix_context mfix)
+                     (Δ ,,, rename_context f (fix_context mfix)) (shiftn #|mfix| f)).
+    { split; [exact (wfl_ren wffixctx hf)|].
+      rw -(fix_context_length mfix).
+      eapply urenaming_ext.
+      { now rw length_app -shiftnP_add. }
+      { reflexivity. }
+      apply urenaming_context. apply hf. }
     cbn. eapply meta_conv.
     + eapply type_Fix.
       * apply wf_local_c_of_wf_local, hf.
@@ -1303,6 +1404,7 @@ Proof.
       * eapply (fix_obligations_All_rename Σ wfΣ Γ mfix f guard hobs); [|obligations_typed].
         intros ob [[_ ih] [_ ihs]]. cbv beta delta [on_obligation]. rw ob_lambda_rename ob_pi_rename ob_pi_sort_inst.
         exact (ih _ _ _ hf, ihs _ _ _ hf).
+      * exact (domain_obligations_rename guard hdom hren).
     + reflexivity.
 
   (* T13. type_CoFix *)
@@ -1661,7 +1763,7 @@ Proof.
 
   (* C15. conv_Fix *)
   - intros Γ  mfix mfix' idx decl hnth wfΓ g1 g2 hty1 hbod1 hty2 hbod2 wfc1 wfc2
-      wf1 wf2 hmf hob1 hob2 P Δ f hf hΓ.
+      wf1 wf2 hmf hob1 hob2 hdom1 hdom2 P Δ f hf hΓ.
     assert (hlen : #|mfix'| = #|mfix|) by (symmetry; exact (All2_length hmf)).
     assert (hdtype : All (fun d => on_free_vars (shiftnP #|Γ| xpred0) d.(dtype)) mfix).
     { eapply All_impl; [exact hty1|]. intros d hd.
@@ -1732,6 +1834,8 @@ Proof.
       intros ob [[_ ih] [_ ihs]]. cbv beta delta [on_obligation]. rw ob_lambda_rename ob_pi_rename ob_pi_sort_inst. exact (ih _ _ _ hf, ihs _ _ _ hf).
     + eapply (fix_obligations_All_rename Σ wfΣ Γ mfix' f g2 hob2); [|obligations_typed].
       intros ob [[_ ih] [_ ihs]]. cbv beta delta [on_obligation]. rw ob_lambda_rename ob_pi_rename ob_pi_sort_inst. exact (ih _ _ _ hf, ihs _ _ _ hf).
+    + exact (domain_obligations_rename g1 hdom1 hren).
+    + exact (domain_obligations_rename g2 hdom2 hren').
 
   (* C16. conv_CoFix *)
   - rename_fix_conv conv_CoFix cofix_guard_rename rename_wf_cofixpoint.
@@ -1961,11 +2065,12 @@ Proof.
      is the argument of a node of the redex, which the renaming moves with the
      node. *)
   - intros Γ  lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T
-      hlift hkind hmk hmkkind hnode hfa hm3 hq ihq hrel ht iht hu ihu P Δ f hf hΓ.
+      hlift hkind hmk hmkkind hnode hfa hm3 hq ihq hrel ht iht hu ihu hsp hspm P Δ f hf hΓ.
     rw !rename_mkApps.
     eapply conv_quot_lift with (n4 := map_annot_shift rename shiftn f n4)
-      (m3 := map_annot_shift rename shiftn f m3);
-      [exact hlift|exact hkind|exact hmk|exact hmkkind| | | | | | |].
+      (m3 := map_annot_shift rename shiftn f m3)
+      (m1 := map_annot_shift rename shiftn f m1) (m2 := map_annot_shift rename shiftn f m2);
+      [exact hlift|exact hkind|exact hmk|exact hmkkind|..].
     + cbn. rw hnode rename_mkApps //.
     + cbn. rw hfa //.
     + exact hm3.
@@ -1974,13 +2079,16 @@ Proof.
                (fun t T _ ht => ht _ _ _ hf) (fun _ => eq_refl)).
     + specialize (iht _ _ _ hf). now rw rename_mkApps in iht.
     + specialize (ihu _ _ _ hf). now rw rename_mkApps in ihu.
+    + exact (spine_obligations_rename_typed (nodes := [n1; n2; n3; n4; n5; n6]) hlift hsp hf).
+    + exact (spine_obligations_rename_typed (nodes := [m1; m2; m3]) hmk hspm hf).
 
   (* C27. conv_quot_ind *)
-  - intros Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T
-      hind hkind hmk hmkkind hnode hfa hq ihq hrel ht iht hu ihu P Δ f hf hΓ.
+  - intros Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T na4 sA4 sB4 A4 B4
+      hind hkind hmk hmkkind hnode hfa hq ihq hrel ht iht hu ihu hn4 ihn4 hn4p P Δ f hf hΓ.
     rw !rename_mkApps.
     eapply conv_quot_ind with (n4 := map_annot_shift rename shiftn f n4);
-      [exact hind|exact hkind|exact hmk|exact hmkkind| | | | | |].
+      [exact hind|exact hkind|exact hmk|exact hmkkind| | | | | |
+       |exact (ihn4 _ _ _ hf)|exact hn4p].
     + cbn. rw hnode rename_mkApps //.
     + cbn. rw hfa //.
     + exact (ihq _ _ _ hf).

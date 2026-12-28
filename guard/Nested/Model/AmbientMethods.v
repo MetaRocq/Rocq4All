@@ -658,7 +658,8 @@ Definition obligations Σ mf := project Σ (trim mf).
 Definition checker : GuardChecker :=
   {| guard := fun k Σ _ mf =>
        match k with Fix => source_ready Σ = true /\ matches p mf | CoFix => False end;
-     guard_obligations := obligations |}.
+     guard_obligations := obligations;
+     guard_depth := fun _ d => MetaRocq.PCUIC.PCUICGuardDepth.def_depth d |}.
 
 Lemma project_plug Σ b : project Σ (plug p b) =
   steps (map (si_ob (instance_of p b)) (source_entries Σ)) (supply (method_mask p) b.2).

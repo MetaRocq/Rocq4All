@@ -496,7 +496,8 @@ Definition fix_only (base : GuardChecker) : GuardChecker :=
   {| guard := fun kind Σ Γ mf =>
        match kind with Fix => @fix_guard base Σ Γ mf | CoFix => False end;
      guard_obligations := fun Σ mf =>
-       supplement (@guard_obligations base Σ mf) (required Σ mf) |}.
+       supplement (@guard_obligations base Σ mf) (required Σ mf);
+     guard_depth := fun Σ d => @guard_depth base Σ d |}.
 
 Theorem solves {cf : checker_flags} {pc : PositivityCriterion} base spines :
   @GuardSolves cf (fix_only base) pc spines.

@@ -140,7 +140,8 @@ Definition lookup_replay depth : GuardChecker :=
   {| guard := fun b Σ Γ mf => match b with
        | Fix => lookup_replayb depth Σ Γ mf = true
        | CoFix => False end;
-     guard_obligations := replay_obligations (major_hint depth) |}.
+     guard_obligations := replay_obligations (major_hint depth);
+     guard_depth := fun _ d => MetaRocq.PCUIC.PCUICGuardDepth.def_depth d |}.
 
 Definition lookup_semantic_sound {cf : checker_flags} {pc : PositivityCriterion} depth :
     G.semantic_guard_sound cf (lookup_replay depth) pc.

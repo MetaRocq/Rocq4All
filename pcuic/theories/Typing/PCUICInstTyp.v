@@ -279,6 +279,135 @@ Qed.
 (** The eta expansion of a record is a constructor NODE whose arguments are the
     parameters and the projections of the value, so a substitution reaches
     exactly those. *)
+(** Domain agreement of a fixpoint body with its type is stable under
+    substitution: every judgement of the walk is moved by its own induction
+    hypothesis, the extended context being well formed by the sorting of the
+    type's domain. *)
+Local Lemma dom_agree_zero (P : context -> term -> term -> Type) Δ b T : dom_agree P 0 Δ b T.
+Proof using Type. destruct T; exact tt. Qed.
+
+Lemma dom_agree_inst T : forall n b Γ Δ σ,
+  dom_agree (fun Γ' t T => ((Σ ⨾ Γ' ⊢ t : T) × inst_typing_pred Γ' t T)%type) n Γ b T ->
+  wf_local Σ Δ -> Σ ⨾ Δ ⊢s σ : Γ ->
+  dom_agree (typing Σ) n Δ b.[σ] T.[σ].
+Proof.
+  induction T; intros [|dn] b Γ Δ σ H hΔ hσ; try exact (dom_agree_zero _ _ _ _); try (cbn in H; contradiction).
+  - cbn in H |- *. exact (IHT (S dn) _ _ _ _ H hΔ hσ).
+  - destruct b; try (cbn in H; contradiction). cbn in H |- *.
+    destruct H as ([hA ihA] & [hr ihr] & [hBL ihBL] & [hb ihb] & rec).
+    assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na T1.[σ] sA)).
+    { pose proof (typing_wf_local hr) as w. depelim w.
+      destruct l as [_ (s' & hs' & [[e hrel]])].
+      cbn in e, hrel. subst s'.
+      split; [exact tt|]. exists sA. split; [exact (ihA _ _ hΔ hσ)|].
+      constructor. split; [reflexivity|exact hrel]. }
+    assert (wfext : wf_local Σ (Δ ,, vass na sA T1.[σ]))
+      by (constructor; [exact hΔ|exact HA]).
+    pose proof (well_subst_Up wfext hσ) as hσ'.
+    repeat split.
+    + exact (ihA _ _ hΔ hσ).
+    + pose proof (ihr _ _ wfext hσ') as h.
+      relativize (lift0 1 _); [exact h|]. now sigma.
+    + pose proof (ihBL _ _ wfext hσ') as h. rewrite !(inst_ext _ _ (up_Up σ)). exact h.
+    + pose proof (ihb _ _ wfext hσ') as h.
+      rewrite (inst_ext _ _ (up_Up σ) b3) (inst_ext _ _ (up_Up σ) b2). exact h.
+    + pose proof (IHT2 _ _ _ _ _ rec wfext hσ') as h.
+      rewrite (inst_ext _ _ (up_Up σ) b3) (inst_ext _ _ (up_Up σ) T2). exact h.
+Qed.
+
+(** A spine as long as the telescope of explicit products it is read against
+    keeps its obligations under substitution.  (Without the length a type
+    variable of the telescope could become a product.) *)
+Lemma spine_obligations_inst σ args : forall T,
+  #|spine_obligations args T| = #|args| ->
+  spine_obligations (map (inst σ) args) T.[σ]
+  = map (fun p => (p.1.[σ], p.2.[σ])) (spine_obligations args T).
+Proof.
+  induction args as [|a l ih]; intros T hl; [reflexivity|].
+  destruct T; try discriminate hl. cbn in hl |- *. f_equal.
+  rewrite <- ih; [|now injection hl]. f_equal. now sigma.
+Qed.
+
+(** The declared type of a quotient constant is its schema. *)
+Lemma quot_declared_type {c decl k} :
+  declared_constant Σ c decl -> decl.(cst_quot) = Some k ->
+  ∑ quot mk eq, decl.(cst_type) = quot_type quot mk eq k.
+Proof.
+  intros d hk.
+  unshelve eapply declared_constant_to_gen in d; tea.
+  destruct (lookup_on_global_env wfΣ d) as [Σ' [wfΣ' [ext [_ hq]]]].
+  destruct hq as [hq]. unfold on_quot_decl in hq. rw hk in hq. destruct hq as [_ [_ [hs _]]].
+  unfold quot_schema in hs.
+  destruct (Retroknowledge.retro_quot _) as [quot|]; [|discriminate hs].
+  destruct (Retroknowledge.retro_quot_mk _) as [mk|]; [|discriminate hs].
+  destruct (Retroknowledge.retro_eq _) as [eq|]; [|discriminate hs].
+  exists quot, mk, eq. congruence.
+Qed.
+
+Lemma quot_lift_spine_length {c decl u} a1 a2 a3 a4 a5 a6 :
+  declared_constant Σ c decl -> decl.(cst_quot) = Some QuotLift ->
+  #|spine_obligations [a1; a2; a3; a4; a5; a6] decl.(cst_type)@[u]| = 6.
+Proof.
+  intros d hk. destruct (quot_declared_type d hk) as (quot & mk & eq & ->). reflexivity.
+Qed.
+
+Lemma quot_mk_spine_length {c decl u} a1 a2 a3 :
+  declared_constant Σ c decl -> decl.(cst_quot) = Some QuotMk ->
+  #|spine_obligations [a1; a2; a3] decl.(cst_type)@[u]| = 3.
+Proof.
+  intros d hk. destruct (quot_declared_type d hk) as (quot & mk & eq & ->). reflexivity.
+Qed.
+
+Lemma spine_obligations_inst_typed {Γ Δ σ c decl u} {nodes : list app_annot} :
+  declared_constant Σ c decl ->
+  #|spine_obligations (map aa_arg nodes) decl.(cst_type)@[u]| = #|nodes| ->
+  All (fun p => ((Σ ⨾ Γ ⊢ p.1 : p.2) × inst_typing_pred Γ p.1 p.2)%type)
+    (spine_obligations (map aa_arg nodes) decl.(cst_type)@[u]) ->
+  wf_local Σ Δ -> Σ ⨾ Δ ⊢s σ : Γ ->
+  All (fun p => Σ ⨾ Δ ⊢ p.1 : p.2)
+    (spine_obligations (map aa_arg (map (map_annot_shift inst up σ) nodes)) decl.(cst_type)@[u]).
+Proof.
+  intros hd hl H hΔ hσ.
+  assert (e : (decl.(cst_type)@[u]).[σ] = decl.(cst_type)@[u]).
+  { rw inst_closed0. 2: reflexivity.
+    rw closedn_subst_instance.
+    eapply (declared_constant_closed_type (wfΣ := wfΣ)); eassumption. }
+  assert (hl' : #|spine_obligations (map aa_arg nodes) decl.(cst_type)@[u]| = #|map aa_arg nodes|)
+    by (rewrite hl; symmetry; apply length_map).
+  replace (map aa_arg (map (map_annot_shift inst up σ) nodes))
+    with (map (inst σ) (map aa_arg nodes)).
+  2:{ rewrite !map_map. apply map_ext. intros []; reflexivity. }
+  pose proof (spine_obligations_inst σ (map aa_arg nodes) _ hl') as q.
+  rewrite e in q. rewrite q.
+  apply All_map.
+  eapply All_impl; [exact H|]. intros p [_ ih]. exact (ih _ _ hΔ hσ).
+Qed.
+
+Lemma domain_obligations_inst {Γg Γ mfix Δ σ} :
+  fix_guard Σ Γg mfix ->
+  All (on_obligation (typing Σ) Γg) (guard_obligations Σ mfix) ->
+  All (fun ob => ((Σ ⨾ Γ ,,, fix_context mfix ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+         × inst_typing_pred (Γ ,,, fix_context mfix ,,, ob_ctx ob) (ob_term ob) (ob_type ob))%type)
+    (domain_obligations Σ mfix) ->
+  wf_local Σ (Δ ,,, inst_context σ (fix_context mfix)) ->
+  Σ ;;; Δ ,,, inst_context σ (fix_context mfix) ⊢s up #|mfix| σ : Γ ,,, fix_context mfix ->
+  All (fun ob => Σ ⨾ Δ ,,, fix_context (map (map_def (inst σ) (inst (up #|mfix| σ))) mfix)
+                   ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+    (domain_obligations Σ (map (map_def (inst σ) (inst (up #|mfix| σ))) mfix)).
+Proof.
+  intros hg hobl H wffc hsub.
+  refine (domain_obligations_transport
+            (fun Γ' t T => ((Σ ⨾ Γ' ⊢ t : T) × inst_typing_pred Γ' t T)%type) (typing Σ)
+            (guard_depth Σ) (guard_depth Σ) Γ Δ mfix _ (fix_context mfix) _ _ _ _ H).
+  - intros Γ' [h _]. exact (typing_mismatch_absurd Σ Γ' h).
+  - exact (guard_depth_inst Σ Γg mfix σ hg hobl).
+  - apply All2_map_right, All2_same. intros d n hd. cbn. rw length_map.
+    pose proof (dom_agree_inst _ _ _ _ _ _ hd wffc hsub) as h.
+    rw inst_fix_context_up.
+    relativize (lift0 _ _); [exact h|].
+    rw lift0_inst. now sigma.
+Qed.
+
 Lemma inst_record_eta σ ind mdecl idecl cdecl u args x :
   (record_eta ind mdecl idecl cdecl u args x).[σ]
   = record_eta ind mdecl idecl cdecl u (map (inst σ) args) x.[σ].
@@ -951,7 +1080,7 @@ Proof.
     + exact (eq_sym e0).
 
   (* T12. type_Fix *)
-  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix hobs Δ σ hΔ hσ.
+  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix hobs hdom Δ σ hΔ hσ.
     assert (wffc : wf_local Σ (Δ ,,, inst_context σ (fix_context mfix)))
       by exact (wfl_inst wffixctx hΔ hσ).
     assert (hsubf : Σ ;;; Δ ,,, inst_context σ (fix_context mfix)
@@ -976,6 +1105,7 @@ Proof.
       * eapply (fix_obligations_All_inst Σ wfΣ Γ mfix σ guard hobs); [|obligations_typed].
         intros ob [[_ ih] [_ ihs]]. cbv beta delta [on_obligation]. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst.
         exact (ih _ _ hΔ hσ, ihs _ _ hΔ hσ).
+      * exact (domain_obligations_inst guard (All_impl hobs (fun ob h => (fst (fst h), fst (snd h)))) hdom wffc hsubf).
     + reflexivity.
 
   (* T13. type_CoFix *)
@@ -1313,7 +1443,7 @@ Proof.
 
   (* C15. conv_Fix *)
   - intros Γ  mfix mfix' idx decl hnth wfΓ g1 g2 hty1 hbod1 hty2 hbod2 wfc1 wfc2
-      wf1 wf2 hmf hob1 hob2 Δ σ hΔ hσ hΓ.
+      wf1 wf2 hmf hob1 hob2 hdom1 hdom2 Δ σ hΔ hσ hΓ.
     assert (hlen : #|mfix'| = #|mfix|) by (symmetry; exact (All2_length hmf)).
     assert (hdtype : All (fun d => on_free_vars (shiftnP #|Γ| xpred0) d.(dtype)) mfix).
     { eapply All_impl; [exact hty1|]. intros d hd.
@@ -1379,6 +1509,8 @@ Proof.
       intros ob [[_ ih] [_ ihs]]. cbv beta delta [on_obligation]. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst. exact (ih _ _ hΔ hσ, ihs _ _ hΔ hσ).
     + eapply (fix_obligations_All_inst Σ wfΣ Γ mfix' σ g2 hob2); [|obligations_typed].
       intros ob [[_ ih] [_ ihs]]. cbv beta delta [on_obligation]. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst. exact (ih _ _ hΔ hσ, ihs _ _ hΔ hσ).
+    + exact (domain_obligations_inst g1 (All_impl hob1 (fun ob h => (fst (fst h), fst (snd h)))) hdom1 wffc hsubf).
+    + exact (domain_obligations_inst g2 (All_impl hob2 (fun ob h => (fst (fst h), fst (snd h)))) hdom2 wffc' hsubf').
 
   (* C16. conv_CoFix *)
   - inst_fix_conv conv_CoFix cofix_guard_inst inst_wf_cofixpoint.
@@ -1594,11 +1726,12 @@ Proof.
      is the argument of a node of the redex, which the substitution moves with
      the node. *)
   - intros Γ  lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T
-      hlift hkind hmk hmkkind hnode hfa hm3 hq ihq hrel ht iht hu ihu Δ σ hΔ hσ hΓ.
+      hlift hkind hmk hmkkind hnode hfa hm3 hq ihq hrel ht iht hu ihu hsp hspm Δ σ hΔ hσ hΓ.
     rw !inst_mkApps.
     eapply conv_quot_lift with (n4 := map_annot_shift inst up σ n4)
-      (m3 := map_annot_shift inst up σ m3);
-      [exact hlift|exact hkind|exact hmk|exact hmkkind| | | | | | |].
+      (m3 := map_annot_shift inst up σ m3)
+      (m1 := map_annot_shift inst up σ m1) (m2 := map_annot_shift inst up σ m2);
+      [exact hlift|exact hkind|exact hmk|exact hmkkind|..].
     + cbn. rw hnode inst_mkApps //.
     + cbn. rw hfa //.
     + exact hm3.
@@ -1607,13 +1740,18 @@ Proof.
            (fun t T _ ht => ht _ _ hΔ hσ) (fun _ => eq_refl)).
     + specialize (iht _ _ hΔ hσ). now rw inst_mkApps in iht.
     + specialize (ihu _ _ hΔ hσ). now rw inst_mkApps in ihu.
+    + exact (spine_obligations_inst_typed (nodes := [n1; n2; n3; n4; n5; n6]) hlift
+               (quot_lift_spine_length _ _ _ _ _ _ hlift hkind) hsp hΔ hσ).
+    + exact (spine_obligations_inst_typed (nodes := [m1; m2; m3]) hmk
+               (quot_mk_spine_length _ _ _ hmk hmkkind) hspm hΔ hσ).
 
   (* C27. conv_quot_ind *)
-  - intros Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T
-      hind hkind hmk hmkkind hnode hfa hq ihq hrel ht iht hu ihu Δ σ hΔ hσ hΓ.
+  - intros Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T na4 sA4 sB4 A4 B4
+      hind hkind hmk hmkkind hnode hfa hq ihq hrel ht iht hu ihu hn4 ihn4 hn4p Δ σ hΔ hσ hΓ.
     rw !inst_mkApps.
     eapply conv_quot_ind with (n4 := map_annot_shift inst up σ n4);
-      [exact hind|exact hkind|exact hmk|exact hmkkind| | | | | |].
+      [exact hind|exact hkind|exact hmk|exact hmkkind| | | | | |
+       |exact (ihn4 _ _ hΔ hσ)|exact hn4p].
     + cbn. rw hnode inst_mkApps //.
     + cbn. rw hfa //.
     + exact (ihq _ _ hΔ hσ).

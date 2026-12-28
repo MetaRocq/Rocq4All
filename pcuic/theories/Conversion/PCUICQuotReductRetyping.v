@@ -107,6 +107,55 @@ Proof.
   exact (type_chain_with_sortings (hcod a ha) (chain_target_sortings_of wfΣ _) _ happ).
 Qed.
 
+(** The arguments of a spine inhabit the domains of the telescope its head is
+    typed at: the premises the quotient computation rules ask for
+    ([spine_obligations]).  Each step is [spine_step]. *)
+Lemma spine_obligations_typed {Γ} (nodes : list app_annot) : forall f T U,
+  Σ ⨾ Γ ⊢ f : T -> Σ ⨾ Γ ⊢ mkApps f nodes : U ->
+  #|spine_obligations (map aa_arg nodes) T| = #|nodes| ->
+  All (fun p => Σ ⨾ Γ ⊢ p.1 : p.2) (spine_obligations (map aa_arg nodes) T).
+Proof.
+  induction nodes as [|nd l IH]; intros f T U hf h hl; [constructor|].
+  cbn in hl |- *. destruct T; try discriminate hl. cbn in hl.
+  destruct (annotated_mkApps_head (args := l) (f := mkApp nd f) h) as [V hV]. unfold mkApp in hV.
+  destruct (spine_step hV hf) as [ha happ].
+  constructor; [exact ha|].
+  refine (IH _ _ _ happ h _). now injection hl.
+Qed.
+
+Lemma const_spine_obligations {Γ c u decl} (nodes args : list app_annot) {U} :
+  declared_constant Σ c decl ->
+  Σ ⨾ Γ ⊢ mkApps (tConst c u) (nodes ++ args) : U ->
+  #|spine_obligations (map aa_arg nodes) decl.(cst_type)@[u]| = #|nodes| ->
+  All (fun p => Σ ⨾ Γ ⊢ p.1 : p.2) (spine_obligations (map aa_arg nodes) decl.(cst_type)@[u]).
+Proof.
+  intros d h hl. rw mkApps_app in h. destruct (annotated_mkApps_head h) as [V hV].
+  destruct (annotated_mkApps_head hV) as [W hW].
+  destruct (inversion_Const_parts hW) as [decl0 [d0 hu]].
+  rw (declared_constant_unique wfΣ d d0) in hu.
+  exact (spine_obligations_typed nodes _ _ _ (type_Const Σ Γ c u decl (typing_wf_local hW) d hu) hV hl).
+Qed.
+
+(** The minor premise of a [Quot.ind] spine is typed at a product into a
+    proposition: the fourth domain of the schema. *)
+Lemma quot_ind_minor_product {Γ c u decl} n1 n2 n3 n4 args U :
+  declared_constant Σ c decl -> decl.(cst_quot) = Some QuotInd ->
+  Σ ⨾ Γ ⊢ mkApps (tConst c u) (n1 :: n2 :: n3 :: n4 :: args) : U ->
+  ∑ na sA sB A B, Σ ⨾ Γ ⊢ n4.(aa_arg) : tProd na sA sB A B × Sort.is_propositional sB = true.
+Proof.
+  intros d hk h.
+  pose proof (const_spine_obligations [n1; n2; n3; n4] args d h) as H.
+  destruct (quot_declared_schema d hk) as [quot [mkr [eq [declq [dq [hq [hty _]]]]]]].
+  rw hty in H. specialize (H eq_refl).
+  assert (hn : ∑ p, nth_error (spine_obligations (map aa_arg [n1; n2; n3; n4])
+                       (quot_type quot mkr eq QuotInd)@[u]) 3 = Some p
+               × ∑ na sA sB A B, p = (n4.(aa_arg), tProd na sA sB A B) × Sort.is_propositional sB = true).
+  { eexists. split; [reflexivity|]. do 5 eexists. split; reflexivity. }
+  destruct hn as (p & hp & na & sA & sB & A & B & -> & hs).
+  exists na, sA, sB, A, B. split; [|exact hs].
+  eapply All_nth_error in H; [|exact hp]. exact H.
+Qed.
+
 (** The conversion congruence for an application node whose right-hand side
     is typed at a product of its own: the annotations the left node stores
     are convertible to that product's components. *)

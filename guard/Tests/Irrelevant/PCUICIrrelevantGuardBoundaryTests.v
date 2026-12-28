@@ -21,7 +21,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate.
 Module IrrelevantGuardBoundary.
 Definition guard_relevances (m:mfixpoint):=map(fun d=>binder_relevance(dname d))m.
 Definition irrelevant_guard {cf:checker_flags} : GuardChecker :=
- {|guard:=fun _ _ _ m=>forallb(fun r=>match r with Irrelevant=>true|Relevant=>false end)(guard_relevances m)=true; guard_obligations:=fun _ _=>[]|}.
+ {|guard:=fun _ _ _ m=>forallb(fun r=>match r with Irrelevant=>true|Relevant=>false end)(guard_relevances m)=true; guard_obligations:=fun _ _=>[]; guard_depth:=fun _ _=>0|}.
 Lemma guard_relevances_eq R S m m':eq_mfixpoint R S m m' -> guard_relevances m=guard_relevances m'.
 Proof.
  intro same. induction same;[reflexivity|]. unfold guard_relevances in *;cbn in *.

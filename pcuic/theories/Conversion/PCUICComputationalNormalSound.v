@@ -2021,18 +2021,28 @@ Proof.
     destruct (annotated_mkApps_argument ht (n := 5) (a := n6) eq_refl) as [ha hA].
     eapply conv_quot_lift with (fa := mk_app_annot na sA sB A B mk3.(aa_arg))
       (m3 := mk3) (args := []);
-      [| | | |eassumption|reflexivity|eassumption|exact ha| |exact ht|exact (hre Ty ht)];
-      [eassumption|eassumption|eassumption|eassumption|].
-    exists n6.(aa_sdom). split; [assumption|now constructor].
+      [| | | |eassumption|reflexivity|eassumption|exact ha| |exact ht|exact (hre Ty ht)| | ];
+      [eassumption|eassumption|eassumption|eassumption| | | ].
+    + exists n6.(aa_sdom). split; [assumption|now constructor].
+    + eapply (const_spine_obligations wfΣ hNorm hInj [n1; n2; n3; n4; n5; n6] [] (U := Ty));
+        [eassumption|exact ht
+        |eapply (PCUICInstTyp.quot_lift_spine_length (wfΣ := wfΣ)); eassumption].
+    + eapply (const_spine_obligations wfΣ hNorm hInj [mk1; mk2; mk3] []);
+        [eassumption
+        |match goal with e : aa_arg n6 = mkApps _ _ |- _ => rewrite e in ha; exact ha end
+        |eapply (PCUICInstTyp.quot_mk_spine_length (wfΣ := wfΣ)); eassumption].
   - intros he Ty ht.
     apply (mkApps_argument_comparison_sound wfΣ (pre := [n1; n2; n3; n4; n5])
       (suffix := []) ht).
     exact (IHh he).
   - intros hre Ty ht.
     destruct (annotated_mkApps_argument ht (n := 4) (a := n5) eq_refl) as [ha hA].
+    match goal with d : declared_constant _ _ ?decl, k : cst_quot ?decl = Some QuotInd |- _ =>
+      destruct (quot_ind_minor_product wfΣ hNorm hInj n1 n2 n3 n4 [n5] Ty d k ht)
+        as (na4 & sA4 & sB4 & A4 & B4 & hn4 & hn4p) end.
     eapply conv_quot_ind with (fa := mk_app_annot na sA sB A B mk3.(aa_arg))
       (args := []);
-      [| | | |eassumption|reflexivity|exact ha| |exact ht|exact (hre Ty ht)];
+      [| | | |eassumption|reflexivity|exact ha| |exact ht|exact (hre Ty ht)|exact hn4|exact hn4p];
       [eassumption|eassumption|eassumption|eassumption|].
     exists n5.(aa_sdom). split; [assumption|now constructor].
   - intros he Ty ht.

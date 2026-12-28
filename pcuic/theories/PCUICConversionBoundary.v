@@ -1092,9 +1092,11 @@ Lemma conv_boundary_Fix {Γ mfix mfix' idx decl} :
     (eq_sort Σ ) Γ mfix mfix' ->
   All (fun ob => (Σ ⨾ Γ ⊢ ob_lambda ob : ob_pi ob) × (Σ ⨾ Γ ⊢ ob_pi ob : tSort (ob_pi_sort ob))) (guard_obligations Σ mfix) ->
   All (fun ob => (Σ ⨾ Γ ⊢ ob_lambda ob : ob_pi ob) × (Σ ⨾ Γ ⊢ ob_pi ob : tSort (ob_pi_sort ob))) (guard_obligations Σ mfix') ->
+  All (fun ob => Σ ⨾ Γ ,,, fix_context mfix ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob) (domain_obligations Σ mfix) ->
+  All (fun ob => Σ ⨾ Γ ,,, fix_context mfix' ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob) (domain_obligations Σ mfix') ->
   conv_boundary Γ (tFix mfix idx) (tFix mfix' idx) decl.(dtype).
 Proof using wfΣ gc.
-  intros hnth wfΓ g1 g2 hty1 hbod1 hty2 hbod2 hwf1 hwf2 hmf hob1 hob2.
+  intros hnth wfΓ g1 g2 hty1 hbod1 hty2 hbod2 hwf1 hwf2 hmf hob1 hob2 hdom1 hdom2.
   split; [now eapply type_Fix|].
   destruct (All2_nth_error_Some _ _ hmf hnth) as [decl' [hnth' hd]].
   eapply type_Conv with (A := decl'.(dtype)) (s := decl.(dsort)).

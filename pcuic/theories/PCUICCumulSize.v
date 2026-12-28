@@ -191,7 +191,7 @@ Section ConversionSize.
                     (mx (conv_ctx_inst_size
                            (fun _ _ _ _ c => convSpec0_size c) hpars)
                         (convSpec0_size c)))
-    (* 15 *) | conv_Fix _ _ _ _ _ w _ _ a1 a2 a3 a4 _ _ hm ob ob' =>
+    (* 15 *) | conv_Fix _ _ _ _ _ w _ _ a1 a2 a3 a4 _ _ hm ob ob' dm dm' =>
                  S (mx (All_local_env_size (tsize Σ) _ w)
                     (mx (all_size _ (fun x p => on_def_type_size (tsize Σ) _ _ p) a1)
                     (mx (all_size _ (fun x p => on_def_body_size (tsize Σ) _ _ _ p) a2)
@@ -199,9 +199,11 @@ Section ConversionSize.
                     (mx (all_size _ (fun x p => on_def_body_size (tsize Σ) _ _ _ p) a4)
                     (mx (all_size _ (fun x p => mx (tsize _ _ _ _ p.1) (tsize _ _ _ _ p.2)) ob)
                     (mx (all_size _ (fun x p => mx (tsize _ _ _ _ p.1) (tsize _ _ _ _ p.2)) ob')
+                    (mx (all_size _ (fun x p => tsize _ _ _ _ p) dm)
+                    (mx (all_size _ (fun x p => tsize _ _ _ _ p) dm')
                         (all2_size _ (fun _ _ h =>
                            mx (convSpec0_size h.1)
-                              (convSpec0_size (h.2).1)) hm))))))))
+                              (convSpec0_size (h.2).1)) hm))))))))))
     (* 16 *) | conv_CoFix _ _ _ _ _ w _ _ a1 a2 a3 a4 _ _ hm =>
                  S (mx (All_local_env_size (tsize Σ) _ w)
                     (mx (all_size _ (fun x p => on_def_type_size (tsize Σ) _ _ p) a1)
@@ -252,14 +254,18 @@ Section ConversionSize.
     (* 25 *) | conv_proj _ _ _ _ _ _ _ _ _ _ _ _ Ht Harg _ _ Hcargs _ =>
                  S (mx (tsize _ _ _ _ Ht)
                     (mx (tsize _ _ _ _ Harg) (ctx_inst_size _ tsize Hcargs)))
-    (* 26 *) | conv_quot_lift _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ Hq Hrel Ht Hu =>
+    (* 26 *) | conv_quot_lift _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ Hq Hrel Ht Hu Hsp Hspm =>
                  S (mx (tsize _ _ _ _ Ht)
                     (mx (tsize _ _ _ _ Hu)
-                    (mx (tsize _ _ _ _ Hq) (is_relevant_size tsize Hrel))))
-    (* 27 *) | conv_quot_ind _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ Hq Hrel Ht Hu =>
+                    (mx (tsize _ _ _ _ Hq)
+                    (mx (is_relevant_size tsize Hrel)
+                    (mx (all_size _ (fun x p => tsize _ _ _ _ p) Hsp)
+                        (all_size _ (fun x p => tsize _ _ _ _ p) Hspm))))))
+    (* 27 *) | conv_quot_ind _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ Hq Hrel Ht Hu Hn4 _ =>
                  S (mx (tsize _ _ _ _ Ht)
                     (mx (tsize _ _ _ _ Hu)
-                    (mx (tsize _ _ _ _ Hq) (is_relevant_size tsize Hrel))))
+                    (mx (tsize _ _ _ _ Hq)
+                    (mx (is_relevant_size tsize Hrel) (tsize _ _ _ _ Hn4)))))
     (* 28 *) | conv_PI _ _ _ h1 h2 hirr =>
                  S (mx (tsize _ _ _ _ h1)
                     (mx (tsize _ _ _ _ h2) (is_irrelevant_size tsize hirr)))
@@ -364,11 +370,12 @@ Fixpoint typing_size' {cf : checker_flags} {gc : GuardChecker}
   | type_Proj _ _ _ _ _ _ _ _ _ _ _ _ _ h _ ci hs _ =>
       S (mx (ctx_inst_size _ (@typing_size' cf gc) ci)
          (mx (typing_size' _ _ _ _ h) (typing_size' _ _ _ _ hs)))
-  | type_Fix Σ Γ _ _ _ w _ _ a0 a1 _ obs =>
+  | type_Fix Σ Γ _ _ _ w _ _ a0 a1 _ obs dm =>
       S (mx (mx (All_local_env_c_size (@typing_size' cf gc Σ) _ w)
                 (All_def_type_c_size (@typing_size' cf gc Σ) _ _ a0))
             (mx (All_def_body_c_size (@typing_size' cf gc Σ) _ _ _ a1)
-                (all_size _ (fun x p => mx (typing_size' _ _ _ _ p.1) (typing_size' _ _ _ _ p.2)) obs)))
+            (mx (all_size _ (fun x p => mx (typing_size' _ _ _ _ p.1) (typing_size' _ _ _ _ p.2)) obs)
+                (all_size _ (fun x p => typing_size' _ _ _ _ p) dm))))
   | type_CoFix Σ Γ _ _ _ w _ _ a0 a1 _ =>
       S (mx (mx (All_local_env_c_size (@typing_size' cf gc Σ) _ w)
                 (All_def_type_c_size (@typing_size' cf gc Σ) _ _ a0))
@@ -556,6 +563,28 @@ Section ConjHelpers.
     - split; split; [exact p.1| |exact p.2|].
       + apply (Xt _ _ _ p.1). szle Hle.
       + apply (Xt _ _ _ p.2). szle Hle.
+    - apply IHa. szle Hle.
+  Defined.
+
+  (** The domain obligations of a fixpoint block, and the arguments of a
+      quotient spine at the declared telescope. *)
+  Lemma all_domain_conj {Δ l}
+    (a : All (fun ob => Σ ⨾ Δ ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob) l) :
+    all_size _ (fun x p => @typing_size' cf gc Σ _ _ _ p) a < n ->
+    All (fun ob => TP (Δ ,,, ob_ctx ob) (ob_term ob) (ob_type ob)) l.
+  Proof using Σ Ptyping Pconversion n Xt Xc.
+    induction a; intro Hle; constructor.
+    - split; [exact p|]. apply (Xt _ _ _ p). szle Hle.
+    - apply IHa. szle Hle.
+  Defined.
+
+  Lemma all_spine_conj {Γ} {l : list (term × term)}
+    (a : All (fun p => Σ ⨾ Γ ⊢ p.1 : p.2) l) :
+    all_size _ (fun x p => @typing_size' cf gc Σ _ _ _ p) a < n ->
+    All (fun p => TP Γ p.1 p.2) l.
+  Proof using Σ Ptyping Pconversion n Xt Xc.
+    induction a; intro Hle; constructor.
+    - split; [exact p|]. apply (Xt _ _ _ p). szle Hle.
     - apply IHa. szle Hle.
   Defined.
 
@@ -1340,6 +1369,10 @@ Section CombinedInd.
       end
     | match goal with H : All _ (guard_obligations _ _) |- _ =>
         apply (all_obligations_conj _ _ _ _ IHt IHc H); sz end
+    | match goal with H : All _ (domain_obligations _ _) |- _ =>
+        apply (all_domain_conj _ _ _ _ IHt IHc H); sz end
+    | match goal with H : All _ (spine_obligations _ _) |- _ =>
+        apply (all_spine_conj _ _ _ _ IHt IHc H); sz end
     | match goal with H : lift_typing0 _ _ |- _ =>
         apply (lt_conj _ _ _ _ IHt IHc H); sz end
     | match goal with H : All (on_def_type _ _) _ |- _ =>
@@ -1509,6 +1542,7 @@ Section CombinedInd.
         wflP (Γ ,,, fix_context mfix) ->
         wf_fixpoint Σ mfix ->
         All (fun ob => TP Γ (ob_lambda ob) (ob_pi ob) × TP Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (guard_obligations Σ mfix) ->
+        All (fun ob => TP (Γ ,,, fix_context mfix ,,, ob_ctx ob) (ob_term ob) (ob_type ob)) (domain_obligations Σ mfix) ->
         Ptyping Γ (tFix mfix n) decl.(dtype)) ->
 
     (* T13. type_CoFix *)
@@ -1763,6 +1797,8 @@ Section CombinedInd.
         conv_mfixpoint (convP ) (eq_sort Σ ) Γ mfix mfix' ->
         All (fun ob => TP Γ (ob_lambda ob) (ob_pi ob) × TP Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (guard_obligations Σ mfix) ->
         All (fun ob => TP Γ (ob_lambda ob) (ob_pi ob) × TP Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (guard_obligations Σ mfix') ->
+        All (fun ob => TP (Γ ,,, fix_context mfix ,,, ob_ctx ob) (ob_term ob) (ob_type ob)) (domain_obligations Σ mfix) ->
+        All (fun ob => TP (Γ ,,, fix_context mfix' ,,, ob_ctx ob) (ob_term ob) (ob_type ob)) (domain_obligations Σ mfix') ->
         Pconversion Γ  (tFix mfix idx) (tFix mfix' idx) decl.(dtype)) ->
 
     (* C16. conv_CoFix *)
@@ -1953,11 +1989,15 @@ Section CombinedInd.
                      (n1 :: n2 :: n3 :: n4 :: n5 :: n6 :: args)) T ->
         Σ ⨾ Γ ⊢ mkApps n4.(aa_arg) (fa :: args) : T ->
         Ptyping Γ (mkApps n4.(aa_arg) (fa :: args)) T ->
+        All (fun p => TP Γ p.1 p.2)
+          (spine_obligations (map aa_arg [n1; n2; n3; n4; n5; n6]) decl.(cst_type)@[u]) ->
+        All (fun p => TP Γ p.1 p.2)
+          (spine_obligations (map aa_arg [m1; m2; m3]) decl'.(cst_type)@[u']) ->
         Pconversion Γ  (mkApps (tConst lift u) (n1 :: n2 :: n3 :: n4 :: n5 :: n6 :: args))
                     (mkApps n4.(aa_arg) (fa :: args)) T) ->
 
     (* C27. conv_quot_ind *)
-    (forall Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T,
+    (forall Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T na4 sA4 sB4 A4 B4,
         declared_constant Σ ind decl ->
         decl.(cst_quot) = Some QuotInd ->
         declared_constant Σ mk decl' ->
@@ -1973,6 +2013,9 @@ Section CombinedInd.
                      (n1 :: n2 :: n3 :: n4 :: n5 :: args)) T ->
         Σ ⨾ Γ ⊢ mkApps n4.(aa_arg) (fa :: args) : T ->
         Ptyping Γ (mkApps n4.(aa_arg) (fa :: args)) T ->
+        Σ ⨾ Γ ⊢ n4.(aa_arg) : tProd na4 sA4 sB4 A4 B4 ->
+        Ptyping Γ n4.(aa_arg) (tProd na4 sA4 sB4 A4 B4) ->
+        Sort.is_propositional sB4 = true ->
         Pconversion Γ  (mkApps (tConst ind u) (n1 :: n2 :: n3 :: n4 :: n5 :: args))
                     (mkApps n4.(aa_arg) (fa :: args)) T) ->
 

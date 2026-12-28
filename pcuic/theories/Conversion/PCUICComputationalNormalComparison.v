@@ -3767,13 +3767,13 @@ Proof.
   (* the two blocks' premises, from the two nodes' typings *)
   destruct (annotated_mkApps_head htT) as [UL hFixL].
   destruct (annotated_mkApps_head hwT') as [UR hFixR].
-  destruct (typing_fix_block hFixL) as [hgL [htyL [hbodL [hwfL hobL]]]].
-  destruct (typing_fix_block hFixR) as [hgR [htyR [hbodR [hwfR hobR]]]].
+  destruct (typing_fix_block hFixL) as [hgL [htyL [hbodL [hwfL [hobL hdomL]]]]].
+  destruct (typing_fix_block hFixR) as [hgR [htyR [hbodR [hwfR [hobR hdomR]]]]].
   pose proof (hwΓ := typing_wf_local htT).
   pose proof (hwΔ := typing_wf_local hwT').
   pose proof (hFixRΓ := normal_ctx_bridge_typing wfΣ hm
-    (type_Fix Σ Δ mfix' idx decl' hwΔ hgR hnth' htyR hbodR hwfR hobR)).
-  destruct (typing_fix_block hFixRΓ) as [hgRΓ [htyRΓ [hbodRΓ [hwfRΓ hobRΓ]]]].
+    (type_Fix Σ Δ mfix' idx decl' hwΔ hgR hnth' htyR hbodR hwfR hobR hdomR)).
+  destruct (typing_fix_block hFixRΓ) as [hgRΓ [htyRΓ [hbodRΓ [hwfRΓ [hobRΓ hdomRΓ]]]]].
   (* the two blocks, definition by definition *)
   pose proof (htypes := comp_mfix_types_comparison Γ Δ _ _
     mfix mfix' nds m1 hmfL hmfR hm resmfL resmfR eDefs hdefsS htyL htyR).
@@ -3784,7 +3784,7 @@ Proof.
     (fix_context mfix) (fix_context mfix') mfix mfix' nds m1 hmfL hmfR
     hm hbridge resmfL resmfR eDefs hdefsS htyL htyR hbodL hbodR).
   pose proof (cFix := fix_up_assembly Σ wfΣ Γ mfix mfix' idx decl
-    hnth hwΓ hgL hgRΓ htyL hbodL htyRΓ hbodRΓ hwfL hwfRΓ hobL hobRΓ
+    hnth hwΓ hgL hgRΓ htyL hbodL htyRΓ hbodRΓ hwfL hwfRΓ hobL hobRΓ hdomL hdomRΓ
     (All2_impl htypes (fun _ _ p => p.1)) hblock).
   (* and the congruence is carried along the two spines *)
   exact (comp_spine_comparison Γ Δ nargs m2

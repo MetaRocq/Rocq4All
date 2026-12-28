@@ -260,7 +260,8 @@ Definition nested_guard : GuardChecker :=
       | Fix => dispatch Σ defs
       | CoFix => False
       end;
-     guard_obligations := obligations |}.
+     guard_obligations := obligations;
+     guard_depth := fun _ _ => 0 |}.
 
 Lemma nested_rejects_cofix : forall Σ Γ defs, @cofix_guard nested_guard Σ Γ defs -> False.
 Proof. exact (fun _ _ _ h => h). Qed.

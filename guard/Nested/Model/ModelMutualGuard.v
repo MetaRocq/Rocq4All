@@ -242,7 +242,8 @@ Definition mutual_guard : GuardChecker :=
         end;
      guard_obligations := fun Σ defs =>
        if FixShape.skeleton_accepted Σ.1 defs then FixShape.fix_obligation_list Σ.1 defs
-       else [] |}.
+       else [];
+     guard_depth := fun _ d => MetaRocq.PCUIC.PCUICGuardDepth.def_depth d |}.
 
 Lemma reject_cofix : forall Σ Γ defs, @cofix_guard mutual_guard Σ Γ defs -> False.
 Proof. exact (fun _ _ _ h => h). Qed.

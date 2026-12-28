@@ -274,7 +274,8 @@ End Transport.
     Signatures, bodies and shape are checked separately by the kernel. *)
 Definition policy : GuardChecker :=
   {| PCUICGuard.guard := fun b Σ _ mf => accepted b Σ.1 mf;
-     guard_obligations := fun _ _ => [] |}.
+     guard_obligations := fun _ _ => [];
+     guard_depth := fun _ _ => 0 |}.
 
 Lemma correct_kind cf kind :
     @GuardFixCofixCorrect cf policy kind (@PCUICGuard.guard policy kind).

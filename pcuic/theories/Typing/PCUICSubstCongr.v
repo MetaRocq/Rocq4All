@@ -829,7 +829,7 @@ Proof using All.
      premises are established at [Δ'] by ordinary substitution and moved over
      by [context_conversion_typing], and the pointwise congruence is the
      induction hypotheses at [conv_subst_app] of the fix context. *)
-  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix hobs
+  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix hobs hdom
       Γ' Δ Δ' σ σ' h.
     pose proof (hfc := conv_subst_app (Ξ := fix_context mfix) h wffixctx).
     pose proof (wfcL := cs_wf hfc).
@@ -902,6 +902,25 @@ Proof using All.
     + eapply (fix_obligations_All_inst Σ wfΣ Γ mfix σ' guard hobs); [|obligations_typed].
       intros ob [[ht _] [hs _]]. cbv beta delta [on_obligation]. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst.
       exact (cs_prime h ht, cs_prime h hs).
+    + refine (PCUICInstTyp.domain_obligations_inst (Σ := Σ) guard (All_impl hobs (fun ob h => (fst (fst h), fst (snd h)))) _ wfcL hsubL).
+      eapply All_impl; [exact hdom|]. intros ob [ht _]. split; [exact ht|].
+      intros Δ0 σ0 w0 hs0. exact (type_inst (wfΣ := wfΣ) w0 hs0 ht).
+    + assert (hdomS : All (fun ob => Σ ⨾ Γ' ,,, fix_context mfix ,,, ob_ctx ob
+                                       ⊢ ob_term ob : ob_type ob)
+                        (domain_obligations Σ mfix)).
+      { refine (domain_obligations_context_conversion _ ccS wffixS).
+        eapply All_impl; [exact hdom|]. intros ob [ht _]. exact ht. }
+      assert (guardS : fix_guard Σ Γ' mfix).
+      { eapply fix_guard_context_conversion;
+          [exact (conv_ctx_undec (cs_src h))|exact guard]. }
+      assert (hdomR : All (fun ob => Σ ⨾ Δ' ,,, fix_context (map (map_def (inst σ') (inst (up #|mfix| σ'))) mfix)
+                                       ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+                        (domain_obligations Σ (map (map_def (inst σ') (inst (up #|mfix| σ'))) mfix))).
+      { refine (PCUICInstTyp.domain_obligations_inst (Σ := Σ) guard (All_impl hobs (fun ob h => (fst (fst h), fst (snd h)))) _ wfcR' hsubR).
+        eapply All_impl; [exact hdomS|]. intros ob ht. split; [exact ht|].
+        intros Δ0 σ0 w0 hs0. exact (type_inst (wfΣ := wfΣ) w0 hs0 ht). }
+      rw inst_fix_context_up in hdomR. rw inst_fix_context_up.
+      exact (domain_obligations_context_conversion hdomR ccR wfcR).
 
   (* T13. type_CoFix.  As T12. *)
   - subst_fix_congr conv_CoFix cofix_guard_inst cofix_guard_context_conversion

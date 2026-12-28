@@ -294,7 +294,8 @@ Definition closed_replayb Σ mf :=
 Definition closed_replay : GuardChecker :=
   {| guard := fun b Σ _ mf =>
        match b with Fix => closed_replayb Σ mf = true | CoFix => False end;
-     guard_obligations := fun Σ mf => @guard_obligations Representative.closed_replay Σ (canonical mf) |}.
+     guard_obligations := fun Σ mf => @guard_obligations Representative.closed_replay Σ (canonical mf);
+     guard_depth := fun _ d => MetaRocq.PCUIC.PCUICGuardDepth.def_depth d |}.
 
 Lemma closed_solution {cf : checker_flags} {gc : GuardChecker}
     (Σ : global_env_ext) g (env : G.guard_environment (cf:=cf) Σ g) Γ mf

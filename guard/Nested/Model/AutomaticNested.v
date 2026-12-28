@@ -42,7 +42,8 @@ Definition obligations Σ mf :=
 Definition checker : GuardChecker :=
   {| guard := fun b Σ _ mf =>
        match b with Fix => accepts Σ mf = true | CoFix => False end;
-     guard_obligations := obligations |}.
+     guard_obligations := obligations;
+     guard_depth := fun _ d => MetaRocq.PCUIC.PCUICGuardDepth.def_depth d |}.
 
 Lemma align_skeleton mf :
   align mf = (negb (Base.free (map guard_skeleton_def mf)) &&

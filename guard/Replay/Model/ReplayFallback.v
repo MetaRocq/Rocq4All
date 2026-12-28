@@ -149,7 +149,8 @@ Definition fallback_obs (Σ : global_env_ext) mf :=
 Definition fallback : GuardChecker :=
   {| guard := fun b Σ _ mf =>
        match b with Fix => fallbackb Σ mf = true | CoFix => False end;
-     guard_obligations := fallback_obs |}.
+     guard_obligations := fallback_obs;
+     guard_depth := fun _ d => MetaRocq.PCUIC.PCUICGuardDepth.def_depth d |}.
 
 Local Lemma fallback_transfer (Σ Σ' : global_env_ext) mf :
   answers_alike Σ.1 Σ'.1 lookup_ind ->

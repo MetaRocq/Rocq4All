@@ -28,6 +28,7 @@ Let wf_inductive (Σ : global_env_ext) mind mib :=
 
 Class GuardAcceptsEliminators := {
   eliminator_guard_no_obligations : forall Σ defs, guard_obligations Σ defs = [];
+  eliminator_guard_no_depth : forall Σ d, guard_depth Σ d = 0;
   eliminator_guard_accepts : forall (Σ : global_env_ext) mib ind u s defs,
     (* environment *)
     wf Σ ->

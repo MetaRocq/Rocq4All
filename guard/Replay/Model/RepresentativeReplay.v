@@ -42,7 +42,8 @@ Definition closed_replayb Σ mf :=
 Definition closed_replay : GuardChecker :=
   {| guard := fun b Σ _ mf =>
        match b with Fix => closed_replayb Σ mf = true | CoFix => False end;
-     guard_obligations := replay_obligations (major_hint ReplayDepth.bound) |}.
+     guard_obligations := replay_obligations (major_hint ReplayDepth.bound);
+     guard_depth := fun _ d => MetaRocq.PCUIC.PCUICGuardDepth.def_depth d |}.
 
 Lemma closed_lookup (Σ Σ' : global_env_ext) mf :
   inductive_lookup_agree Σ.1 Σ'.1 ->

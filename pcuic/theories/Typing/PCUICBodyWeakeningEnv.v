@@ -484,6 +484,23 @@ Section Helpers.
     eapply All_impl; tea. intros ob [[_ IH1] [_ IH2]]. split; [now apply IH1|now apply IH2].
   Qed.
 
+  Lemma dom_bk Γ Δ mfix : fix_guard Σ Γ mfix ->
+    All (fun ob => TPb Σ (Δ ,,, ob_ctx ob) (ob_term ob) (ob_type ob)) (domain_obligations Σ mfix) ->
+    All (fun ob => Σx ⨾ Δ ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob) (domain_obligations Σx mfix).
+  Proof.
+    intros hg H. unfold domain_obligations.
+    rw (domain_obligations_at_ext (guard_depth Σx) (guard_depth Σ) mfix
+          (guard_depth_lookups Σ Σx Γ mfix
+             (conj (ba_inductive _ _ ext) (ba_definition _ _ ext)) hg)).
+    eapply All_impl; tea. intros ob [_ IH]. now apply IH.
+  Qed.
+
+  Lemma spine_bk Γ (l : list (term × term)) :
+    All (fun p => TPb Σ Γ p.1 p.2) l -> All (fun p => Σx ⨾ Γ ⊢ p.1 : p.2) l.
+  Proof.
+    intros H. eapply All_impl; tea. intros ob [_ IH]. now apply IH.
+  Qed.
+
   Lemma dind_bk ind mdecl idecl :
     declared_inductive Σ ind mdecl idecl -> declared_inductive Σx ind mdecl idecl.
   Proof. intro; eapply body_agree_declared_inductive; tea. Qed.
@@ -537,7 +554,7 @@ Create HintDb bk.
   prim_bk isrel_bk isirrel_bk all3_bk conv_ctx_inst_bk
   conv_predicate_bk conv_branches_bk conv_mfixpoint_bk conv_mfixpoint_up_bk conv_prims_bk
   wfsort_bk wfuniv_bk cie_bk csort_bk lsort_bk cui_bk cuiv_bk cindu_bk cctru_bk
- wffix_bk    wfcofix_bk fixg_bk cofixg_bk  obs_bk
+ wffix_bk    wfcofix_bk fixg_bk cofixg_bk  obs_bk dom_bk spine_bk
   dind_bk dctor_bk dproj_bk primc_bk dconst_body_bk dconst_quot_bk dprim_bk : bk.
 
 (** Every direct recursive premise arrives as an implication

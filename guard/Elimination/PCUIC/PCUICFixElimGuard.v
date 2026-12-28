@@ -183,4 +183,5 @@ Definition elim_guard_checker : GuardChecker :=
        | Fix => check_fix Σ Γ defs = true
        | CoFix => False
        end;
-     guard_obligations _ _ := [] |}.
+     guard_obligations _ _ := [];
+     guard_depth _ _ := 0 |}.

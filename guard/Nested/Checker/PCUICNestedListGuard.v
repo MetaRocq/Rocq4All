@@ -391,7 +391,8 @@ Definition list_nested_guard : GuardChecker :=
        | CoFix => False
        end;
      guard_obligations := fun Σ mfix =>
-       if nested_listb Σ.1 mfix then nested_obligations mfix else FixShape.fix_obligation_list Σ.1 mfix |}.
+       if nested_listb Σ.1 mfix then nested_obligations mfix else FixShape.fix_obligation_list Σ.1 mfix;
+     guard_depth := fun _ d => PCUICGuardDepth.def_depth d |}.
 
 (** The guard is decidable. *)
 Definition list_nested_guardb (b : FixCoFix) (Σ : global_env_ext) (mfix : mfixpoint) : bool :=

@@ -10570,12 +10570,14 @@ Theorem eliminator_body_checks_with_guard {cf : checker_flags} {gc : GuardChecke
     closedn 0 (tFix defs 0) -> fix_guard Σ [] defs) ->
   (forall defs, body = tFix defs ind.(inductive_ind) ->
     All (on_obligation (typing Σ) []) (guard_obligations Σ defs)) ->
+  (forall defs, body = tFix defs ind.(inductive_ind) ->
+    domain_obligations Σ defs = []) ->
   P.gen_elim_type mib ind u s = Some ty ->
   P.gen_elim_term mib ind u s = Some body ->
   typing Σ [] body ty.
 Proof.
   intros wfΣ declared formed source_parameter_lets source_index_lets source_finite source_no_eta
-    source_recursive_instances instance sorted permitted accepted obligations typed generated.
+    source_recursive_instances instance sorted permitted accepted obligations domains typed generated.
   pose proof (non_eta_components _ source_no_eta) as no_eta.
   destruct (gen_elim_body_layout _ _ _ _ _ _ typed generated)
     as [component selected uniform nonuniform split ctors methods types returns
@@ -10625,7 +10627,8 @@ Proof.
   have typed_fix := type_Fix Σ [] defs ind.(inductive_ind) _
     ltac:(constructor) (accepted _ body_eq closed) chosen (All_def_type_c_of def_types)
       (All_def_body_c_of def_bodies)
-    structural (obligations _ body_eq).
+    structural (obligations _ body_eq)
+    ltac:(rewrite (domains _ body_eq); constructor).
   rw body_eq type_eq. exact typed_fix.
 Qed.
 
@@ -10666,6 +10669,8 @@ Proof.
     + now rw -exposed.
   - intros defs exposed. rw (eliminator_guard_no_obligations syntactic_positivity_criterion
     P.gen_elim_term). constructor.
+  - intros defs exposed. apply domain_obligations_at_zero.
+    exact (eliminator_guard_no_depth syntactic_positivity_criterion P.gen_elim_term Σ).
 Qed.
 
 End GuardSupport.

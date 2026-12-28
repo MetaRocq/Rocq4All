@@ -5645,7 +5645,8 @@ Lemma fix_typing_parts {Γ mfix idx U} :
   wf_local Σ Γ × fix_guard Σ Γ mfix ×
   All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ×
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ×
-  wf_fixpoint Σ mfix × All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix).
+  wf_fixpoint Σ mfix × All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix) ×
+  All (fun ob => Σ ⨾ Γ ,,, fix_context mfix ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob) (domain_obligations Σ mfix).
 Proof using.
   intro h. clear hHeads headInjectivity hInj hNorm wfΣ. remember (tFix mfix idx) as t eqn:et.
   induction h; try discriminate et; try solve [match goal with ih : _ = _ -> _ |- _ => exact (ih et) end].
@@ -5675,8 +5676,8 @@ Proof.
   destruct e as [eh eargs]. cbn in eh. injection eh as edefs <-.
   destruct (annotated_mkApps_head tt) as [V hV].
   destruct (annotated_mkApps_head tu) as [V' hV'].
-  destruct (fix_typing_parts hV) as [wΓ [gd [tys [bds [wx ob]]]]].
-  destruct (fix_typing_parts hV') as [wΓ' [gd' [tys' [bds' [wx' ob']]]]].
+  destruct (fix_typing_parts hV) as [wΓ [gd [tys [bds [wx [ob hdm]]]]]].
+  destruct (fix_typing_parts hV') as [wΓ' [gd' [tys' [bds' [wx' [ob' hdm']]]]]].
   destruct (ihm Γ' (fix_context mfix0) mfix0 nds0 em edefs
     (ltac:(eapply on_def_type_typing; exact tys)) (ltac:(eapply on_def_type_typing; exact tys')) dm0) as [chs ihm'].
   pose proof (wfx := wf_local_fix_context wΓ bds).
@@ -5686,8 +5687,8 @@ Proof.
   { rw !fix_context_length. exact (All2_length chs). }
   pose proof (ihm' emx hl wfx (def_body_typing bds) (def_body_typing bds')) as en.
   pose proof (All2_nth_error _ _ _ chs hn e0) as chD. cbn in chD.
-  pose proof (type_Fix _ _ _ _ _ wΓ gd hn tys bds wx ob) as th.
-  pose proof (type_Fix _ _ _ _ _ wΓ' gd' e0 tys' bds' wx' ob') as th'.
+  pose proof (type_Fix _ _ _ _ _ wΓ gd hn tys bds wx ob hdm) as th.
+  pose proof (type_Fix _ _ _ _ _ wΓ' gd' e0 tys' bds' wx' ob' hdm') as th'.
   assert (eh : ea (tFix mfix idx) = ea (tFix mfix0 idx)) by (cbn; rw edefs; reflexivity).
   destruct (ihs Γ' _ _ _ _ _ _ _ em eh eargs tt th tu th' chD dsp0) as [es ch].
   split; [|exact ch].

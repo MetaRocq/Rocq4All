@@ -190,7 +190,8 @@ Definition tree_checker : GuardChecker :=
        | CoFix => False
        end;
      guard_obligations := fun _ defs =>
-       match tree_obligations defs with Some obs => obs | None => [] end |}.
+       match tree_obligations defs with Some obs => obs | None => [] end;
+     guard_depth := fun _ _ => 0 |}.
 
 Lemma tree_checker_spec Σ Γ defs :
   @fix_guard tree_checker Σ Γ defs ->

@@ -139,7 +139,8 @@ Definition obligations Σ mf :=
 Definition checker : GuardChecker :=
   {| guard := fun b Σ _ mf =>
        match b with Fix => accepts Σ.1 mf = true | CoFix => False end;
-     guard_obligations := fun Σ => obligations Σ.1 |}.
+     guard_obligations := fun Σ => obligations Σ.1;
+     guard_depth := fun _ d => PCUICGuardDepth.def_depth d |}.
 
 Definition template : TemplateGuardChecker :=
   {| template_guard := fun _ _ _ ds co _ defs =>

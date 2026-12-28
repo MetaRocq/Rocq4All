@@ -19687,6 +19687,169 @@ hypotheses and were NOT edited (changes confined to the two files).
   commit f151cdc11 (the first step was repaired in ddabd94d1).
 - All executable tests unchanged.
 
+### Option A: guard_depth and domain obligations for fixpoints
+
+Date 2026-12-28. Approved changes: the `guard_depth` field with its laws, the
+domain premise on `type_Fix` / `conv_Fix`, and the quotient premises of
+session two. Two items below go beyond the approved text and are marked
+DEVIATION; they must be read.
+
+Class (pcuic/theories/PCUICGuard.v). Old:
+
+    Class GuardChecker := {
+      guard : FixCoFix -> global_env_ext -> context -> mfixpoint -> Prop ;
+      guard_obligations : global_env_ext -> mfixpoint -> list fix_obligation }.
+
+New:
+
+    Class GuardChecker := {
+      guard : FixCoFix -> global_env_ext -> context -> mfixpoint -> Prop ;
+      guard_obligations : global_env_ext -> mfixpoint -> list fix_obligation ;
+      guard_depth : global_env_ext -> def sort term -> nat }.
+    Definition domain_obligations {gc : GuardChecker} (Σ : global_env_ext) (mfix : mfixpoint)
+        : list fix_obligation := domain_obligations_at (guard_depth Σ) mfix.
+
+The walk (pcuic/theories/PCUICFixObligation.v, new definitions):
+`dom_obligations (n : nat) (Δ : context) (b T : term) {struct T}`: fuel 0
+gives `[]`; `tUp _ _ T'` is passed with the same fuel; a product
+`tProd na s1 _ A B` facing `tLambda _ s1L s2L AL BL b'` emits, with
+`Δ' := Δ ,, vass na s1 A`, the four entries `(Δ, A, tSort s1)`,
+`(Δ', tRel 0, lift0 1 AL)`, `(Δ', BL, tSort s2L)`, `(Δ', b', BL)` and goes on
+with `n - 1`, `Δ'`, `b'`, `B`; any other shape with non zero fuel emits
+`annotation_mismatch` (`tEvar 0 [] : tSort Sort.type0`, never typable,
+`typing_mismatch_absurd`). `domain_obligations_at depth mfix := flat_map (fun
+d => dom_obligations (depth d) [] d.(dbody) (lift0 #|mfix| d.(dtype))) mfix`.
+The entries are OPEN judgments, read in `Γ ,,, fix_context mfix ,,, ob_ctx
+ob`, not the lambda-closed `on_obligation` form of the scratch
+DomObligations.v: the model erases a lambda whose codomain sort is
+propositional, so the closed forms of the second and fourth judgment lose
+their content there, and the proposed repair (a sort kind test
+`is_propositional s1 == is_propositional s1L`) is not provable by the
+producers (a body `fun x : P` at sort Prop is typable against a product of
+domain `tUp Prop Type P` by `conv_up_dom`; injectivity gives equal relevance
+only). The open judgments are the hypotheses of `AczelFix.fix_read_sem`
+verbatim. No kind test is in the rule.
+
+Rule `type_Fix` (pcuic/theories/PCUICTyping.v), new last premise, after the
+`guard_obligations` premise (old rule: the same without it):
+
+    All (fun ob => typing Σ (Γ ,,, fix_context mfix ,,, ob_ctx ob) (ob_term ob) (ob_type ob))
+      (domain_obligations Σ mfix) ->
+
+Rule `conv_Fix` (pcuic/theories/PCUICCumulativitySpec.v), two new last
+premises (old rule: the same without them):
+
+    All (fun ob => typing Σ (Γ ,,, fix_context mfix ,,, ob_ctx ob) (ob_term ob) (ob_type ob))
+      (domain_obligations Σ mfix) ->
+    All (fun ob => typing Σ (Γ ,,, fix_context mfix' ,,, ob_ctx ob) (ob_term ob) (ob_type ob))
+      (domain_obligations Σ mfix') ->
+
+Rule `conv_quot_lift`, two new last premises (old rule: the same without
+them), with `spine_obligations args T` the list of (argument, domain) pairs
+of the leading products of `T` along `args`:
+
+    All (fun p => typing Σ Γ p.1 p.2)
+      (spine_obligations (map aa_arg [n1; n2; n3; n4; n5; n6]) decl.(cst_type)@[u]) ->
+    All (fun p => typing Σ Γ p.1 p.2)
+      (spine_obligations (map aa_arg [m1; m2; m3]) decl'.(cst_type)@[u']) ->
+
+Rule `conv_quot_ind`: new universally bound `na4 sA4 sB4 A4 B4` and two new
+last premises (old rule: the same without them):
+
+    typing Σ Γ n4.(aa_arg) (tProd na4 sA4 sB4 A4 B4) ->
+    Sort.is_propositional sB4 = true ->
+
+The induction principles of both judgments, the size functions and the
+`PCUICCumulSize` case lemmas follow the rules.
+
+Laws, added at the end of the existing class `GuardObligationsCorrect`
+(pcuic/theories/PCUICGuardObligations.v; old class: the same without them):
+
+    guard_depth_complete (Σ : global_env_ext) kn md Γ mfix :
+      declared_minductive Σ kn md -> fix_guard (arities_env Σ kn md) Γ mfix ->
+      map (guard_depth Σ) mfix = map (guard_depth (arities_env Σ kn md)) mfix ;
+    guard_depth_lookups (Σ Σ' : global_env_ext) Γ mfix :
+      guard_lookup_agree Σ.1 Σ'.1 -> fix_guard Σ Γ mfix ->
+      map (guard_depth Σ') mfix = map (guard_depth Σ) mfix ;
+    guard_depth_subst_instance (Σ : global_env_ext) Γ mfix u univs :
+      fix_guard Σ Γ mfix ->
+      map (guard_depth (Σ.1, univs)) (subst_instance_mfix mfix u) = map (guard_depth Σ) mfix ;
+    guard_depth_inst {pc : PositivityCriterion} (Σ : global_env_ext) {wfΣ : wf Σ} Γ mfix σ :
+      fix_guard Σ Γ mfix ->
+      All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix) ->
+      map (guard_depth Σ) (inst_mfix mfix σ) = map (guard_depth Σ) mfix ;
+    guard_depth_rename (Σ : global_env_ext) Γ mfix f :
+      fix_guard Σ Γ mfix -> map (guard_depth Σ) (rename_mfix mfix f) = map (guard_depth Σ) mfix ;
+    guard_depth_raise (Σ : global_env_ext) Γ mfix mfix' :
+      fix_guard Σ Γ mfix -> raised_mfix mfix mfix' ->
+      map (guard_depth Σ) mfix' = map (guard_depth Σ) mfix ;
+    guard_depth_shape {pc : PositivityCriterion} (Σ : global_env_ext) {wfΣ : wf Σ} Γ mfix :
+      fix_guard Σ Γ mfix ->
+      All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix) ->
+      forallb (fun d => dom_shape (guard_depth Σ d) d.(dbody) d.(dtype)) mfix ;
+
+DEVIATION 1 (law `guard_depth_shape`, not in the approved list of
+invariance laws). Because a failed shape emits the untypable
+`annotation_mismatch`, a producer that only has the bodies typed against
+their types can supply the premise only if the guard promises that an
+accepted block has `guard_depth` abstractions in each body facing as many
+products of the signature (`dom_shape n b T`, boolean, through `tUp`). All
+instances prove it. It is a law on guards, not a change of a rule.
+
+DEVIATION 2 (elimination guard depth 0, class `GuardAcceptsEliminators`).
+The model proof of the elimination guard reads one lambda per product over
+the whole type spine, so it needs the full depth. This session gives it
+depth 0 and adds to `GuardAcceptsEliminators`
+(pcuic/theories/SyntacticPositivity/PCUICEliminatorsSpecification.v) the law
+
+    eliminator_guard_no_depth : forall Σ d, guard_depth Σ d = 0;
+
+next to `eliminator_guard_no_obligations`, used by `eliminator_body_checks`
+to type generated eliminators (no injectivity hypothesis is available
+there, and the guard is parked, see the previous subsection). Unparking the
+elimination guard in the set model needs a non zero depth and then typed
+domain obligations of generated eliminators without injectivity.
+
+Per guard depth. `PCUICGuardDepth.def_depth d := matched_depth d.(dbody)
+d.(dtype)` (new file pcuic/theories/PCUICGuardDepth.v) counts the leading
+abstractions of the body that face a product of the type, through lifts. It
+is used by the structural guard and by the nested checker guards instead of
+`S rarg + nrest` read from `def_shape` and `S rarg`: acceptance of the
+structural guard is decided on the nameless skeleton, so `def_shape` can
+fail on an accepted block and a depth read from it is not invariant under
+`fix_guard` alone. `def_depth` is at least `S rarg + nrest` on a block with
+typed obligations and at least `S rarg` on the nested ones, which is what
+the model reads; the shape, rename, universe and raise laws hold for it
+with no hypothesis, the inst law uses the typed guard obligations.
+
+Restated lemmas (old: without the marked part).
+- `inversion_tFix` (PCUICAlphaAdmissible.v): one more component, the typed
+  `domain_obligations Σ mfix`.
+- `conv_boundary_Fix` (PCUICConversionBoundary.v): two more hypotheses, the
+  domain obligations of both blocks.
+- `typing_fix_block`, `fix_up_assembly` (Conversion/PCUICNormalSound.v): a
+  sixth component, resp. hypotheses `hdomL hdomR`.
+- `fix_typing_parts` (Conversion/PCUICErasureNormalDeterminism.v): one more
+  component.
+- `eliminator_body_checks_with_guard`
+  (SyntacticPositivity/PCUICSyntacticPositivityEliminatorsCorrect.v): one
+  more hypothesis `forall defs, body = tFix defs ind.(inductive_ind) ->
+  domain_obligations Σ defs = []`.
+- Session two lemma `spine_obligations_inst` was false as stated (a
+  variable type may become a product) and never compiled; it now assumes
+  `#|spine_obligations args T| = #|args|`, supplied for the two quotient
+  schemas by `quot_lift_spine_length`, `quot_mk_spine_length`
+  (Typing/PCUICInstTyp.v).
+
+The certificate inductives (`dn_neutral_fix`) are unchanged: their users
+recover the domain obligations from the typing of the head
+(`annotated_mkApps_head`, `typing_fix_block`). Producers that have the
+bodies typed use `PCUICFixDomainTyping.domain_obligations_typed` (new file
+pcuic/theories/Conversion/PCUICFixDomainTyping.v; hypotheses `wf Σ`,
+`DeepNormalizationIn Σ`, `DeepTypeCtorInjStatement Σ`, `fix_guard`, typed
+guard obligations, typed bodies), by `lambda_at_product` (product
+injectivity through `chain_product_collapse`) and `guard_depth_shape`.
+
 ## Reannotation guard contracts say nothing about blocks that need a coercion (present on fully-annotated-syntax)
 
 This concerns the MAIN LINE, not only the Prop <= Type branch: the cited

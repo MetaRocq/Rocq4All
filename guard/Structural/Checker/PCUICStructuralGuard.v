@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICCumulativitySpec.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICCumulativitySpec PCUICGuardDepth.
 From MetaRocq.SafeChecker.GuardChecker Require Export PCUICFixShape.
 
 (** * The guard condition
@@ -102,7 +102,11 @@ Definition structural_guard_dec b Σ Γ mfix :
    concrete blocks. *)
 Definition structural_guard_checker : GuardChecker :=
   {| guard := Guard.guard ;
-     guard_obligations := fun Σ mfix => FixShape.fix_obligation_list Σ mfix |}.
+     guard_obligations := fun Σ mfix => FixShape.fix_obligation_list Σ mfix ;
+     (* the abstractions in front of the body that face a product of the
+        type: those of the recursive telescope and of the rest, which the
+        set model reads *)
+     guard_depth := fun _ d => PCUICGuardDepth.def_depth d |}.
 
 Lemma structural_guard_spec b Σ Γ mfix :
   @guard structural_guard_checker b Σ Γ mfix <-> GuardDef.structural_guard b Σ.1 mfix = true.

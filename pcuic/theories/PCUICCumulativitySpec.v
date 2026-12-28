@@ -1429,6 +1429,10 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
       (eq_sort Σ ) Γ mfix mfix' ->
     All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix) ->
     All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix') ->
+    All (fun ob => typing Σ (Γ ,,, fix_context mfix ,,, ob_ctx ob) (ob_term ob) (ob_type ob))
+      (domain_obligations Σ mfix) ->
+    All (fun ob => typing Σ (Γ ,,, fix_context mfix' ,,, ob_ctx ob) (ob_term ob) (ob_type ob))
+      (domain_obligations Σ mfix') ->
     Σ ⨾ Γ ⊢ tFix mfix idx ≡ tFix mfix' idx : decl.(dtype)
 
 | conv_CoFix : forall mfix mfix' idx decl,
@@ -1683,10 +1687,14 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
     is_relevant typing Σ Γ Tq ->
     typing Σ Γ (mkApps (tConst lift u) (n1 :: n2 :: n3 :: n4 :: n5 :: n6 :: args)) T ->
     typing Σ Γ (mkApps n4.(aa_arg) (fa :: args)) T ->
+    All (fun p => typing Σ Γ p.1 p.2)
+      (spine_obligations (map aa_arg [n1; n2; n3; n4; n5; n6]) decl.(cst_type)@[u]) ->
+    All (fun p => typing Σ Γ p.1 p.2)
+      (spine_obligations (map aa_arg [m1; m2; m3]) decl'.(cst_type)@[u']) ->
     Σ ⨾ Γ ⊢ mkApps (tConst lift u) (n1 :: n2 :: n3 :: n4 :: n5 :: n6 :: args)
         ≡ mkApps n4.(aa_arg) (fa :: args) : T
 
-| conv_quot_ind : forall ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T,
+| conv_quot_ind : forall ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T na4 sA4 sB4 A4 B4,
     declared_constant Σ ind decl ->
     decl.(cst_quot) = Some QuotInd ->
     declared_constant Σ mk decl' ->
@@ -1697,6 +1705,8 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
     is_relevant typing Σ Γ Tq ->
     typing Σ Γ (mkApps (tConst ind u) (n1 :: n2 :: n3 :: n4 :: n5 :: args)) T ->
     typing Σ Γ (mkApps n4.(aa_arg) (fa :: args)) T ->
+    typing Σ Γ n4.(aa_arg) (tProd na4 sA4 sB4 A4 B4) ->
+    Sort.is_propositional sB4 = true ->
     Σ ⨾ Γ ⊢ mkApps (tConst ind u) (n1 :: n2 :: n3 :: n4 :: n5 :: args)
         ≡ mkApps n4.(aa_arg) (fa :: args) : T
 
@@ -2159,6 +2169,10 @@ Section ConvSpec0IndAll.
         conv_mfixpoint (convP ) (eq_sort Σ ) Γ mfix mfix' ->
         All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix) ->
         All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix') ->
+        All (fun ob => typing Σ (Γ ,,, fix_context mfix ,,, ob_ctx ob) (ob_term ob) (ob_type ob))
+          (domain_obligations Σ mfix) ->
+        All (fun ob => typing Σ (Γ ,,, fix_context mfix' ,,, ob_ctx ob) (ob_term ob) (ob_type ob))
+          (domain_obligations Σ mfix') ->
         P Γ  (tFix mfix idx) (tFix mfix' idx) decl.(dtype)) ->
 
     (* 16. conv_CoFix *)
@@ -2333,11 +2347,15 @@ Section ConvSpec0IndAll.
         typing Σ Γ (mkApps (tConst lift u)
                       (n1 :: n2 :: n3 :: n4 :: n5 :: n6 :: args)) T ->
         typing Σ Γ (mkApps n4.(aa_arg) (fa :: args)) T ->
+        All (fun p => typing Σ Γ p.1 p.2)
+          (spine_obligations (map aa_arg [n1; n2; n3; n4; n5; n6]) decl.(cst_type)@[u]) ->
+        All (fun p => typing Σ Γ p.1 p.2)
+          (spine_obligations (map aa_arg [m1; m2; m3]) decl'.(cst_type)@[u']) ->
         P Γ  (mkApps (tConst lift u) (n1 :: n2 :: n3 :: n4 :: n5 :: n6 :: args))
                (mkApps n4.(aa_arg) (fa :: args)) T) ->
 
     (* 27. conv_quot_ind *)
-    (forall Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T,
+    (forall Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T na4 sA4 sB4 A4 B4,
         declared_constant Σ ind decl ->
         decl.(cst_quot) = Some QuotInd ->
         declared_constant Σ mk decl' ->
@@ -2349,6 +2367,8 @@ Section ConvSpec0IndAll.
         typing Σ Γ (mkApps (tConst ind u)
                       (n1 :: n2 :: n3 :: n4 :: n5 :: args)) T ->
         typing Σ Γ (mkApps n4.(aa_arg) (fa :: args)) T ->
+        typing Σ Γ n4.(aa_arg) (tProd na4 sA4 sB4 A4 B4) ->
+        Sort.is_propositional sB4 = true ->
         P Γ  (mkApps (tConst ind u) (n1 :: n2 :: n3 :: n4 :: n5 :: args))
                (mkApps n4.(aa_arg) (fa :: args)) T) ->
 
@@ -2572,7 +2592,7 @@ Section ConvSpec0IndAll.
       | pr c c' ui ui' mdecl idecl cdecl pdecl args args' s s'
           Hdecl Hss Hws Hui Hcu Hcu' Hnpars Hs Hargs Hc Hsort   (* 14 Proj    *)
       | mfix mfix' idx d Hnth Hwf Hg Hg' Hty1 Hbod1 Hty2 Hbod2
-          Hwff Hwff' Hmfix Hob Hob'                             (* 15 Fix     *)
+          Hwff Hwff' Hmfix Hob Hob' Hdom Hdom'                           (* 15 Fix     *)
       | mfix mfix' idx d Hnth Hwf Hg Hg' Hty1 Hbod1 Hty2 Hbod2
           Hwff Hwff' Hmfix                                      (* 16 CoFix   *)
       | p p' prim_ty cdecl Hwf Hprim Hdecl Hinv Hhyps Hhyps' Hps  (* 16b Prim   *)
@@ -2593,9 +2613,9 @@ Section ConvSpec0IndAll.
       | pr ui pars sp mdecl idecl cdecl pdecl args ui' arg T
           Ht Harg Hnth Hdecl Hcargs Hnode                       (* 25 proj    *)
       | lift ui d mk ui' d' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T
-          Hlift Hkind Hmk Hmkkind Hnode Hfa Hm3 Hq Hrel Ht Hu        (* 26 q_lift  *)
-      | ind ui d mk ui' d' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T
-          Hind Hkind Hmk Hmkkind Hnode Hfa Hq Hrel Ht Hu         (* 27 q_ind   *)
+          Hlift Hkind Hmk Hmkkind Hnode Hfa Hm3 Hq Hrel Ht Hu Hsp Hspm        (* 26 q_lift  *)
+      | ind ui d mk ui' d' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T na4 sA4 sB4 A4 B4
+          Hind Hkind Hmk Hmkkind Hnode Hfa Hq Hrel Ht Hu Hn4 Hn4p         (* 27 q_ind   *)
       | t u A Ht Hu Hirr                                        (* 28 PI      *)
       | na t u A B sA sB Hj HB Ht Hu Hrec                       (* 29 eta_fun *)
       | t u ind mdecl idecl cdecl univ args Hdecl
@@ -2721,7 +2741,7 @@ Section ConvSpec0IndAll.
                  { exact (conv_ctx_inst_def _ _ na sd b ty inst inst' _
                             (aux' _ _ _ cc)). } }
     (* 15 *) - refine (Xfix Γ  mfix mfix' idx d Hnth Hwf Hg Hg'
-                         Hty1 Hbod1 Hty2 Hbod2 Hwff Hwff' _ Hob Hob').
+                         Hty1 Hbod1 Hty2 Hbod2 Hwff Hwff' _ Hob Hob' Hdom Hdom').
                clear -Hmfix aux.
                unfold conv_mfixpoint in *.
                set (Δ := fix_context mfix) in *. clearbody Δ.
@@ -2780,9 +2800,9 @@ Section ConvSpec0IndAll.
     (* 25 *) - exact (Xprojc Γ  pr ui pars sp mdecl idecl cdecl pdecl args
                         ui' arg T Ht Harg Hnth Hdecl Hcargs Hnode).
     (* 26 *) - exact (Xquotlift Γ  lift ui d mk ui' d' n1 n2 n3 n4 n5 n6 m1 m2 m3
-                        fa args Tq T Hlift Hkind Hmk Hmkkind Hnode Hfa Hm3 Hq Hrel Ht Hu).
+                        fa args Tq T Hlift Hkind Hmk Hmkkind Hnode Hfa Hm3 Hq Hrel Ht Hu Hsp Hspm).
     (* 27 *) - exact (Xquotind Γ  ind ui d mk ui' d' n1 n2 n3 n4 n5 m1 m2 m3
-                        fa args Tq T Hind Hkind Hmk Hmkkind Hnode Hfa Hq Hrel Ht Hu).
+                        fa args Tq T na4 sA4 sB4 A4 B4 Hind Hkind Hmk Hmkkind Hnode Hfa Hq Hrel Ht Hu Hn4 Hn4p).
     (* 28 *) - exact (XPI Γ  t u A Ht Hu Hirr).
     (* 29 *) - exact (Xetafun Γ  na t u A B sA sB Hj HB Ht Hu Hrec
                         (aux _ _ _ _ Hrec)).
@@ -3059,11 +3079,15 @@ Section ConvSpec0Rect.
             (Hmfix : conv_mfixpoint (fun Δ t u A => convS Δ  t u A)
                        (eq_sort Σ ) Γ mfix mfix')
             (Hob : All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix))
-            (Hob' : All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix')),
+            (Hob' : All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix'))
+            (Hdom : All (fun ob => typing Σ (Γ ,,, fix_context mfix ,,, ob_ctx ob) (ob_term ob) (ob_type ob))
+                      (domain_obligations Σ mfix))
+            (Hdom' : All (fun ob => typing Σ (Γ ,,, fix_context mfix' ,,, ob_ctx ob) (ob_term ob) (ob_type ob))
+                      (domain_obligations Σ mfix')),
         conv_mfixpoint_dep Hmfix PConv ->
         P _ _ _ _ (@conv_Fix cf gc typing Σ Γ  mfix mfix' idx decl
                        Hnth Hwf Hg Hg' Hty1 Hbod1 Hty2 Hbod2 Hwff Hwff'
-                       Hmfix Hob Hob')) ->
+                       Hmfix Hob Hob' Hdom Hdom')) ->
 
     (* 16. conv_CoFix *)
     (forall Γ  mfix mfix' idx decl
@@ -3251,13 +3275,19 @@ Section ConvSpec0Rect.
             (Hrel : is_relevant typing Σ Γ Tq)
             (Ht : typing Σ Γ (mkApps (tConst lift u)
                                 (n1 :: n2 :: n3 :: n4 :: n5 :: n6 :: args)) T)
-            (Hu : typing Σ Γ (mkApps n4.(aa_arg) (fa :: args)) T),
+            (Hu : typing Σ Γ (mkApps n4.(aa_arg) (fa :: args)) T)
+            (Hsp :
+              All (fun p => typing Σ Γ p.1 p.2)
+                (spine_obligations (map aa_arg [n1; n2; n3; n4; n5; n6]) decl.(cst_type)@[u]))
+            (Hspm :
+              All (fun p => typing Σ Γ p.1 p.2)
+                (spine_obligations (map aa_arg [m1; m2; m3]) decl'.(cst_type)@[u'])),
         P _ _ _ _ (@conv_quot_lift cf gc typing Σ Γ  lift u decl mk u' decl'
                        n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T
-                       Hlift Hkind Hmk Hmkkind Hnode Hfa Hm3 Hq Hrel Ht Hu)) ->
+                       Hlift Hkind Hmk Hmkkind Hnode Hfa Hm3 Hq Hrel Ht Hu Hsp Hspm)) ->
 
     (* 27. conv_quot_ind *)
-    (forall Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T
+    (forall Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T na4 sA4 sB4 A4 B4
             (Hind : declared_constant Σ ind decl)
             (Hkind : decl.(cst_quot) = Some QuotInd)
             (Hmk : declared_constant Σ mk decl')
@@ -3268,10 +3298,12 @@ Section ConvSpec0Rect.
             (Hrel : is_relevant typing Σ Γ Tq)
             (Ht : typing Σ Γ (mkApps (tConst ind u)
                                 (n1 :: n2 :: n3 :: n4 :: n5 :: args)) T)
-            (Hu : typing Σ Γ (mkApps n4.(aa_arg) (fa :: args)) T),
+            (Hu : typing Σ Γ (mkApps n4.(aa_arg) (fa :: args)) T)
+            (Hn4 : typing Σ Γ n4.(aa_arg) (tProd na4 sA4 sB4 A4 B4))
+            (Hn4p : Sort.is_propositional sB4 = true),
         P _ _ _ _ (@conv_quot_ind cf gc typing Σ Γ  ind u decl mk u' decl'
-                       n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T
-                       Hind Hkind Hmk Hmkkind Hnode Hfa Hq Hrel Ht Hu)) ->
+                       n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T na4 sA4 sB4 A4 B4
+                       Hind Hkind Hmk Hmkkind Hnode Hfa Hq Hrel Ht Hu Hn4 Hn4p)) ->
 
     (* 28. conv_PI *)
     (forall Γ  t u A (Ht : typing Σ Γ t A) (Hu : typing Σ Γ u A)
@@ -3484,7 +3516,7 @@ Section ConvSpec0Rect.
       | pr c c' ui ui' mdecl idecl cdecl pdecl args args' s s'
           Hdecl Hss Hws Hui Hcu Hcu' Hnpars Hs Hargs Hc Hsort
       | mfix mfix' idx d Hnth Hwf Hg Hg' Hty1 Hbod1 Hty2 Hbod2
-          Hwff Hwff' Hmfix Hob Hob'
+          Hwff Hwff' Hmfix Hob Hob' Hdom Hdom'
       | mfix mfix' idx d Hnth Hwf Hg Hg' Hty1 Hbod1 Hty2 Hbod2
           Hwff Hwff' Hmfix
       | p p' prim_ty cdecl Hwf Hprim Hdecl Hinv Hhyps Hhyps' Hps
@@ -3504,9 +3536,9 @@ Section ConvSpec0Rect.
       | pr ui pars sp mdecl idecl cdecl pdecl args ui' arg T
           Ht Harg Hnth Hdecl Hcargs Hnode
       | lift ui d mk ui' d' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T
-          Hlift Hkind Hmk Hmkkind Hnode Hfa Hm3 Hq Hrel Ht Hu
-      | ind ui d mk ui' d' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T
-          Hind Hkind Hmk Hmkkind Hnode Hfa Hq Hrel Ht Hu
+          Hlift Hkind Hmk Hmkkind Hnode Hfa Hm3 Hq Hrel Ht Hu Hsp Hspm
+      | ind ui d mk ui' d' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T na4 sA4 sB4 A4 B4
+          Hind Hkind Hmk Hmkkind Hnode Hfa Hq Hrel Ht Hu Hn4 Hn4p
       | t u A Ht Hu Hirr
       | na t u A B sA sB Hj HB Ht Hu Hrec
       | t u ind mdecl idecl cdecl univ args Hdecl
@@ -3632,7 +3664,7 @@ Section ConvSpec0Rect.
                  { exact (conv_ctx_inst_dep_def _ na sd b ty inst inst' _ cc
                             (aux' _ _ _ cc)). } }
     (* 15 *) - refine (Xfix Γ  mfix mfix' idx d Hnth Hwf Hg Hg'
-                         Hty1 Hbod1 Hty2 Hbod2 Hwff Hwff' Hmfix Hob Hob' _).
+                         Hty1 Hbod1 Hty2 Hbod2 Hwff Hwff' Hmfix Hob Hob' Hdom Hdom' _).
                clear -Hmfix aux.
                unfold conv_mfixpoint_dep, conv_mfixpoint in *.
                set (Δ := fix_context mfix) in *. clearbody Δ.
@@ -3684,9 +3716,9 @@ Section ConvSpec0Rect.
     (* 25 *) - exact (Xprojc Γ  pr ui pars sp mdecl idecl cdecl pdecl args
                         ui' arg T Ht Harg Hnth Hdecl Hcargs Hnode).
     (* 26 *) - exact (Xquotlift Γ  lift ui d mk ui' d' n1 n2 n3 n4 n5 n6 m1 m2 m3
-                        fa args Tq T Hlift Hkind Hmk Hmkkind Hnode Hfa Hm3 Hq Hrel Ht Hu).
+                        fa args Tq T Hlift Hkind Hmk Hmkkind Hnode Hfa Hm3 Hq Hrel Ht Hu Hsp Hspm).
     (* 27 *) - exact (Xquotind Γ  ind ui d mk ui' d' n1 n2 n3 n4 n5 m1 m2 m3
-                        fa args Tq T Hind Hkind Hmk Hmkkind Hnode Hfa Hq Hrel Ht Hu).
+                        fa args Tq T na4 sA4 sB4 A4 B4 Hind Hkind Hmk Hmkkind Hnode Hfa Hq Hrel Ht Hu Hn4 Hn4p).
     (* 28 *) - exact (XPI Γ  t u A Ht Hu Hirr).
     (* 29 *) - exact (Xetafun Γ  na t u A B sA sB Hj HB Ht Hu Hrec
                         (aux _ _ _ _ Hrec)).

@@ -583,7 +583,8 @@ Definition obligations Σ mf :=
 Definition checker : GuardChecker :=
   {| guard := fun k Σ _ mf =>
        match k with Fix => accepts Σ mf | CoFix => False end;
-     guard_obligations := obligations |}.
+     guard_obligations := obligations;
+     guard_depth := fun _ d => MetaRocq.PCUIC.PCUICGuardDepth.def_depth d |}.
 Local Existing Instance checker.
 
 Lemma keep p hint mf mf' :

@@ -93,6 +93,71 @@ Qed.
 (** [is_relevant] and [is_irrelevant] each store one sort, which
     [is_relevant_conj_map] would have to keep fixed; [relevance_subst] is what
     moves it. *)
+(** Domain agreement of a fixpoint body with its type, and the obligations of
+    a quotient spine, under a universe instance. *)
+Lemma dom_agree_su T : forall n b Γ uu univs,
+  dom_agree su_conj n Γ b T ->
+  consistent_instance_ext (Σ.1, univs) Σ.2 uu ->
+  dom_agree (typing (Σ.1, univs)) n Γ@[uu] b@[uu] T@[uu].
+Proof using Type.
+  induction T; intros [|dn] b Γ uu univs H cu; try exact tt; try (cbn in H; contradiction).
+  - cbn in H |- *. exact (IHT (S dn) _ _ _ _ H cu).
+  - destruct b; try (cbn in H; contradiction). cbn in H |- *.
+    destruct H as ([hA ihA] & [hr ihr] & [hBL ihBL] & [hb ihb] & rec).
+    repeat split.
+    + exact (ihA _ _ cu).
+    + specialize (ihr _ _ cu). rw subst_instance_cons subst_instance_lift in ihr. exact ihr.
+    + specialize (ihBL _ _ cu). now rw subst_instance_cons in ihBL.
+    + specialize (ihb _ _ cu). now rw subst_instance_cons in ihb.
+    + specialize (IHT2 _ _ _ _ _ rec cu). now rw subst_instance_cons in IHT2.
+Qed.
+
+Lemma domain_obligations_su {Γ mfix u univs} :
+  fix_guard Σ Γ mfix ->
+  All (fun ob => su_conj (Γ ,,, fix_context mfix ,,, ob_ctx ob) (ob_term ob) (ob_type ob))
+    (domain_obligations Σ mfix) ->
+  consistent_instance_ext (Σ.1, univs) Σ.2 u ->
+  All (fun ob => (Σ.1, univs) ⨾ Γ@[u] ,,, fix_context (subst_instance_mfix mfix u) ,,, ob_ctx ob
+                   ⊢ ob_term ob : ob_type ob)
+    (domain_obligations (Σ.1, univs) (subst_instance_mfix mfix u)).
+Proof using All.
+  intros hg H cu.
+  refine (domain_obligations_transport
+            (fun Γ' t T => ((Σ ;;; Γ' |- t : T) × su_typing_pred Γ' t T)%type)
+            (typing (Σ.1, univs)) (guard_depth Σ) (guard_depth (Σ.1, univs))
+            Γ Γ@[u] mfix _ (fix_context mfix) _ _ _ _ H).
+  - intros G [hh _]. exact (typing_mismatch_absurd Σ G hh).
+  - exact (guard_depth_subst_instance Σ Γ mfix u univs hg).
+  - apply All2_map_right, All2_same. intros d n hd. cbn. rw length_map.
+    pose proof (dom_agree_su _ _ _ _ _ _ hd cu) as h.
+    rw subst_instance_app_ctx fix_context_subst_instance in h.
+    rw subst_instance_lift in h. exact h.
+Qed.
+
+Lemma spine_obligations_su u args : forall T,
+  spine_obligations (map (subst_instance u) args) T@[u]
+  = map (fun p => (p.1@[u], p.2@[u])) (spine_obligations args T).
+Proof using Type.
+  induction args as [|a l ih]; intros T; [reflexivity|].
+  destruct T; try reflexivity. cbn. f_equal.
+  rewrite <- ih. f_equal. now rw /subst1 subst_instance_subst.
+Qed.
+
+Lemma spine_obligations_su_typed {Γ ui decl u univs} {nodes : list app_annot} :
+  All (fun p => su_conj Γ p.1 p.2) (spine_obligations (map aa_arg nodes) decl.(cst_type)@[ui]) ->
+  consistent_instance_ext (Σ.1, univs) Σ.2 u ->
+  All (fun p => (Σ.1, univs) ⨾ Γ@[u] ⊢ p.1 : p.2)
+    (spine_obligations (map aa_arg (map (subst_instance u) nodes))
+       decl.(cst_type)@[subst_instance u ui]).
+Proof using Type.
+  intros H cu. rw -subst_instance_two.
+  replace (map aa_arg (map (subst_instance u) nodes))
+    with (map (subst_instance u) (map aa_arg nodes)).
+  2:{ rewrite !map_map. apply map_ext. intros []; reflexivity. }
+  rewrite spine_obligations_su. apply All_map.
+  eapply All_impl; [exact H|]. intros p [_ ih]. exact (ih _ _ cu).
+Qed.
+
 Lemma is_relevant_su {Γ A u univs} :
   is_relevant (fun (_ : global_env_ext) Δ t T => su_conj Δ t T) Σ Γ A ->
   consistent_instance_ext (Σ.1, univs) Σ.2 u ->
@@ -589,7 +654,7 @@ Proof using All.
       exact (consistent_instance_valid_constraints Σ.1 Σ.2 u univs wfΣ cu).
 
   (* T12. type_Fix *)
-  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix hobs u univs cu.
+  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix hobs hdom u univs cu.
     cbn. eapply meta_conv.
     + eapply type_Fix.
       * exact (wfl_su wfΓ cu).
@@ -614,6 +679,7 @@ Proof using All.
         rw map_map_compose. now rw subst_instance_check_one_fix.
       * eapply (fix_obligations_All_si Σ Γ mfix u univs guard hobs); [|obligations_typed].
         intros ob [[_ ih] [_ ihs]]. cbv beta delta [on_obligation]. rw ob_lambda_si ob_pi_si ob_pi_sort_si. exact (ih _ _ cu, ihs _ _ cu).
+      * exact (domain_obligations_su guard hdom cu).
     + reflexivity.
 
   (* T13. type_CoFix *)
@@ -929,7 +995,7 @@ Proof using All.
 
   (* C15. conv_Fix *)
   - intros Γ  mfix mfix' idx decl hnth wfΓ g1 g2 hty1 hbod1 hty2 hbod2 wfc1 wfc2
-      wf1 wf2 hmf hob1 hob2 u univs cu.
+      wf1 wf2 hmf hob1 hob2 hdom1 hdom2 u univs cu.
     cbn. change ((dtype decl)@[u])
       with (dtype (map_def_su (subst_instance u) (subst_instance u)
                      (subst_instance u) decl)).
@@ -988,6 +1054,8 @@ Proof using All.
       intros ob [[_ ih] [_ ihs]]. cbv beta delta [on_obligation]. rw ob_lambda_si ob_pi_si ob_pi_sort_si. exact (ih _ _ cu, ihs _ _ cu).
     + eapply (fix_obligations_All_si Σ Γ mfix' u univs g2 hob2); [|obligations_typed].
       intros ob [[_ ih] [_ ihs]]. cbv beta delta [on_obligation]. rw ob_lambda_si ob_pi_si ob_pi_sort_si. exact (ih _ _ cu, ihs _ _ cu).
+    + exact (domain_obligations_su g1 hdom1 cu).
+    + exact (domain_obligations_su g2 hdom2 cu).
 
   (* C16. conv_CoFix *)
   - su_fix_conv conv_CoFix cofix_guard_subst_instance @wf_cofixpoint_ui.
@@ -1171,13 +1239,13 @@ Proof using All.
      is the argument of a node of the redex, which the instance moves with the
      node. *)
   - intros Γ  lift ui decl mk ui' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T
-      hlift hkind hmk hmkkind hnode hfa hm3 hq ihq hrel ht iht hu ihu u univs cu.
+      hlift hkind hmk hmkkind hnode hfa hm3 hq ihq hrel ht iht hu ihu hsp hspm u univs cu.
     rw !subst_instance_mkApps. cbn [map subst_instance subst_instance_constr].
     (* the reduct's head is the instance of the node's argument, which is the
        argument of the instance of the node *)
     change (subst_instance u (aa_arg n4)) with (aa_arg (subst_instance u n4)).
     eapply conv_quot_lift with (m3 := subst_instance u m3);
-      [exact hlift|exact hkind|exact hmk|exact hmkkind| | | | | | |].
+      [exact hlift|exact hkind|exact hmk|exact hmkkind| | | | | | | | |].
     + etransitivity; [exact (f_equal (subst_instance u) hnode)|].
       rw subst_instance_mkApps. cbn [map subst_instance subst_instance_constr].
       reflexivity.
@@ -1187,16 +1255,18 @@ Proof using All.
     + exact (is_relevant_su hrel cu).
     + specialize (iht _ _ cu). now rw subst_instance_mkApps in iht.
     + specialize (ihu _ _ cu). now rw subst_instance_mkApps in ihu.
+    + exact (spine_obligations_su_typed (nodes := [n1; n2; n3; n4; n5; n6]) hsp cu).
+    + exact (spine_obligations_su_typed (nodes := [m1; m2; m3]) hspm cu).
 
   (* C27. conv_quot_ind *)
-  - intros Γ  ind ui decl mk ui' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T
-      hind hkind hmk hmkkind hnode hfa hq ihq hrel ht iht hu ihu u univs cu.
+  - intros Γ  ind ui decl mk ui' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T na4 sA4 sB4 A4 B4
+      hind hkind hmk hmkkind hnode hfa hq ihq hrel ht iht hu ihu hn4 ihn4 hn4p u univs cu.
     rw !subst_instance_mkApps. cbn [map subst_instance subst_instance_constr].
     (* the reduct's head is the instance of the node's argument, which is the
        argument of the instance of the node *)
     change (subst_instance u (aa_arg n4)) with (aa_arg (subst_instance u n4)).
     eapply conv_quot_ind;
-      [exact hind|exact hkind|exact hmk|exact hmkkind| | | | | |].
+      [exact hind|exact hkind|exact hmk|exact hmkkind| | | | | | | |].
     + etransitivity; [exact (f_equal (subst_instance u) hnode)|].
       rw subst_instance_mkApps. cbn [map subst_instance subst_instance_constr].
       reflexivity.
@@ -1205,6 +1275,8 @@ Proof using All.
     + exact (is_relevant_su hrel cu).
     + specialize (iht _ _ cu). now rw subst_instance_mkApps in iht.
     + specialize (ihu _ _ cu). now rw subst_instance_mkApps in ihu.
+    + exact (ihn4 _ _ cu).
+    + cbn. revert hn4p. clear. destruct sB4; exact id.
 
   (* C28. conv_PI *)
   - intros Γ  t v A ht iht hu ihu hirr u univs cu.

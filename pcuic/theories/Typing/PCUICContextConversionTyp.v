@@ -312,6 +312,48 @@ Proof using wfΣ gc.
   split; [exact eqb|exact (ihbod _ h' w')].
 Qed.
 
+(** Domain agreement of a fixpoint body with its type moves to a convertible
+    context: the binders of the type are sorted by the first judgement of
+    each step. *)
+Lemma dom_agree_cc T : forall n b Γ Γ',
+  dom_agree cc_conj n Γ b T ->
+  conv_ctx Σ Γ' Γ -> wf_local Σ Γ' ->
+  dom_agree (typing Σ) n Γ' b T.
+Proof using Type.
+  induction T; intros [|dn] b Γ Γ' H h w; try exact tt; try (cbn in H; contradiction).
+  - cbn in H |- *. exact (IHT (S dn) _ _ _ H h w).
+  - destruct b; try (cbn in H; contradiction). cbn in H |- *.
+    destruct H as ([hA ihA] & [hr ihr] & [hBL ihBL] & [hb ihb] & rec).
+    assert (HA : lift_typing0 (typing Σ Γ') (j_vass_s na T1 sA)).
+    { pose proof (typing_wf_local hr) as w0. depelim w0.
+      destruct l as [_ (s' & hs' & [[e hrel]])].
+      cbn in e, hrel. subst s'.
+      split; [exact tt|]. exists sA. split; [exact (ihA _ h w)|].
+      constructor. split; [reflexivity|exact hrel]. }
+    destruct (cc_snoc_all (decl := vass na sA T1) h w HA) as [wext hext].
+    repeat split.
+    + exact (ihA _ h w).
+    + exact (ihr _ hext wext).
+    + exact (ihBL _ hext wext).
+    + exact (ihb _ hext wext).
+    + exact (IHT2 _ _ _ _ rec hext wext).
+Qed.
+
+Lemma domain_obligations_cc {Γ Γ' mfix} :
+  All (fun ob => cc_conj (Γ ,,, fix_context mfix ,,, ob_ctx ob) (ob_term ob) (ob_type ob))
+    (domain_obligations Σ mfix) ->
+  conv_ctx Σ (Γ' ,,, fix_context mfix) (Γ ,,, fix_context mfix) ->
+  wf_local Σ (Γ' ,,, fix_context mfix) ->
+  All (fun ob => Σ ⨾ Γ' ,,, fix_context mfix ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+    (domain_obligations Σ mfix).
+Proof using All.
+  intros H h w.
+  refine (domain_obligations_transport cc_conj (typing Σ) (guard_depth Σ) (guard_depth Σ)
+            Γ Γ' mfix mfix (fix_context mfix) (fix_context mfix) _ eq_refl _ H).
+  - intros G [hh _]. exact (typing_mismatch_absurd Σ G hh).
+  - apply All2_same. intros d n hd. exact (dom_agree_cc _ _ _ _ _ hd h w).
+Qed.
+
 Lemma conv_mfixpoint_cc {Γ Γ' mfix mfix'} :
   All_local_env (lift_typing1 cc_conj) (Γ ,,, fix_context mfix) ->
   conv_mfixpoint (fun Δ => cc_cconj Δ ) (eq_sort Σ ) Γ mfix mfix' ->
@@ -487,7 +529,7 @@ Proof using wfΣ gc gcc positivity_stable.
              (ihc _ h w) e (ctx_inst_cc hpars h w) (ihs _ h w) hcompat).
 
   (* T12. type_Fix *)
-  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix hobs Γ' h w.
+  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix hobs hdom Γ' h w.
     destruct (wfl_cc wffixctx h w) as [wf' h'].
     eapply type_Fix.
     + exact w.
@@ -497,6 +539,7 @@ Proof using wfΣ gc gcc positivity_stable.
     + exact (all_on_def_body_cc hmfixb h' wf').
     + exact wffix.
     + eapply All_impl; [exact hobs|]. intros ob [[_ ih] [_ ihs]]. exact (ih _ h w, ihs _ h w).
+    + exact (domain_obligations_cc hdom h' wf').
 
   (* T13. type_CoFix *)
   - cc_fix_typing type_CoFix cofix_guard_context_conversion.
@@ -694,7 +737,7 @@ Proof using wfΣ gc gcc positivity_stable.
 
   (* C15. conv_Fix *)
   - intros Γ  mfix mfix' idx decl hnth wfΓ g1 g2 hty1 hbod1 hty2 hbod2 wfc1 wfc2
-      wf1 wf2 hmf hob1 hob2 Γ' h w.
+      wf1 wf2 hmf hob1 hob2 hdom1 hdom2 Γ' h w.
     destruct (wfl_cc wfc1 h w) as [w1 h1].
     destruct (wfl_cc wfc2 h w) as [w2 h2].
     eapply conv_Fix.
@@ -711,6 +754,8 @@ Proof using wfΣ gc gcc positivity_stable.
     + exact (conv_mfixpoint_cc wfc1 hmf h w).
     + eapply All_impl; [exact hob1|]. intros ob [[_ ih] [_ ihs]]. exact (ih _ h w, ihs _ h w).
     + eapply All_impl; [exact hob2|]. intros ob [[_ ih] [_ ihs]]. exact (ih _ h w, ihs _ h w).
+    + exact (domain_obligations_cc hdom1 h1 w1).
+    + exact (domain_obligations_cc hdom2 h2 w2).
 
   (* C16. conv_CoFix *)
   - cc_fix_conv conv_CoFix cofix_guard_context_conversion.
@@ -860,19 +905,21 @@ Proof using wfΣ gc gcc positivity_stable.
 
   (* C26. conv_quot_lift: both sides are typed as wholes *)
   - intros Γ  lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T
-      hlift hkind hmk hmkkind hnode hfa hm3 hq ihq hrel ht iht hu ihu Γ' h w.
+      hlift hkind hmk hmkkind hnode hfa hm3 hq ihq hrel ht iht hu ihu hsp hspm Γ' h w.
     eapply conv_quot_lift;
       [exact hlift|exact hkind|exact hmk|exact hmkkind|exact hnode|exact hfa|exact hm3
       |exact (ihq _ h w)|exact (is_relevant_cc hrel h w)
-      |exact (iht _ h w)|exact (ihu _ h w)].
+      |exact (iht _ h w)|exact (ihu _ h w)
+      |eapply All_impl; [exact hsp|]; intros p [_ ih]; exact (ih _ h w)
+      |eapply All_impl; [exact hspm|]; intros p [_ ih]; exact (ih _ h w)].
 
   (* C27. conv_quot_ind *)
-  - intros Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T
-      hind hkind hmk hmkkind hnode hfa hq ihq hrel ht iht hu ihu Γ' h w.
+  - intros Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T na4 sA4 sB4 A4 B4
+      hind hkind hmk hmkkind hnode hfa hq ihq hrel ht iht hu ihu hn4 ihn4 hn4p Γ' h w.
     eapply conv_quot_ind;
       [exact hind|exact hkind|exact hmk|exact hmkkind|exact hnode|exact hfa
       |exact (ihq _ h w)|exact (is_relevant_cc hrel h w)
-      |exact (iht _ h w)|exact (ihu _ h w)].
+      |exact (iht _ h w)|exact (ihu _ h w)|exact (ihn4 _ h w)|exact hn4p].
 
   (* C28. conv_PI *)
   - intros Γ  t u A ht iht hu ihu hirr Γ' h w.
@@ -980,6 +1027,25 @@ Lemma context_conversion_typing {Γ Γ' t T} :
 Proof using wfΣ gc gcc positivity_stable.
   intros h w ht.
   exact (fst typing_convSpec0_context_conversion _ _ _ ht _ h w).
+Qed.
+
+(** The domain obligations of a block move to a convertible context. *)
+Lemma domain_obligations_context_conversion {Γ Γ' types} {mfix : mfixpoint} {depth} :
+  All (fun ob => Σ ⨾ Γ ,,, types ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+    (domain_obligations_at depth mfix) ->
+  conv_ctx Σ (Γ' ,,, types) (Γ ,,, types) ->
+  wf_local Σ (Γ' ,,, types) ->
+  All (fun ob => Σ ⨾ Γ' ,,, types ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+    (domain_obligations_at depth mfix).
+Proof using wfΣ gc gcc positivity_stable.
+  intros H h w.
+  refine (domain_obligations_transport (typing Σ) (typing Σ) depth depth
+            Γ Γ' mfix mfix types types (typing_mismatch_absurd Σ) eq_refl _ H).
+  apply All2_same. intros d n hd.
+  refine (dom_agree_cc _ _ _ _ _ _ h w).
+  refine (dom_agree_impl _ _ _ _ _ _ hd _).
+  intros Δ t T ht. split; [exact ht|].
+  intros Δ' h' w'. exact (context_conversion_typing h' w' ht).
 Qed.
 
 Lemma context_conversion_convSpec0 {Γ Γ'  t u A} :

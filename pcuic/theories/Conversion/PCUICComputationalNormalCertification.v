@@ -916,9 +916,9 @@ Proof.
     - exact (IHh4 hProp hc). }
   1:{ intros T ht.
     destruct (annotated_mkApps_head ht) as [U hhead].
-    destruct (typing_fix_block hhead) as [hg [htys [hbods [hwf hobs]]]].
+    destruct (typing_fix_block hhead) as [hg [htys [hbods [hwf [hobs hdoms]]]]].
     pose proof (type_Fix Σ Γ mfix idx decl (typing_wf_local ht)
-      hg e htys hbods hwf hobs) as hh.
+      hg e htys hbods hwf hobs hdoms) as hh.
     destruct (IHh3 _ ht hh) as [htA hsp].
     destruct (annotated_typing_boundary htA) as [s0 hA].
     destruct (IHh4 _ hA) as [hAs hcert].

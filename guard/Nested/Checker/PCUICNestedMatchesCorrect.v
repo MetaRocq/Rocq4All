@@ -30,7 +30,8 @@ Definition obligations Σ mf :=
 Definition checker : GuardChecker :=
   {| guard := fun b Σ _ mf =>
        match b with Fix => accepts Σ.1 mf = true | CoFix => False end;
-     guard_obligations := fun Σ => obligations Σ.1 |}.
+     guard_obligations := fun Σ => obligations Σ.1;
+     guard_depth := fun _ d => PCUICGuardDepth.def_depth d |}.
 Definition template : TemplateGuardChecker :=
   {| template_guard := fun u decl retro ds co Γ defs =>
       @template_guard Base.template u decl retro ds co Γ defs ||
@@ -144,6 +145,27 @@ Proof.
     + now rw (canonical_inst _ _ _ σ e).
     + inversion ty as [|? ? [bad _]]. exact (False_rect _ (typing_annotation_mismatch bad)).
 Qed.
+Lemma depth_inst {gc : GuardChecker} {cf : checker_flags} {pc : PositivityCriterion}
+    (Σ : global_env_ext) (well : wf Σ) mf σ :
+  accepts Σ.1 mf = true ->
+  forall Γ, All (on_obligation (typing Σ) Γ) (obligations Σ.1 mf) ->
+    map PCUICGuardDepth.def_depth (inst_mfix mf σ) = map PCUICGuardDepth.def_depth mf.
+Proof.
+  unfold accepts, obligations. destruct (Base.accepts Σ.1 mf) eqn:old.
+  - intros _ Γ ty. exact (PCUICNestedStructuralCorrect.depth_inst Σ well mf σ old Γ ty).
+  - intros _ Γ ty. destruct (check _ (map canonical_def mf)) as [obs|] eqn:e;
+      [|inversion ty as [|? ? [bad _]]; exact (False_rect _ (typing_annotation_mismatch bad))].
+    destruct (check_view _ _ _ e) as
+      (d & na & sa & sc & i & n & s & r & A & B & t & m & l & eq & ar & typ & bod & _).
+    destruct mf as [|x [|]]; try discriminate. injection eq as <-.
+    cbn [canonical_def dtype dbody] in typ, bod. rw RecursionSyntax.strip_up_s_fst in typ.
+    unfold inst_mfix. cbn [map]. f_equal.
+    apply (PCUICStructuralGuardCorrect.def_depth_inst_one x σ _ _ _ _ _ _ _ (ty i) bod).
+    + rw -PCUICStructuralGuardCorrect.head_prod_strip typ. reflexivity.
+    + destruct t; reflexivity.
+    + intros σ' τ'. destruct (inst τ' t); reflexivity.
+Qed.
+
 Lemma nested_su {gc : GuardChecker} (Σ : global_env_ext) mf u :
   accepts Σ.1 mf = true ->
   accepts Σ.1 (subst_instance_mfix mf u) = true /\
@@ -188,6 +210,13 @@ Proof.
     + intros pc Σ well Γ mf f ok ty. rw rename_mfix_inst.
       exact (proj2 (nested_inst Σ well mf (ren f) ok) Γ ty).
     + intros Σ Γ mf mf' ok h. exact (proj2 (raised Σ.1 mf mf' h)).
+    + intros; reflexivity.
+    + intros; reflexivity.
+    + intros Σ Γ mf u univs _. exact (PCUICGuardDepth.def_depth_si mf u).
+    + intros pc Σ well Γ mf σ ok ty. exact (depth_inst (gc:=checker) Σ well mf σ ok Γ ty).
+    + intros Σ Γ mf f _. exact (PCUICGuardDepth.def_depth_rename mf f).
+    + intros Σ Γ mf mf' _ h. exact (PCUICGuardDepth.def_depth_raise mf mf' h).
+    + intros pc Σ well Γ mf _ _. exact (PCUICGuardDepth.def_depth_shape mf).
 Qed.
 End Laws.
 

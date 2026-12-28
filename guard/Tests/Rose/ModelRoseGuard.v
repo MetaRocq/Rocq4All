@@ -265,7 +265,8 @@ Definition checker : GuardChecker :=
        | Fix => registered_family Σ.1 /\ accepts defs = true
        | CoFix => False
        end;
-     guard_obligations := fun _ _ => [] |}.
+     guard_obligations := fun _ _ => [];
+     guard_depth := fun _ _ => 0 |}.
 
 (** The additional nil/cons judgments can also be requested explicitly.
     They follow from the sorted outer type under ordinary weakening.

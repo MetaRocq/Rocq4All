@@ -1065,7 +1065,10 @@ Proof. reflexivity. Qed.
 
 #[export] Instance elim_guard_obligations_correct {cf : checker_flags} :
   @GuardObligationsCorrect cf elim_guard_checker.
-Proof. constructor; try unfold GuardObligationsLookup; intros; reflexivity. Qed.
+Proof.
+  constructor; try unfold GuardObligationsLookup; intros; try reflexivity; cbn;
+    PCUICGuardObligations.constant_depth_laws.
+Qed.
 
 (** Unfinished arities cannot supply an eliminator layout. *)
 Lemma check_fix_remove_arities (Σ : global_env_ext) kn md Γ defs :
@@ -2442,6 +2445,7 @@ Global Instance elim_guard_accepts_eliminators {cf : checker_flags} :
   @GuardAcceptsEliminators cf elim_guard_checker syntactic_positivity_criterion P.gen_elim_term.
 Proof.
   constructor.
+  - reflexivity.
   - reflexivity.
   - exact generated_eliminator_passes_guard.
 Qed.

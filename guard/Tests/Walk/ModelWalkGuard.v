@@ -828,7 +828,8 @@ Definition callback_checker out zero recursor : GuardChecker :=
        | CoFix => False
        end;
      guard_obligations := fun _ defs =>
-       match callback_obligations out zero recursor defs with Some obs => obs | None => [] end |}.
+       match callback_obligations out zero recursor defs with Some obs => obs | None => [] end;
+     guard_depth := fun _ _ => 0 |}.
 
 (** The conclusion requested by [hfix], for the recognized branch.
     Both ordinary semantic premises can be proved directly for this

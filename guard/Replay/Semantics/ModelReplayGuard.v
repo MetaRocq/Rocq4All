@@ -1057,7 +1057,8 @@ Definition replay_check {gc : GuardChecker} (Σ : global_env_ext) Γ mf h kn md 
 
 (** [blockb] reads only the obligation projection. *)
 Definition with_obs (obs : global_env_ext -> mfixpoint -> list fix_obligation) : GuardChecker :=
-  {| guard := fun _ _ _ _ => False; guard_obligations := obs |}.
+  {| guard := fun _ _ _ _ => False; guard_obligations := obs;
+     guard_depth := fun _ _ => 0 |}.
 
 Definition replay_guardb (find : hints) (Σ : global_env_ext) Γ mf :=
   match find Σ mf, replay_data Σ mf with
@@ -1067,7 +1068,8 @@ Definition replay_guardb (find : hints) (Σ : global_env_ext) Γ mf :=
 Definition replay_guard (find : hints) : GuardChecker :=
   {| guard := fun b Σ Γ mf =>
        match b with Fix => replay_guardb find Σ Γ mf = true | CoFix => False end;
-     guard_obligations := replay_obligations find |}.
+     guard_obligations := replay_obligations find;
+     guard_depth := fun _ d => MetaRocq.PCUIC.PCUICGuardDepth.def_depth d |}.
 
 
 Lemma replay_data_declared Σ mf kn md u :
@@ -1855,10 +1857,12 @@ Lemma replay_solutions_for {cf : checker_flags} (find : hints) (Σ : global_env_
     (env : guard_environment (cf:=cf) Σ g) :
   forall (test : FixCoFix -> global_env_ext -> context -> mfixpoint -> Prop),
   (forall Γ mf, test Fix Σ Γ mf -> replay_guardb find Σ Γ mf = true) ->
-  guard_solutions Σ g {| guard := test; guard_obligations := replay_obligations find |}.
+  guard_solutions Σ g {| guard := test; guard_obligations := replay_obligations find;
+     guard_depth := fun _ d => MetaRocq.PCUIC.PCUICGuardDepth.def_depth d |}.
 Proof.
   intros test accepts Γ mf hp.
-  pose (other := {| guard := test; guard_obligations := replay_obligations find |}).
+  pose (other := {| guard := test; guard_obligations := replay_obligations find;
+     guard_depth := fun _ d => MetaRocq.PCUIC.PCUICGuardDepth.def_depth d |}).
   have fallback : replay_obligations find Σ mf = FixShape.fix_obligation_list Σ.1 mf ->
     structural_prems (gc:=other) Σ g Γ mf.
   { intros eq. destruct hp as (ctx & gd & ty & bd & wff & obs).

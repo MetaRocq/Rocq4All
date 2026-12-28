@@ -12,8 +12,11 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICCumulativitySpec PCUICGuardSpec
     law of [GuardCheckerCorrect]. Neither is a global instance: a test opts in
     with [#[local] Existing Instances accept_all_guard accept_all_guard_correct]. *)
 Definition accept_all_guard : GuardChecker :=
-  {| guard _ _ _ _ := True; guard_obligations _ _ := nil |}.
+  {| guard _ _ _ _ := True; guard_obligations _ _ := nil; guard_depth _ _ := 0 |}.
 
 Lemma accept_all_guard_correct {cf : checker_flags} :
   @GuardCheckerCorrect cf accept_all_guard.
-Proof. constructor; constructor; intros; first [exact I | reflexivity | constructor]. Qed.
+Proof.
+  constructor; constructor; intros;
+    first [exact I | reflexivity | solve [cbn; PCUICGuardObligations.constant_depth_laws] | constructor].
+Qed.

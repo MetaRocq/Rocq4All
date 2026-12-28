@@ -655,6 +655,21 @@ Section Helpers.
     eapply All_impl; tea. intros ob [[_ IH1] [_ IH2]]. split; [now apply IH1|now apply IH2].
   Qed.
 
+  Lemma dom_wk Γ Δ mfix : fix_guard Σ Γ mfix ->
+    All (fun ob => TPw Σ (Δ ,,, ob_ctx ob) (ob_term ob) (ob_type ob)) (domain_obligations Σ mfix) ->
+    All (fun ob => Σx ⨾ Δ ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob) (domain_obligations Σx mfix).
+  Proof using cf gc gcc Σ0 φ Σ' ext.
+    intros hg H.
+    rw (PCUICGuardObligations.domain_obligations_lookup_agree Σ Σx Γ mfix ext hg).
+    eapply All_impl; tea. intros ob [_ IH]. now apply IH.
+  Qed.
+
+  Lemma spine_wk Γ (l : list (term × term)) :
+    All (fun p => TPw Σ Γ p.1 p.2) l -> All (fun p => Σx ⨾ Γ ⊢ p.1 : p.2) l.
+  Proof using cf gc gcc Σ0 φ Σ' ext.
+    intros H. eapply All_impl; tea. intros ob [_ IH]. now apply IH.
+  Qed.
+
   Lemma dconst_wk c decl : declared_constant Σ c decl -> declared_constant Σx c decl.
   Proof using cf Σ0 φ Σ' ext. intro; eapply lookup_agree_declared_constant; tea. Qed.
 
@@ -685,7 +700,7 @@ Create HintDb wk.
   prim_wk isrel_wk isirrel_wk all3_wk conv_ctx_inst_wk
   conv_predicate_wk conv_branches_wk conv_mfixpoint_wk conv_mfixpoint_up_wk conv_prims_wk
   wfsort_wk wfuniv_wk cie_wk csort_wk lsort_wk cui_wk cuiv_wk cindu_wk cctru_wk
- wffix_wk    wfcofix_wk fixg_wk cofixg_wk  obs_wk
+ wffix_wk    wfcofix_wk fixg_wk cofixg_wk  obs_wk dom_wk spine_wk
   dconst_wk dind_wk dctor_wk dproj_wk primc_wk sreg_wk : wk.
 
 (** Every direct recursive premise arrives as an implication

@@ -241,7 +241,8 @@ Definition decision (Σ : global_env_ext) (_ : context) mf :=
 Definition checker : GuardChecker :=
   {| guard := fun k Σ Γ mf =>
        match k with Fix => decision Σ Γ mf = true | CoFix => False end;
-     guard_obligations := fun Σ mf => Nonrecursive.obligations Σ.1 (block mf) |}.
+     guard_obligations := fun Σ mf => Nonrecursive.obligations Σ.1 (block mf);
+     guard_depth := fun _ d => MetaRocq.PCUIC.PCUICGuardDepth.def_depth d |}.
 
 Theorem correct (cf : checker_flags) : @GuardCheckerCorrect cf checker.
 Proof.

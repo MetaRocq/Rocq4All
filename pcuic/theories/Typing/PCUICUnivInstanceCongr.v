@@ -844,7 +844,7 @@ Proof using All.
      for the right-hand block from [guard_context_conversion] over the same
      context relation.  Neither the guard nor [wf_fixpoint] travels along
      conversion, which is why the rule asks for them twice. *)
-  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix hobs
+  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix hobs hdom
       u u' univs cu cu' hcmp.
     destruct (ctx_conv_ui cu cu' hcmp wfΓ) as [w hctx].
     cbn.
@@ -880,6 +880,20 @@ Proof using All.
       intros ob [[ht _] [hs _]]. cbv beta delta [on_obligation]. rw ob_lambda_si ob_pi_si ob_pi_sort_si.
       exact (context_conversion_typing hctx w (typing_subst_instance (wfΣ := wfΣ) cu' ht),
              context_conversion_typing hctx w (typing_subst_instance (wfΣ := wfΣ) cu' hs)).
+    + refine (PCUICUnivSubstitutionTyp.domain_obligations_su
+                (positivity_stable := positivity_stable) (gcc := gcc) (Σ := Σ) (wfΣ := wfΣ) guard _ cu).
+      eapply All_impl; [exact hdom|]. intros ob [ht _]. split; [exact ht|].
+      intros u0 univs0 cu0. exact (typing_subst_instance (wfΣ := wfΣ) cu0 ht).
+    + assert (wfl' : wf_local (Σ.1, univs) (Γ@[u'] ,,, fix_context mfix@[u'])).
+      { pose proof (h := wfl_ui wffixctx cu').
+        now rw subst_instance_app_ctx fix_context_subst_instance in h. }
+      destruct (context_conversion_wf_local (Ξ := fix_context mfix@[u'])
+                  hctx w wfl') as [wx hx].
+      refine (domain_obligations_context_conversion _ hx wx).
+      refine (PCUICUnivSubstitutionTyp.domain_obligations_su
+                (positivity_stable := positivity_stable) (gcc := gcc) (Σ := Σ) (wfΣ := wfΣ) guard _ cu').
+      eapply All_impl; [exact hdom|]. intros ob [ht _]. split; [exact ht|].
+      intros u0 univs0 cu0. exact (typing_subst_instance (wfΣ := wfΣ) cu0 ht).
 
   (* T13. type_CoFix, the same. *)
   - uic_fix conv_CoFix cofix_guard_subst_instance @wf_cofixpoint_ui.

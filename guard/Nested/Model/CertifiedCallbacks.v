@@ -68,7 +68,8 @@ Definition obligations Σ mf := if Base.accepts Σ mf then Base.obligations Σ m
 Definition checker : GuardChecker :=
   {| guard := fun b Σ _ mf =>
        match b with Fix => accepts Σ.1 mf | CoFix => False end;
-     guard_obligations := fun Σ => obligations Σ.1 |}.
+     guard_obligations := fun Σ => obligations Σ.1;
+     guard_depth := fun _ d => MetaRocq.PCUIC.PCUICGuardDepth.def_depth d |}.
 
 Lemma push Σ mf Σ' mf' (step : change Σ mf Σ' mf') :
   registered Σ mf -> registered Σ' mf'.

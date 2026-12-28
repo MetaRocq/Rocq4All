@@ -144,9 +144,65 @@ Class GuardObligationsCorrect `{checker_flags} {gc : GuardChecker} :=
     fix_guard Σ Γ mfix -> raised_mfix mfix mfix' ->
     guard_obligations Σ mfix' = guard_obligations Σ mfix ;
 
+  (* The depth to which [type_Fix] asks domain agreement
+     ([PCUICGuard.guard_depth]) is that of the block under the same
+     operations, for a guarded block. *)
+  guard_depth_complete (Σ : global_env_ext) kn md Γ mfix :
+    declared_minductive Σ kn md -> fix_guard (arities_env Σ kn md) Γ mfix ->
+    map (guard_depth Σ) mfix = map (guard_depth (arities_env Σ kn md)) mfix ;
+
+  guard_depth_lookups (Σ Σ' : global_env_ext) Γ mfix :
+    guard_lookup_agree Σ.1 Σ'.1 -> fix_guard Σ Γ mfix ->
+    map (guard_depth Σ') mfix = map (guard_depth Σ) mfix ;
+
+  guard_depth_subst_instance (Σ : global_env_ext) Γ mfix u univs :
+    fix_guard Σ Γ mfix ->
+    map (guard_depth (Σ.1, univs)) (subst_instance_mfix mfix u) = map (guard_depth Σ) mfix ;
+
+  guard_depth_inst {pc : PositivityCriterion} (Σ : global_env_ext) {wfΣ : wf Σ} Γ mfix σ :
+    fix_guard Σ Γ mfix ->
+    All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix) ->
+    map (guard_depth Σ) (inst_mfix mfix σ) = map (guard_depth Σ) mfix ;
+
+  guard_depth_rename (Σ : global_env_ext) Γ mfix f :
+    fix_guard Σ Γ mfix ->
+    map (guard_depth Σ) (rename_mfix mfix f) = map (guard_depth Σ) mfix ;
+
+  guard_depth_raise (Σ : global_env_ext) Γ mfix mfix' :
+    fix_guard Σ Γ mfix -> raised_mfix mfix mfix' ->
+    map (guard_depth Σ) mfix' = map (guard_depth Σ) mfix ;
+  (* An accepted block has the shape its depth asks: the abstractions of the
+     bodies and the products of the signatures the walk reads are there. *)
+  guard_depth_shape {pc : PositivityCriterion} (Σ : global_env_ext) {wfΣ : wf Σ} Γ mfix :
+    fix_guard Σ Γ mfix ->
+    All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix) ->
+    forallb (fun d => dom_shape (guard_depth Σ d) d.(dbody) d.(dtype)) mfix ;
+
 }.
 
 (** ** Consequences, in the shape the typing proofs use *)
+
+(** Depth laws of a guard whose depth is constant: the lists have equal lengths. *)
+Lemma map_const_length {A B C} (c : C) (l : list A) (l' : list B) :
+  #|l| = #|l'| -> map (fun _ => c) l = map (fun _ => c) l'.
+Proof.
+  induction l in l' |- *; destruct l'; cbn; intros e; try discriminate; [reflexivity|].
+  f_equal. apply IHl. now injection e.
+Qed.
+
+Lemma raised_mfix_length mfix mfix' : raised_mfix mfix mfix' -> #|mfix'| = #|mfix|.
+Proof. intros r. symmetry. exact (Forall2_length r). Qed.
+
+Lemma forallb_const_true {A} (l : list A) : forallb (fun _ => true) l.
+Proof. induction l; cbn; auto. Qed.
+
+Ltac constant_depth_laws :=
+  intros;
+  try reflexivity;
+  try exact (forallb_const_true _);
+  try (apply map_const_length;
+       first [ now apply raised_mfix_length
+             | unfold subst_instance_mfix, inst_mfix, rename_mfix; now rewrite length_map ]).
 
 Section Obligations.
 Context `{checker_flags} {gc : GuardChecker} {goc : GuardObligationsCorrect}.
@@ -160,6 +216,40 @@ Lemma fix_obligation_list_agree (Σ Σ' : global_env_ext) Γ mfix :
   All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix) ->
   guard_obligations Σ' mfix = guard_obligations Σ mfix.
 Proof. intros hag. apply guard_obligations_lookups, guard_lookup_agree_of, hag. Qed.
+
+Lemma domain_obligations_lookup_agree (Σ Σ' : global_env_ext) Γ mfix :
+  lookup_agree Σ.1 Σ'.1 -> fix_guard Σ Γ mfix ->
+  domain_obligations Σ' mfix = domain_obligations Σ mfix.
+Proof.
+  intros hag hg. apply domain_obligations_at_ext.
+  exact (guard_depth_lookups Σ Σ' Γ mfix (guard_lookup_agree_of _ _ hag) hg).
+Qed.
+
+(** A raised block has the domain obligations of the block: the walk passes
+    the lift at the root of a signature. *)
+Lemma domain_obligations_raise (Σ : global_env_ext) Γ mfix mfix' :
+  fix_guard Σ Γ mfix -> raised_mfix mfix mfix' ->
+  domain_obligations Σ mfix' = domain_obligations Σ mfix.
+Proof.
+  intros hg r.
+  pose proof (hd := guard_depth_raise Σ Γ mfix mfix' hg r).
+  pose proof (hl := raised_mfix_length mfix mfix' r).
+  unfold domain_obligations, domain_obligations_at. rewrite hl.
+  generalize #|mfix| as k. clear hl hg. revert hd.
+  induction r as [|x y l l' hxy r ih]; intros hd k; [reflexivity|].
+  cbn in hd. injection hd as h1 h2. cbn. f_equal; [|exact (ih h2 k)].
+  destruct hxy as [->|[s ->]]; [reflexivity|].
+  rewrite h1. cbn. destruct (guard_depth Σ x); [|reflexivity].
+  match goal with |- _ = dom_obligations 0 _ _ ?T => destruct T; reflexivity end.
+Qed.
+
+Lemma domain_obligations_arities (Σ : global_env_ext) kn md Γ mfix :
+  declared_minductive Σ kn md -> fix_guard (arities_env Σ kn md) Γ mfix ->
+  domain_obligations Σ mfix = domain_obligations (arities_env Σ kn md) mfix.
+Proof.
+  intros hd hg. apply domain_obligations_at_ext.
+  exact (guard_depth_complete Σ kn md Γ mfix hd hg).
+Qed.
 
 (** A block guarded in the arities environment has the same obligations once
     the block is completed. *)

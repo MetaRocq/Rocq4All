@@ -6620,6 +6620,19 @@ Proof.
   intro h. induction h; constructor; [|exact IHh]. exact (unlift_TypUniv p).
 Qed.
 
+Lemma domain_obligations_raised Γ mfix LU :
+  fix_guard Σ Γ mfix -> mfix_raises mfix LU ->
+  wf_local Σ (Γ ,,, fix_context LU) ->
+  normal_ctx_bridge Σ (Γ ,,, fix_context LU) (Γ ,,, fix_context mfix) ->
+  All (fun ob => Σ ⨾ Γ ,,, fix_context mfix ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob) (domain_obligations Σ mfix) ->
+  All (fun ob => Σ ⨾ Γ ,,, fix_context LU ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob) (domain_obligations Σ LU).
+Proof.
+  intros hg hr hw hm H.
+  rw (domain_obligations_raise Σ Γ mfix LU hg (raises_raised_mfix hr)).
+  eapply All_impl; [exact H|]. intros ob ht.
+  exact (normal_ctx_bridge_typing_app wfΣ hm hw (typing_wf_local ht) ht).
+Qed.
+
 Lemma fix_up_assembly Γ mfix mfix' idx decl :
   nth_error mfix idx = Some decl ->
   wf_local Σ Γ ->
@@ -6631,12 +6644,14 @@ Lemma fix_up_assembly Γ mfix mfix' idx decl :
   wf_fixpoint Σ mfix -> wf_fixpoint Σ mfix' ->
   All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix) ->
   All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix') ->
+  All (fun ob => Σ ⨾ Γ ,,, fix_context mfix ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob) (domain_obligations Σ mfix) ->
+  All (fun ob => Σ ⨾ Γ ,,, fix_context mfix' ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob) (domain_obligations Σ mfix') ->
   All2 (mfix_types_up Γ) mfix mfix' ->
   All2 (fun d d' => Σ ⨾ Γ ,,, fix_context mfix ⊢ d.(dbody) ≡ d'.(dbody) :
     (lift0 #|fix_context mfix| d.(dtype))) mfix mfix' ->
   Σ ⨾ Γ ⊢ tFix mfix idx ≡ tFix mfix' idx : decl.(dtype).
 Proof.
-  intros hnth hwΓ hgL hgR htyL hbodL htyR hbodR hwfL hwfR hobL hobR htypes hbodies.
+  intros hnth hwΓ hgL hgR htyL hbodL htyR hbodR hwfL hwfR hobL hobR hdomL hdomR htypes hbodies.
   destruct (All2_nth_error_Some _ _ htypes hnth) as [decl' [hnth' hdu]].
   pose proof (rL := raises_left htypes). pose proof (rR := raises_right htypes).
   set (LU := raise_left mfix mfix') in *. set (RU := raise_right mfix mfix') in *.
@@ -6644,6 +6659,8 @@ Proof.
   destruct (raised_block Γ mfix' RU hwΓ htyR hbodR rR) as [hwRU [hmR [htyRU hbodRU]]].
   destruct (fix_guard_raise (P := on_obligation (typing Σ) Γ) Σ Γ mfix LU (raises_raised_mfix rL) hgL hobL) as [hgLU hobLU].
   destruct (fix_guard_raise (P := on_obligation (typing Σ) Γ) Σ Γ mfix' RU (raises_raised_mfix rR) hgR hobR) as [hgRU hobRU].
+  pose proof (hdomLU := domain_obligations_raised Γ mfix LU hgL rL hwLU hmL hdomL).
+  pose proof (hdomRU := domain_obligations_raised Γ mfix' RU hgR rR hwRU hmR hdomR).
   pose proof (hwfLU := wf_fixpoint_raised Σ mfix LU hwfL (raises_raised_mfix rL)).
   pose proof (hwfRU := wf_fixpoint_raised Σ mfix' RU hwfR (raises_raised_mfix rR)).
   pose proof (hlenL := raises_fix_context_length rL).
@@ -6668,13 +6685,13 @@ Proof.
   destruct hdu as [w0 [l0 [l0' _]]].
   pose proof (hdT := unlift_TypUniv (All_nth_error _ _ _ _ _ htyL hnth)).
   pose proof (hdT' := unlift_TypUniv (All_nth_error _ _ _ _ _ htyR hnth')).
-  pose proof (hTL := type_Fix Σ Γ mfix idx decl hwΓ hgL hnth htyL hbodL hwfL hobL).
-  pose proof (hTR := type_Fix Σ Γ mfix' idx decl' hwΓ hgR hnth' htyR hbodR hwfR hobR).
-  pose proof (hTLU := type_Fix Σ Γ LU idx _ hwΓ hgLU hnthL htyLU hbodLU hwfLU hobLU).
-  pose proof (hTRU := type_Fix Σ Γ RU idx _ hwΓ hgRU hnthR htyRU hbodRU hwfRU hobRU).
+  pose proof (hTL := type_Fix Σ Γ mfix idx decl hwΓ hgL hnth htyL hbodL hwfL hobL hdomL).
+  pose proof (hTR := type_Fix Σ Γ mfix' idx decl' hwΓ hgR hnth' htyR hbodR hwfR hobR hdomR).
+  pose proof (hTLU := type_Fix Σ Γ LU idx _ hwΓ hgLU hnthL htyLU hbodLU hwfLU hobLU hdomLU).
+  pose proof (hTRU := type_Fix Σ Γ RU idx _ hwΓ hgRU hnthR htyRU hbodRU hwfRU hobRU hdomRU).
   cbn in hTLU, hTRU.
   pose proof (cFix := conv_Fix typing Σ Γ  LU RU idx _ hnthL hwΓ hgLU hgRU htyLU hbodLU
-    htyRU hbodRU hwfLU hwfRU hblock hobLU hobRU).
+    htyRU hbodRU hwfLU hwfRU hblock hobLU hobRU hdomLU hdomRU).
   cbn in cFix.
   pose proof (c1 := conv_fix_up typing Σ Γ  mfix LU idx _ hTLU
     (type_Raise _ _ _ _ _ _ hTL hdT w0 l0)
@@ -7727,11 +7744,12 @@ Lemma typing_fix_block {cf : checker_flags} {gc : GuardChecker} {Σ : global_env
   All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ×
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ×
   wf_fixpoint Σ mfix ×
-  All (fun ob => Σ ⨾ Γ ⊢ ob_lambda ob : ob_pi ob × Σ ⨾ Γ ⊢ ob_pi ob : tSort (ob_pi_sort ob)) (guard_obligations Σ mfix).
+  All (fun ob => Σ ⨾ Γ ⊢ ob_lambda ob : ob_pi ob × Σ ⨾ Γ ⊢ ob_pi ob : tSort (ob_pi_sort ob)) (guard_obligations Σ mfix) ×
+  All (fun ob => Σ ⨾ Γ ,,, fix_context mfix ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob) (domain_obligations Σ mfix).
 Proof.
   intro h. depind h.
   all: try solve [match goal with IH : _ |- _ => exact IH end].
-  refine (_, (_, (_, (_, _)))); first [eassumption | eapply All_def_type_of_c; eassumption
+  refine (_, (_, (_, (_, (_, _))))); first [eassumption | eapply All_def_type_of_c; eassumption
     | eapply All_def_body_of_c; eassumption].
 Qed.
 
@@ -7758,10 +7776,14 @@ Proof.
   pose proof (hwΓ := typing_wf_local htL).
   pose proof (hwΔ := typing_wf_local htR).
   (* the right block's premises, read in the left context *)
+  destruct (annotated_mkApps_head htL) as [UL hheadL].
+  destruct (annotated_mkApps_head htR) as [UR hheadR].
+  pose proof (hdomL := (typing_fix_block hheadL).2.2.2.2.2).
+  pose proof (hdomR := (typing_fix_block hheadR).2.2.2.2.2).
   pose proof (hFixR := type_Fix Σ Δ mfix' idx decl'
-    hwΔ hgR hnth' htyR hbodR hwfR hobR).
+    hwΔ hgR hnth' htyR hbodR hwfR hobR hdomR).
   pose proof (hFixRΓ := normal_ctx_bridge_typing wfΣ hm hFixR).
-  destruct (typing_fix_block hFixRΓ) as [hgRΓ [htyRΓ [hbodRΓ [hwfRΓ hobRΓ]]]].
+  destruct (typing_fix_block hFixRΓ) as [hgRΓ [htyRΓ [hbodRΓ [hwfRΓ [hobRΓ hdomRΓ]]]]].
   (* the two blocks, definition by definition *)
   pose proof (htypes := deep_mfix_types_comparison wfΣ Γ Δ _ _
     mfix mfix' nds m1 hm hmfL hmfR eDefs hdefsS).
@@ -7773,13 +7795,13 @@ Proof.
     hm hbridge hmfL hmfR eDefs hdefsS).
   (* the blocks are compared through their raised copies *)
   pose proof (cFix := fix_up_assembly Σ wfΣ Γ mfix mfix' idx decl
-    hnth hwΓ hgL hgRΓ htyL hbodL htyRΓ hbodRΓ hwfL hwfRΓ hobL hobRΓ
+    hnth hwΓ hgL hgRΓ htyL hbodL htyRΓ hbodRΓ hwfL hwfRΓ hobL hobRΓ hdomL hdomRΓ
     (All2_impl htypes (fun _ _ p => p.1)) hblock).
   (* and the congruence is carried along the two spines *)
   pose proof (hHeadL := type_Fix Σ Γ mfix idx decl
-    hwΓ hgL hnth htyL hbodL hwfL hobL).
+    hwΓ hgL hnth htyL hbodL hwfL hobL hdomL).
   pose proof (hHeadR := type_Fix Σ Δ mfix' idx decl'
-    hwΔ hgR hnth' htyR hbodR hwfR hobR).
+    hwΔ hgR hnth' htyR hbodR hwfR hobR hdomR).
   pose proof (cSpine := deep_spine_comparison wfΣ Γ Δ nargs m2
     decl.(dtype) decl'.(dtype) AL AR args args'
     (tFix mfix idx) (tFix mfix' idx)
