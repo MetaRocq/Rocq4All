@@ -4,10 +4,13 @@
     under the [RecursorView] guard at the production criterion. Only
     [em_hyp] remains. *)
 From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuard PCUICPositivityDefault.
+From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICGuard PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SetModel Require Import SetTheory ModelAxioms SupportedDec RecursorView ReplayClosedNat ReadbackConsistency.
+From MetaRocq.SetModel Require Import ReadbackEnvironment ReadbackPipeline RoseSizeGuardTests.
+From MetaRocq.SafeChecker Require Import TemplateDirectInductiveCorrectness TemplateKernelView.
+From Partial Require Import Util Partial.
 Set Default Goal Selector "!".
 
 Module ReadbackConsistencyTests (Import Z : IZFU) (Import C : ChoiceOp Z).
@@ -68,4 +71,127 @@ Example nat_output_checks :
   | None => False
   end.
 Proof. vm_compute. split; reflexivity. Qed.
+
+(** A nonempty input for which the entire partial reconstruction executes.
+    No successful run or well-formed PCUIC witness is assumed here. *)
+Definition void_body : one_inductive_body :=
+  {| ind_name := "Void"; ind_indices := []; ind_sort := g_sort; ind_type := tSort g_sort;
+     ind_type_sort := Sort.super g_sort; ind_kelim := Some IntoAny; ind_ctors := [];
+     ind_projs := []; ind_relevance := Relevant |}.
+Definition void_key : kername := (MPfile ["Readback"], "Void").
+Definition void_block : mutual_inductive_body :=
+  {| ind_finite := Finite; ind_npars := 0; ind_npars_rec := 0; ind_params := []; ind_bodies := [void_body];
+     ind_universes := Monomorphic_ctx; ind_variance := None |}.
+Definition void_env := add_global_decl empty_global_env (void_key, InductiveDecl void_block).
+Definition void_raw := match trans_global_env void_env with
+| Some t => t | None => Ast.Env.empty_global_env end.
+Example void_translation :
+  trans_global_env void_env = Some void_raw /\
+  map fst void_raw.(Ast.Env.declarations) = [void_key].
+Proof. vm_compute. split; reflexivity. Qed.
+
+Example void_run : @ReadbackPipeline.reconstructed sprop_checker_flags void_raw ↦ Some void_raw.
+Proof.
+  repeat first [apply hasdef_ret | eapply hasdef_bind].
+Qed.
+
+Local Instance recursor_correct :
+  @PCUICGuardSpecification.GuardCheckerCorrect sprop_checker_flags RecursorView.checker :=
+  RecursorView.correct sprop_checker_flags.
+
+Theorem void_consistent
+    (kernel : direct_kernel_assumptions (cf:=sprop_checker_flags) (gc:=RecursorView.checker)
+      (pc:=@pcuic_positivity_criterion sprop_checker_flags RecursorView.checker))
+    (em : RC.S.D.em_hyp) :
+  @RC.consistent_output sprop_checker_flags void_raw.
+Proof.
+  exact (@RC.readback_consistency_output sprop_checker_flags kernel em void_raw void_raw
+    void_run eq_refl eq_refl eq_refl eq_refl).
+Qed.
+
+Theorem void_nested_consistent
+    (kernel : direct_kernel_assumptions (cf:=sprop_checker_flags) (gc:=RecursorView.checker)
+      (pc:=@pcuic_positivity_criterion sprop_checker_flags RecursorView.checker))
+    (em : RC.S.D.em_hyp) (pairs : RC.S.D.Fold.pair_induction) :
+  @RC.consistent_output sprop_checker_flags void_raw.
+Proof.
+  exact (@RC.readback_nested_consistency sprop_checker_flags kernel em pairs void_raw void_raw
+    void_run eq_refl eq_refl eq_refl).
+Qed.
+
+Module Nested.
+Import RoseSizeData.
+
+(** Use the same nested block as RoseSizeData, replacing the shape-only
+    constructor result with the full type that readback checks. *)
+Definition rose_decl : mutual_inductive_body :=
+  let args := [vass (bn "l") sa roses] in
+  {| ind_finite := Finite; ind_npars := 0; ind_npars_rec := 0; ind_params := [];
+     ind_bodies := [{| ind_name := "rose"; ind_indices := []; ind_sort := sa;
+       ind_type := tSort sa; ind_type_sort := Sort.super sa;
+       ind_kelim := Some IntoAny;
+       ind_ctors := [{| cstr_name := "node"; cstr_args := args;
+          cstr_indices := []; cstr_type := it_mkProd_or_LetIn args sa rose; cstr_arity := 1 |}];
+       ind_projs := []; ind_relevance := Relevant |}];
+     ind_universes := Monomorphic_ctx; ind_variance := None |}.
+Definition trees := mk_global_env univs
+  (List.app wrapped_top ((rose_kn, InductiveDecl rose_decl) :: nl_env)) Retroknowledge.empty.
+
+Definition accepts_nested (env : global_env) :=
+  match trans_global_env env with
+  | Some t => template_axiom_freeb t && @RC.template_direct_okb sprop_checker_flags t
+  | None => false
+  end.
+
+Example rose_output :
+  accepts_nested trees = true /\
+  match trans_global_env trees with
+  | Some t => @template_constructor_fieldsb sprop_checker_flags t = false
+  | None => False
+  end.
+Proof. vm_compute. split; reflexivity. Qed.
+
+(** The checker returns the kernel view, which may change the raw
+    declaration syntax. Check the actual view before using the theorem. *)
+Definition tree_input :=
+  match trans_global_env trees with
+  | Some t => t | None => Ast.Env.empty_global_env end.
+
+Example rose_view :
+  trans_global_env trees = Some tree_input /\
+  @template_constructor_fieldsb sprop_checker_flags (kernel_env_view tree_input) = false /\
+  @RC.template_direct_okb sprop_checker_flags (kernel_env_view tree_input) = true.
+Proof. vm_compute. repeat split. Qed.
+
+Theorem rose_if_reconstructed
+    (kernel : direct_kernel_assumptions (cf:=sprop_checker_flags) (gc:=RecursorView.checker)
+      (pc:=@pcuic_positivity_criterion sprop_checker_flags RecursorView.checker))
+    (em : RC.S.D.em_hyp) (pairs : RC.S.D.Fold.pair_induction) checked :
+  @ReadbackPipeline.reconstructed sprop_checker_flags tree_input ↦ Some checked ->
+  @RC.consistent_output sprop_checker_flags checked.
+Proof.
+  intro run.
+  pose proof (ReadbackEnvironment.run_with_view (cf:=sprop_checker_flags)
+    (gc:=ReadbackPipeline.policy) RecursorView.decision tree_input checked run) as [view _].
+  subst checked.
+  eapply (@RC.readback_nested_consistency sprop_checker_flags kernel em pairs _ _ run);
+    vm_compute; reflexivity.
+Qed.
+
+Example nat_nested : accepts_nested NatEnv.env0 = true.
+Proof. vm_compute. reflexivity. Qed.
+
+(** Replaying a block with its constructor type replaced by a sort
+    cannot establish the canonical suffix. *)
+Example missing_rose : accepts_nested wrapped_env = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** The same unreconstructed [add] is harmless above [rose], but it
+    leaves a hole when moved into the suffix used to check [rose]. *)
+Example missing_older_constant :
+  accepts_nested (mk_global_env univs
+    ((rose_kn, InductiveDecl rose_decl) :: (add_kn, ConstantDecl add_cb) :: nl_env)
+    Retroknowledge.empty) = false.
+Proof. vm_compute. reflexivity. Qed.
+End Nested.
 End ReadbackConsistencyTests.

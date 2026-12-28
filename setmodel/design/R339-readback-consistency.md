@@ -61,17 +61,17 @@ GuardSolves: `ReadbackSolves.original_recursor_consistency em`
 (`production_consistency` with `spines = true`) at guard
 `RecursorView.checker`, the same guard and production positivity criterion
 as the `wf` from `ReadbackEnvironment.run_with_sound`; `wf → wf_ext` via
-`on_global_env_ext_empty_ext`. RecursorDirect was not chosen: it needs the
-environment split as definitions on top of a `structural_guard_checker`-wf
-inductive bottom, i.e. a guard-transfer lemma that does not exist.
+`on_global_env_ext_empty_ext`. The concrete-model wrapper in
+`RecursorDirect` needs a split into definitions above a structurally
+checked inductive environment. The generic wrapper used below avoids
+this split by assuming pair induction.
 
 ## Non-vacuity
 
 `ReadbackConsistencyTests`: on `NatEnv.env0` (from `ReplayClosedNat`), the
 computable checks hold by `vm_compute` and `recursor_wf_consistency` gives
-consistency with only `em_hyp` left. No concrete `run_with ↦ Some` run
-exists, so the readback-level statement is not exercised on a concrete
-input.
+consistency with only `em_hyp` left. The later `void_run` regression below
+exercises the readback-level statement on a concrete input.
 
 ## Print Assumptions (summary of `design/r339/PA.out.txt`)
 
@@ -185,3 +185,41 @@ Run 341 verification: top-level `make -j16 setmodel` and `make -j16 guard`, setm
 Prop instance"). It fails the same way with the base (ff2e2cb15) `ReadbackEnvironment.v` recompiled, so this
 run did not cause it. Probe timings (one run each, before -> after): `ReadbackEnvironment.v` 10.1 s -> 14.5 s;
 `ReadbackConsistency.v` 180.3 s -> 135.0 s (the before run was probably on a loaded machine).
+
+## Nested readback with `spines = false`
+
+`readback_nested_consistency` applies
+`RecursorDirect.original_recursor_generic_consistency` directly to the
+well-formed witness returned by `run_with_sound_canonical`. Its additional
+set-theoretic hypothesis is induction over components of ordered pairs.
+Membership induction implies this hypothesis via
+`Fold.pair_induction_of_foundation`. The plain theorem still needs only the
+original kernel assumptions and membership excluded middle.
+
+The output checks are empty retroknowledge, `template_axiom_freeb` and
+`template_direct_okb`. The last walks declarations from newest to oldest.
+It skips constants and checks each plain inductive against its cached
+declaration. At the first nonplain inductive it recovers the complete
+older suffix by name and runs the model's `direct_okb` on that block and
+suffix. Missing entries cause failure. Lookup inclusion and unique names
+identify each recovered declaration with the corresponding entry in the
+witness, while translation preserves their order. This matters because
+container and universe checks can inspect the older declarations.
+
+`consistent_output` retains both conclusions for one PCUIC witness,
+including the exclusion of inhabitants of declared empty types.
+`main_nested_consistency` carries both conclusions through the streaming
+import on the reconstruction branch. The scoped fallback remains separate.
+
+`ReadbackConsistencyTests.void_run` proves that reconstruction returns
+the input environment containing the single declaration of `Void`, an
+inductive with no constructors. Both output theorems apply with computed
+side conditions. The nested rose test checks a translation containing
+`node : list rose → rose` and the wrapped size and addition definitions.
+The new check succeeds and the plain-field check fails. Moving the
+uncached addition definition below the rose declaration causes the
+new check to fail. The same positive and negative checks hold on the
+kernel view of the rose input. Using `run_with_view`, the theorem
+`rose_if_reconstructed` discharges all output checks for that input.
+Successful execution of this particular rose reconstruction remains a
+premise.

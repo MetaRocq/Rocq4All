@@ -701,6 +701,24 @@ reaches both the tail of a list and each child in a nested list field.
 The direct-model theorem above continues to use the concrete block
 induction and needs no foundation premise.
 
+[ReadbackConsistency.readback_nested_consistency](Nested/Instance/ReadbackConsistency.v)
+applies this generic theorem to an accepted reconstruction. It assumes
+the direct kernel hypotheses, membership excluded middle and pair
+induction. It checks empty retroknowledge, axiom freedom and
+`template_direct_okb` on the accepted Template output. At the first
+nested block, the check requires the cache to recover every older
+declaration used as the model's environment. Newer constants can be
+absent from the cache. The existing plain-field theorem remains
+available without pair induction. Both results cover the reconstruction
+branch. `main_nested_consistency` keeps the scoped fallback separate.
+
+[ReadbackConsistencyTests](Nested/Regressions/ReadbackConsistencyTests.v)
+proves a successful reconstruction of a declaration of `Void` and applies
+both consistency theorems to it. Its rose-tree example uses the full
+constructor type and checks both the translation and its kernel view.
+`rose_if_reconstructed` proves consistency for any successful reconstruction
+of this input. Proving that this particular run succeeds remains open.
+
 [RoseSizeGuardTests](Nested/Tests/RoseSizeGuardTests.v) exercises both
 rules on `rose` with a `list rose` field. The regression checks the
 inspected blocks, decisions and obligations and rejects a call on the

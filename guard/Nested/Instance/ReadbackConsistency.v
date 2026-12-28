@@ -8,10 +8,11 @@
     that guard in the plain model ([spines = true]), so
     [GuardPositivityF.production_consistency] applies to [empty_ext Σ].
 
-    Remaining premises: the named meta-assumptions [direct_kernel_assumptions]
-    and [em_hyp], and booleans on the accepted environment
-    ([Retroknowledge.empty], [template_axiom_freeb], [direct_okb],
-    [constructor_fieldsb]).  Only the [RecursorView] branch of
+    [readback_nested_consistency] uses [RecursorDirect] with [spines = false].
+    It assumes pair induction in addition to [direct_kernel_assumptions]
+    and [em_hyp], and checks empty retroknowledge, axiom freedom and
+    [template_direct_okb] on the accepted output. The plain route remains
+    available without pair induction. Only the [RecursorView] branch of
     [ReadbackPipeline.run] is covered; [main_branches] makes the split explicit.
     See setmodel/design/R339-readback-consistency.md. *)
 From Stdlib Require Import ssreflect ssrbool.
@@ -25,7 +26,7 @@ From MetaRocq.SafeChecker Require Import TemplateNestedKernel TemplateExportPipe
   TemplateDirectInductiveCorrectness.
 From MetaRocq.Export Require ImportUnified LeanTranslate LeanStream.
 From MetaRocq.SetModel Require Import SetTheory ModelAxioms ConsistencySpec SupportedSpec SupportedDec
-  SetModelGuardSpecification RecursorView ScopedDescent ReadbackEnvironment ReadbackPipeline ReadbackSolves.
+  SetModelGuardSpecification RecursorView ScopedDescent ReadbackEnvironment ReadbackPipeline RecursorDirect.
 From Partial Require Import Util Partial.
 Import LeanTranslate(import_result(..)).
 Import ImportUnified(import_env).
@@ -220,6 +221,96 @@ Proof.
   rw hΣ in hΣ'. injection hΣ' as ->. exact.
 Qed.
 
+Module NestedOutput.
+
+(** Declarations are newest first. A plain block needs only its own
+    reconstructed declaration. At the first nested block we need the
+    exact older declarations, including constants, for container lookup
+    and universe checks. Do not silently drop holes in this suffix. *)
+Fixpoint recover (cache : global_declarations) (ds : TE.global_declarations)
+    : option global_declarations :=
+  match ds with
+  | [] => Some []
+  | (kn,_) :: rest =>
+    match lookup_global cache kn, recover cache rest with
+    | Some d, Some tail => Some ((kn,d) :: tail)
+    | _, _ => None
+    end
+  end.
+
+Fixpoint check_decls (nested : global_declarations -> bool)
+    (cache : global_declarations) (ds : TE.global_declarations) : bool :=
+  match ds with
+  | [] => true
+  | (_,TE.ConstantDecl _) :: rest => check_decls nested cache rest
+  | (kn,TE.InductiveDecl _) :: rest =>
+    match lookup_global cache kn with
+    | Some (InductiveDecl md) =>
+      if plain_positivityb kn md then check_decls nested cache rest
+      else match recover cache rest with
+           | Some tail => nested ((kn,InductiveDecl md) :: tail)
+           | None => false
+           end
+    | _ => false
+    end
+  end.
+
+Section Agreement.
+Variable cache : global_declarations.
+Definition agrees_with (ds : global_declarations) :=
+  forall kn d a, In (kn,d) ds -> lookup_global cache kn = Some a -> a = d.
+
+Lemma recover_sound ds checked tail :
+  agrees_with ds -> trans_global_decls ds = Some checked ->
+  recover cache checked = Some tail -> tail = ds.
+Proof.
+  induction ds as [|[kn d] rest ih] in checked,tail |- *.
+  - intros _ tr. injection tr as <-. now intros [= <-].
+  - intros agree. unfold trans_global_decls. cbn [map map_option_out fst snd].
+    destruct (trans_global_decl kn d) as [hd|]; [|discriminate].
+    fold (trans_global_decls rest).
+    destruct (trans_global_decls rest) as [t|] eqn:tr; [|discriminate].
+    intros [= <-]. cbn [recover].
+    destruct (lookup_global cache kn) as [a|] eqn:ha; [|discriminate].
+    destruct (recover cache t) as [l|] eqn:hl; [|discriminate].
+    intros [= <-]. rw (agree kn d a (or_introl eq_refl) ha).
+    have ar : agrees_with rest.
+    { intros k x y h. exact (agree k x y (or_intror h)). }
+    now rw (ih t l ar eq_refl hl).
+Qed.
+
+Variable test : global_declarations -> bool.
+Hypothesis nil_ok : test [] = true.
+Hypothesis const_ok : forall kn c rest, test ((kn,ConstantDecl c)::rest) = test rest.
+Hypothesis plain_ok : forall kn md rest, plain_positivityb kn md = true ->
+  test ((kn,InductiveDecl md)::rest) = test rest.
+
+Lemma check_decls_sound ds checked :
+  agrees_with ds -> trans_global_decls ds = Some checked ->
+  check_decls test cache checked = true -> test ds = true.
+Proof.
+  induction ds as [|[kn d] rest ih] in checked |- *; [intros; exact nil_ok|].
+  intros agree. unfold trans_global_decls. cbn [map map_option_out fst snd].
+  destruct (trans_global_decl kn d) as [hd|] eqn:back; [|discriminate].
+  fold (trans_global_decls rest).
+  destruct (trans_global_decls rest) as [t|] eqn:tr; [|discriminate].
+  intros [= <-]. have ar : agrees_with rest.
+  { intros k x y h. exact (agree k x y (or_intror h)). }
+  destruct d as [c|md].
+  - injection back as <-. rw const_ok. exact (ih t ar eq_refl).
+  - cbn [trans_global_decl] in back.
+    destruct (trans_minductive_body kn md); [|discriminate].
+    injection back as <-. cbn [check_decls].
+    destruct (lookup_global cache kn) as [[|a]|] eqn:ha; try discriminate.
+    have eq := agree kn _ _ (or_introl eq_refl) ha. injection eq as ->.
+    destruct (plain_positivityb kn md) eqn:plain.
+    + rw (plain_ok _ _ _ plain). exact (ih t ar eq_refl).
+    + destruct (recover cache t) eqn:tail; [|discriminate].
+      now rw (recover_sound _ _ _ ar tr tail).
+Qed.
+End Agreement.
+End NestedOutput.
+
 (** ** The two branches of the readback pipeline *)
 
 Section Branches.
@@ -254,7 +345,9 @@ End Branches.
 (** ** Consistency (model dependent) *)
 
 Module ReadbackConsistency (Import Z : IZFU) (Import C : ChoiceOp Z).
-Module S := ReadbackSolves.ReadbackSolves Z C.
+(** Share one model instance. [S.S] supplies the plain theorem, and
+    [S] supplies the nested theorem over the same [S.D]. *)
+Module S := RecursorDirect.RecursorDirect Z C.
 
 Lemma constructor_fieldsb_spec Σ :
   constructor_fieldsb Σ = true ->
@@ -300,7 +393,7 @@ Theorem recursor_wf_consistency (em : S.D.em_hyp) (Σ : global_env) na s t :
   False.
 Proof.
   intros wfΣ hr ha hok hf.
-  refine (S.original_recursor_consistency em (empty_ext Σ) na s t hr _ _ hok _).
+  refine (S.S.original_recursor_consistency em (empty_ext Σ) na s t hr _ _ hok _).
   - apply on_global_env_ext_empty_ext; exact wfΣ.
   - apply axiom_freeb_spec. now rw ha.
   - intros _. exact (constructor_fieldsb_spec _ hf).
@@ -316,7 +409,7 @@ Theorem recursor_wf_empty_inductive (em : S.D.em_hyp) (Σ : global_env) ind u ar
   @typing cf RecursorView.checker (empty_ext Σ) [] t (tInd ind u args) -> False.
 Proof.
   intros wfΣ hr ha hok hf.
-  refine (@S.D.production_empty_inductive cf RecursorView.checker true (S.original_recursor_solves em)
+  refine (@S.D.production_empty_inductive cf RecursorView.checker true (S.S.original_recursor_solves em)
     (empty_ext Σ) ind u args t md id hr _ _ hok _).
   - apply on_global_env_ext_empty_ext; exact wfΣ.
   - apply axiom_freeb_spec. now rw ha.
@@ -502,6 +595,97 @@ Proof.
     destruct (readback_consistency_output kernel em raw checked first hr ha hp hf)
       as [[Σ [[[tr wfΣ] cons] _]]].
     constructor. exists Σ. split; [split; [exact tr|exact wfΣ]|exact cons].
+  - exists raw, checked. split; [exact imported|]. split; [exact view|]. now right.
+Qed.
+
+(** The nested alternative uses the same witness and the same executable
+    policy. Pair induction replaces the plain-field premise in the model. *)
+Definition template_direct_okb (checked : TE.global_env) : bool :=
+  NestedOutput.check_decls
+    (fun ds => S.D.direct_okb (mk_global_env checked.(TE.universes) ds checked.(TE.retroknowledge)))
+    (ReadbackEnvironment.readback_cache (gc:=ReadbackPipeline.policy) RecursorView.decision checked)
+    checked.(TE.declarations).
+
+Lemma template_direct_okb_sound Σ checked :
+  NoDup (map fst Σ.(declarations)) ->
+  ReadbackEnvironment.fields_canonical
+    (ReadbackEnvironment.readback_cache (gc:=ReadbackPipeline.policy) RecursorView.decision checked) Σ ->
+  trans_global_env Σ = Some checked ->
+  template_direct_okb checked = true -> S.D.direct_okb Σ = true.
+Proof.
+  destruct Σ as [u ds r]. intros nd canon.
+  unfold trans_global_env. cbn [declarations].
+  destruct (trans_global_decls ds) as [ts|] eqn:tr; [|discriminate].
+  intros [= <-]. unfold template_direct_okb. cbn [TE.universes TE.retroknowledge TE.declarations].
+  refine (NestedOutput.check_decls_sound _
+    (fun l => S.D.direct_okb (mk_global_env u l r)) _ _ _ ds ts _ tr).
+  - reflexivity.
+  - intros. rw !S.D.direct_okb_spec. reflexivity.
+  - intros kn md rest hp. rw !S.D.direct_okb_spec.
+    cbn [declarations S.D.nested_env_okcb]. now rw /S.D.direct_blockb hp.
+  - intros kn d a hi ha. have h := canon kn a ha.
+    have h' : lookup_global ds kn = Some d by now apply lookup_global_Some_iff_In_NoDup.
+    change (lookup_global ds kn = Some a) in h. congruence.
+Qed.
+
+(** Both consequences hold in the same annotated environment. *)
+Definition consistent_output (checked : TE.global_env) : Prop :=
+  ∥ ∑ Σ : global_env,
+    Box (trans_global_env Σ = Some checked) *
+    @wf (@pcuic_positivity_criterion cf RecursorView.checker) cf RecursorView.checker Σ *
+    (forall na s t, Sort.is_propositional s = true ->
+      @typing cf RecursorView.checker (empty_ext Σ) [] t
+        (tProd na (Sort.super s) s (tSort s) (tRel 0)) -> False) *
+    (forall i u args t md id, declared_inductive Σ i md id -> id.(ind_ctors) = [] ->
+      @typing cf RecursorView.checker (empty_ext Σ) [] t (tInd i u args) -> False) ∥.
+
+Theorem readback_nested_consistency
+    (kernel : direct_kernel_assumptions (gc:=RecursorView.checker)
+      (pc:=@pcuic_positivity_criterion cf RecursorView.checker))
+    (em : S.D.em_hyp) (pairs : S.D.Fold.pair_induction) raw checked :
+  ReadbackPipeline.reconstructed raw ↦ Some checked ->
+  checked.(TE.retroknowledge) = Retroknowledge.empty ->
+  template_axiom_freeb checked = true ->
+  template_direct_okb checked = true ->
+  consistent_output checked.
+Proof.
+  intros run hr ha ok.
+  destruct (ReadbackEnvironment.run_with_sound_canonical (gc:=ReadbackPipeline.policy)
+    (gcc:=ReadbackPipeline.valid_policy) RecursorView.decision (fun _ _ _ h => h) kernel _ _ run)
+    as [[Σ [[[wfΣ [tr]] _] [canon]]]].
+  have hr' : Σ.(retroknowledge) = Retroknowledge.empty by rw -(trans_retroknowledge _ _ tr).
+  have ha' : axiom_free Σ.
+  { apply axiom_freeb_spec. now rw -(trans_axiom_freeb _ _ tr). }
+  have nd : NoDup (map fst Σ.(declarations)).
+  { pose proof wfΣ as [_ decls]. exact (@NoDup_on_global_decls _ _ _ _ _ decls). }
+  have hok := template_direct_okb_sound _ _ nd canon tr ok.
+  have hw : @wf_ext (@pcuic_positivity_criterion cf RecursorView.checker)
+    cf RecursorView.checker (empty_ext Σ) by now apply on_global_env_ext_empty_ext.
+  constructor. exists Σ. split; [split; [split; [exact (box tr)|exact wfΣ]|]|].
+  - intros na s t. exact (@S.original_recursor_generic_consistency cf em pairs
+      (empty_ext Σ) na s t hr' hw ha' hok ltac:(discriminate)).
+  - intros i u args t md id.
+    exact (@S.D.production_empty_inductive cf RecursorView.checker false
+      (S.original_recursor_solves em pairs) (empty_ext Σ) i u args t md id
+      hr' hw ha' hok ltac:(discriminate)).
+Qed.
+
+Theorem main_nested_consistency
+    (kernel : direct_kernel_assumptions (gc:=RecursorView.checker)
+      (pc:=@pcuic_positivity_criterion cf RecursorView.checker))
+    (em : S.D.em_hyp) (pairs : S.D.Fold.pair_induction) s out :
+  ReadbackPipeline.main s ↦ CheckAccepted out ->
+  exists raw checked, import_env s ↦ ImportOk raw /\ checked = kernel_env_view raw /\
+    ((ReadbackPipeline.reconstructed raw ↦ Some checked /\
+      (checked.(TE.retroknowledge) = Retroknowledge.empty ->
+       template_axiom_freeb checked = true -> template_direct_okb checked = true ->
+       consistent_output checked)) \/
+     (ReadbackPipeline.reconstructed raw ↦ None /\ @ScopedDescent.run cf raw ↦ Some checked)).
+Proof.
+  intro accepted.
+  destruct (main_branches s out accepted) as [raw [checked [imported [view [first|second]]]]].
+  - exists raw, checked. split; [exact imported|]. split; [exact view|].
+    left. exact (conj first (readback_nested_consistency kernel em pairs raw checked first)).
   - exists raw, checked. split; [exact imported|]. split; [exact view|]. now right.
 Qed.
 End Consistency.
