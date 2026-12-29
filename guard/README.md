@@ -26,7 +26,7 @@ use Unchecked.
 | --- | --- |
 | [Structural](Structural/) | Structural descent, [correctness](Structural/Checker/PCUICStructuralGuardCorrect.v), [body stability](Structural/Checker/PCUICStructuralGuardBodyStable.v), [Template typing](Structural/Checker/TemplateStructuralGuardTyping.v) and [model instance](Structural/Instance/GuardInst.v) |
 | [Nested](Nested/) | Extensions for nested fixpoints, matches and container traversals |
-| [Elimination](Elimination/) | [Elimination guard laws](Elimination/PCUIC/PCUICFixElimGuardCorrect.v), [Template correspondence](Elimination/Template/TemplateFixElimGuardCorrect.v) and [semantics](Elimination/Instance/) |
+| [Elimination](Elimination/) | [Elimination guard laws](Elimination/PCUIC/PCUICFixElimGuardCorrect.v), [Template correspondence](Elimination/Template/TemplateFixElimGuardCorrect.v) (`template_elim_guard_sound`, conditional on an `annotation_derivation` of the block and on `elim_model_views_agree`) and [semantics](Elimination/Instance/) |
 | [Replay](Replay/) | Recheck descent on annotated PCUIC bodies and collect typing obligations |
 | [AlwaysReject](AlwaysReject/) | Reject every recursive block in [PCUIC](AlwaysReject/PCUIC/PCUICAlwaysRejectGuard.v) and [Template](AlwaysReject/Checker/TemplateAlwaysRejectGuard.v) |
 | [Unchecked](Unchecked/) | Skip termination and productivity checks. The [direct checker](Unchecked/Checker/TemplateDirectUnguardedGuard.v) still checks block shape. |

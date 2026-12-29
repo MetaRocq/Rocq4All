@@ -393,28 +393,74 @@ Example residual_checked :
 Proof. vm_compute. repeat split; reflexivity. Qed.
 
 (** Under Aczel's encoding the certificate needs the typed domain
-    obligations of every accepted block. The plain replay cannot produce
-    them for a body that contains a local fixpoint, so they are assumed. *)
-Hypothesis decide_domains : forall Γ mf, wf_local E Γ -> decide Γ mf = true ->
-  All (on_def_body (lift_typing1 (typing E)) (fix_context mf) Γ) mf ->
-  All (on_obligation (typing E) Γ) (guard_obligations E mf) ->
+    obligations of every accepted block. The decision is paired with the
+    executable domain test, which supplies them for the blocks met at the
+    inner levels. Only a proof aid: no guard calls it. *)
+Local Definition decide_tested := CandidateTyping.with_domains E decide.
+Local Definition tested := CandidateTyping.certificate E decide_tested.
+
+Lemma tested_valid depth : CandidateTyping.valid E (tested depth).
+Proof.
+  apply CandidateTyping.certificate_sound.
+  - intros Γ mf [h _]%andb_prop. exact h.
+  - exact (CandidateTyping.with_domains_typed E decide).
+Qed.
+
+(** The plain domain test fails on [replaced], whose body contains a
+    local fixpoint. The same test with the inner certificate succeeds. *)
+Local Definition domains_with methods Γ mf :=
+  forallb (fun ob =>
+    ReplayCases.extend E (Γ ,,, fix_context mf) (ob_ctx ob) &&
+    CandidateTyping.body_with E methods (PCUICSize.size (ob_term ob))
+      (Γ ,,, fix_context mf ,,, ob_ctx ob) (ob_term ob) (ob_type ob))
+    (domain_obligations E mf).
+
+Lemma domains_with_sound methods (ok : CandidateTyping.valid E methods) Γ mf :
+  wf_local E (Γ ,,, fix_context mf) -> domains_with methods Γ mf = true ->
   All (fun ob => E ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
     (domain_obligations E mf).
+Proof.
+  intros local. unfold domains_with.
+  induction (domain_obligations E mf) as [|ob obs ih]; [constructor|].
+  cbn [forallb]. intros [[ctx tm]%andb_prop tail]%andb_prop.
+  constructor; [|exact (ih tail)].
+  exact (CandidateTyping.body_with_sound E methods ok _ _ _ _
+    (ReplayCases.extend_sound E _ _ local ctx) tm).
+Qed.
+
+Example replaced_domains :
+  CandidateTyping.domains_check E [] replaced = false /\
+  domains_with (tested 1) [] replaced = true.
+Proof. vm_compute. split; reflexivity. Qed.
+
+Lemma replaced_bodies :
+  All (PCUICTyping.on_def_type (lift_typing1 (typing E)) []) replaced ×
+  All (PCUICTyping.on_def_body (lift_typing1 (typing E)) (fix_context replaced) []) replaced.
+Proof.
+  have w : wf_local E [] by constructor.
+  have test : CandidateTyping.block_with E (tested 1) [] replaced = true by reflexivity.
+  exact (CandidateTyping.block_with_sound E (tested 1) (tested_valid 1) [] replaced w test).
+Qed.
 
 Lemma replaced_obs :
   All (on_obligation (typing E) []) (guard_obligations E replaced).
 Proof.
   have w : wf_local E [] by constructor.
-  exact (CandidateTyping.certificate_obligations E decide (fun _ _ h => h) decide_domains
-    1 [] replaced w (proj2 method_depth)).
+  have rest : forallb (CandidateTyping.resolves E (tested 1) [])
+    (ReplayCases.remaining E [] replaced (guard_obligations E replaced)) = true by reflexivity.
+  exact (ReplayCases.complete E [] replaced _ w (snd replaced_bodies)
+    (CandidateTyping.resolve_all E (tested 1) (tested_valid 1) [] _ w rest)).
 Qed.
 
 Theorem replaced_typed :
   E ⨾ [] ⊢ PCUICSigmaCalculus.inst pred_method (tFix before 0) : fn.
 Proof.
   have w : wf_local E [] by constructor.
-  exact (CandidateTyping.certificate_sound E decide (fun _ _ h => h) decide_domains
-    2 [] replaced w (proj2 method_depth) 0 _ eq_refl).
+  destruct replaced_bodies as [sigs bodies].
+  refine (type_Fix E [] replaced 0 _ w _ eq_refl (All_def_type_c_of sigs)
+    (All_def_body_c_of bodies) _ replaced_obs _); [reflexivity|reflexivity|].
+  exact (domains_with_sound (tested 1) (tested_valid 1) [] replaced
+    (CandidateTyping.bodies_context E [] replaced w bodies) (proj2 replaced_domains)).
 Qed.
 
 (** Template flattens [(fun x y => x) captured (f n)]. The captured
@@ -446,9 +492,8 @@ Qed.
 Theorem partial_typed :
   E ⨾ [nvar] ⊢ PCUICSigmaCalculus.inst open_sub (tFix before 0) : fn.
 Proof.
-  have ok : check 1 [nvar] applied = true by reflexivity.
-  exact (CandidateTyping.certificate_sound E decide (fun _ _ h => h) decide_domains
-    1 [nvar] applied capture_wf ok 0 _ eq_refl).
+  have ok : tested 1 [nvar] applied = true by reflexivity.
+  exact (tested_valid 1 [nvar] applied capture_wf ok 0 _ eq_refl).
 Qed.
 End TypedStability.
 

@@ -20850,3 +20850,65 @@ over a generic `{gc}` (same Legacy reason). `tree_checker_hfix` unchanged in sta
 - `guard/Nested/Regressions/AmbientMethodsTests.v`: new lemma `captured_domains`;
   `laws` and `substituted` pass `P.steady mutual = true` by computation;
   `captured_witness`, `substituted` pass `captured_domains` (statements unchanged).
+
+### Set model stage (session seven)
+
+- `guard/Tests/Rose/ModelRoseGuard.v`: RESTATED (hypothesis dropped, statements equal
+  to those before session six). `typed_fix_dom_ok` of `ModelFixSol` is not in the include
+  chain of the Rose module (`ModelNestedFix` includes `ModelFix`, not `ModelFixSol`), so
+  its proof is reproduced locally in a new `Section TypedDomains` (`dom_agree_model`,
+  `typing_mismatch`, `typed_dom_ok`, `prems_dom_ok`) and specialised as `checker_dom_ok`.
+  Old:
+
+  ```coq
+  Theorem checker_hfix Γ defs :
+    @fix_prems cf checker Σe g Γ defs ->
+    (forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ -> dom_ok g v γ defs) ->
+    Box (forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ ->
+      exS (list ZFSet) (uniqueS (fix_sol #|defs| (fix_tys g v γ defs) (fix_bods g v γ defs)))).
+  Theorem checker_pty Γ defs n outer :
+    @fix_prems cf checker Σe g Γ defs ->
+    (forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ -> dom_ok g v γ defs) ->
+    nth_error defs n = Some outer ->
+    Pty Σe g Γ (tFix defs n) outer.(dtype).
+  Theorem checker_unfold Γ outer :
+    @fix_prems cf checker Σe g Γ [outer] ->
+    (forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ -> dom_ok g v γ [outer]) ->
+    Box (forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ ->
+      let f := interp g v γ (tFix [outer] 0) in
+      f ≡ interp g v (ctx_env 1 [f] γ) outer.(dbody)).
+  ```
+
+  New: the same three statements without the second premise (the `dom_ok` line).
+  New lemma:
+
+  ```coq
+  Lemma checker_dom_ok Γ defs :
+    @fix_prems cf checker Σe g Γ defs ->
+    forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ -> dom_ok g v γ defs.
+  ```
+
+  NOT restored: `local_hfix_at`, `local_hfix`, `local_pty`, `ordinary_pty` keep their
+  `dom_ok` hypothesis. Their premises are the guard, the types and the bodies under an
+  arbitrary relation `R` (or structural typing only); they have no domain obligation
+  premise, so `dom_ok` cannot be derived from them. Review point: either accept, or add
+  the seventh component of `fix_prems` (typed domain obligations) to their premises.
+  The `dom_ok` premises added in session six to `ModelClosedRecursor.v`
+  (`rose_fix_headok`, `checked_headok`, `rose_hfix`, two conjuncts of `rose_environment`)
+  are unchanged.
+- `guard/Nested/Regressions/NestedMethodTyping.v`: RESTATED (unconditional again). The
+  section hypothesis `decide_domains` is removed; `replaced_obs`, `replaced_typed`,
+  `partial_typed` have their statements unchanged in text and no longer depend on it.
+  New proof aids, no executable change: `decide_tested := CandidateTyping.with_domains E
+  decide`, `tested := CandidateTyping.certificate E decide_tested`, `tested_valid depth :
+  CandidateTyping.valid E (tested depth)`, `domains_with methods Γ mf` (the domain test
+  with `body_with methods` in place of `body`), `domains_with_sound`, `Example
+  replaced_domains : CandidateTyping.domains_check E [] replaced = false /\
+  domains_with (tested 1) [] replaced = true`, `replaced_bodies`. `replaced_typed` is now
+  a direct `type_Fix`; `partial_typed` uses `tested 1 [nvar] applied = true`. The route by
+  `type_inst` from `before_typed` is not available: the section guard `pcuic_lean_guard`
+  has no `GuardCheckerCorrect` instance.
+- READMEs only: `guard/README.md` (Elimination row) and `safechecker/theories/README.md`
+  (ElimGuard paragraph) now state that `template_elim_guard_sound` is conditional on an
+  `annotation_derivation` and on `elim_model_views_agree`, and that
+  `check_component_model_view` also compares the binder prefix.

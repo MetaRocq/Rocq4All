@@ -6433,3 +6433,37 @@ computations of the tests hold (`P.steady mutual`, no `settled` relaxed). Scan a
    (`tests/Legacy/NestedMvpCompileTests.v`: NestedMvpTarget.vo inconsistent over
    MetaRocq.Utils.utils); Legacy was not touched.
 6. `ScopedDescent.policy` still awaits its ruling (untouched).
+
+## Set model stage, session seven
+
+Verification pass (no edit) on tip ca793f0dc: utils, common, pcuic, template, export,
+safechecker, pipeline and `setmodel guard` are green with nothing to recompile. The
+`setmodel` build has 4 errors, all in Legacy (`NestedMvpBetaChain.v` l.277,
+`Pipeline/ModelNestedConstructorObservations.v` l.270, `NestedInductiveRenamingTyping.v`
+l.719, `NestedMvpConv.v` l.1175). The guard tests have 3 errors:
+`tests/Legacy/NestedMvpCompileTests.v` l.6 (Legacy, stale object, blocks
+`RoseSizeGuardTests`), `ModelGlobalGuard.v` l.591 (awaiting ruling, blocks
+`ModelGlobalGuardTests` and `ModelGuardEnvironment`), `MultipleBlocksTests.v` l.190
+(awaiting ruling, blocks `NestedReadbackTests`). No unexpected red file, and no `.vo`
+without a `.v` source under setmodel, guard, pcuic, safechecker.
+
+Changes, tests and READMEs only:
+
+1. Rose (`guard/Tests/Rose/ModelRoseGuard.v`): `checker_hfix`, `checker_pty`,
+   `checker_unfold` lose the `dom_ok` hypothesis of session six. `typed_fix_dom_ok`
+   lives in `ModelFixSol`, outside the include chain of the Rose module, so its proof is
+   reproduced locally (`Section TypedDomains`, then `checker_dom_ok`, which reads the
+   seventh component of `fix_prems`). `local_hfix_at`, `local_hfix`, `local_pty`,
+   `ordinary_pty` keep `dom_ok`: they have no domain obligation premise to derive it from.
+2. `NestedMethodTyping.v`: the section hypothesis `decide_domains` is gone, so
+   `replaced_obs`, `replaced_typed`, `partial_typed` are unconditional. The decision is
+   paired with the executable domain test (`with_domains`), which holds for the inner
+   blocks; for `replaced` itself the plain test is false and a variant using the inner
+   certificate (`domains_with (tested 1)`) is true and proved sound locally. The
+   `type_inst` route is closed because `pcuic_lean_guard` has no `GuardCheckerCorrect`.
+3. `guard/README.md` and `safechecker/theories/README.md` describe the conditional
+   `template_elim_guard_sound` and the binder prefix comparison.
+
+After the changes the guard tests show the same three errors and nothing else.
+Still open: items 1, 3, 5, 6 of session six (rulings and Legacy), and the four Rose
+`local_*`/`ordinary_pty` lemmas above.

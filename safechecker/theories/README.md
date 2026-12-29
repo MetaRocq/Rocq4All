@@ -414,15 +414,23 @@ The separate typing and substitution requirements are discussed in the
 recovers the inductive declaration and motive sort, regenerates the eliminator
 and compares the whole closed mutual block modulo binder names.
 [PCUIC ElimGuard](../../guard/Elimination/PCUIC/PCUICFixElimGuard.v) also
-checks the propositional status of sorts used by the set model. Template
-erasure loses those annotations. The
+checks the propositional status of sorts used by the set model: its
+`check_component_model_view` compares, for each component and the generated
+one, the model view of the type, of the lets, of the branches and of the
+binder prefix of the body. Template erasure loses those annotations, and
+with Prop <= Type typing no longer determines them. The
 [correspondence proof](../../guard/Elimination/Template/TemplateFixElimGuardCorrect.v)
-recovers the required agreement from typing using the checker's existing
-normalization and injectivity assumptions. Both guards reject cofixpoints.
+is therefore conditional: `template_elim_guard_sound` takes, besides the
+checker's existing normalization and injectivity assumptions, an
+`annotation_derivation` of the block from its Template source and the
+premise `elim_model_views_agree Σ defs = true`, which is the model view
+conjunct of the PCUIC guard on the block against its generated reference.
+Both guards reject cofixpoints.
 The PCUIC guard generates no extra typing obligations.
 
 For typed blocks whose direct view equals the erasure of the reconstructed
-block, `elim_recursive_guard_view_iff` proves that the Template recursive
+block, and under the same model view agreement,
+`elim_recursive_guard_view_iff` proves that the Template recursive
 test accepts exactly when both the PCUIC guard and the independent shape
 check succeed. With shape given, `elim_guard_cast_view_iff` compares the
 guards alone. The direct checker establishes this equality of blocks as

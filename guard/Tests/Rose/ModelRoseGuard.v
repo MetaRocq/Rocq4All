@@ -5,7 +5,8 @@ From Stdlib Require Import ssreflect Lia.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICGuardSpecification
-  PCUICInduction PCUICFixObligation PCUICUnivSubst PCUICUnivSubstitutionConv PCUICReflect.
+  PCUICInduction PCUICFixObligation PCUICUnivSubst PCUICUnivSubstitutionConv PCUICReflect
+  PCUICSigmaCalculus.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard PCUICGuardCorrectProofs.
 From MetaRocq.SetModel Require Import SetTheory SetLogic ModelSets ModelInterp ModelFix
@@ -40,6 +41,75 @@ Module Ls := ModelNestedMutualListTests.ModelNestedMutualListTests Z C.
 Include ModelClosedRecursor.ModelClosedRecursor Z.
 Import L.
 Set Default Goal Selector "!".
+
+(** The domain obligations of a typed block in the model. The lemma
+    [typed_fix_dom_ok] of [ModelFixSol] is stated in another instance of the
+    model functor, so its proof is repeated here over the present one. *)
+Section TypedDomains.
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (g : genv).
+
+Lemma dom_agree_model m : forall n Δ b T, m <= n -> dom_agree (Pty Σ g) n Δ b T ->
+  forall v E, satisfies v (global_ext_constraints Σ) -> sat_ctx g v E Δ -> dom_sem g v m T E E b.
+Proof.
+  induction m as [|m IH]; intros n Δ b T hle h v E hv hE; [exact ttS|].
+  destruct n as [|n]; [lia|]. revert h. up_induct T.
+  destruct T; try solve [destruct nu]; try solve [intros []].
+  destruct b; try solve [intros []].
+  intros (p1 & p2 & p3 & p4 & h'). cbn [dom_sem strip_up]. intros a ha.
+  have hE' := mkAndS hE (mkAndS ha ttS).
+  destruct p2 as [_ hp2]. destruct (box2_fst hp2) as [q2].
+  destruct p3 as [_ hp3]. destruct (box2_fst hp3) as [q3].
+  destruct p4 as [_ hp4]. destruct (box2_fst hp4) as [q4].
+  split; [|split].
+  - exact (transpS (fun X => a ∈ X) (interp_lift0 _ _ _ _ _) (q2 v (scons a E) hv hE')).
+  - intros hp. split; [exact (q4 v (scons a E) hv hE')|].
+    have hs := q3 v (scons a E) hv hE'. rw interp_tSort (interp_sort_prop v _ hp) in hs.
+    apply ZFinpower in hs. exact hs.
+  - exact (IH n _ _ _ ltac:(lia) h' v (scons a E) hv hE').
+Qed.
+
+Lemma typing_mismatch : mismatch_absurd (typing Σ).
+Proof.
+  intros Γ d. remember (tEvar 0 []) as t eqn:eqt.
+  induction d; try discriminate; eauto.
+Qed.
+
+Lemma typed_dom_ok Γ mfix :
+  (forall d, PCUICGuardDepth.def_depth d <= guard_depth Σ d) ->
+  All (fun ob => ((Σ ;;; Γ ,,, fix_context mfix ,,, ob_ctx ob |- ob_term ob : ob_type ob) ×
+                  Pty Σ g (Γ ,,, fix_context mfix ,,, ob_ctx ob) (ob_term ob) (ob_type ob))%type)
+    (domain_obligations Σ mfix) ->
+  forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ -> dom_ok g v γ mfix.
+Proof.
+  intros hdepth hdom v γ hv hγ. apply dom_depth_ok. intros l hl hin k d m hd hm.
+  have h1 := domain_obligations_agree
+    (fun Δ t T => ((Σ ;;; Δ |- t : T) × Pty Σ g Δ t T)%type) (guard_depth Σ) Γ mfix (fix_context mfix)
+    (fun G h => typing_mismatch G h.1) hdom.
+  have h2 := nth_error_all hd h1.
+  have h3 := dom_agree_impl _ (Pty Σ g) _ _ _ _ h2 (fun _ _ _ x => x.2).
+  assert (hE : sat_ctx g v (ctx_env #|mfix| (List.rev l) γ) (fix_context mfix ++ Γ)).
+  { apply sat_ctx_ass_app.
+    - exact (fix_context_ass mfix).
+    - apply sat_ass_fix_context; [exact hl|]. intros k' hk'.
+      have h' := hin k' hk'. unfold fdty in h'.
+      destruct (nth_error mfix k') as [d'|] eqn:hd'; [|apply nth_error_None in hd'; lia].
+      rw (nth_fix_tys g v γ mfix k' d' hd'). exact h'.
+    - refine (sat_ctx_ext _ _ _ _ _ _ hγ). intros i. rw fix_context_length ctx_env_after. reflexivity. }
+  have h4 := dom_agree_model m _ _ _ _ (Nat.le_trans _ _ _ hm (hdepth d)) h3 v _ hv hE.
+  rw lift_rename in h4.
+  apply (dom_sem_rename g v m _ (lift_renaming #|mfix| 0) γ _ _ _) in h4; [exact h4|].
+  intros i. rw lift_renaming_spec. unfold shiftn, rshiftk. cbn. rw Nat.sub_0_r ctx_env_after. reflexivity.
+Qed.
+
+Lemma prems_dom_ok Γ mfix :
+  (forall d, PCUICGuardDepth.def_depth d <= guard_depth Σ d) ->
+  fix_prems Σ g Γ mfix ->
+  forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ -> dom_ok g v γ mfix.
+Proof.
+  intros hdepth (_ & _ & _ & _ & _ & _ & hdom). apply (typed_dom_ok Γ mfix hdepth).
+  eapply All_impl; [exact hdom|]. intros ob h. exact (h.1, h.2.1).
+Qed.
+End TypedDomains.
 
 Section Realization.
 Context {cf : checker_flags} (Σ : global_env) (modeled : Ls.env_model Σ)
@@ -379,13 +449,18 @@ Lemma local_hfix (R : context -> term -> term -> Type) Γ defs :
     exS (list ZFSet) (uniqueS (fix_sol #|defs| (fix_tys g v γ defs) (fix_bods g v γ defs)))).
 Proof. exact (local_hfix_at Monomorphic_ctx R Γ defs). Qed.
 
+Lemma checker_dom_ok Γ defs :
+  @fix_prems cf checker Σe g Γ defs ->
+  forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ -> dom_ok g v γ defs.
+Proof. exact (prems_dom_ok (gc:=checker) Σe g Γ defs (fun d => le_n _)). Qed.
+
 Theorem checker_hfix Γ defs :
   @fix_prems cf checker Σe g Γ defs ->
-  (forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ -> dom_ok g v γ defs) ->
   Box (forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ ->
     exS (list ZFSet) (uniqueS (fix_sol #|defs| (fix_tys g v γ defs) (fix_bods g v γ defs)))).
 Proof.
-  intros (_ & ok & types & bodies & _ & _ & _) dom.
+  intros prems. pose proof (checker_dom_ok Γ defs prems) as dom.
+  destruct prems as (_ & ok & types & bodies & _ & _ & _).
   exact (local_hfix _ _ _ ok types bodies dom).
 Qed.
 
@@ -419,22 +494,21 @@ Qed.
 
 Theorem checker_pty Γ defs n outer :
   @fix_prems cf checker Σe g Γ defs ->
-  (forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ -> dom_ok g v γ defs) ->
   nth_error defs n = Some outer ->
   Pty Σe g Γ (tFix defs n) outer.(dtype).
 Proof.
-  intros (_ & ok & types & bodies & _ & _ & _) dom.
+  intros prems. pose proof (checker_dom_ok Γ defs prems) as dom.
+  destruct prems as (_ & ok & types & bodies & _ & _ & _).
   exact (local_pty _ _ _ _ _ ok types bodies dom).
 Qed.
 
 Theorem checker_unfold Γ outer :
   @fix_prems cf checker Σe g Γ [outer] ->
-  (forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ -> dom_ok g v γ [outer]) ->
   Box (forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ ->
     let f := interp g v γ (tFix [outer] 0) in
     f ≡ interp g v (ctx_env 1 [f] γ) outer.(dbody)).
 Proof.
-  intros prems dom. destruct (checker_hfix Γ [outer] prems dom) as [solution].
+  intros prems. destruct (checker_hfix Γ [outer] prems) as [solution].
   constructor. intros v γ hv hγ.
   destruct (solution v γ hv hγ) as [l solved].
   pose proof (fix_val_eq _ _ _ 0 _ solved ltac:(constructor)) as eq.
