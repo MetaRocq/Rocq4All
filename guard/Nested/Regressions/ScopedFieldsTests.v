@@ -81,7 +81,7 @@ Proof.
   destruct i as [|[|i]]; [| |lia].
   all: match goal with |- typing _ _ (tFix ?mf ?k) _ =>
     apply (type_Fix Σ [] mf k (nth k mf (member zero))) end; [exact local|exact accepted|reflexivity|
-    exact (All_def_type_c_of sigs)|exact (All_def_body_c_of bodies)|reflexivity|constructor].
+    exact (All_def_type_c_of sigs)|exact (All_def_body_c_of bodies)|reflexivity|constructor|constructor].
 Qed.
 
 Lemma syntax x (hx : x < 3) : F.endomorphisms nat_kn data (F.I.inspected (alternate x)).
@@ -205,7 +205,7 @@ Proof.
     as [sigs bodies].
   apply (type_Fix Σ [] (accumulate 2) 0 (nth 0 (accumulate 2) (member zero)));
     [exact local| |reflexivity|exact (All_def_type_c_of sigs)|
-     exact (All_def_body_c_of bodies)|reflexivity|constructor].
+     exact (All_def_body_c_of bodies)|reflexivity|constructor|constructor].
   exists Σ.1, (accumulate 2), ds. split.
   - constructor. apply staged_translation_completed. vm_compute. reflexivity.
   - split; [exact accumulator_evidence|constructor].

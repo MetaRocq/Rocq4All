@@ -379,6 +379,59 @@ Definition block Γ mf :=
 Definition body_sound := body_with_sound plain plain_valid.
 Definition block_sound := block_with_sound plain plain_valid.
 
+(** A test for the typed domain obligations of a block: each obligation
+    is checked by [body] in its own local context. Only a proof aid: no
+    guard calls it. *)
+Definition domains_check Γ mf :=
+  let Δ := Γ ,,, fix_context mf in
+  forallb (fun ob =>
+    ReplayCases.extend Σ Δ (ob_ctx ob) &&
+    body (size (ob_term ob)) (Δ ,,, ob_ctx ob) (ob_term ob) (ob_type ob))
+    (domain_obligations Σ mf).
+
+Theorem domains_check_sound Γ mf :
+  wf_local Σ (Γ ,,, fix_context mf) -> domains_check Γ mf = true ->
+  All (fun ob => Σ ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+    (domain_obligations Σ mf).
+Proof.
+  intros local. unfold domains_check.
+  induction (domain_obligations Σ mf) as [|ob obs ih]; [constructor|].
+  cbn [forallb]. intros [[ctx tm]%andb_prop tail]%andb_prop.
+  constructor; [|exact (ih tail)].
+  exact (body_sound _ _ _ _ (ReplayCases.extend_sound Σ _ _ local ctx) tm).
+Qed.
+
+Lemma bodies_context Γ (mf : mfixpoint) :
+  wf_local Σ Γ ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mf) Γ) mf ->
+  wf_local Σ (Γ ,,, fix_context mf).
+Proof.
+  intros w h. destruct mf as [|d ds]; [exact w|].
+  inversion h; subst. eapply lift_typing_wf_local; eassumption.
+Qed.
+
+(** A decision that also tests the domain obligations: it supplies the
+    [domains] hypothesis of [certificate_sound] in tests. *)
+Definition with_domains (decide : context -> mfixpoint -> bool) Γ mf :=
+  decide Γ mf && domains_check Γ mf.
+
+Lemma with_domains_typed decide Γ mf :
+  wf_local Σ Γ -> with_domains decide Γ mf = true ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mf) Γ) mf ->
+  All (on_obligation (typing Σ) Γ) (guard_obligations Σ mf) ->
+  All (fun ob => Σ ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+    (domain_obligations Σ mf).
+Proof.
+  intros w [_ h]%andb_prop bodies _.
+  exact (domains_check_sound Γ mf (bodies_context Γ mf w bodies) h).
+Qed.
+
+Lemma block_context Γ mf :
+  wf_local Σ Γ -> block Γ mf = true -> wf_local Σ (Γ ,,, fix_context mf).
+Proof.
+  intros local [ctx _]%andb_prop. exact (ReplayCases.extend_sound Σ _ _ local ctx).
+Qed.
+
 (** [depth] counts nested fixpoint blocks. A method appearing in an
     obligation is checked in its own local context, with the same guard
     and obligation generator as the enclosing block. *)

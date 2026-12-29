@@ -856,7 +856,8 @@ Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (env : gu
   (lookup : lookup_env Σ.1 npo_ind.(inductive_mind) = Some (InductiveDecl md))
   (finite : check_recursivity_kind (lookup_env Σ.1) npo_ind.(inductive_mind) Finite)
   (size : 0 = #|abstract_instance md.(ind_universes)|)
-  (sat : satisfies v (global_ext_constraints Σ)).
+  (sat : satisfies v (global_ext_constraints Σ))
+  (hdepth : forall (Σ' : global_env_ext) d', PCUICGuardDepth.def_depth d' <= guard_depth Σ' d').
 Let fixed r := [X;Y;g.(g_const) zero [] v;callback r].
 Let fold := g.(g_const) recursor [] v.
 Let run l := I.Trace.traverse (g.(g_const) zero [] v) minor l.
@@ -894,10 +895,10 @@ Proof.
   intros decl hX hY can hop rec.
   destruct (I.F.declared_fold Σ g env v (ρ r) recursor fold_decl [] (tFix [fold_def] 0) fold_def
     decl eq_refl ltac:(apply eqb_eq; vm_compute; reflexivity)
-    ltac:(apply eqb_eq; vm_compute; reflexivity) eq_refl sat) as [eq ty].
+    ltac:(apply eqb_eq; vm_compute; reflexivity) eq_refl sat hdepth) as [eq [ty [hok hdom]]].
   refine (I.F.valid_prefix Σ g npo_ind md [] v X size (ρ r) fold_def (fixed r) fold
       nm_name Sort.type0 Sort.type0 (seq_ty (tRel 3)) (tRel 3)
-      eq _ _ eq_refl eq_refl _).
+      eq _ _ eq_refl eq_refl _ hok hdom).
   - exact (transpS (fun z => z ∈ _) (sym eq) ty).
   - unfold fixed. cbn [tup length fold_def dtype fold_type family result_at arrow].
     repeat (eapply pair_in_dsetn; [reflexivity| |]); try assumption.
@@ -1006,7 +1007,8 @@ Proof.
 Qed.
 
 Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (env : guard_environment (cf:=cf) Σ g)
-  (sat : satisfies v (global_ext_constraints Σ)).
+  (sat : satisfies v (global_ext_constraints Σ))
+  (hdepth : forall (Σ' : global_env_ext) d', PCUICGuardDepth.def_depth d' <= guard_depth Σ' d').
 Import I.F.Ls.
 
 (** The constructor supplies precisely the list stored at index zero
@@ -1340,7 +1342,7 @@ Proof.
       (change_answers render represented _ _ _ _ _
         (@declared_traversal g v out zero recursor (γ 0) p seed step_ok
           fnode rose render nodes represented (scope (spine l) (pfst e)) call
-          cf Σ env npo_block shape source_lookup complete eq_refl sat depth ds last (node js) js l
+          cf _ Σ env npo_block shape source_lookup complete eq_refl sat hdepth depth ds last (node js) js l
           fold valid cert list_ok child_node (child_witness _ _ sub)
           (fun r _ => recursive_frame _ _ r) hx hy eq_refl)) _ _).
     + intro r. apply sym. apply read_value_eq.
@@ -1437,7 +1439,8 @@ Qed.
 Section Transported.
 Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
     (g : genv) (env : guard_environment (cf:=cf) Σ g)
-    (v : valuation) (sat : satisfies v (global_ext_constraints Σ)).
+    (v : valuation) (sat : satisfies v (global_ext_constraints Σ))
+    (hdepth : forall (Σ' : global_env_ext) d', PCUICGuardDepth.def_depth d' <= guard_depth Σ' d').
 Let target_block := finite_target nm_target nft_list_families.
 Context (target : lookup_env Σ.1 nm_target = Some (InductiveDecl target_block)).
 Lemma carrier_sort : interp g v junk tree ∈ interp_sort v Sort.type0.
@@ -1499,7 +1502,7 @@ Proof.
     (closed_universes out zero recursor p)) as [δ [cap same]].
   refine (T.transfer _ _ same _).
   destruct output_types as [seed hy].
-  refine (@recognized_solution g v δ out zero recursor p cf Σ env sat prefix ds _ parsed evidence
+  refine (@recognized_solution g v δ out zero recursor p cf _ Σ env sat hdepth prefix ds _ parsed evidence
     fresh target source decl seed _ carrier_sort hy).
   intro uses. destruct (typed uses) as [valid]. exact (transpS (fun z => z ∈ op) cap valid).
 Qed.
@@ -1566,9 +1569,9 @@ Proof.
     (closed_universes out zero recursor p)) as [δ [_ same]].
   refine (T.transfer _ _ same _).
   destruct output_types as [seed hy].
-  refine (@tree_solution g v δ out zero recursor p cf Σ env sat depth ds
+  refine (@tree_solution g v δ out zero recursor p cf _ Σ env sat hdepth depth ds
     (NoDup_on_global_decls _ _ _ _ well.2) target source fold valid cert seed _ carrier_sort hy).
-  exact (@inferred_step g v δ out zero recursor p cf Σ env sat target source fold
+  exact (@inferred_step g v δ out zero recursor p cf _ Σ env sat target source fold
     (scanned_layout ds out zero recursor p valid cert) seed carrier_sort hy
     (tagged_output _ _ _ _ _ _ def alias decl info comp)
     (T.pull_maps _ _ same (T.ordinary_maps g _ _ _ hp v γ sat ctx))).

@@ -51,8 +51,9 @@ Proof. vm_compute. reflexivity. Qed.
 Example wrapped_typed :
   @typing sprop_checker_flags S.recursor Σ [] (tFix (wrapped 0) 0) arrow.
 Proof.
-  exact (@CandidateTyping.certificate_sound sprop_checker_flags Σ S.recursor (RecursorView.decision Σ)
-    (fun _ _ h => h) 2 [] (wrapped 0) ltac:(constructor) (proj1 (proj2 recursor_checks))
+  exact (@CandidateTyping.certificate_sound sprop_checker_flags Σ S.recursor (CandidateTyping.with_domains Σ (RecursorView.decision Σ))
+    (fun _ _ h => proj1 (andb_prop _ _ h)) (CandidateTyping.with_domains_typed Σ _)
+    2 [] (wrapped 0) ltac:(constructor) ltac:(vm_compute; reflexivity)
     0 (first (wrapped 0)) eq_refl).
 Qed.
 
@@ -81,8 +82,7 @@ Proof.
   destruct (CandidateTyping.block_sound Σ [] (chain 0) local
     ltac:(vm_compute; reflexivity)) as [sigs bodies].
   apply (type_Fix Σ [] (chain 0) 0 (first (chain 0))); [exact local|exact scoped_guard|reflexivity|
-    exact (All_def_type_c_of sigs)|exact (All_def_body_c_of bodies)|reflexivity|].
-  constructor.
+    exact (All_def_type_c_of sigs)|exact (All_def_body_c_of bodies)|reflexivity|constructor|constructor].
 Qed.
 
 (** The recursive signature can be inhabited using a constructor even
@@ -108,8 +108,7 @@ Proof.
   destruct (CandidateTyping.block_sound Σ [] always_zero local
     ltac:(vm_compute; reflexivity)) as [sigs bodies].
   apply (type_Fix Σ [] always_zero 0 (first always_zero)); [exact local|exact scoped_zero_guard|reflexivity|
-    exact (All_def_type_c_of sigs)|exact (All_def_body_c_of bodies)|reflexivity|].
-  constructor.
+    exact (All_def_type_c_of sigs)|exact (All_def_body_c_of bodies)|reflexivity|constructor|constructor].
 Qed.
 
 Import S.D S.D.L.
@@ -135,11 +134,12 @@ Proof.
 Qed.
 
 Example scoped_solution g (env : guard_environment Σ g) Γ
-    (hp : @fix_prems sprop_checker_flags ScopedDescent.policy Σ g Γ (chain 0)) :
+    (hp : @fix_prems sprop_checker_flags ScopedDescent.policy Σ g Γ (chain 0))
+    (hdepth : forall d, MetaRocq.PCUIC.PCUICGuardDepth.def_depth d <= @guard_depth ScopedDescent.policy Σ d) :
   Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     exS (list ZFSet) (uniqueS (fix_sol 1 (fix_tys g v γ (chain 0)) (fix_bods g v γ (chain 0))))).
 Proof.
-  refine (S.block_solution Σ g env Γ (chain 0) hp _).
+  refine (S.block_solution Σ g env Γ (chain 0) hp hdepth _).
   rw (proj2 original_obligations). apply incl_refl.
 Qed.
 End OriginalScoped.
@@ -194,7 +194,8 @@ Example original_typed :
   @typing sprop_checker_flags RecursorView.checker Σ [] (tFix (wrapped 0) 0) arrow.
 Proof.
   exact (@CandidateTyping.certificate_sound sprop_checker_flags Σ RecursorView.checker
-    (RecursorView.decision Σ) (fun _ _ h => h) 2 [] (wrapped 0) ltac:(constructor)
+    (CandidateTyping.with_domains Σ (RecursorView.decision Σ))
+    (fun _ _ h => proj1 (andb_prop _ _ h)) (CandidateTyping.with_domains_typed Σ _) 2 [] (wrapped 0) ltac:(constructor)
     ltac:(vm_compute; reflexivity) 0 (hd (@mkdef sort term g_name arrow zero 0 g_sort) (wrapped 0)) eq_refl).
 Qed.
 
@@ -216,20 +217,22 @@ Lemma contracted_method_solution {cf : checker_flags} {gc : GuardChecker}
     g (env : guard_environment (cf:=cf) Σ g) Γ step
     (leaf : reads (mkInd nat_kn 0) 2 (RecursorView.rule 2 1 step))
     (mf := fix1 0 (tLambda g_name g_sort g_sort natT natT (arm step)))
-    (hp : @fix_prems cf gc Σ g Γ mf) :
+    (hp : @fix_prems cf gc Σ g Γ mf)
+    (hdepth : forall d, MetaRocq.PCUIC.PCUICGuardDepth.def_depth d <= @guard_depth gc Σ d) :
   Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     exS (list ZFSet) (uniqueS (fix_sol 1 (fix_tys g v γ mf) (fix_bods g v γ mf)))).
 Proof.
-  exact (descent_solution Σ g env Γ mf hp (method_descent _ (read_rule _ _ _ leaf))).
+  exact (descent_solution Σ g env Γ mf hp (typed_fix_dom_ok Σ g Γ mf hdepth hp.2.2.2.2.2.2) (method_descent _ (read_rule _ _ _ leaf))).
 Qed.
 
 Lemma wrapped_solution {cf : checker_flags} {gc : GuardChecker} g (env : guard_environment (cf:=cf) Σ g)
-    Γ (hp : @fix_prems cf gc Σ g Γ (wrapped 0)) :
+    Γ (hp : @fix_prems cf gc Σ g Γ (wrapped 0))
+    (hdepth : forall d, MetaRocq.PCUIC.PCUICGuardDepth.def_depth d <= @guard_depth gc Σ d) :
   Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     exS (list ZFSet) (uniqueS (fix_sol 1 (fix_tys g v γ (wrapped 0)) (fix_bods g v γ (wrapped 0))))).
 Proof.
   unfold wrapped in hp |- *.
-  refine (contracted_method_solution g env Γ _ _ hp).
+  refine (contracted_method_solution g env Γ _ _ hp hdepth).
   change (reads (mkInd nat_kn 0) 2 (apply_nat (tRel 2) (tRel 0))).
   apply read_call_here.
 Qed.
@@ -244,7 +247,8 @@ Example wrapped_chain_typed :
   @typing sprop_checker_flags RecursorView.checker Σ [] (tFix wrapped_chain 0) arrow.
 Proof.
   exact (@CandidateTyping.certificate_sound sprop_checker_flags Σ RecursorView.checker
-    (RecursorView.decision Σ) (fun _ _ h => h) 2 [] wrapped_chain ltac:(constructor)
+    (CandidateTyping.with_domains Σ (RecursorView.decision Σ))
+    (fun _ _ h => proj1 (andb_prop _ _ h)) (CandidateTyping.with_domains_typed Σ _) 2 [] wrapped_chain ltac:(constructor)
     ltac:(vm_compute; reflexivity) 0 (hd (@mkdef sort term g_name arrow zero 0 g_sort) wrapped_chain) eq_refl).
 Qed.
 
@@ -253,7 +257,7 @@ Lemma wrapped_chain_solution {cf : checker_flags} {gc : GuardChecker} g (env : g
   Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     exS (list ZFSet) (uniqueS (fix_sol 1 (fix_tys g v γ wrapped_chain) (fix_bods g v γ wrapped_chain)))).
 Proof.
-  eapply (recursor_matches_solution Σ g env Γ wrapped_chain hp). vm_compute. reflexivity.
+  eapply (recursor_matches_solution Σ g env Γ wrapped_chain hp (fun d => le_n _)). vm_compute. reflexivity.
 Qed.
 
 Example repeated_result :

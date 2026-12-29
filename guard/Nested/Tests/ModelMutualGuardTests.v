@@ -175,6 +175,7 @@ Qed.
     The two functions are never assumed to satisfy their own equations. *)
 Theorem pair_unique
     (ok : forall k, k < 2 -> headok g v γ (fdty pair_defs k))
+    (dom : dom_ok g v γ pair_defs)
     (body : forall l, #|l| = 2 -> table_ok g v γ pair_defs l ->
       forall k, k < 2 ->
       interp g v (ctx_env 2 (List.rev l) γ) (fdbody pair_defs k) ∈
@@ -182,7 +183,7 @@ Theorem pair_unique
   exS (list ZFSet) (uniqueS (fix_sol 2 (fix_tys g v γ pair_defs) (fix_bods g v γ pair_defs))).
 Proof.
   refine (callback_solution g v γ pair_defs arity body_at represents children answer
-    staged (proj2 pair_callback) _ _ ok body pair_rules pair_equations).
+    staged (proj2 pair_callback) _ _ ok dom body pair_rules pair_equations).
   - intros [|[|k]] hk; try reflexivity. change (S (S k) < 2) in hk. lia.
   - intros [|[|k]] hk; try reflexivity. change (S (S k) < 2) in hk. lia.
 Qed.

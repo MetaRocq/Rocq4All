@@ -296,7 +296,8 @@ Qed.
 (** The same erased input does have a well-typed representative. *)
 Lemma canonical_typed
     (guarded : fix_guard Σ [] good)
-    (obs : ReplayObligations.pending Σ [] (guard_obligations Σ good) = []) :
+    (obs : ReplayObligations.pending Σ [] (guard_obligations Σ good) = [])
+    (depth : guard_depth Σ (member U) = 1) :
   Σ ⨾ [] ⊢ tFix good 0 : fn.
 Proof.
   apply (type_Fix Σ [] good 0 (member U)).
@@ -308,6 +309,18 @@ Proof.
   - exact (All_def_body_c_of canonical_bodies).
   - vm_compute. reflexivity.
   - apply (ReplayObligations.complete_pending Σ); [constructor|rw obs; constructor].
+  - unfold domain_obligations, domain_obligations_at.
+    change good with [member U]. cbn [flat_map]. rw depth.
+    match goal with |- All _ ?l0 =>
+      let l := eval vm_compute in l0 in
+      change (All (fun ob => Σ ⨾ [] ,,, fix_context good ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob) l) end.
+    repeat (constructor;
+      [first
+        [apply (ReplayObligations.check_sound Σ 6);
+           [first [exact fix_wf|exact wf_body]|vm_compute; reflexivity]
+        |apply case_typed; apply (ReplayObligations.check_sound Σ 5);
+           [exact wf_body|vm_compute; reflexivity]]|]).
+    constructor.
 Qed.
 End Typed.
 
@@ -418,6 +431,7 @@ Theorem structural_at_input {cf : checker_flags} :
 Proof.
   apply canonical_at. apply canonical_typed.
   - apply structural_guard_spec. vm_compute. reflexivity.
+  - vm_compute. reflexivity.
   - vm_compute. reflexivity.
 Qed.
 End Structural.
