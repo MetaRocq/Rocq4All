@@ -6399,3 +6399,37 @@ ScopedFixBoundary, ScopedDescentBoundary. Test checkers `ModelRoseGuard.checker`
   environment to the policy (its `ge_body_dom` field is vacuous at depth 0).
 - `ScopedDescentBoundary.recursor_typed`: `domains_check` computes to false there (delta step
   for `tRel 0 : T`), replaced by the hand lemma `domains_typed`.
+
+Green later in the session: RegistryBoundary, ModelBlockNTests, ModelBlockGTests,
+ModelFamTests, ReplayClosedNat, ModelLeanGuardTests (the out of memory bullet was
+`captured_callback_typed`: `first [vm_compute; ...|destruct index ...]` ran `vm_compute`
+with the free variable `index`; destructing first is enough, no hand proof needed),
+NestedMethodTyping, AutomaticNestedTests, AmbientMethodsTests. The settled/steady
+computations of the tests hold (`P.steady mutual`, no `settled` relaxed). Scan against
+`Nonrecursive.valid`: no test mentions it directly; no test compiled so far fails on it.
+
+### Remaining work (after session six)
+
+1. `guard/Nested/Regressions/MultipleBlocksTests.v` (and `NestedReadbackTests.v`, which
+   imports it): `B.correct` needs `B.steady_blocks` (true by computation for `[]` and
+   `blocks`: put `eq_refl` and `ltac:(vm_compute; reflexivity)` at l.49 and l.145), but
+   `B.witness`, `B.witness_inst`, `B.members` (about 50 call sites) take the universal
+   hypothesis `domains` of MultipleBlocks.v l.846 (domain obligations of every verified
+   block in every environment). The test must either assume it in a section (conditional
+   tests) or the model must get a checked version (`domains_check` inside `verified`,
+   an executable change of a test level checker: ruling needed).
+2. `NestedMethodTyping`: `replaced_obs`, `replaced_typed`, `partial_typed` are conditional
+   on `decide_domains` (plain `domains_check` cannot type a body with a local fixpoint).
+3. Global tests (`guard/Tests/Global/ModelGlobalGuard.v`, `ModelGlobalGuardTests.v`,
+   `ModelGuardEnvironment.v`): `nested_guard` (depth 0) accepts bodies with a head lift
+   (`view` strips it), `def_depth` is 0 on such bodies, so the depth limited domain
+   obligations give nothing and `dom_ok` is not derivable under Aczel. Needs a decision:
+   reject head lifted bodies in this test checker, or make `view` keep the body.
+   The sections there also have the generic `{gc}` over the Legacy `Ls` (l.587, 600, 728).
+4. Rose: put `typed_fix_dom_ok` in reach of the Rose module (include `ModelFixSol` in the
+   chain) so that `checker_hfix`, `checker_pty`, `checker_unfold` lose their `dom_ok`
+   hypothesis.
+5. `guard/Nested/Tests/RoseSizeGuardTests.v` is blocked by a stale Legacy object
+   (`tests/Legacy/NestedMvpCompileTests.v`: NestedMvpTarget.vo inconsistent over
+   MetaRocq.Utils.utils); Legacy was not touched.
+6. `ScopedDescent.policy` still awaits its ruling (untouched).

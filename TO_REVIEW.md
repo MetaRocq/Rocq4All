@@ -20815,3 +20815,38 @@ over a generic `{gc}` (same Legacy reason). `tree_checker_hfix` unchanged in sta
 - `setmodel/tests/Inductive/ModelFamTests.v`: `pi_app_small` reproved for Aczel's encoding
   (statement unchanged): an inhabited `app F a` with `F` in a product has `a` in the domain,
   by `lam_app_eta` and `app_lam_dom`.
+
+#### Nested regression tests (session six, end)
+
+- `guard/Nested/Regressions/NestedMethodTyping.v`. The five certificates
+  (`certified_input`, `certified_instance`, `certified_returned`, `certified_let`,
+  `certified_capture`), `Reannotation.repaired`, `OpenPair.closed_witness`,
+  `OpenPair.certified`, `OpenPair.from_annotation`, `pred_typed`, `before_typed` now prove
+  the typed domain obligations by `CandidateTyping.domains_check_sound` (statements
+  unchanged). New `Example certified_before evidence : N.certificate evidence E A before`;
+  `method_witness` uses `N.witness_inst` with it and `stable_replacement` builds a
+  certificate for `pred_block` by hand (they used `N.validated_inst`,
+  `N.validate_members`, `N.validated_certificate`, which now need a `domains` argument for
+  every accepted block). RESTATED (conditional): in Section TypedStability the three
+  lemmas `replaced_obs`, `replaced_typed`, `partial_typed` now depend on a new section
+  hypothesis
+
+  ```coq
+  Hypothesis decide_domains : forall Γ mf, wf_local E Γ -> decide Γ mf = true ->
+    All (on_def_body (lift_typing1 (typing E)) (fix_context mf) Γ) mf ->
+    All (on_obligation (typing E) Γ) (guard_obligations E mf) ->
+    All (fun ob => E ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+      (domain_obligations E mf).
+  ```
+
+  Reason: `CandidateTyping.certificate_sound` takes the domains of every accepted block,
+  and the plain `domains_check` is false on `replaced` (its fourth obligation is the body
+  under the lambda, which contains a local fixpoint and needs the certificate recursion).
+  Review point: either a `domains_check` that recurses through the certificate, or a proof
+  of these three by `type_inst` from `before_typed`.
+- `guard/Nested/Regressions/AutomaticNestedTests.v`: `cross_calls`, `callback_witness`,
+  `open_witness` prove the domain obligations by `domains_check_sound` (statements
+  unchanged).
+- `guard/Nested/Regressions/AmbientMethodsTests.v`: new lemma `captured_domains`;
+  `laws` and `substituted` pass `P.steady mutual = true` by computation;
+  `captured_witness`, `substituted` pass `captured_domains` (statements unchanged).
