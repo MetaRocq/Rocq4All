@@ -76,7 +76,9 @@ Qed.
 Definition certificate (Σ : global_env_ext) Γ mf : Prop :=
   requirements Σ Γ mf /\
   ∥ All (on_def_type (lift_typing1 (typing Σ)) Γ) mf ∥ /\
-  ∥ All (on_def_body (lift_typing1 (typing Σ)) (fix_context mf) Γ) mf ∥.
+  ∥ All (on_def_body (lift_typing1 (typing Σ)) (fix_context mf) Γ) mf ∥ /\
+  ∥ All (fun ob => Σ ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+      (domain_obligations Σ mf) ∥.
 
 Lemma guarded (Σ : global_env_ext) Γ mf :
   requirements Σ Γ mf -> fix_guard Σ Γ mf.
@@ -91,7 +93,7 @@ Theorem independent_annotations (Σ : global_env_ext) Γ mf :
   wf_local Σ Γ -> Base.independent mf = true ->
   certificate Σ Γ mf -> nonrecursive mf.
 Proof.
-  intros local free [[_ route] [_ [defs]]].
+  intros local free [[_ route] [_ [[defs] _]]].
   unfold Base.accepts in route. rewrite free in route.
   destruct route as [pending].
   pose proof (ReplayCases.complete Σ Γ mf _ local defs pending) as steps.
@@ -105,7 +107,7 @@ Lemma members (Σ : global_env_ext) Γ mf :
   wf_local Σ Γ -> certificate Σ Γ mf ->
   ∥ forall n d, nth_error mf n = Some d -> Σ ⨾ Γ ⊢ tFix mf n : d.(dtype) ∥.
 Proof.
-  intros local [req [[sigs] [defs]]].
+  intros local [req [[sigs] [[defs] [doms]]]].
   pose proof (guarded Σ Γ mf req) as ok. destruct req as [shape route].
   assert (obs : ∥ All (on_obligation (typing Σ) Γ) (guard_obligations Σ mf) ∥).
   { change (∥ All (on_obligation (typing Σ) Γ) (C.obligations Σ.1 mf) ∥).
@@ -115,7 +117,7 @@ Proof.
     - constructor; constructor. }
   destruct obs as [steps]. constructor. intros n d sel.
   exact (type_Fix Σ Γ mf n d local ok sel (All_def_type_c_of sigs)
-    (All_def_body_c_of defs) shape steps).
+    (All_def_body_c_of defs) shape steps doms).
 Qed.
 
 Lemma necessary (Σ : global_env_ext) Γ mf n A :
@@ -133,7 +135,8 @@ Proof.
     end.
     + constructor. now apply ReplayCases.remaining_of_all.
     + destruct accepted as [old|new]; [congruence|assumption].
-  - split; [constructor; now apply All_def_type_of_c|constructor; now apply All_def_body_of_c].
+  - split; [constructor; now apply All_def_type_of_c|].
+    split; [constructor; now apply All_def_body_of_c|constructor; assumption].
 Qed.
 
 
@@ -143,19 +146,29 @@ Qed.
 Definition validate (Σ : global_env_ext) Γ mf :=
   CandidateTyping.certificate Σ (fun _ => Base.accepts Σ.1) (size (tFix mf 0)) Γ mf.
 
-Lemma validate_members (Σ : global_env_ext) Γ mf :
+Lemma validate_members (Σ : global_env_ext)
+    (domains : forall Γ mf, wf_local Σ Γ -> Base.accepts Σ.1 mf = true ->
+      All (on_def_body (lift_typing1 (typing Σ)) (fix_context mf) Γ) mf ->
+      All (on_obligation (typing Σ) Γ) (guard_obligations Σ mf) ->
+      All (fun ob => Σ ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+        (domain_obligations Σ mf)) Γ mf :
   wf_local Σ Γ -> validate Σ Γ mf = true ->
   forall i d, nth_error mf i = Some d -> Σ ⨾ Γ ⊢ tFix mf i : d.(dtype).
 Proof.
   exact (CandidateTyping.certificate_sound Σ (fun _ => Base.accepts Σ.1)
-    (fun _ _ h => or_introl h) (size (tFix mf 0)) Γ mf).
+    (fun _ _ h => or_introl h) domains (size (tFix mf 0)) Γ mf).
 Qed.
 
-Lemma validated_certificate (Σ : global_env_ext) Γ mf :
+Lemma validated_certificate (Σ : global_env_ext)
+    (domains : forall Γ mf, wf_local Σ Γ -> Base.accepts Σ.1 mf = true ->
+      All (on_def_body (lift_typing1 (typing Σ)) (fix_context mf) Γ) mf ->
+      All (on_obligation (typing Σ) Γ) (guard_obligations Σ mf) ->
+      All (fun ob => Σ ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+        (domain_obligations Σ mf)) Γ mf :
   wf_local Σ Γ -> mf <> [] -> validate Σ Γ mf = true -> certificate Σ Γ mf.
 Proof.
   intros local ne ok. destruct mf as [|d rest]; [contradiction|].
-  exact (necessary Σ Γ _ 0 _ (validate_members Σ Γ _ local ok 0 d eq_refl)).
+  exact (necessary Σ Γ _ 0 _ (validate_members Σ domains Γ _ local ok 0 d eq_refl)).
 Qed.
 
 (** The typed representative can differ from the initial annotations,
@@ -228,14 +241,19 @@ Proof.
 Qed.
 
 
-Corollary validated_inst (Σ : global_env_ext) {wfΣ : wf Σ} ds Γ Δ σ mf :
+Corollary validated_inst (Σ : global_env_ext) {wfΣ : wf Σ}
+    (domains : forall Γ mf, wf_local Σ Γ -> Base.accepts Σ.1 mf = true ->
+      All (on_def_body (lift_typing1 (typing Σ)) (fix_context mf) Γ) mf ->
+      All (on_obligation (typing Σ) Γ) (guard_obligations Σ mf) ->
+      All (fun ob => Σ ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+        (domain_obligations Σ mf)) ds Γ Δ σ mf :
   wf_local Σ Γ -> wf_local Σ Δ -> Σ ⨾ Δ ⊢s σ : Γ ->
   mf <> [] -> validate Σ Γ mf = true ->
   direct_recursive_witness_at (Σ := Σ) (run Σ ds) Δ false
     (map template_erased_definition (inst_mfix mf σ)).
 Proof.
   intros src dst sub ne ok.
-  exact (witness_inst Σ ds Γ Δ σ mf src dst sub ne (validated_certificate Σ Γ mf src ne ok)).
+  exact (witness_inst Σ ds Γ Δ σ mf src dst sub ne (validated_certificate Σ domains Γ mf src ne ok)).
 Qed.
 
 (** The same domain that fails for Structural is sufficient here.
@@ -259,7 +277,9 @@ Theorem independent_witness (Σ : global_env_ext) ds Γ source out
     (tr : staged_declarations_translation Σ.1.(declarations) ds)
     (recovered : checked_reannotation independent_domain Σ ds false Γ source out well inj norm cmp)
     (same : template_guard_view Σ ds source = map template_erased_definition out)
-    (pending : ∥ All (on_obligation (typing Σ) Γ) (remaining Σ Γ out) ∥) :
+    (pending : ∥ All (on_obligation (typing Σ) Γ) (remaining Σ Γ out) ∥)
+    (doms : ∥ All (fun ob => Σ ⨾ Γ ,,, fix_context out ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+       (domain_obligations Σ out) ∥) :
   direct_recursive_witness_at (Σ := Σ) (run Σ ds) Γ false (template_guard_view Σ ds source).
 Proof.
   intros initial erased local _ _ accepted.
@@ -267,7 +287,7 @@ Proof.
   apply andb_true_iff in accepted as [_ formed].
   rewrite same in formed.
   assert (cert : certificate Σ Γ out).
-  { split; [|split; constructor; assumption]. split.
+  { split; [|split; [constructor; assumption|split; [constructor; assumption|exact doms]]]. split.
     - exact (direct_wf_fixpoint_sound well inj norm tr sigs defs formed).
     - unfold Base.accepts. now rewrite (nonrecursive_guard out free). }
   destruct (members Σ Γ out local cert) as [ready].
@@ -278,7 +298,7 @@ Lemma scan_required (Σ : global_env_ext) ds Γ raw :
   wf Σ -> staged_declarations_translation Σ.1.(declarations) ds ->
   covers Σ Γ raw -> scan Σ ds Γ raw = true.
 Proof.
-  intros well tr [out [same [req [[sigs] [defs]]]]].
+  intros well tr [out [same [req [[sigs] [[defs] _]]]]].
   destruct (kernel_injectivity kernel Σ well) as [inj].
   destruct (kernel_normalization kernel Σ well) as [norm].
   destruct (kernel_comparison kernel Σ well) as [cmp].
@@ -346,7 +366,9 @@ Theorem reannotated_witness (Σ : global_env_ext) ds Γ source out
     (recovered : checked_reannotation domain Σ ds false Γ source out well inj norm cmp)
     (same : template_guard_view Σ ds source = map template_erased_definition out)
     (pending : Base.accepts Σ.1 out = true ->
-       ∥ All (on_obligation (typing Σ) Γ) (remaining Σ Γ out) ∥) :
+       ∥ All (on_obligation (typing Σ) Γ) (remaining Σ Γ out) ∥)
+    (doms : ∥ All (fun ob => Σ ⨾ Γ ,,, fix_context out ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+       (domain_obligations Σ out) ∥) :
   direct_recursive_witness_at (Σ := Σ) (run Σ ds) Γ false (template_guard_view Σ ds source).
 Proof.
   intros initial erased _ _ _ accepted.
@@ -357,7 +379,7 @@ Proof.
   pose proof (direct_wf_fixpoint_sound well inj norm tr sigs defs formed) as shape.
   specialize (ok shape yes).
   assert (cert : certificate Σ Γ out).
-  { split; [|split; constructor; assumption]. split; [exact shape|].
+  { split; [|split; [constructor; assumption|split; [constructor; assumption|exact doms]]]. split; [exact shape|].
     change (C.accepts evidence Σ.1 out) in ok.
     destruct (Base.accepts Σ.1 out) eqn:test.
     - exact (pending eq_refl).

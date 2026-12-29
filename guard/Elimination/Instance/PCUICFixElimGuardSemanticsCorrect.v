@@ -1429,7 +1429,7 @@ Qed.
 
 (** To interpret the selected branch, recover the constructor arguments and
     their fitted indices from membership in an eliminable inductive. *)
-Lemma elim_node_constructor {cf : checker_flags} (Σ : global_env_ext) g
+Lemma elim_node_constructor {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) g
     (environment : F.guard_environment Σ g)
     ind mib idecl u v params indices x :
   declared_inductive Σ ind mib idecl ->
@@ -1451,7 +1451,7 @@ Qed.
 
 (** A branch over a proof constructor recovers its fields from the
     indices, whereas an informative constructor carries the fields. *)
-Lemma elim_branch_fields {cf : checker_flags} (Σ : global_env_ext) g
+Lemma elim_branch_fields {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) g
     (environment : F.guard_environment Σ g)
     ind mib idecl k ctor u v params indices fields :
   declared_inductive Σ ind mib idecl ->
@@ -1483,7 +1483,7 @@ Qed.
     surrounding fixpoint environment. *)
 
 Section ConstructorUniqueness.
-Context {cf : checker_flags} (Σ : global_env_ext) (g : genv)
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (g : genv)
   (environment : F.guard_environment Σ g)
   (target : sort) (informative_target : Sort.is_propositional target = false).
 
@@ -1545,7 +1545,7 @@ Qed.
 End ConstructorUniqueness.
 
 Section EliminatorInduction.
-Context {cf : checker_flags} (Σ : global_env_ext) (g : genv)
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (g : genv)
   (environment : guard_environment (cf:=cf) Σ g)
   (kn : kername) (mib : mutual_inductive_body)
   (u : Instance.t) (v : valuation) (target : sort) (uniform : list ZFSet)
@@ -1833,7 +1833,7 @@ Context (g : genv) (v : valuation) (s : sort)
   (mib : mutual_inductive_body) (u : Instance.t).
 Context (prefix : (nat * ZFSet) -> list ZFSet)
   (decode : (nat * ZFSet) -> eliminator_input).
-Context {cf : checker_flags} (Σ : global_env_ext)
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
   (environment : guard_environment (cf:=cf) Σ g).
 
 Let valid_node := valid_tuple g v E mfix.
@@ -1956,7 +1956,7 @@ End ProofValuedTupleSolution.
 (** A semantically valid scrutinee has a constructor witness. The witness
     is in [SProp], so clients can use it in the branch equations without
     making a computational choice of constructor from set membership. *)
-Lemma constructor_step_input_of_carrier {cf : checker_flags} (Σ : global_env_ext) g
+Lemma constructor_step_input_of_carrier {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) g
     (environment : F.guard_environment Σ g)
     ind mib idecl u v params indices input s :
   declared_inductive Σ ind mib idecl ->
@@ -2039,7 +2039,7 @@ Qed.
     elimination facts needed by the set-model constructor decoder. *)
 (** A raw recursive input fits the inductive declaration's parameter and
     index telescopes. Carrier membership also certifies the exact arities. *)
-Lemma constructor_input_telescope_fit {cf : checker_flags} (Σ : global_env_ext) g
+Lemma constructor_input_telescope_fit {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) g
     (environment : F.guard_environment Σ g)
     ind mib idecl u v uniform varying indices input s :
   declared_inductive Σ ind mib idecl ->

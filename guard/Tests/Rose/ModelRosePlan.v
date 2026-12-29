@@ -22,7 +22,7 @@ Set Default Goal Selector "!".
     signatures outside the singleton Rose fragment. Use the same
     structural checker as the ambient model for both judgments. *)
 Section Obligations.
-Context {cf : checker_flags} (Σ : global_env) (φ : universes_decl)
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) (φ : universes_decl)
   (modeled : Ls.env_model Σ) (wellformed : wf Σ).
 Let Σe := (Σ,φ).
 Let env := Ls.genv_of Σ.(declarations).
@@ -156,7 +156,7 @@ Proof.
   cbn [ListPlan.nil_minor ListPlan.cons_minor]. now rw zero step count.
 Qed.
 
-Context {cf : checker_flags} (Σ : global_env) (modeled : Ls.env_model Σ)
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) (modeled : Ls.env_model Σ)
   (wellformed : wf Σ).
 Let env := Ls.genv_of Σ.(declarations).
 Let Σe := (Σ,Monomorphic_ctx).

@@ -12,16 +12,16 @@ Module ModelConsequences (Import Z : IZFU) (Import C : ChoiceOp Z)
     (Import M : GlobalT Z C).
 Import L.
 
-Record TypingModel {cf : checker_flags} {gc : GuardChecker}
+Record TypingModel {cf : checker_flags} {base : GuardChecker} {gc : GuardChecker}
     (Σ : global_env_ext) : Type := {
-  interpretation : env_model Σ.1;
+  interpretation : env_model (gc:=base) Σ.1;
   typing_sound : forall Γ t T, Σ ⨾ Γ ⊢ t : T ->
     Pty Σ (genv_of Σ.1.(declarations)) Γ t T
 }.
 
 Section Consequences.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
-    (Σ : global_env_ext) (hwfe : wf_ext Σ) (model : TypingModel Σ).
+Context {cf : checker_flags} {base : GuardChecker} {gc : GuardChecker} {pc : PositivityCriterion}
+    (Σ : global_env_ext) (hwfe : wf_ext Σ) (model : TypingModel (base:=base) Σ).
 
 Lemma consistency_of_typing_model na s t :
   Sort.is_propositional s = true ->

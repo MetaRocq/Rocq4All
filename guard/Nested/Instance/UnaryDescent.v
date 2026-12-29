@@ -200,15 +200,17 @@ Import N.D N.D.L.
 
 (** The source shape is sufficient for the actual scoped policy even
     when the current block was obtained by a sequence of transports. *)
-Theorem scoped_family_solution {cf : checker_flags}
+Theorem scoped_family_solution {cf : checker_flags} {gc : GuardChecker}
     (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
     Γ mf (hp : @fix_prems cf ScopedDescent.policy Σ g Γ mf)
+    (hdom : forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+      dom_ok g v γ mf)
     prefix original (derived : ScopedDescent.family Fix prefix original Σ.1 mf)
     (source : unary_descent prefix original) :
   Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     exS (list ZFSet) (uniqueS (fix_sol #|mf| (fix_tys g v γ mf) (fix_bods g v γ mf)))).
 Proof.
-  exact (descent_solution Σ g env Γ mf hp (family_descent _ _ _ _ derived source)).
+  exact (descent_solution Σ g env Γ mf hp hdom (family_descent _ _ _ _ derived source)).
 Qed.
 Import N.R.
 
@@ -216,7 +218,7 @@ Import N.R.
     branch induction. It is enough to know the result at one assignment.
     Neither a typing derivation for the contracted term nor a domain
     membership hypothesis for each beta step is needed. *)
-Lemma contracted_branch {cf : checker_flags} (Σ : global_env_ext) g
+Lemma contracted_branch {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) g
     (env : guard_environment (cf:=cf) Σ g) v i md id u args k n t
     (ρ : (fnode -> ZFSet) -> nat -> ZFSet) seed D0 T :
     declared_inductive Σ i md id -> ind_informative id ->

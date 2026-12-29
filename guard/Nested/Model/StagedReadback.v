@@ -128,6 +128,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
   {pc : PositivityCriterion} {pst : PositivityStable}.
 Variable decide : global_env_ext -> context -> mfixpoint -> bool.
 Hypothesis sound : forall Σ Γ mf, decide Σ Γ mf = true -> fix_guard Σ Γ mf.
+Hypothesis domains : CandidateTyping.domains_typed decide.
 
 Definition validate_at u decl retro ds raw kn :=
   match staged_completed_lookup ds kn with
@@ -181,7 +182,7 @@ Proof.
   injection translated as ->.
   rewrite (recover_exact Σ.1 kn md _ _ well found erased recovered).
   intro ok. set (small := single _ _ _ _ _) in ok.
-  destruct (N.validate_sound small _ (sound small) [] raw ltac:(constructor) ok)
+  destruct (N.validate_sound small _ (sound small) (domains small) [] raw ltac:(constructor) ok)
     as [out [same ready]].
   constructor. exists out. split; [exact same|]. intros i d sel.
   exact (transfer_member Σ kn md _ _ found (ready i d sel)).
@@ -234,7 +235,7 @@ Proof.
   intros agree well local ok.
   apply andb_prop in ok as [guard _]. apply andb_prop in guard as [_ valid].
   destruct Σ as [[u decls retro] φ].
-  destruct (N.validate_sound _ _ (sound _) [] _ ltac:(constructor) valid)
+  destruct (N.validate_sound _ _ (sound _) (domains _) [] _ ltac:(constructor) valid)
     as [out [same ready]].
   constructor. exists out. split; [exact same|].
   intros i member sel. apply (closed_member _ Γ _ _ well local).
@@ -293,13 +294,14 @@ Section Environment.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}.
 Variable decide : global_env_ext -> context -> mfixpoint -> bool.
 Hypothesis sound : forall Σ Γ mf, decide Σ Γ mf = true -> fix_guard Σ Γ mf.
+Hypothesis domains : CandidateTyping.domains_typed decide.
 
 Theorem environment sprop :
   sprop = use_sprop -> direct_kernel_assumptions ->
   @direct_kernel_environment_certificate gc (template decide) sprop.
 Proof.
   intros flags kernel.
-  exact (certify_direct_blocks sprop (blocks decide sound) flags kernel).
+  exact (certify_direct_blocks sprop (blocks decide sound domains) flags kernel).
 Qed.
 End Environment.
 
@@ -314,6 +316,7 @@ Local Instance laws : GuardCheckerCorrect := NestedCertificate.C.correct evidenc
 Definition decision (Σ : global_env_ext) (_ : context) := NestedCertificate.Base.accepts Σ.1.
 Lemma decision_sound Σ Γ mf : decision Σ Γ mf = true -> fix_guard Σ Γ mf.
 Proof. intro ok. left. exact ok. Qed.
+Hypothesis domains : CandidateTyping.domains_typed decision.
 
 Definition annotated := with_prefix decision.
 Theorem annotated_blocks (Σ : global_env_ext) ds :
@@ -321,16 +324,16 @@ Theorem annotated_blocks (Σ : global_env_ext) ds :
   forall Γ co raw, direct_recursive_witness_at (Σ:=Σ)
     (@template_recursive_guard (annotated Σ.1.(declarations))
       Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds) Γ co raw.
-Proof. exact (prefix_blocks decision decision_sound Σ ds). Qed.
+Proof. exact (prefix_blocks decision decision_sound domains Σ ds). Qed.
 
 Definition nested := template decision.
 Theorem nested_blocks : @direct_kernel_blocks cf policy _ nested.
-Proof. exact (blocks decision decision_sound). Qed.
+Proof. exact (blocks decision decision_sound domains). Qed.
 
 Theorem nested_environment sprop :
   sprop = use_sprop -> direct_kernel_assumptions ->
   @direct_kernel_environment_certificate policy nested sprop.
-Proof. exact (environment decision decision_sound sprop). Qed.
+Proof. exact (environment decision decision_sound domains sprop). Qed.
 
 End Nested.
 
@@ -350,6 +353,7 @@ Definition check_constant (Σ : global_env_ext) decls :=
     Σ.1.(retroknowledge).
 
 Theorem check_constant_sound (kernel : direct_kernel_assumptions)
+    (domains : CandidateTyping.domains_typed (gc:=NestedCertificate.policy evidence) decision)
     (Σ : global_env_ext) decls (well : wf Σ)
     (translated : trans_global_decls Σ.1.(declarations) = Some decls)
     {retro : RetroknowledgeWellformed Σ}
@@ -369,7 +373,7 @@ Proof.
     (comparison_neutral_injectivity cmp) norm cmp decls translated
     _ _ (direct_sortb_spec Σ) (direct_instanceb_spec _ _)
     (prefix_guard Σ decls) _ surface kn raw).
-  apply direct_recursive_guard_blocks. apply annotated_blocks. exact well.
+  apply direct_recursive_guard_blocks. apply annotated_blocks; [exact domains|exact well].
 Qed.
 End Constant.
 

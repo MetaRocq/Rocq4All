@@ -6,7 +6,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuard PCUICPositivi
 From MetaRocq.SafeChecker Require Import TemplateNestedKernel TemplateExportPipeline TemplateKernelView
   TemplateRocqRoundtrip TemplateLeanRoundtrip TemplateDirectInductiveCorrectness.
 From MetaRocq.Export Require ImportUnified LeanTranslate LeanStream ExportJsonEnv.
-From MetaRocq.SetModel Require Import ReadbackEnvironment RecursorView ScopedDescent.
+From MetaRocq.SetModel Require Import ReadbackEnvironment RecursorView ScopedDescent
+  CandidateTyping.
 Import LeanTranslate(import_result(..)).
 Import ImportUnified(import_env, import_env_ok_inv).
 Set Default Goal Selector "!".
@@ -61,7 +62,8 @@ Proof.
   - eapply (integrated_lean_exportable_of_view (gc:=gc)); [exact source|exact view|exact valid].
 Qed.
 
-Theorem main_sound (kernel : direct_kernel_assumptions)
+Theorem main_sound (domains : CandidateTyping.domains_typed (gc:=policy) RecursorView.decision)
+    (kernel : direct_kernel_assumptions)
     (descent : descent_assumptions) s out :
   main s ↦ CheckAccepted out ->
   exists raw checked, import_env s ↦ ImportOk raw /\ run raw ↦ Some checked /\
@@ -81,7 +83,7 @@ Proof.
       RecursorView.decision raw checked first_run) as view.
     split; [exact (proj1 view)|]. left. eapply printed_check_of_view; [exact imported|exact view| |exact printed].
     destruct (ReadbackEnvironment.run_with_sound (gc:=policy) (gcc:=valid_policy)
-      RecursorView.decision (fun _ _ _ h => h) kernel _ _ first_run)
+      RecursorView.decision (fun _ _ _ h => h) domains kernel _ _ first_run)
       as [[Σ [[well [tr]] _]]].
     apply sq. exists cf, Σ. exact (well,tr).
   - pose proof (@run_template_nested_kernel_environment_view ScopedDescent.template

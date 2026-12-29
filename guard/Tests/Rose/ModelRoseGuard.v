@@ -42,7 +42,7 @@ Import L.
 Set Default Goal Selector "!".
 
 Section Realization.
-Context {cf : checker_flags} (Σ : global_env) (modeled : Ls.env_model Σ)
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) (modeled : Ls.env_model Σ)
   (wellformed : wf Σ)
   (declared : declared_minductive Σ nm_target (finite_target nm_target rose_families))
   (source : declared_minductive Σ npo_name npo_block)
@@ -306,7 +306,7 @@ Proof.
   exact (@type_Fix cf checker Σ Γ defs n outer ctx check nth types bodies wf All_nil).
 Qed.
 
-Context {cf : checker_flags} (Σ : global_env) (modeled : Ls.env_model Σ)
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) (modeled : Ls.env_model Σ)
   (wellformed : wf Σ).
 Let env := Ls.genv_of Σ.(declarations).
 Let g := mk_genv env.(Ls.g_const) env.(Ls.g_ind) env.(Ls.g_ctor) env.(Ls.g_branch).

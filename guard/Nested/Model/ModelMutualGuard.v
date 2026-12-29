@@ -171,13 +171,14 @@ Theorem mutual_solution Γ ds
     (strip : forall k, k < #|defs| ->
        FixShape.strip_lambdas (m k) (fdbody defs k) = Some (inner k))
     (ok : forall k, k < #|defs| -> headok g v γ (fdty defs k))
+    (dom : dom_ok g v γ defs)
     (body : forall l, #|l| = #|defs| -> table_ok l ->
       forall k, k < #|defs| ->
       interp g v (ctx_env #|defs| (List.rev l) γ) (fdbody defs k) ∈ interp g v γ (fdty defs k))
     (rules : local_rules D B defs rep calls minor) (eq : equations) :
   exS (list ZFSet) (uniqueS (fix_sol #|defs| (fix_tys g v γ defs) (fix_bods g v γ defs))).
 Proof.
-  exact (fix_sol_nested g v γ defs m body inner (step calls minor) rel strip ok
+  exact (fix_sol_nested g v γ defs m body inner (step calls minor) rel strip ok dom
     (covered D B defs rep calls minor Γ ds admitted rules) (agree rel ok rules eq)).
 Qed.
 
@@ -190,13 +191,14 @@ Theorem callback_solution ds
     (strip : forall k, k < #|defs| ->
        FixShape.strip_lambdas (m k) (fdbody defs k) = Some (inner k))
     (ok : forall k, k < #|defs| -> headok g v γ (fdty defs k))
+    (dom : dom_ok g v γ defs)
     (body : forall l, #|l| = #|defs| -> table_ok l ->
       forall k, k < #|defs| ->
       interp g v (ctx_env #|defs| (List.rev l) γ) (fdbody defs k) ∈ interp g v γ (fdty defs k))
     (rules : local_rules D B defs rep calls minor) (eq : equations) :
   exS (list ZFSet) (uniqueS (fix_sol #|defs| (fix_tys g v γ defs) (fix_bods g v γ defs))).
 Proof.
-  exact (fix_sol_nested g v γ defs m body inner (step calls minor) rel strip ok
+  exact (fix_sol_nested g v γ defs m body inner (step calls minor) rel strip ok dom
     (callback_coverage D B defs rep calls minor ds scanned rules) (agree rel ok rules eq)).
 Qed.
 End Equations.
@@ -249,22 +251,23 @@ Lemma reject_cofix : forall Σ Γ defs, @cofix_guard mutual_guard Σ Γ defs -> 
 Proof. exact (fun _ _ _ h => h). Qed.
 
 Section Global.
-Context {cf : checker_flags} (Σ : global_env) (φ : universes_decl)
-  (modeled : Ls.env_model Σ) (Σ0 : global_env) (wellformed : wf Σ0)
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} (Σ : global_env) (φ : universes_decl)
+  (modeled : Ls.env_model Σ) (Σ0 : global_env) (wellformed : @wf pc cf gc Σ0)
   (univs : Σ0.(universes) = Σ.(universes)).
 Let Σe := (Σ,φ).
 Let env := Ls.genv_of Σ.(declarations).
 
 Lemma mutual_solutions : Ls.guard_solutions Σe env mutual_guard.
 Proof.
-  intros Γ defs (ctx & admitted & types & bodies & wff & obs).
+  intros Γ defs (ctx & admitted & types & bodies & wff & obs & hdom).
   change (if FixShape.skeleton_accepted Σe.1 defs then True
           else certificate Σe Γ defs) in admitted.
   cbn [mutual_guard guard_obligations] in obs.
   destruct (FixShape.skeleton_accepted Σe.1 defs) eqn:plan.
   - refine (Ls.structural_solution Σ φ Σ0 modeled wellformed univs
-      mutual_guard Γ defs _).
-    refine (ctx, (_, (types, (bodies, (wff, _))))).
+      mutual_guard Γ defs (fun d => le_n (MetaRocq.PCUIC.PCUICGuardDepth.def_depth d)) _).
+    refine (ctx, (_, (types, (bodies, (wff, (_, hdom)))))).
     + change (if FixShape.skeleton_accepted Σe.1 defs then True
               else certificate Σe Γ defs). now rw plan.
     + exact obs.
@@ -276,7 +279,8 @@ Proof.
     destruct kind as [(m & inner & rel & strip & branches)|(m & pr & branches)].
     + destruct (branches v γ hv (box hγ)) as (rep & calls & minor & [rules eq]).
       exact (mutual_solution (local_env Σ) v γ defs m inner rep calls minor Γ ds direct rel strip
-        (ordinary_fix_headok Σe _ R Γ defs types v γ hv hγ) body rules eq).
+        (ordinary_fix_headok Σe _ R Γ defs types v γ hv hγ)
+        (Ls.typed_fix_dom_ok (gc:=mutual_guard) Σe _ Γ defs (fun d => le_n _) hdom v γ hv hγ) body rules eq).
     + destruct (branches v γ hv (box hγ)) as (rep & calls & [rules]).
       exact (fix_sol_nested_prop (local_env Σ) v γ defs m body pr
         (covered _ _ defs rep calls erased_answer Γ ds direct rules)).

@@ -118,13 +118,15 @@ Theorem selected_fix Σ mf i d n :
   wf_fixpoint Σ mf -> nth_error mf i = Some d ->
   All_def_type_c (typing Σ) [] mf ->
   All_def_body_c (typing Σ) (fix_context mf) [] mf ->
+  All (fun ob => Σ ⨾ [] ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+    (domain_obligations Σ mf) ->
   Σ ⨾ [] ⊢ tFix mf i : d.(dtype).
 Proof.
-  intros closed le done shape sel ty bd.
+  intros closed le done shape sel ty bd dom.
   have h := proj2 (resolved_iff Σ mf closed) (ex_intro _ n (conj le done)).
   unfold resolved in h. apply andb_true_iff in h as [guard obs].
   have gd : @fix_guard selected_guard Σ [] mf := guard.
-  apply (type_Fix Σ [] mf i d localenv_nil gd sel ty bd shape).
+  refine (type_Fix Σ [] mf i d localenv_nil gd sel ty bd shape _ dom).
   apply (ReplayCases.complete Σ [] mf _ localenv_nil (All_def_body_of_c bd)).
   change (All (on_obligation (typing Σ) []) (ReplayCases.remaining Σ [] mf (replay_obligations selected Σ mf))).
   destruct (ReplayCases.remaining _ _ _ _); [constructor|discriminate].

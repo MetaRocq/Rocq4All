@@ -264,6 +264,22 @@ Proof.
     rw same old. rw same in obs. split; [exact ok|intros; exact obs].
 Qed.
 
+Lemma fallback_depth_inst {gc : GuardChecker} {cf : checker_flags}
+    (Σ : global_env_ext) mf σ :
+  fallbackb Σ mf = true ->
+  forall Γ, All (on_obligation (@typing cf gc Σ) Γ) (fallback_obs Σ mf) ->
+    map MetaRocq.PCUIC.PCUICGuardDepth.def_depth (inst_mfix mf σ) =
+    map MetaRocq.PCUIC.PCUICGuardDepth.def_depth mf.
+Proof.
+  intros ok Γ ty. unfold fallbackb in ok. unfold fallback_obs in ty.
+  destruct (skeleton_accepted Σ.1 mf) eqn:old.
+  - destruct (fix_obligations Σ.1 mf) as [obs|] eqn:e.
+    + exact (structural_depth_inst _ mf obs σ e).
+    + exfalso. unfold fix_obligation_list in ty. rw e in ty.
+      inversion ty as [|? ? p]. exact (typing_annotation_mismatch (fst p)).
+  - now rw (proj1 (closed_inst Σ mf σ ok)).
+Qed.
+
 Theorem fallback_correct (cf : checker_flags) : @GuardCheckerCorrect cf fallback.
 Proof.
   constructor.
@@ -297,6 +313,13 @@ Proof.
     + intros pc Σ well Γ mf f ok ty. rw rename_mfix_inst.
       exact (proj2 (fallback_inst Σ well mf (ren f) ok) Γ ty).
     + intros Σ Γ mf mf' ok raised. exact (proj2 (fallback_raise Σ mf mf' raised ok)).
+    + intros; reflexivity.
+    + intros; reflexivity.
+    + intros Σ Γ mf u decl ok. exact (MetaRocq.PCUIC.PCUICGuardDepth.def_depth_si mf u).
+    + intros pc Σ well Γ mf σ ok ty. exact (fallback_depth_inst Σ mf σ ok Γ ty).
+    + intros Σ Γ mf f ok. exact (MetaRocq.PCUIC.PCUICGuardDepth.def_depth_rename mf f).
+    + intros Σ Γ mf mf' ok raised. exact (MetaRocq.PCUIC.PCUICGuardDepth.def_depth_raise mf mf' raised).
+    + intros pc Σ well Γ mf ok _. exact (MetaRocq.PCUIC.PCUICGuardDepth.def_depth_shape mf).
 Qed.
 End Laws.
 
@@ -314,14 +337,14 @@ Proof.
     have ok : fallbackb Σ mf = true := hp.2.1.
     unfold fallbackb in ok. destruct (skeleton_accepted Σ.1 mf) eqn:route.
     + have premises : G.structural_prems (gc:=fallback) Σ g Γ mf.
-      { destruct hp as (ctx & gd & ty & bd & wff & obs).
-        refine (ctx, (gd, (ty, (bd, (wff, _))))).
+      { destruct hp as (ctx & gd & ty & bd & wff & obs & dobs).
+        refine (ctx, (gd, (ty, (bd, (wff, (_, dobs)))))).
         cbn [guard_obligations fallback] in obs. unfold fallback_obs in obs. now rw route in obs. }
-      apply (G.structural_solution_of_environment Σ g env Γ mf premises).
+      apply (G.structural_solution_of_environment (gc:=fallback) Σ g env Γ mf (fun d => le_n _) premises).
       intros obs bf. destruct (G.fix_prems_obligations_real _ _ _ _ premises) as [obs' ho].
       exact (G.kernel_fix_checks_ok Σ.1 mf obs' _ _ _ ho (G.bf_map _ _ _ bf)
         (G.bf_lookup _ _ _ bf) (G.bf_kn_eq _ _ _ bf)).
-    + refine (closed_solution Σ g env Γ mf hp ok _).
+    + refine (closed_solution Σ g env Γ mf hp ok (fun d => le_n _) _).
       change (@guard_obligations closed_replay Σ mf = fallback_obs Σ mf).
       unfold fallback_obs. now rw route.
   - intros Σ g _ Γ mf [_ [impossible _]]. exact impossible.

@@ -8,6 +8,7 @@ From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard PCUIC
   PCUICNestedStructural PCUICNestedStructuralCorrect PCUICGuardCorrectProofs PCUICFixShape.
 From MetaRocq.PCUIC Require Import PCUICRecursionSyntax.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ConsistencySpec.
+From MetaRocq.SetModel Require ModelNoInductives.
 From MetaRocq.SetModel Require Import GuardShape PositivityShape ModelAxioms ModelNestedShapeC.
 From MetaRocq.SetModel Require Import GuardInst PositivityInst NestedDirectConsistency NestedGuardDirect.
 From MetaRocq.SetModel Require Import NestedListSem NestedFixedPoint.
@@ -37,7 +38,7 @@ Import L.
 (** The semantic premise of the nested class: every accepted nested
     fixpoint, typed under [list_nested_guard] over a model, has a unique
     solution of its equations. *)
-Definition nested_list_semantics {cf : checker_flags} : Type :=
+Definition nested_list_semantics {cf : checker_flags} {gc : GuardChecker} : Type :=
   forall (Σ : global_env) φ, env_model Σ -> params_below Σ -> nested_blocks_mono Σ -> on_global_univs Σ.(universes) ->
   forall Γ mfix, nested_listb Σ mfix = true ->
     @fix_prems cf list_nested_guard (Σ, φ) (genv_of Σ.(declarations)) Γ mfix ->
@@ -126,11 +127,15 @@ Record nested_evidence {cf : checker_flags} (gc : GuardChecker) (Σ : global_env
     (forall k, k < #|[d]| -> nth k l ∅ ∈ interp (genv_of Σ.(declarations)) v γ (fdty [d] k)) ->
     forall k, k < #|[d]| ->
     interp (genv_of Σ.(declarations)) v (ctx_env #|[d]| (List.rev l) γ) (fdbody [d] k)
-      ∈ interp (genv_of Σ.(declarations)) v γ (fdty [d] k)
+      ∈ interp (genv_of Σ.(declarations)) v γ (fdty [d] k);
+  ne_dom : forall v γ, satisfies v (global_ext_constraints (Σ, φ)) ->
+    sat_ctx (genv_of Σ.(declarations)) v γ Γ ->
+    dom_ok (genv_of Σ.(declarations)) v γ [d]
 }.
 Arguments ne_obligations {_ _ _ _ _ _} _ _ _.
 Arguments ne_head {_ _ _ _ _ _} _ _ _ _ _.
 Arguments ne_body {_ _ _ _ _ _} _ _ _ _ _.
+Arguments ne_dom {_ _ _ _ _ _} _ _ _ _ _.
 
 (** The instance lengths at the leaves follow from the typing of the leaf
     domains: each inner obligation binds the leaf domain [L], which is the
@@ -174,7 +179,7 @@ Qed.
 (** Run 307: the leaf field of an actual node lies in [⟦tInd lst pu' [T]⟧],
     read off [ctor_fits] at the least fixed point; the list instance [pu']
     is assumed to read alike at the block valuation and at [v]. *)
-Lemma node_field_in {cf : checker_flags} Σ (m : env_model Σ) pre rest kn mdecl
+Lemma node_field_in {cf : checker_flags} {gc : GuardChecker} Σ (m : env_model Σ) pre rest kn mdecl
     (hg0 : genv_ok (block_base (genv_of rest) kn mdecl))
     (hnpars : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params))
     (hpar : forall R R' w, tagree (gV (block_base (genv_of rest) kn mdecl) kn mdecl R) w
@@ -247,8 +252,8 @@ Proof.
       destruct (eqb_spec lst.(inductive_mind) kn); [contradiction|exact hfv].
 Qed.
 
-Theorem nested_list_steps_nil {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) φ
-  (m : env_model Σ) (hpb : params_below Σ) (hu : on_global_univs Σ.(universes)) (hbm : nested_blocks_mono Σ) Γ d na sT sP T P na' s1 s2 A B ci p brs lst pu'
+Theorem nested_list_steps_nil {cf : checker_flags} {base : GuardChecker} {gc : GuardChecker} (Σ : global_env) φ
+  (m : env_model (gc:=base) Σ) (hpb : params_below Σ) (hu : on_global_univs Σ.(universes)) (hbm : nested_blocks_mono Σ) Γ d na sT sP T P na' s1 s2 A B ci p brs lst pu'
   (hn : nested_listb Σ [d] = true)
   (hp : forall ob, In ob (nested_obligations [d]) ->
     on_obligation (Prop_local_conj (fun Δ t T => @typing cf gc (Σ, φ) Δ t T)
@@ -353,7 +358,7 @@ Qed.
 (** In a general guard environment, induction on encoded pairs provides
     the spine and nested descent facts normally obtained from block
     least fixed points. No spine induction is requested of the guard. *)
-Definition component_lists {cf : checker_flags} (Σ : global_env_ext) g
+Definition component_lists {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) g
     (env : guard_environment (cf:=cf) Σ g) (ind : Fold.pair_induction) v
     (hv : satisfies v (global_ext_constraints Σ)) : list_facts Σ g v.
 Proof.
@@ -370,7 +375,7 @@ Proof.
   exact (mkAndS (mkAndS hp hq) (IHl hps hqs)).
 Qed.
 
-Theorem component_steps_nil {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) φ
+Theorem component_steps_nil {cf : checker_flags} {base : GuardChecker} {gc : GuardChecker} (Σ : global_env) φ
   g (env : guard_environment (cf:=cf) (Σ, φ) g) (ind : Fold.pair_induction) Γ d na sT sP T P na' s1 s2 A B ci p brs lst pu'
   (hn : nested_listb Σ [d] = true)
   (hp : forall ob, In ob (nested_obligations [d]) ->
@@ -497,7 +502,7 @@ Qed.
 
 (** A successful check and the original obligation judgments suffice
     for coverage, even when the kernel typed a different body. *)
-Lemma nested_obligation_steps_with {cf : checker_flags} {gc : GuardChecker}
+Lemma nested_obligation_steps_with {cf : checker_flags} {base : GuardChecker} {gc : GuardChecker}
     (Σ : global_env) φ {g : genv}
     (solve : forall Γ d na sT sP T P na' s1 s2 A B ci p brs lst pu'
   (hn : nested_listb Σ [d] = true)
@@ -550,8 +555,8 @@ Proof.
   - rw hL0 in hcl. exact hcl.
 Qed.
 
-Lemma nested_obligation_steps {cf : checker_flags} {gc : GuardChecker}
-    (Σ : global_env) φ (hm : env_model Σ) (hpb : params_below Σ)
+Lemma nested_obligation_steps {cf : checker_flags} {base : GuardChecker} {gc : GuardChecker}
+    (Σ : global_env) φ (hm : env_model (gc:=base) Σ) (hpb : params_below Σ)
     (hbm : nested_blocks_mono Σ) (hu : on_global_univs Σ.(universes)) Γ d
     (hn : nested_listb Σ [d] = true) (hp : forall ob, In ob (nested_obligations [d]) ->
     on_obligation (Prop_local_conj (fun Δ t T => @typing cf gc (Σ, φ) Δ t T)
@@ -567,8 +572,8 @@ Proof.
   intros. rw pp. reflexivity.
 Qed.
 
-Lemma nested_evidence_solution {cf : checker_flags} {gc : GuardChecker}
-    (Σ : global_env) φ (hm : env_model Σ) (hpb : params_below Σ)
+Lemma nested_evidence_solution {cf : checker_flags} {base : GuardChecker} {gc : GuardChecker}
+    (Σ : global_env) φ (hm : env_model (gc:=base) Σ) (hpb : params_below Σ)
     (hbm : nested_blocks_mono Σ) (hu : on_global_univs Σ.(universes)) Γ d
     (hn : nested_listb Σ [d] = true) (hp : @nested_evidence cf gc Σ φ Γ d) :
   Box (forall v γ, satisfies v (global_ext_constraints (Σ, φ)) ->
@@ -578,17 +583,19 @@ Lemma nested_evidence_solution {cf : checker_flags} {gc : GuardChecker}
 Proof.
   destruct (nested_obligation_steps Σ φ hm hpb hbm hu Γ d hn (ne_obligations hp)) as [steps].
   constructor. intros v γ hv hγ. exact (list_steps_solution _ _ _ _ (steps v γ hv hγ)
-    (ne_head hp v γ hv hγ) (ne_body hp v γ hv hγ)).
+    (ne_head hp v γ hv hγ) (ne_dom hp v γ hv hγ) (ne_body hp v γ hv hγ)).
 Qed.
 
-Theorem nested_list_semantics_holds {cf : checker_flags} : nested_list_semantics.
+Theorem nested_list_semantics_holds {cf : checker_flags} {gc : GuardChecker} : nested_list_semantics.
 Proof.
   intros Σ φ hm hpb hbm hu Γ mf hn hp.
   destruct mf as [|d [|]]; try discriminate.
   exact (nested_evidence_solution Σ φ hm hpb hbm hu Γ d hn
     {| ne_obligations := nested_prems_obs Σ φ Γ [d] hn hp;
        ne_head := nested_prems_headok Σ φ Γ d hp;
-       ne_body := nested_prems_bodies Σ φ Γ d hp |}).
+       ne_body := nested_prems_bodies Σ φ Γ d hp;
+       ne_dom := fun v γ hv hγ => typed_fix_dom_ok (gc:=list_nested_guard) (Σ, φ) _ Γ [d] (fun d => le_n _)
+         hp.2.2.2.2.2.2 v γ hv hγ |}).
 Qed.
 
 (** * Run 308: the guard theorems without the premise [nested_list_semantics]
@@ -613,14 +620,30 @@ Proof.
   apply nested_signature.
 Qed.
 
+Lemma dom_ok_canonical g v γ d : dom_ok g v γ [d] -> dom_ok g v γ [canonical_def d].
+Proof.
+  intros h l hl mem k m inner hk hstrip hrel.
+  destruct k as [|k]; [|cbn in hk; lia].
+  cbn [fdty fdbody nth_error canonical_def dtype dbody] in hstrip, hrel |- *.
+  rw RecursionSyntax.strip_up_s_fst in hrel. rw RecursionSyntax.strip_up_s_fst.
+  have hrel' : FixShape.relprods m d.(dtype) = true.
+  { destruct m; [reflexivity|]. cbn [FixShape.relprods RecursionSyntax.relprods] in hrel |- *.
+    now rw strip_up_idem in hrel. }
+  have r := h l hl (fun j hj => transpS (fun X => _ ∈ X) (nested_signature_at _ _ _ d j) (mem j hj))
+    0 m inner hk hstrip hrel'.
+  cbn [fdty fdbody nth_error] in r. cbn [length] in r |- *.
+  destruct m; [exact ttS|]. cbn [dom_sem] in r |- *. now rw strip_up_idem.
+Qed.
+
 Lemma nested_structural_evidence {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) φ Γ d
     (hp : @fix_prems cf gc (Σ, φ) (genv_of Σ.(declarations)) Γ [d])
+    (hdepth : forall d, PCUICGuardDepth.def_depth d <= @guard_depth gc (Σ, φ) d)
     (eq : @guard_obligations gc (Σ, φ) [d] = nested_obligations [canonical_def d]) :
   @nested_evidence cf gc Σ φ Γ (canonical_def d).
 Proof.
   constructor.
   - intros ob hin. destruct hp as (_ & _ & _ & _ & _ & obs).
-    rw -eq in hin. exact (All_In_ob _ _ obs ob hin).
+    rw -eq in hin. exact (All_In_ob _ _ obs.1 ob hin).
   - intros v γ hv hγ. cbn [canonical_def dtype]. rw RecursionSyntax.strip_up_s_fst.
     apply nested_signature_head. exact (nested_prems_headok Σ φ Γ d hp v γ hv hγ).
   - intros v γ hv hγ l len mem k hk.
@@ -629,13 +652,16 @@ Proof.
     rw same. refine (transpS (fun X => _ ∈ X) (sym (nested_signature_at _ _ _ _ k))
       (old l len _ k hk)).
     intros j hj. exact (transpS (fun X => _ ∈ X) (nested_signature_at _ _ _ _ j) (mem j hj)).
+  - intros v γ hv hγ. apply dom_ok_canonical.
+    exact (typed_fix_dom_ok (Σ, φ) _ Γ [d] hdepth hp.2.2.2.2.2.2 v γ hv hγ).
 Qed.
 
-Lemma nested_structural_solution_for {cf : checker_flags} {gc : GuardChecker}
-    (Σ : global_env) φ (hm : env_model Σ) (hpb : params_below Σ)
+Lemma nested_structural_solution_for {cf : checker_flags} {base : GuardChecker} {gc : GuardChecker}
+    (Σ : global_env) φ (hm : env_model (gc:=base) Σ) (hpb : params_below Σ)
     (hbm : nested_blocks_mono Σ) (hu : on_global_univs Σ.(universes))
     (nd : NoDup (map fst Σ.(declarations))) Γ mf
     (hp : @fix_prems cf gc (Σ, φ) (genv_of Σ.(declarations)) Γ mf)
+    (hdepth : forall d, PCUICGuardDepth.def_depth d <= @guard_depth gc (Σ, φ) d)
     (steps : @guard_obligations gc (Σ, φ) mf = obligations Σ mf) :
   Box (forall v γ, satisfies v (global_ext_constraints (Σ, φ)) ->
     sat_ctx (genv_of Σ.(declarations)) v γ Γ ->
@@ -643,22 +669,21 @@ Lemma nested_structural_solution_for {cf : checker_flags} {gc : GuardChecker}
       (fix_bods (genv_of Σ.(declarations)) v γ mf)))).
 Proof.
   destruct (FixShape.skeleton_accepted Σ mf) eqn:route.
-  - refine (@structural_solution cf structural_guard_checker _ _ Σ φ
+  - refine (@structural_solution cf base ModelNoInductives.no_positivity ModelNoInductives.no_positivity_stable Σ φ
       (mk_global_env Σ.(universes) [] Retroknowledge.empty) hm
-      (wf_univs (cf:=cf) (gc:=structural_guard_checker)
-        (pc:=@pcuic_positivity_criterion cf structural_guard_checker) _ _ hu)
-      eq_refl gc Γ mf _).
-    destruct hp as (ctx & gd & ty & bd & wff & obs).
-    refine (ctx, (gd, (ty, (bd, (wff, _))))).
+      (wf_univs (cf:=cf) (gc:=base) (pc:=ModelNoInductives.no_positivity) _ _ hu)
+      eq_refl gc Γ mf hdepth _).
+    destruct hp as (ctx & gd & ty & bd & wff & obs & dobs).
+    refine (ctx, (gd, (ty, (bd, (wff, (_, dobs)))))).
     rw steps in obs. unfold obligations in obs. now rw route in obs.
   - destruct (annotated Σ mf) as [obs|] eqn:a.
-    2: { destruct hp as (_ & _ & _ & _ & _ & bad).
+    2: { destruct hp as (_ & _ & _ & _ & _ & bad & _).
          rw steps in bad. unfold obligations in bad.
          rw route a in bad. inversion bad as [|? ? [[ill _] _]].
          exact (False_rect _ (typing_annotation_mismatch ill)). }
     destruct (NestedLookup.annotated_sound _ _ _ nd a) as [ok eq].
     destruct mf as [|d [|]]; try discriminate.
-    have ev := nested_structural_evidence Σ φ Γ d hp
+    have ev := nested_structural_evidence Σ φ Γ d hp hdepth
       (ltac:(rw steps; unfold obligations; now rw route a eq)).
     destruct (nested_evidence_solution Σ φ hm hpb hbm hu Γ (canonical_def d) ok ev) as [sol].
     constructor. intros v γ hv hγ.
@@ -670,10 +695,10 @@ Proof.
     + exact (fix_sol_ext _ _ _ _ _ _ et (fun k vals => ltac:(reflexivity)) hl).
     + intros l' hl'. apply uniq. exact (fix_sol_ext _ _ _ _ _ _ (sym et) (fun k vals => ltac:(reflexivity)) hl').
 Qed.
-Theorem nested_structural_solutions {cf : checker_flags} : guard_solutions_at checker.
+Theorem nested_structural_solutions {cf : checker_flags} {gc : GuardChecker} : guard_solutions_at checker.
 Proof.
   intros Σ φ hm hpb hbm hu nd Γ mf hp.
-  exact (nested_structural_solution_for Σ φ hm hpb hbm hu nd Γ mf hp eq_refl).
+  exact (nested_structural_solution_for Σ φ hm hpb hbm hu nd Γ mf hp (fun d => le_n _) eq_refl).
 Qed.
 End StructuralExtension.
 
@@ -685,9 +710,9 @@ Proof.
   intros Σ φ hm hpb hbm hu _ Γ mfix hp.
   destruct (nested_listb Σ mfix) eqn:e; [exact (nested_list_semantics_holds Σ φ hm hpb hbm hu Γ mfix e hp)|].
   refine (structural_solution Σ φ (mk_global_env Σ.(universes) [] Retroknowledge.empty) hm
-    (wf_univs (cf:=cf) (gc:=gc) (pc:=pc) _ _ hu) eq_refl list_nested_guard Γ mfix _).
-  destruct hp as (ctx & gd & ty & bd & wff & obs).
-  refine (ctx, (gd, (ty, (bd, (wff, _))))).
+    (wf_univs (cf:=cf) (gc:=gc) (pc:=pc) _ _ hu) eq_refl list_nested_guard Γ mfix (fun d => le_n _) _).
+  destruct hp as (ctx & gd & ty & bd & wff & obs & dobs).
+  refine (ctx, (gd, (ty, (bd, (wff, (_, dobs)))))).
   rw (list_nested_obligations (Σ, φ) mfix e) in obs. exact obs.
 Qed.
 
@@ -708,7 +733,7 @@ Theorem env_model_list_nested {cf : checker_flags} {base : GuardChecker} {pc : P
 Proof.
   intros hretro hval hu hbot hn hax hdef htop.
   exact (@env_model_wf_nestedc_guard list_nested_guard cf base pc pst gsh psh P univs retro top bottom
-    hretro hval hu hbot hn hax hdef htop list_nested_rejects_cofix
+    hretro hval hu hbot hn hax hdef htop list_nested_rejects_cofix (fun _ d => le_n _)
     (@list_nested_solutions cf base pc pst gsh)).
 Qed.
 
@@ -754,7 +779,8 @@ Qed.
 Section DirectGuard.
 Context {cf : checker_flags} (other : GuardChecker)
   (reject : forall Σ Γ defs, @cofix_guard other Σ Γ defs -> False)
-  (solve : guard_solutions_at other).
+  (depth : forall (Σ : global_env_ext) d, PCUICGuardDepth.def_depth d <= @guard_depth other Σ d)
+  (solve : guard_solutions_at (base:=structural_guard_checker) other).
 
 (** The model of a checked environment: inductive blocks and axioms in
     [bottom], checked by the direct route under the structural guard;
@@ -768,12 +794,12 @@ Theorem direct_model_for (Σ : global_env_ext) top bottom :
   direct_okb (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) = true ->
   Forall is_definition top ->
   @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf other Σ ->
-  env_model Σ.1.
+  env_model (gc:=structural_guard_checker) Σ.1.
 Proof.
   destruct Σ as [[univs decls retro] φ]; cbn. intros hretro -> [[hu] hbot] haf hok hdef [[_ htop] _].
   have hn := hok. rw direct_okb_spec in hn.
   refine (env_model_wf_nestedc_guard other (base:=structural_guard_checker) (fun _ _ => False) univs retro top bottom
-     hretro _ hu hbot hn (axiom_free_axioms_ok _ _ haf) hdef htop reject solve).
+     hretro _ hu hbot hn (axiom_free_axioms_ok _ _ haf) hdef htop reject depth solve).
   intros ????? _ [].
 Qed.
 
@@ -840,21 +866,21 @@ Qed.
 End DirectGuard.
 
 Definition direct_model_guard {cf : checker_flags} :=
-  @direct_model_for cf list_nested_guard list_nested_rejects_cofix
+  @direct_model_for cf list_nested_guard list_nested_rejects_cofix (fun _ d => le_n _)
     (@list_nested_solutions cf structural_guard_checker _ _ _).
 Definition direct_consistency_guard_gen {cf : checker_flags} :=
-  @direct_consistency_for cf list_nested_guard list_nested_rejects_cofix
+  @direct_consistency_for cf list_nested_guard list_nested_rejects_cofix (fun _ d => le_n _)
     (@list_nested_solutions cf structural_guard_checker _ _ _).
 Definition direct_empty_inductive_guard {cf : checker_flags} :=
-  @direct_empty_for cf list_nested_guard list_nested_rejects_cofix
+  @direct_empty_for cf list_nested_guard list_nested_rejects_cofix (fun _ d => le_n _)
     (@list_nested_solutions cf structural_guard_checker _ _ _).
 
 Definition nested_structural_model {cf : checker_flags} :=
-  @direct_model_for cf NestedStructural.checker (fun _ _ _ h => h) nested_structural_solutions.
+  @direct_model_for cf NestedStructural.checker (fun _ _ _ h => h) (fun _ d => le_n _) nested_structural_solutions.
 Definition nested_structural_consistency {cf : checker_flags} :=
-  @direct_consistency_for cf NestedStructural.checker (fun _ _ _ h => h) nested_structural_solutions.
+  @direct_consistency_for cf NestedStructural.checker (fun _ _ _ h => h) (fun _ d => le_n _) nested_structural_solutions.
 Definition nested_structural_empty {cf : checker_flags} :=
-  @direct_empty_for cf NestedStructural.checker (fun _ _ _ h => h) nested_structural_solutions.
+  @direct_empty_for cf NestedStructural.checker (fun _ _ _ h => h) (fun _ d => le_n _) nested_structural_solutions.
 
 End NestedListGuardDirectCore.
 

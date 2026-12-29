@@ -15,7 +15,7 @@ Module M := G.W.Ls.
 Import M L.
 Set Default Goal Selector "!".
 
-Record interpreted {cf : checker_flags} (Σ : global_env) : Type := {
+Record interpreted {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) : Type := {
   model : env_model Σ;
   facts : G.registration_facts Σ
 }.
@@ -69,7 +69,7 @@ Proof.
   - apply andb_true_iff in scoped as [_ f]. exact (IHt2 _ _ f ok).
 Qed.
 
-Lemma facts_cons {cf : checker_flags} (model : env_model Σ)
+Lemma facts_cons {cf : checker_flags} {gc : GuardChecker} (model : env_model Σ)
     (facts : G.registration_facts Σ) :
   wfm (declared_name Σ) 0 cb.(cst_type) ->
   (forall v γ, satisfies v (global_ext_constraints (Σ,cb.(cst_universes))) ->
@@ -117,7 +117,7 @@ Qed.
 End Fresh.
 
 Section Extension.
-Context {cf : checker_flags} (base : global_env)
+Context {cf : checker_flags} {gc : GuardChecker} (base : global_env)
   (base_model : env_model base) (base_wf : wf base).
 
 Definition over (rest : global_declarations) :=

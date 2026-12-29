@@ -11,7 +11,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalSound PCUICChainCollaps
 From MetaRocq.SafeChecker Require Import TemplateDirectInductiveCorrectness
   TemplateConversionSplitTypes TemplateConversionVerdicts.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate TemplateSyntaxEquality.
-From MetaRocq.SetModel Require Import ReadbackCache ReplayCases NestedReadback.
+From MetaRocq.SetModel Require Import ReadbackCache ReplayCases NestedReadback CandidateTyping.
 From MetaRocq.SafeChecker Require Import TemplateConversionFoundations.
 Import TemplateConversionContexts.
 From MetaRocq.PCUIC Require Import PCUICCumulativitySpec PCUICSubstCongr PCUICAnnotatedCumulTyping.
@@ -195,6 +195,7 @@ Definition validate Σ ctx raw :=
 
 Context {gcc : GuardCheckerCorrect} {pc : PositivityCriterion} {pst : PositivityStable}.
 Hypothesis sound : forall Σ Γ mf, decide Σ Γ mf = true -> fix_guard Σ Γ mf.
+Hypothesis domains : CandidateTyping.domains_typed decide.
 Hypothesis kernel : direct_kernel_assumptions.
 
 Lemma attempt_sound (Σ : global_env_ext) cache Γ raw expand :
@@ -210,7 +211,7 @@ Proof.
   pose proof (ReplayCases.extend_sound _ [] Δ ltac:(constructor) checked) as wfΔ.
   rw app_context_nil_l in wfΔ.
   destruct (context_ids well kernel cache agree Γ Δ expand local wfΔ same) as [sub].
-  destruct (N.validate_sound _ _ (sound _) Δ _ wfΔ valid) as [out [erase ready]].
+  destruct (N.validate_sound _ _ (sound _) (domains _) Δ _ wfΔ valid) as [out [erase ready]].
   apply sq. exists out. split; [exact erase|].
   intros n d sel.
   pose proof (weakening_env_typing_lookup _ _ _ _ (ready n d sel) _ agree) as lifted.

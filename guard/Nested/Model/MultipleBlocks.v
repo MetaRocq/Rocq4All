@@ -304,6 +304,16 @@ Definition choose group mf :=
 
 Definition select fuel blocks mf := choose (candidates fuel blocks mf) mf.
 
+Lemma select_in fuel blocks mf e : select fuel blocks mf = Some e -> In e blocks.
+Proof.
+  unfold select, choose, candidates.
+  set (l := filter _ (filter _ blocks)). intros h.
+  assert (sub : forall x, In x l -> In x blocks).
+  { intros x hx. apply filter_In in hx as [hx _]. apply filter_In in hx as [hx _]. exact hx. }
+  clearbody l. destruct l as [|x [|]]; cbn in h; try discriminate.
+  destruct forallb; [|discriminate]. injection h as <-. apply sub. now left.
+Qed.
+
 Lemma select_match fuel blocks p hint mf mf' :
   select fuel blocks mf = Some (p,hint) -> matches p mf -> matches p mf' ->
   select fuel blocks mf' = Some (p,hint).
@@ -639,7 +649,12 @@ Proof.
   exact (P.instantiation p hint Σ Γ mf σ ok).
 Qed.
 
-Theorem correct (cf : checker_flags) : @GuardCheckerCorrect cf checker.
+(** Every registered source is settled, so that the depth of a member
+    does not change under substitution. *)
+Definition steady_blocks := forallb (fun e : entry => P.steady e.1) blocks.
+
+Theorem correct (cf : checker_flags) (steady_registry : steady_blocks = true) :
+  @GuardCheckerCorrect cf checker.
 Proof.
   constructor.
   - constructor.
@@ -706,6 +721,23 @@ Proof.
       have m' : matches p mf' by unfold matches; now rw (trim_raise _ _ raised).
       rw (keep _ _ _ _ sel m m') sel. unfold P.obligations.
       now rw (trim_raise _ _ raised).
+    + intros; reflexivity.
+    + intros; reflexivity.
+    + intros Σ Γ mf u decl ok. exact (MetaRocq.PCUIC.PCUICGuardDepth.def_depth_si mf u).
+    + intros pc Σ well Γ mf σ ok ty. cbn.
+      change (accepts Σ mf) in ok. unfold accepts in ok.
+      change (All (on_obligation (@typing cf checker Σ) Γ) (obligations Σ mf)) in ty.
+      unfold obligations in ty. destruct (reserved mf).
+      2: exact (F.fallback_depth_inst (gc:=checker) Σ mf σ ok Γ ty).
+      destruct ok as [p [hint [sel [_ m]]]].
+      have st : P.steady p = true.
+      { unfold steady_blocks in steady_registry. rw forallb_forall in steady_registry.
+        exact (steady_registry _ (select_in _ _ _ _ sel)). }
+      rw (P.depth_matches p _ st (matches_inst _ _ σ m)).
+      now rw (P.depth_matches p _ st m).
+    + intros Σ Γ mf f ok. exact (MetaRocq.PCUIC.PCUICGuardDepth.def_depth_rename mf f).
+    + intros Σ Γ mf mf' ok raised. exact (MetaRocq.PCUIC.PCUICGuardDepth.def_depth_raise mf mf' raised).
+    + intros pc Σ well Γ mf ok _. exact (MetaRocq.PCUIC.PCUICGuardDepth.def_depth_shape mf).
 Qed.
 
 Lemma body_stable (cf : checker_flags) : @GuardBodyStable cf checker.
@@ -718,7 +750,7 @@ Import D D.L P.A.B.U.
 
 (** The semantic argument for a selected family uses typing in the
     combined guard throughout, including nested fixpoints in a method. *)
-Lemma solution {cf : checker_flags} (Σ : global_env_ext) g
+Lemma solution {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) g
     (env : guard_environment (cf:=cf) Σ g) Γ mf (hp : @fix_prems cf checker Σ g Γ mf) :
   Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     exS (list ZFSet) (uniqueS (fix_sol #|mf| (fix_tys g v γ mf) (fix_bods g v γ mf)))).
@@ -728,22 +760,22 @@ Proof.
   2: {
     unfold F.fallbackb in ok. destruct (skeleton_accepted Σ.1 mf) eqn:old.
     - have premises : D.structural_prems (gc:=checker) Σ g Γ mf.
-      { destruct hp as (ctx & gd & ty & bd & wff & obs).
-        refine (ctx, (gd, (ty, (bd, (wff, _))))).
+      { destruct hp as (ctx & gd & ty & bd & wff & obs & dobs).
+        refine (ctx, (gd, (ty, (bd, (wff, (_, dobs)))))).
         cbn [guard_obligations checker] in obs.
         unfold obligations, F.fallback_obs in obs. now rw route old in obs. }
-      apply (D.structural_solution_of_environment Σ g env Γ mf premises).
+      apply (D.structural_solution_of_environment (gc:=checker) Σ g env Γ mf (fun d => le_n _) premises).
       intros obs bf. destruct (D.fix_prems_obligations_real _ _ _ _ premises) as [obs' ho].
       exact (D.kernel_fix_checks_ok Σ.1 mf obs' _ _ _ ho (D.bf_map _ _ _ bf)
         (D.bf_lookup _ _ _ bf) (D.bf_kn_eq _ _ _ bf)).
-    - refine (F.closed_solution Σ g env Γ mf hp ok _).
+    - refine (F.closed_solution Σ g env Γ mf hp ok (fun d => le_n _) _).
       change (@guard_obligations F.closed_replay Σ mf = obligations Σ mf).
       unfold obligations, F.fallback_obs. now rw route old.
   }
   destruct (pick mf) as [[p hint]|] eqn:sel.
   - have same : @guard_obligations checker Σ mf = P.obligations p Σ mf.
     { change (obligations Σ mf = P.obligations p Σ mf). unfold obligations. now rw route sel. }
-    refine (P.solution p hint Σ g env Γ mf hp same _ _ (P.exact_form p Σ g Γ mf hp same)).
+    refine (P.solution p hint Σ g env Γ mf hp (fun d => le_n _) same _ _ (P.exact_form p Σ g Γ mf hp same)).
     destruct ok as [q [ctx [hit [ready _]]]]. rw sel in hit. now inversion hit; subst.
   - exfalso. destruct ok as [p [hint [hit _]]]. congruence.
 Qed.
@@ -769,7 +801,8 @@ Definition consistency_production {cf : checker_flags} :=
 Definition empty_inductive_production {cf : checker_flags} :=
   @D.whole_empty_inductive cf checker (nested_guard_solves (pc:=D.postel_positivity_criterion) false).
 
-Theorem solutions {cf : checker_flags} : guard_solutions_at checker.
+Theorem solutions {cf : checker_flags} :
+  guard_solutions_at (base:=structural_guard_checker) checker.
 Proof.
   intros Σ φ hm hpb hbm hu nd Γ mf hp.
   have wf0 := wf_univs (cf:=cf) (gc:=structural_guard_checker)
@@ -781,15 +814,16 @@ Proof.
 Qed.
 
 Definition model {cf : checker_flags} :=
-  @direct_model_for cf checker (fun _ _ _ h => h) solutions.
+  @direct_model_for cf checker (fun _ _ _ h => h) (fun _ d => le_n _) solutions.
 Definition consistency {cf : checker_flags} :=
-  @direct_consistency_for cf checker (fun _ _ _ h => h) solutions.
+  @direct_consistency_for cf checker (fun _ _ _ h => h) (fun _ d => le_n _) solutions.
 Definition empty_inductive {cf : checker_flags} :=
-  @direct_empty_for cf checker (fun _ _ _ h => h) solutions.
+  @direct_empty_for cf checker (fun _ _ _ h => h) (fun _ d => le_n _) solutions.
 
 Section Certificates.
 Context {cf : checker_flags}.
-Local Instance laws : GuardCheckerCorrect := correct cf.
+Hypothesis steady_registry : steady_blocks = true.
+Local Instance laws : GuardCheckerCorrect := correct cf steady_registry.
 
 Definition verified Σ mf :=
   if reserved mf then match pick mf with
@@ -807,6 +841,14 @@ Proof.
   apply f_equal. now injection eq.
 Qed.
 
+(** The typed domain obligations of verified blocks are a premise of the
+    typing statements below: the certificate does not replay them. *)
+Hypothesis domains : forall (Σ : global_env_ext) Γ mf, wf_local Σ Γ -> verified Σ mf = true ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mf) Γ) mf ->
+  All (on_obligation (typing Σ) Γ) (guard_obligations Σ mf) ->
+  All (fun ob => Σ ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+    (domain_obligations Σ mf).
+
 Definition check (Σ : global_env_ext) Γ mf :=
   wf_fixpoint Σ mf && verified Σ mf &&
   match ReplayCases.remaining Σ Γ mf (obligations Σ mf) with [] => true | _ => false end.
@@ -820,9 +862,12 @@ Lemma members Σ Γ mf :
 Proof.
   unfold check. intros local sigs defs [[shape ok]%andb_true_iff rest]%andb_true_iff i d sel.
   refine (type_Fix Σ Γ mf i d local _ sel (All_def_type_c_of sigs)
-    (All_def_body_c_of defs) shape _).
+    (All_def_body_c_of defs) shape _ _).
   - exact (verified_sound Σ mf ok).
   - refine (ReplayCases.complete Σ Γ mf (obligations Σ mf) local defs _).
+    destruct (ReplayCases.remaining _ _ _ _); [constructor|discriminate].
+  - refine (domains Σ Γ mf local ok defs _).
+    refine (ReplayCases.complete Σ Γ mf (obligations Σ mf) local defs _).
     destruct (ReplayCases.remaining _ _ _ _); [constructor|discriminate].
 Qed.
 
@@ -958,7 +1003,7 @@ Proof.
   injection eq as eq. constructor. exists out.
   split; [now rw erased|].
   exact (CandidateTyping.certificate_sound Σ (fun _ => verified Σ)
-    (fun _ => verified_sound Σ) _ Γ out local ok).
+    (fun _ => verified_sound Σ) (domains Σ) _ Γ out local ok).
 Qed.
 
 Theorem validated_blocks Σ ds Γ choices co raw :
@@ -978,7 +1023,7 @@ Theorem automatic_blocks Σ ds Γ co raw :
   direct_recursive_witness_at (Σ:=Σ) (automatic_run Σ ds Γ) Γ co raw.
 Proof.
   exact (NestedReadback.blocks Σ (fun _ => verified Σ)
-    (fun _ => verified_sound Σ) ds Γ co raw).
+    (fun _ => verified_sound Σ) (domains Σ) ds Γ co raw).
 Qed.
 
 (** Characterize coverage of the unmodified executable. The
@@ -988,7 +1033,9 @@ Definition covers (Σ : global_env_ext) Γ raw :=
   exists out, map template_erased_definition out = raw /\
     ∥ typed_choice Σ Γ out ∥ /\ wf_fixpoint Σ out /\ fix_guard Σ Γ out /\
     ∥ All (on_obligation (typing Σ) Γ)
-        (ReplayCases.remaining Σ Γ out (guard_obligations Σ out)) ∥.
+        (ReplayCases.remaining Σ Γ out (guard_obligations Σ out)) ∥ /\
+    ∥ All (fun ob => Σ ⨾ Γ ,,, fix_context out ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+        (domain_obligations Σ out) ∥.
 
 Lemma covers_of_typing (Σ : global_env_ext) Γ out i A :
   Σ ⨾ Γ ⊢ tFix out i : A -> covers Σ Γ (map template_erased_definition out).
@@ -997,7 +1044,7 @@ Proof.
   eexists. split; [reflexivity|]. split.
   - constructor. split; [now apply All_def_type_of_c|now apply All_def_body_of_c].
   - split; [assumption|]. split; [assumption|].
-    constructor. now apply ReplayCases.remaining_of_all.
+    split; constructor; [now apply ReplayCases.remaining_of_all|assumption].
 Qed.
 
 Lemma representative_iff (Σ : global_env_ext) Γ initial :
@@ -1009,10 +1056,10 @@ Proof.
   - intros [[out [same ready]]]. rw -same. destruct out as [|d rest].
     + destruct initial; [contradiction|discriminate].
     + exact (covers_of_typing Σ Γ _ 0 _ (ready 0 d eq_refl)).
-  - intros [out [same [[[sigs defs]] [shape [gd [pending]]]]]].
+  - intros [out [same [[[sigs defs]] [shape [gd [[pending] [doms]]]]]]].
     constructor. exists out. split; [exact same|]. intros i d sel.
     exact (type_Fix Σ Γ out i d local gd sel (All_def_type_c_of sigs)
-      (All_def_body_c_of defs) shape (ReplayCases.complete Σ Γ out _ local defs pending)).
+      (All_def_body_c_of defs) shape (ReplayCases.complete Σ Γ out _ local defs pending) doms).
 Qed.
 
 Local Existing Instance lean_template_guard.
@@ -1156,16 +1203,14 @@ End Inference.
 
 End Certificates.
 
-Local Instance all_laws (cf : checker_flags) : @GuardCheckerCorrect cf checker := correct cf.
-
-Theorem environment {cf : checker_flags} sprop :
+Theorem environment {cf : checker_flags} (steady_registry : steady_blocks = true) sprop :
   @coverage cf (@pcuic_positivity_criterion cf checker) -> sprop = use_sprop ->
   @direct_kernel_assumptions cf checker (@pcuic_positivity_criterion cf checker)
-    (@comparison_positivity_stable cf checker (correct cf)) ->
+    (@comparison_positivity_stable cf checker (correct cf steady_registry)) ->
   @direct_kernel_environment_certificate checker lean_template_guard sprop.
 Proof.
   intros recover flags kernel.
-  exact (@certify_direct_blocks checker lean_template_guard sprop cf (correct cf)
+  exact (@certify_direct_blocks checker lean_template_guard sprop cf (correct cf steady_registry)
     (proj2 kernel_blocks_iff recover) flags kernel).
 Qed.
 

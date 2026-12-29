@@ -21,6 +21,7 @@ From MetaRocq.SafeChecker Require Import TemplateGuardReadback TemplateGuardSpec
   TemplateConversionFoundations TemplateDirectCheckEliminations TemplateDirectInductiveCorrectness
   TemplateCheckCompleteness TemplateRecursiveWellformed TemplateStaged TemplateRecovery.
 From MetaRocq.SetModel Require Import NestedCertificate.
+From MetaRocq.SetModel Require ModelNoInductives.
 Import TemplateConversionContexts.
 
 Module AutomaticNested (Import Z : IZFU) (Import C : ChoiceOp Z).
@@ -146,6 +147,16 @@ Proof.
     + intros pc Σ well Γ mf f ok ty. rw rename_mfix_inst.
       exact (proj2 (instantiation Σ well mf (ren f) ok) Γ ty).
     + intros Σ Γ mf mf' ok raised. exact (proj2 (raise Σ mf mf' raised ok)).
+    + intros; reflexivity.
+    + intros; reflexivity.
+    + intros Σ Γ mf u decl ok. exact (MetaRocq.PCUIC.PCUICGuardDepth.def_depth_si mf u).
+    + intros pc Σ well Γ mf σ ok ty. cbn in ok, ty |- *.
+      unfold accepts in ok. unfold obligations in ty. destruct (align mf).
+      * exact (F.fallback_depth_inst (gc:=checker) Σ mf σ ok Γ ty).
+      * exact (Base.depth_inst (gc:=checker) Σ well mf σ ok Γ ty).
+    + intros Σ Γ mf f ok. exact (MetaRocq.PCUIC.PCUICGuardDepth.def_depth_rename mf f).
+    + intros Σ Γ mf mf' ok raised. exact (MetaRocq.PCUIC.PCUICGuardDepth.def_depth_raise mf mf' raised).
+    + intros pc Σ well Γ mf ok _. exact (MetaRocq.PCUIC.PCUICGuardDepth.def_depth_shape mf).
 Qed.
 
 Lemma body_stable (cf : checker_flags) : @GuardBodyStable cf checker.
@@ -171,11 +182,13 @@ Theorem members Σ Γ mf :
   All (on_def_type (lift_typing1 (typing Σ)) Γ) mf ->
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mf) Γ) mf ->
   check Σ Γ mf = true ->
+  All (fun ob => Σ ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+    (domain_obligations Σ mf) ->
   forall i d, nth_error mf i = Some d -> Σ ⨾ Γ ⊢ tFix mf i : d.(dtype).
 Proof.
-  unfold check. intros local sigs defs [[shape gd]%andb_true_iff residual]%andb_true_iff i d sel.
+  unfold check. intros local sigs defs [[shape gd]%andb_true_iff residual]%andb_true_iff doms i d sel.
   refine (type_Fix Σ Γ mf i d local gd sel (All_def_type_c_of sigs)
-    (All_def_body_c_of defs) shape _).
+    (All_def_body_c_of defs) shape _ doms).
   refine (ReplayCases.complete Σ Γ mf (obligations Σ mf) local defs _).
   change (All (on_obligation (typing Σ) Γ) (remaining Σ Γ mf)).
   destruct (remaining Σ Γ mf); [constructor|discriminate].
@@ -185,11 +198,13 @@ Theorem witness Σ ds Γ mf :
   All (on_def_type (lift_typing1 (typing Σ)) Γ) mf ->
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mf) Γ) mf ->
   check Σ Γ mf = true ->
+  All (fun ob => Σ ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+    (domain_obligations Σ mf) ->
   direct_recursive_witness_at (Σ:=Σ) (NestedCertificate.run Σ ds) Γ false
     (map template_erased_definition mf).
 Proof.
-  intros sigs defs done initial erased local _ _ _.
-  constructor. exists mf. split; [symmetry; exact erased|exact (members Σ Γ mf local sigs defs done)].
+  intros sigs defs done doms initial erased local _ _ _.
+  constructor. exists mf. split; [symmetry; exact erased|exact (members Σ Γ mf local sigs defs done doms)].
 Qed.
 
 Context {pc : PositivityCriterion} {pst : PositivityStable}.
@@ -228,7 +243,10 @@ Proof.
   pose proof (direct_wf_fixpoint_sound well inj norm tr sigs defs formed) as shape.
   constructor. exists out. split; [now rw erased|].
   apply (members Σ Γ out local sigs defs).
-  unfold check. change (wf_fixpoint Σ out = true) in shape. now rw shape gd empty.
+  - unfold check. change (wf_fixpoint Σ out = true) in shape. now rw shape gd empty.
+  - refine (PCUICFixDomainTyping.domain_obligations_typed well norm inj Γ out gd _ defs).
+    refine (ReplayCases.complete Σ Γ out (obligations Σ out) local defs _).
+    change (All (on_obligation (typing Σ) Γ) (remaining Σ Γ out)). rw empty. constructor.
 Qed.
 
 Theorem blocks (complete : recover) (assumptions : direct_kernel_assumptions) :
@@ -259,44 +277,45 @@ Qed.
 
 Import B.U D D.L.
 
-Theorem solutions {cf : checker_flags} : guard_solutions_at checker.
+Theorem solutions {cf : checker_flags} {gc : GuardChecker} : guard_solutions_at (base:=gc) checker.
 Proof.
   intros Σ φ hm hpb hbm hu nd Γ mf hp.
   have ok : accepts (Σ,φ) mf = true := hp.2.1.
   unfold accepts in ok. destruct (align mf) eqn:route.
   - unfold F.fallbackb in ok. cbn [fst] in ok.
     destruct (skeleton_accepted Σ mf) eqn:structural.
-    + refine (@structural_solution cf structural_guard_checker _ _ Σ φ
+    + refine (@structural_solution cf gc ModelNoInductives.no_positivity
+        ModelNoInductives.no_positivity_stable Σ φ
         (mk_global_env Σ.(universes) [] Retroknowledge.empty) hm
-        (wf_univs (cf:=cf) (gc:=structural_guard_checker)
-          (pc:=@pcuic_positivity_criterion cf structural_guard_checker) _ _ hu)
-        eq_refl checker Γ mf _).
-      destruct hp as (ctx & gd & ty & bd & wff & obs).
-      refine (ctx, (gd, (ty, (bd, (wff, _))))).
+        (wf_univs (cf:=cf) (gc:=gc)
+          (pc:=ModelNoInductives.no_positivity) _ _ hu)
+        eq_refl checker Γ mf (fun d => le_n _) _).
+      destruct hp as (ctx & gd & ty & bd & wff & obs & dobs).
+      refine (ctx, (gd, (ty, (bd, (wff, (_, dobs)))))).
       cbn [guard_obligations checker] in obs.
       unfold obligations, F.fallback_obs in obs. cbn [fst] in obs.
       now rw route structural in obs.
-    + have wf0 := wf_univs (cf:=cf) (gc:=structural_guard_checker)
-        (pc:=@pcuic_positivity_criterion cf structural_guard_checker) _ Retroknowledge.empty hu.
-      pose proof (@gm_guard_environment cf structural_guard_checker
-        (@pcuic_positivity_criterion cf structural_guard_checker) _ (fun _ _ _ => True)
+    + have wf0 := wf_univs (cf:=cf) (gc:=gc)
+        (pc:=ModelNoInductives.no_positivity) _ Retroknowledge.empty hu.
+      pose proof (@gm_guard_environment cf gc
+        ModelNoInductives.no_positivity ModelNoInductives.no_positivity_stable (fun _ _ _ => True)
         (fun _ _ _ _ => I) Σ _ φ _ (env_gm _ hm) wf0 eq_refl) as env.
-      refine (F.closed_solution (Σ,φ) _ env Γ mf hp ok _).
+      refine (F.closed_solution (Σ,φ) _ env Γ mf hp ok (fun d => le_n _) _).
       change (@guard_obligations F.closed_replay (Σ,φ) mf = obligations (Σ,φ) mf).
       unfold obligations, F.fallback_obs. cbn [fst]. now rw route structural.
   - destruct (Base.independent mf) eqn:free.
     + refine (B.independent_solution (Σ,φ) _ Γ mf hp _).
       change (obligations (Σ,φ) mf = Base.steps mf).
       unfold obligations, Base.obligations. now rw route free.
-    + refine (Methods.method_structural_solution_for Σ φ hm hpb hbm hu nd Γ mf hp _).
+    + refine (Methods.method_structural_solution_for Σ φ hm hpb hbm hu nd Γ mf hp (fun d => le_n _) _).
       change (obligations (Σ,φ) mf = MethodStructural.obligations Σ mf).
       unfold obligations, Base.obligations. now rw route free.
 Qed.
 
 Definition model {cf : checker_flags} :=
-  @direct_model_for cf checker (fun _ _ _ h => h) solutions.
+  @direct_model_for cf checker (fun _ _ _ h => h) (fun _ d => le_n _) solutions.
 Definition consistency {cf : checker_flags} :=
-  @direct_consistency_for cf checker (fun _ _ _ h => h) solutions.
+  @direct_consistency_for cf checker (fun _ _ _ h => h) (fun _ d => le_n _) solutions.
 Definition empty_inductive {cf : checker_flags} :=
-  @direct_empty_for cf checker (fun _ _ _ h => h) solutions.
+  @direct_empty_for cf checker (fun _ _ _ h => h) (fun _ d => le_n _) solutions.
 End AutomaticNested.

@@ -441,4 +441,16 @@ Proof.
 Qed.
 
 End Check.
+
+(** The typed domain obligations of the blocks a decision accepts, in every
+    environment. The readback pipeline runs the certificate in pruned
+    environments, where the kernel assumptions are not available, so this
+    is a premise of its soundness statements. *)
+Definition domains_typed {cf : checker_flags} {gc : GuardChecker}
+    (decide : global_env_ext -> context -> mfixpoint -> bool) : Type :=
+  forall (Σ : global_env_ext) Γ mf, wf_local Σ Γ -> decide Σ Γ mf = true ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mf) Γ) mf ->
+  All (on_obligation (typing Σ) Γ) (guard_obligations Σ mf) ->
+  All (fun ob => Σ ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+    (domain_obligations Σ mf).
 End CandidateTyping.

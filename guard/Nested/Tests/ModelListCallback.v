@@ -850,7 +850,7 @@ Proof.
     intros r good. exact (trans (unused_head _ _ _ read) (apply_code r y good hy)).
 Qed.
 Import I.F.Ls.
-Context {cf : checker_flags} (Σ : global_env_ext) (env : guard_environment (cf:=cf) Σ g)
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (env : guard_environment (cf:=cf) Σ g)
   (md : mutual_inductive_body)
   (checked : NestedListGuard.list_shapedb Σ.1 npo_ind = true)
   (lookup : lookup_env Σ.1 npo_ind.(inductive_mind) = Some (InductiveDecl md))
@@ -1005,7 +1005,7 @@ Proof.
   exact (app_lam X (fun x => r (call x)) a ha).
 Qed.
 
-Context {cf : checker_flags} (Σ : global_env_ext) (env : guard_environment (cf:=cf) Σ g)
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (env : guard_environment (cf:=cf) Σ g)
   (sat : satisfies v (global_ext_constraints Σ)).
 Import I.F.Ls.
 
@@ -1435,7 +1435,7 @@ Qed.
     open term in the callback is the binary operation. Track its image
     through the very same substitutions as the recursive block. *)
 Section Transported.
-Context {cf : checker_flags} (Σ : global_env_ext)
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
     (g : genv) (env : guard_environment (cf:=cf) Σ g)
     (v : valuation) (sat : satisfies v (global_ext_constraints Σ)).
 Let target_block := finite_target nm_target nft_list_families.

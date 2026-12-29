@@ -20271,3 +20271,135 @@ Every restated definition or statement of the session:
 Three questions for the user came out of this session; see the notes
 section "Set model stage, session four" (rulings R5 and R6, and the
 enumeration for R2).
+
+### Set model stage (session five)
+
+Rulings applied: R6, R5, R2 (see the notes section "Set model stage,
+session five"). Every restated definition or statement, old and new.
+
+#### R6: `guard/Nested/Model/Nonrecursive.v` (EXECUTABLE definition)
+
+OLD
+```
+Definition valid n (d : def sort term) :=
+  match (canonical_def d).(dtype) with
+  | tRel _ => false
+  | _ => avoids_binders n 0 d.(dbody)
+  end.
+```
+NEW (the old text is now `shape_ok`; `entry` keeps its text and reads the new `valid`)
+```
+Definition shape_ok n (d : def sort term) := (old body of valid)
+Fixpoint rel_up (T : term) : bool :=
+  match T with tUp _ _ T' => rel_up T' | tRel _ => true | _ => false end.
+Fixpoint settled (k : nat) (b T : term) {struct b} : bool :=
+  match b with
+  | tLambda _ _ _ _ _ b' =>
+    match head_prod T with Some B => settled (S k) b' B | None => negb (rel_up T) end
+  | tRel i => Nat.ltb i k && negb (rel_up T)
+  | _ => negb (rel_up T)
+  end.
+Definition valid n (d : def sort term) := shape_ok n d && settled 0 d.(dbody) d.(dtype).
+```
+After the matched lambdas and products are peeled, the block is refused
+when the residual type is a variable under `tUp`s, or the residual body
+is a variable not bound by the peeled lambdas. This follows the ruling to
+the letter and refuses a little more than the depth law needs (an ambient
+variable body at a residual type that is neither a product nor a
+variable, and a non lambda non variable body at a variable type, would
+keep their depth under instantiation only in the first case); a
+relaxation is possible and is not done.
+NEW lemmas: `rel_up_inst`, `rel_up_su`, `head_prod_inst_none`,
+`up_one_bound`, `settled_inst`, `settled_su`, `settled_depth`, `entry_up`,
+`Nonrecursive.depth_inst` (same signature as `MethodStructural.depth_inst`).
+`entry_free`, `entry_inst`, `entry_su`, `raised`: statements unchanged.
+`guard/Nested/Model/RecursorView.v`: NEW `view_depth`, `block_depth`,
+`depth_inst`; `correct` now proves the seven depth laws (statement
+unchanged).
+
+#### R5: declared bodies in the environment records
+
+- PUBLIC `setmodel/theories/SetModelGuardSpecification.v`, record
+  `guard_environment`.
+  OLD header `Record guard_environment {cf : checker_flags} (Σ : global_env_ext) (g : genv) : Type`.
+  NEW header `Record guard_environment {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (g : genv) : Type`.
+  NEW last fields:
+  `ge_body_ok : forall c cb b u v γ, declared_constant Σ c cb -> cb.(cst_body) = Some b -> consistent_instance_ext Σ cb.(cst_universes) u -> satisfies v (global_ext_constraints Σ) -> headok g v γ (subst_instance u b)`;
+  `ge_body_dom : forall c cb b u v γ mfix n, declared_constant Σ c cb -> (forall (Σ' : global_env_ext) d, PCUICGuardDepth.def_depth d <= guard_depth Σ' d) -> cb.(cst_body) = Some b -> consistent_instance_ext Σ cb.(cst_universes) u -> satisfies v (global_ext_constraints Σ) -> subst_instance u b = tFix mfix n -> dom_ok g v γ mfix`.
+  DEVIATION from the literal ruling ("add two fields"): the record gains
+  an implicit checker parameter and `ge_body_dom` is conditional on the
+  depth property of that checker. Reason: the generic path
+  (`ModelBlocks.env_model_wf_semantic`, used by
+  `SetModelInstanceSpecification.model_with_induction`) has no
+  `GuardShape`, so `def_depth d <= guard_depth Σ d` is not available
+  there, and the domain obligations of `type_Fix` only reach depth
+  `guard_depth`. `sgs_fix` of `semantic_guard_sound_with_induction` now
+  hands the environment at the checker of the instance.
+- `setmodel/theories/Inductive/ModelFix.v`: NEW
+  `dom_depth g v γ mfix : SProp` (the domain facts of every definition to
+  depth `def_depth`), `dom_depth_ok : dom_depth g v γ mfix -> dom_ok g v γ mfix`,
+  `body_dom g v γ t : SProp := match t with tFix mfix _ => dom_depth g v γ mfix | _ => TrueS end`.
+- `setmodel/theories/Inductive/ModelFixSol.v`: NEW `typed_fix_dom_depth`,
+  `typing_fix_domains` (a typing derivation whose subject is a `tFix`
+  has its domain obligations typed; induction on the derivation).
+- `setmodel/theories/Inductive/ModelGlobal.v`:
+  `genv_fields`, `genv_model`, `env_model`, the `em_*` projections,
+  `gm_weaken`, `env_gm`, the outer `decl_ok`: NEW implicit
+  `{gc : GuardChecker}` after `{cf : checker_flags}`.
+  NEW field of `genv_fields` after `gm_body_ok`:
+  `gm_body_dom : forall φ c cb b u v γ, declared_constant Σ c cb -> (forall (Σ' : global_env_ext) d, PCUICGuardDepth.def_depth d <= guard_depth Σ' d) -> cb.(cst_body) = Some b -> consistent_instance_ext (Σ, φ) cb.(cst_universes) u -> satisfies v (global_ext_constraints (Σ, φ)) -> Box (body_dom g v γ (subst_instance u b))`,
+  projection `em_body_dom`.
+  RESTATED `GM.decl_ok`, constant case, last component:
+  OLD `headok g v (fun _ => ∅) b`,
+  NEW `headok g v (fun _ => ∅) b ∧ ((forall (Σ' : global_env_ext) d, PCUICGuardDepth.def_depth d <= guard_depth Σ' d) -> body_dom g v (fun _ => ∅) b)`.
+  NEW transports `strip_up_wfm`, `strip_up_subst_instance`,
+  `dom_sem_genv`, `dom_sem_closed`, `dom_sem_subst_instance`,
+  `body_dom_genv`, `body_dom_closed`, `body_dom_subst_instance`.
+  RESTATED `structural_solution_of_environment`:
+  OLD `{cf} {gc} Σ g (env : guard_environment (cf:=cf) Σ g) ...`,
+  NEW `{cf} {gc0 : GuardChecker} {gc : GuardChecker} Σ g (env : guard_environment (cf:=cf) (gc:=gc0) Σ g) ...`
+  (the environment may be the one of another checker).
+  `gm_guard_environment` and the staged builder: two new bullets.
+- `setmodel/theories/Inductive/ModelBlocks.v`,
+  `Inductive/Instance/ModelNestedShape.v`: `{gc : GuardChecker}` added to
+  the lemmas that mention `env_model`; the constant case of the builder
+  proves the new component by `typing_fix_domains` and
+  `typed_fix_dom_depth`.
+- `guard/Nested/Instance/ScopedFold.v`:
+  `helper_unfold`, `fold_run`: two NEW premises
+  `headok g v γ (tFix [d] 0) -> dom_ok g v γ [d] ->` after the typing
+  premise; section `Computation` has them as context (`at_case`,
+  `at_nil`, `at_cons`).
+  `declared_fold`: NEW last premise
+  `(forall (Σ' : global_env_ext) d', PCUICGuardDepth.def_depth d' <= guard_depth Σ' d')`,
+  conclusion OLD `... ≡ interp g v γ (tFix [d] 0) ∧ ... ∈ interp g v γ d.(dtype)`,
+  NEW the same `∧ headok g v γ (tFix [d] 0) ∧ dom_ok g v γ [d]`.
+  `valid_call`: OLD `f ≡ interp g v γ (tFix [d] 0) ∧ f ∈ interp g v γ d.(dtype) ∧ (∀ x ∈ L, accepts g v γ d prefix x)`,
+  NEW the same `∧ headok g v γ (tFix [d] 0) ∧ dom_ok g v γ [d]`.
+  `valid_prefix`: two NEW last premises (`headok`, `dom_ok`).
+- Mechanical: `{gc : GuardChecker}` added next to `{cf : checker_flags}`
+  in the guard files whose statements mention `guard_environment` or
+  `env_model` (ScopedFold, ScopedTransport, ScopedFoldTrace,
+  ModelReplayGuard section `DirectFields`, and the files listed in the
+  notes); projections `hp.2.2.2.2.2` of `fix_prems` become
+  `hp.2.2.2.2.2.1` (RecursorStructural, AmbientMethods, ReadbackSolves).
+
+#### R2: typed domain obligations as a hypothesis
+
+`D Γ mf` below abbreviates
+`All (fun ob => Σ ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob) (domain_obligations Σ mf)`.
+No executable certificate is changed.
+
+- `guard/Nested/Model/CandidateTyping.v`, section `Check`: NEW section
+  hypothesis before `certificate`
+  `domains : forall Γ mf, wf_local Σ Γ -> decision Γ mf = true -> All (on_def_body (lift_typing1 (typing Σ)) (fix_context mf) Γ) mf -> All (on_obligation (typing Σ) Γ) (guard_obligations Σ mf) -> D Γ mf`.
+  `certificate_sound` gains it as an argument after `accepted`
+  (`certificate_obligations` too, by the section).
+- `guard/Replay/Semantics/ModelReplayGuard.v`: `staged_replay_fix`,
+  `staged_replay_fix_cases`, `erased_replay_fix`: NEW last premise
+  `D Γ mf`. `checked_replay_solution`: NEW premise
+  `(forall d, PCUICGuardDepth.def_depth d <= guard_depth Σ d)`.
+  `replay_nested`, `checked_replay_at`, `checked_replay_entries`,
+  `checked_replay_nested`, `checked_replay_solution`,
+  `replay_solutions_for`, `replay_solutions_in`: the environment is at an
+  arbitrary second checker `gc0`.

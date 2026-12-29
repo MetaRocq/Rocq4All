@@ -229,7 +229,7 @@ Qed.
 
 Section TreeProof.
 Import WalkGuard.
-Context {cf : checker_flags} (Σ : global_env) (modeled : Ls.env_model Σ)
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) (modeled : Ls.env_model Σ)
   (declared : declared_minductive Σ nm_target (finite_target nm_target nft_list_families))
   (wellformed : wf Σ) (source : declared_minductive Σ npo_name npo_block).
 Let env := Ls.genv_of Σ.(declarations).

@@ -138,6 +138,7 @@ Local Arguments on_global_decl_d {_ _ _ _ _ _ _} _.
 Context {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : GuardCheckerCorrect}.
 Hypothesis sound : forall Σ Γ mf, decide Σ Γ mf = true -> fix_guard Σ Γ mf.
+Hypothesis domains : CandidateTyping.domains_typed decide.
 Hypothesis psound : template_positivity_sound positivity.
 Hypothesis kernel : direct_kernel_assumptions.
 Hypothesis hunivs : on_global_univs univs.
@@ -171,7 +172,7 @@ Proof.
     + split; [split|constructor; exact I].
       * refine (C.transfer (cache,u) (env,u) [] a' A agree eq_refl _).
         exact (CandidateTyping.body_with_sound _ _
-          (CandidateTyping.certificate_sound _ _ (sound _) (size a')) _ _ _ _ ltac:(constructor) valid).
+          (CandidateTyping.certificate_sound _ _ (sound _) (domains _) (size a')) _ _ _ _ ltac:(constructor) valid).
       * eexists. split; [exact ty|constructor; split; [exact I|exact relevant]].
     + unfold trans_constant_body. cbn. now rewrite back.
   - intro e. injection e as <-. split; [split|reflexivity].
@@ -204,13 +205,13 @@ Proof.
   apply andb_prop in checked as [_ valid].
   apply orb_prop in valid as [closed|captured].
   - destruct Σ as [[u decls rk] φ].
-    destruct (NestedReadback.validate_sound _ _ (sound _) [] _ ltac:(constructor) closed)
+    destruct (NestedReadback.validate_sound _ _ (sound _) (domains _) [] _ ltac:(constructor) closed)
       as [out [same ready]].
     constructor. exists out. split; [exact same|].
     intros i member sel. apply (S.closed_member _ Γ _ _ well local).
     exact (weakening_env_typing_lookup _ _ _ _ (ready i member sel) _ agree).
   - destruct Γ; [discriminate|].
-    exact (ReadbackContext.validate_sound decide sound kernel Σ _ _ raw agree well local captured).
+    exact (ReadbackContext.validate_sound decide sound domains kernel Σ _ _ raw agree well local captured).
 Qed.
 
 Lemma resources cache ds φ :
@@ -355,6 +356,7 @@ Section WithDecision.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}.
 Variable decide : global_env_ext -> context -> mfixpoint -> bool.
 Hypothesis sound : forall Σ Γ mf, decide Σ Γ mf = true -> fix_guard Σ Γ mf.
+Hypothesis domains : CandidateTyping.domains_typed decide.
 
 Definition run_with (raw : E.global_env) : partial (option E.global_env) :=
   let u := raw.(E.universes) in
@@ -388,7 +390,7 @@ Proof.
     (pc := uniform_comparison_positivity_criterion (convSpec0 typing))
     (pst := uniform_comparison_positivity_stable)
     decide template_uniform_positivity_check _ _
-    (sound) template_uniform_positivity_sound
+    (sound) domains template_uniform_positivity_sound
     (uniform_kernel_assumptions kernel) u _ _ _ walk)
     as [[ds [[[[valid tr] ready] _] _]]].
   constructor. exists (mk_global_env raw.(E.universes) ds raw.(E.retroknowledge)).
@@ -407,15 +409,17 @@ Local Instance laws : GuardCheckerCorrect := NestedCertificate.C.correct evidenc
 Definition run := run_with S.decision.
 Definition run_view := run_with_view S.decision.
 Definition run_sound := run_with_sound S.decision (S.decision_sound evidence).
+(* run_sound keeps the domain premise of [run_with_sound]. *)
 
 Definition check raw (terminates : defined (run raw)) := value (run raw) terminates.
 
-Corollary check_sound (kernel : direct_kernel_assumptions) raw terminates checked :
+Corollary check_sound (domains : CandidateTyping.domains_typed S.decision)
+    (kernel : direct_kernel_assumptions) raw terminates checked :
   check raw terminates = Some checked ->
   ∥ ∑ Σ, wf Σ * Box (trans_global_env Σ = Some checked) *
     Box (retroknowledge_wellformed_env Σ) ∥.
 Proof.
-  intro ok. exact (run_sound kernel _ _ (proj2 (hasdef_equiv _ _ terminates) ok)).
+  intro ok. exact (run_sound domains kernel _ _ (proj2 (hasdef_equiv _ _ terminates) ok)).
 Qed.
 End Nested.
 End ReadbackEnvironment.

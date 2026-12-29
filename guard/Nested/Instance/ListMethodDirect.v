@@ -31,15 +31,17 @@ Proof. reflexivity. Qed.
 
 Lemma method_evidence {gc : GuardChecker} {cf : checker_flags} (Σ : global_env) φ Γ d r b
     (hp : @fix_prems cf gc (Σ, φ) (genv_of Σ.(declarations)) Γ [d])
+    (hdepth : forall d, PCUICGuardDepth.def_depth d <= @guard_depth gc (Σ, φ) d)
     (canon : canonical_def d = build r (lift0 3 b))
     (eq : @guard_obligations gc (Σ, φ) [d] = steps r b) :
   @nested_evidence cf gc Σ φ Γ (build r (seal r b)).
 Proof.
   have ty : forall k, fdty (sealed r b) k = fdty [canonical_def d] k.
   { rw canon. now intros [|[|]]. }
+  have hdom0 := typed_fix_dom_ok (Σ, φ) _ Γ [d] hdepth hp.2.2.2.2.2.2.
   constructor.
   - intros ob hin. destruct hp as (_ & _ & _ & _ & _ & obs).
-    change (In ob (steps r b)) in hin. rw -eq in hin. exact (All_In_ob _ _ obs ob hin).
+    change (In ob (steps r b)) in hin. rw -eq in hin. exact (All_In_ob _ _ obs.1 ob hin).
   - intros v γ hv hγ. change (headok (genv_of Σ.(declarations)) v γ (fdty (sealed r b) 0)).
     rw ty. cbn [fdty nth_error canonical_def dtype]. rw RecursionSyntax.strip_up_s_fst.
     apply nested_signature_head. exact (nested_prems_headok Σ φ Γ d hp v γ hv hγ).
@@ -53,13 +55,20 @@ Proof.
       rw -ty. exact (mem j hj). }
     have at_k := old l len good k hk. rw -same in at_k.
     destruct k as [|[|]]; exact at_k.
+  - intros v γ hv hγ l len mem k m inner hk strip rel.
+    have base := dom_ok_canonical _ v γ d (hdom0 v γ hv hγ). rw canon in base.
+    destruct k as [|k]; [|cbn in hk; lia].
+    destruct m as [|[|m]]; [exact ttS| |discriminate strip].
+    refine (base l len _ 0 1 _ (le_n _) eq_refl rel).
+    intros [|[|j]] hj; exact (mem _ hj).
 Qed.
 
-Lemma method_structural_solution_for {cf : checker_flags} {gc : GuardChecker}
-    (Σ : global_env) φ (hm : env_model Σ) (hpb : params_below Σ)
+Lemma method_structural_solution_for {cf : checker_flags} {base : GuardChecker} {gc : GuardChecker}
+    (Σ : global_env) φ (hm : env_model (gc:=base) Σ) (hpb : params_below Σ)
     (hbm : nested_blocks_mono Σ) (hu : on_global_univs Σ.(universes))
     (nd : NoDup (map fst Σ.(declarations))) Γ mf
     (hp : @fix_prems cf gc (Σ, φ) (genv_of Σ.(declarations)) Γ mf)
+    (hdepth : forall d, PCUICGuardDepth.def_depth d <= @guard_depth gc (Σ, φ) d)
     (agree : @guard_obligations gc (Σ, φ) mf = MethodStructural.obligations Σ mf) :
   Box (forall v γ, satisfies v (global_ext_constraints (Σ, φ)) ->
     sat_ctx (genv_of Σ.(declarations)) v γ Γ ->
@@ -67,14 +76,14 @@ Lemma method_structural_solution_for {cf : checker_flags} {gc : GuardChecker}
       (fix_bods (genv_of Σ.(declarations)) v γ mf)))).
 Proof.
   destruct (extra Σ mf) eqn:route.
-  2: { refine (open_structural_solution_for Σ φ hm hpb hbm hu nd Γ mf hp _).
+  2: { refine (open_structural_solution_for Σ φ hm hpb hbm hu nd Γ mf hp hdepth _).
        rw agree. unfold obligations. now rw route. }
   have eq : @guard_obligations gc (Σ,φ) mf =
     match RecursionSyntax.obind (local_env Σ mf) (fun small => annotated small (map canonical_def mf)) with
     | Some obs => obs | None => [FixShape.annotation_mismatch] end.
   { rw agree. unfold obligations. now rw route. }
   have valid : @guard_obligations gc (Σ,φ) mf <> [FixShape.annotation_mismatch].
-  { intro bad. destruct hp as (_ & _ & _ & _ & _ & obs).
+  { intro bad. destruct hp as (_ & _ & _ & _ & _ & obs & _).
     rw bad in obs. inversion obs as [|? ? [[ill _] _]]. exact (typing_annotation_mismatch ill). }
   unfold local_env in eq.
   destruct project as [[s a]|]; [|contradiction]. cbn [RecursionSyntax.obind] in eq.
@@ -87,7 +96,7 @@ Proof.
   destruct (projected _ _ _ p) as [canon _].
   destruct mf as [|d [|]]; try discriminate.
   have e : canonical_def d = build r (lift0 3 b) := f_equal (hd d) canon.
-  have ev := method_evidence Σ φ Γ d r b hp e eq.
+  have ev := method_evidence Σ φ Γ d r b hp hdepth e eq.
   destruct (nested_evidence_solution Σ φ hm hpb hbm hu Γ _ real ev) as [sol].
   constructor. intros v γ hv hγ.
   destruct (sol v γ hv hγ) as [l [hl uniq]]. exists l.
@@ -103,17 +112,17 @@ Proof.
   - exact (fix_sol_ext _ _ _ _ _ _ et eb hl).
   - intros l' hl'. apply uniq. exact (fix_sol_ext _ _ _ _ _ _ (sym et) (fun k vals => sym (eb k vals)) hl').
 Qed.
-Theorem method_structural_solutions {cf : checker_flags} : guard_solutions_at checker.
+Theorem method_structural_solutions {cf : checker_flags} {gc : GuardChecker} : guard_solutions_at checker.
 Proof.
   intros Σ φ hm hpb hbm hu nd Γ mf hp.
-  exact (method_structural_solution_for Σ φ hm hpb hbm hu nd Γ mf hp eq_refl).
+  exact (method_structural_solution_for Σ φ hm hpb hbm hu nd Γ mf hp (fun d => le_n _) eq_refl).
 Qed.
 
 Definition method_structural_model {cf : checker_flags} :=
-  @direct_model_for cf MethodStructural.checker (fun _ _ _ h => h) method_structural_solutions.
+  @direct_model_for cf MethodStructural.checker (fun _ _ _ h => h) (fun _ d => le_n _) method_structural_solutions.
 Definition method_structural_consistency {cf : checker_flags} :=
-  @direct_consistency_for cf MethodStructural.checker (fun _ _ _ h => h) method_structural_solutions.
+  @direct_consistency_for cf MethodStructural.checker (fun _ _ _ h => h) (fun _ d => le_n _) method_structural_solutions.
 Definition method_structural_empty {cf : checker_flags} :=
-  @direct_empty_for cf MethodStructural.checker (fun _ _ _ h => h) method_structural_solutions.
+  @direct_empty_for cf MethodStructural.checker (fun _ _ _ h => h) (fun _ d => le_n _) method_structural_solutions.
 
 End ListMethodDirect.

@@ -42,7 +42,7 @@ Qed.
 (** Run 261: in the model of the declarations before a block, the types of
     an earlier relevant informative block without local constraints are in
     the universe of its sort (its [ind_sem] is small, [gm_small]). *)
-Lemma bf_of_small {cf : checker_flags} univs retro rest kn' md j idecl u w args :
+Lemma bf_of_small {cf : checker_flags} {gc : GuardChecker} univs retro rest kn' md j idecl u w args :
   env_model (mk_global_env univs rest retro) ->
   bf_of rest kn' = Some md -> nth_error md.(ind_bodies) j = Some idecl -> bsmallb md idecl ->
   mono_sat (global_constraints (mk_global_env univs rest retro)) w ->
@@ -103,7 +103,7 @@ Proof.
   - destruct (kn == kn'); [discriminate|intros h; right; exact (IH h)].
 Qed.
 
-Lemma cst_find_type {cf : checker_flags} univs retro rest c cb u w γ :
+Lemma cst_find_type {cf : checker_flags} {gc : GuardChecker} univs retro rest c cb u w γ :
   env_model (mk_global_env univs rest retro) -> cst_find c rest = Some cb -> cokb cb u ->
   mono_sat (global_constraints (mk_global_env univs rest retro)) w ->
   (genv_of rest).(g_const) c u w ∈ interp (genv_of rest) w γ (subst_instance u cb.(cst_type)).
@@ -121,7 +121,7 @@ Proof.
 Qed.
 
 (** Run 265: a found constant's value is its body (one unfolding step). *)
-Lemma cst_find_body {cf : checker_flags} univs retro rest c cb b u w γ :
+Lemma cst_find_body {cf : checker_flags} {gc : GuardChecker} univs retro rest c cb b u w γ :
   env_model (mk_global_env univs rest retro) -> cst_find c rest = Some cb -> cb.(cst_body) = Some b ->
   (genv_of rest).(g_const) c u w ≡ interp (genv_of rest) w γ (subst_instance u b).
 Proof.
@@ -165,7 +165,7 @@ Proof.
 Qed.
 
 (** Run 277: the tuple types of earlier blocks, read off the environment model. *)
-Lemma bf_of_tup {cf : checker_flags} univs retro rest kn md idecl cdecl PTs CTs u w pv x :
+Lemma bf_of_tup {cf : checker_flags} {gc : GuardChecker} univs retro rest kn md idecl cdecl PTs CTs u w pv x :
   env_model (mk_global_env univs rest retro) -> bf_of rest kn = Some md ->
   tupv kn md = Some (idecl, cdecl, PTs, CTs) ->
   mono_sat (global_constraints (mk_global_env univs rest retro)) w -> #|u| = 0 ->
@@ -193,7 +193,7 @@ Proof.
     exact (transpS (fun z => x ∈ z) (sym hind) hx).
 Qed.
 
-Lemma bf_of_iota {cf : checker_flags} univs retro rest kn :
+Lemma bf_of_iota {cf : checker_flags} {gc : GuardChecker} univs retro rest kn :
   env_model (mk_global_env univs rest retro) -> iota_sem (bf_of rest) kn (genv_of rest).
 Proof.
   intros hm. split; [|split].
@@ -229,7 +229,7 @@ Definition nested_okcb (φ : UnivConstraintSet.t) (rest : global_declarations) k
     block, its earlier small blocks (run 261).  Run 263: the containers
     are registered with the environment check ([cs_ofA (Some φ)]), sound in the
     models of the tails. *)
-Theorem nested_shape_autoc {cf : checker_flags} univs retro rest kn mdecl :
+Theorem nested_shape_autoc {cf : checker_flags} {gc : GuardChecker} univs retro rest kn mdecl :
   (forall k, env_model (mk_global_env univs (skipn k rest) retro)) ->
   cont_okbA (valtC (snd univs)) (Some (snd univs)) ((kn, InductiveDecl mdecl) :: rest) -> nested_okcb (snd univs) rest kn mdecl ->
   GMB.nested_shape (g:=genv_of rest) univs retro kn mdecl rest.
@@ -335,7 +335,7 @@ Lemma env_chk_ok φ decls cs : env_chk φ decls = (true, true, cs) ->
   cont_okbA (valtC φ) (Some φ) decls /\ nested_env_okcb φ decls.
 Proof. rw env_chk_spec. intros e. injection e as h1 h2 _. now rw h1 h2. Qed.
 
-Theorem shape_env_autoc {cf : checker_flags} univs retro decls :
+Theorem shape_env_autoc {cf : checker_flags} {gc : GuardChecker} univs retro decls :
   ind_decls_all supported_decl decls ->
   cont_okbA (valtC (snd univs)) (Some (snd univs)) decls -> nested_env_okcb (snd univs) decls -> shape_env univs retro decls.
 Proof.

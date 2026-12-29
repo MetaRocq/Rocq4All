@@ -321,7 +321,7 @@ Proof. repeat constructor. Qed.
     well-formedness of the inductive part (structural guard) and of the
     whole environment under [list_nested_guard] (run 308: no further
     premise, [nested_list_semantics] being [nested_list_semantics_holds]). *)
-Theorem rose_size_model {cf : checker_flags} :
+Theorem rose_size_model {cf : checker_flags} {gc : GuardChecker} :
   @wf (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker rs_bottom ->
   @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf list_nested_guard rsΣe ->
   env_model rsΣ.
@@ -330,7 +330,7 @@ Proof.
   exact (direct_model_guard rsΣe top bottom eq_refl eq_refl hbot rs_axiom_free rs_direct_okb rs_top_definitions hwf).
 Qed.
 
-Theorem rose_size_structural_model {cf : checker_flags} :
+Theorem rose_size_structural_model {cf : checker_flags} {gc : GuardChecker} :
   @wf (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker rs_bottom ->
   @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf NestedStructural.checker rsΣe ->
   env_model rsΣ.
@@ -343,7 +343,7 @@ Qed.
 (** The original guard supplies the model even though the plain-field
     condition fails for [rose]. The definition in [wrapped_top] still
     contains the explicit application. As above, typing is a premise. *)
-Theorem rose_size_recursor_model {cf : checker_flags} (em : em_hyp) :
+Theorem rose_size_recursor_model {cf : checker_flags} {gc : GuardChecker} (em : em_hyp) :
   @wf (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker rs_bottom ->
   @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf RecursorView.checker wrapped_ext ->
   env_model wrapped_env.

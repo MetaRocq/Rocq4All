@@ -50,11 +50,12 @@ Proof.
 Qed.
 
 Section Solutions.
-Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (g : genv)
-  (env : guard_environment (cf:=cf) Σ g)
+Context {cf : checker_flags} {gc0 : GuardChecker} {gc : GuardChecker} (Σ : global_env_ext) (g : genv)
+  (env : guard_environment (cf:=cf) (gc:=gc0) Σ g)
   (fields : environment_constructor_fields Σ.1)
   (nd : NoDup (map fst Σ.1.(declarations)))
-  (Γ : context) (mf : mfixpoint) (hp : @fix_prems cf gc Σ g Γ mf).
+  (Γ : context) (mf : mfixpoint) (hp : @fix_prems cf gc Σ g Γ mf)
+  (hdepth : forall d, PCUICGuardDepth.def_depth d <= @guard_depth gc Σ d).
 
 Local Abbreviation Sol := (Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
   exS (list ZFSet) (uniqueS (fix_sol #|mf| (fix_tys g v γ mf) (fix_bods g v γ mf))))).
@@ -63,9 +64,9 @@ Lemma ordinary :
   @guard_obligations gc Σ mf = FixShape.fix_obligation_list Σ.1 mf -> Sol.
 Proof.
   intros eq. have prem : structural_prems (gc:=gc) Σ g Γ mf.
-  { destruct hp as (ctx & gd & ty & bd & wff & obs).
-    refine (ctx, (gd, (ty, (bd, (wff, _))))). now rw -eq. }
-  apply (structural_solution_of_environment Σ g env Γ mf prem).
+  { destruct hp as (ctx & gd & ty & bd & wff & obs & dobs).
+    refine (ctx, (gd, (ty, (bd, (wff, (_, dobs)))))). now rw -eq. }
+  apply (structural_solution_of_environment (gc:=gc) Σ g env Γ mf hdepth prem).
   intros obs bf. destruct (fix_prems_obligations_real _ _ _ _ prem) as [obs' ho].
   exact (kernel_fix_checks_ok Σ.1 mf obs' _ _ _ ho (bf_map _ _ _ bf)
     (bf_lookup _ _ _ bf) (bf_kn_eq _ _ _ bf)).
@@ -73,7 +74,7 @@ Qed.
 
 Lemma valid : @guard_obligations gc Σ mf <> [FixShape.annotation_mismatch].
 Proof.
-  intro bad. destruct hp as (_ & _ & _ & _ & _ & obs).
+  intro bad. destruct hp as (_ & _ & _ & _ & _ & obs & _).
   rw bad in obs. inversion obs as [|? ? [[ill _] _]]. exact (typing_annotation_mismatch ill).
 Qed.
 
@@ -93,7 +94,7 @@ Proof.
   intros eq. unfold OpenStructural.obligations in eq.
   destruct (NestedStructural.accepts Σ.1 mf); [exact (closed_rule eq)|].
   destruct (NestedMatches.check _ _) as [obs|] eqn:a; [|exact (False_rect _ (valid eq))].
-  exact (N.matches_solution Σ g env Γ mf hp obs a eq).
+  exact (N.matches_solution Σ g env Γ mf hp hdepth obs a eq).
 Qed.
 
 Import ListMethod MethodStructural.
@@ -134,7 +135,7 @@ Lemma method_rule :
 Proof.
   intro checks. destruct (method_cases mf checks) as [[_ eq]|[obs [a eq]]].
   - exact (ordinary eq).
-  - exact (N.matches_solution Σ g env Γ mf hp obs a eq).
+  - exact (N.matches_solution Σ g env Γ mf hp hdepth obs a eq).
 Qed.
 End Solutions.
 
@@ -142,7 +143,7 @@ Definition list_guard_solves {cf : checker_flags} {pc : PositivityCriterion} :
   @GuardSolves cf list_nested_guard pc true.
 Proof.
   constructor.
-  - intros Σ g _ env sp Γ mf hp. apply (ordinary Σ g env Γ mf hp).
+  - intros Σ g _ env sp Γ mf hp. apply (ordinary Σ g env Γ mf hp (fun d => le_n _)).
     apply list_nested_obligations. destruct (nested_listb Σ.1 mf) eqn:h; [|reflexivity].
     exact (False_rect _ (no_list_field _ _ (sp eq_refl).2 h)).
   - intros Σ g _ Γ mf [_ [bad _]]. exact bad.
@@ -153,7 +154,7 @@ Definition structural_guard_solves {cf : checker_flags} {pc : PositivityCriterio
 Proof.
   constructor.
   - intros Σ g [_ wf] env sp Γ mf hp.
-    exact (closed_rule Σ g env (sp eq_refl).2 (NoDup_on_global_decls _ _ _ _ wf) Γ mf hp eq_refl).
+    exact (closed_rule Σ g env (sp eq_refl).2 (NoDup_on_global_decls _ _ _ _ wf) Γ mf hp (fun d => le_n _) eq_refl).
   - intros Σ g _ Γ mf [_ [bad _]]. exact bad.
 Defined.
 
@@ -162,7 +163,7 @@ Definition matches_guard_solves {cf : checker_flags} {pc : PositivityCriterion} 
 Proof.
   constructor.
   - intros Σ g [_ wf] env sp Γ mf hp.
-    exact (matches_rule Σ g env (sp eq_refl).2 (NoDup_on_global_decls _ _ _ _ wf) Γ mf hp eq_refl).
+    exact (matches_rule Σ g env (sp eq_refl).2 (NoDup_on_global_decls _ _ _ _ wf) Γ mf hp (fun d => le_n _) eq_refl).
   - intros Σ g _ Γ mf [_ [bad _]]. exact bad.
 Defined.
 
@@ -171,7 +172,7 @@ Definition method_guard_solves {cf : checker_flags} {pc : PositivityCriterion} :
 Proof.
   constructor.
   - intros Σ g [_ wf] env sp Γ mf hp.
-    exact (method_rule Σ g env (sp eq_refl).2 (NoDup_on_global_decls _ _ _ _ wf) Γ mf hp eq_refl).
+    exact (method_rule Σ g env (sp eq_refl).2 (NoDup_on_global_decls _ _ _ _ wf) Γ mf hp (fun d => le_n _) eq_refl).
   - intros Σ g _ Γ mf [_ [bad _]]. exact bad.
 Defined.
 Definition automatic_guard_solves {cf : checker_flags} {pc : PositivityCriterion} :
@@ -183,17 +184,17 @@ Proof.
     unfold A.accepts in ok. destruct (A.align mf) eqn:route.
     + unfold A.F.fallbackb in ok.
       destruct (FixShape.skeleton_accepted Σ.1 mf) eqn:old.
-      * apply (ordinary Σ g env Γ mf hp).
+      * apply (ordinary Σ g env Γ mf hp (fun d => le_n _)).
         change (A.obligations Σ mf = FixShape.fix_obligation_list Σ.1 mf).
         unfold A.obligations, A.F.fallback_obs. now rw route old.
-      * refine (A.F.closed_solution Σ g env Γ mf hp ok _).
+      * refine (A.F.closed_solution Σ g env Γ mf hp ok (fun d => le_n _) _).
         change (@guard_obligations A.F.closed_replay Σ mf = A.obligations Σ mf).
         unfold A.obligations, A.F.fallback_obs. now rw route old.
     + destruct (A.Base.independent mf) eqn:free.
       * refine (A.B.independent_solution Σ g Γ mf hp _).
         change (A.obligations Σ mf = A.Base.steps mf).
         unfold A.obligations, A.Base.obligations. now rw route free.
-      * refine (method_rule Σ g env (sp eq_refl).2 (NoDup_on_global_decls _ _ _ _ wf) Γ mf hp _).
+      * refine (method_rule Σ g env (sp eq_refl).2 (NoDup_on_global_decls _ _ _ _ wf) Γ mf hp (fun d => le_n _) _).
         change (A.obligations Σ mf = MethodStructural.obligations Σ.1 mf).
         unfold A.obligations, A.Base.obligations. now rw route free.
   - intros Σ g _ Γ mf [_ [bad _]]. exact bad.

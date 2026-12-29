@@ -90,7 +90,7 @@ Qed.
     [cons : A -> L A -> L A] with exactly these argument types), every
     element of the block at [[X]] is the spine of a list of elements of
     [X]: induction [em_rec] on the block. *)
-Lemma list_model_shape {cf : checker_flags} Σ (m : env_model Σ) ind mdecl u v X x :
+Lemma list_model_shape {cf : checker_flags} {gc : GuardChecker} Σ (m : env_model Σ) ind mdecl u v X x :
   list_shapedb Σ ind = true -> lookup_env Σ ind.(inductive_mind) = Some (InductiveDecl mdecl) ->
   #|u| = #|abstract_instance mdecl.(ind_universes)| ->
   x ∈ (genv_of Σ.(declarations)).(g_ind) ind u v [X] ->
@@ -103,14 +103,14 @@ Proof.
     (em_recarg Σ m) shape lookup size).
 Qed.
 
-Lemma list_model_spine {cf : checker_flags} Σ (m : env_model Σ) ind mdecl u v X x :
+Lemma list_model_spine {cf : checker_flags} {gc : GuardChecker} Σ (m : env_model Σ) ind mdecl u v X x :
   list_shapedb Σ ind = true -> lookup_env Σ ind.(inductive_mind) = Some (InductiveDecl mdecl) ->
   #|u| = #|abstract_instance mdecl.(ind_universes)| ->
   x ∈ (genv_of Σ.(declarations)).(g_ind) ind u v [X] ->
   exS (list ZFSet) (fun l => x ≡ spine l ∧ all_in (fun a => a ∈ X) l).
 Proof. intros h1 h2 h3 h4. exact (fstS (list_model_shape Σ m ind mdecl u v X x h1 h2 h3 h4)). Qed.
 
-Lemma list_model_tail {cf : checker_flags} Σ (m : env_model Σ) ind mdecl u v X b xs :
+Lemma list_model_tail {cf : checker_flags} {gc : GuardChecker} Σ (m : env_model Σ) ind mdecl u v X b xs :
   list_shapedb Σ ind = true -> lookup_env Σ ind.(inductive_mind) = Some (InductiveDecl mdecl) ->
   #|u| = #|abstract_instance mdecl.(ind_universes)| ->
   cons_value b xs ∈ (genv_of Σ.(declarations)).(g_ind) ind u v [X] ->
@@ -188,7 +188,7 @@ Record list_facts (Σ : global_env) (g : genv) (v : valuation) := {
     g.(g_branch) ind k u v pv iv cv ≡ branch_sem g md b k u v pv iv cv
 }.
 
-Definition direct_lists {cf : checker_flags} Σ (m : env_model Σ) v :
+Definition direct_lists {cf : checker_flags} {gc : GuardChecker} Σ (m : env_model Σ) v :
     list_facts Σ (genv_of Σ.(declarations)) v.
 Proof.
   constructor.
@@ -500,7 +500,7 @@ Proof.
   destruct (eqb d.1 a); cbn in h; lia.
 Qed.
 
-Lemma leaf_spine {cf : checker_flags} Σ (m : env_model Σ) pre rest kn mdecl R w γ idecl cdecl dcl
+Lemma leaf_spine {cf : checker_flags} {gc : GuardChecker} Σ (m : env_model Σ) pre rest kn mdecl R w γ idecl cdecl dcl
     ind k j lst pu' pi pars x :
   Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest ->
   ~ In kn (map fst pre) ->
@@ -556,7 +556,7 @@ Proof.
       destruct (eqb_spec lst.(inductive_mind) kn); [contradiction|exact hx].
 Qed.
 
-Lemma leaf_field_spine {cf : checker_flags} Σ (m : env_model Σ) pre rest kn mdecl R w pv iv bs
+Lemma leaf_field_spine {cf : checker_flags} {gc : GuardChecker} Σ (m : env_model Σ) pre rest kn mdecl R w pv iv bs
     idecl cdecl dcl ind k j lst pu' pi pars :
   Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest ->
   ~ In kn (map fst pre) ->
@@ -591,7 +591,7 @@ Proof.
   intros [h1 h2]. exact (mkAndS (h a h1) (IH h2)).
 Qed.
 
-Lemma nested_leaf_ind {cf : checker_flags} Σ (m : env_model Σ) pre rest kn mdecl
+Lemma nested_leaf_ind {cf : checker_flags} {gc : GuardChecker} Σ (m : env_model Σ) pre rest kn mdecl
     (hg0 : genv_ok (block_base (genv_of rest) kn mdecl))
     (hnpars : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params))
     (hpar : forall R R' w, tagree (gV (block_base (genv_of rest) kn mdecl) kn mdecl R) w
@@ -813,7 +813,7 @@ Qed.
     [nested_leaf_ind].  The step [hstep] is the locality of [H]: it may
     use the constructor form of the argument and the spines of its leaf
     fields, whose elements have nodes in [X]. *)
-Lemma nested_cover {cf : checker_flags} Σ (m : env_model Σ) pre rest kn mdecl
+Lemma nested_cover {cf : checker_flags} {gc : GuardChecker} Σ (m : env_model Σ) pre rest kn mdecl
     (hg0 : genv_ok (block_base (genv_of rest) kn mdecl))
     (hnpars : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params))
     (hpar : forall R R' w, tagree (gV (block_base (genv_of rest) kn mdecl) kn mdecl R) w
@@ -2078,7 +2078,7 @@ Definition list_steps g v γ (d : def sort term) : SProp :=
     K) -> K.
 
 Lemma list_steps_solution g v γ (d : def sort term) :
-  list_steps g v γ d -> headok g v γ d.(dtype) ->
+  list_steps g v γ d -> headok g v γ d.(dtype) -> dom_ok g v γ [d] ->
   (forall l, #|l| = #|[d]| ->
     (forall k, k < #|[d]| -> nth k l ∅ ∈ interp g v γ (fdty [d] k)) ->
     forall k, k < #|[d]| ->
@@ -2086,16 +2086,16 @@ Lemma list_steps_solution g v γ (d : def sort term) :
       ∈ interp g v γ (fdty [d] k)) ->
   exS (list ZFSet) (uniqueS (fix_sol 1 (fix_tys g v γ [d]) (fix_bods g v γ [d]))).
 Proof.
-  intros steps hok hbody. apply steps.
+  intros steps hok hdom hbody. apply steps.
   intros n s r A C ci p brs H hbd rel _ _ cover agree.
   refine (Fold.F.fix_sol_nested g v γ [d] (fun _ => 1) hbody
-    (fun _ => tCase ci p (tRel 0) brs) H _ _ _ cover agree).
+    (fun _ => tCase ci p (tRel 0) brs) H _ _ _ hdom cover agree).
   - intros [|k] hk; [exact rel|cbn in hk; lia].
   - intros [|k] hk; [|cbn in hk; lia]. cbn [fdbody nth_error]. now rw hbd.
   - intros [|k] hk; [exact hok|cbn in hk; lia].
 Qed.
 
-Theorem nested_steps_leaves {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ) (Tt : context -> term -> term -> Type) (Γ : context)
+Theorem nested_steps_leaves {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (m : env_model Σ) (Tt : context -> term -> term -> Type) (Γ : context)
   (v : valuation) (γ : nat -> ZFSet) (d : def sort term) na sT sP T P na' s1 s2 A B ci p brs sQ Q
   pre rest kn mdecl idecl lst pu'
   (hg0 : genv_ok (block_base (genv_of rest) kn mdecl))
@@ -2184,7 +2184,7 @@ Proof.
     exact (next k hb (ctor_val_guard _ _ _ _ hnp hx)).
 Qed.
 
-Theorem nested_fix_sol {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ) (Tt : context -> term -> term -> Type) (Γ : context)
+Theorem nested_fix_sol {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (m : env_model Σ) (Tt : context -> term -> term -> Type) (Γ : context)
   (v : valuation) (γ : nat -> ZFSet) (d : def sort term) na sT sP T P na' s1 s2 A B ci p brs sQ Q
   pre rest kn mdecl idecl lst pu'
   (hg0 : genv_ok (block_base (genv_of rest) kn mdecl))
@@ -2225,6 +2225,7 @@ Theorem nested_fix_sol {cf : checker_flags} (Σ : global_env_ext) (m : env_model
   (hpu : forall ml, lookup_env Σ lst.(inductive_mind) = Some (InductiveDecl ml) ->
      #|pu'| = #|abstract_instance ml.(ind_universes)|)
   (hok : headok (genv_of Σ.(declarations)) v γ d.(dtype))
+  (hdom : dom_ok (genv_of Σ.(declarations)) v γ [d])
   (hbody : forall l, #|l| = #|[d]| ->
      (forall k, k < #|[d]| -> nth k l ∅ ∈ interp (genv_of Σ.(declarations)) v γ (fdty [d] k)) ->
      forall k, k < #|[d]| ->
@@ -2237,7 +2238,7 @@ Theorem nested_fix_sol {cf : checker_flags} (Σ : global_env_ext) (m : env_model
   exS (list ZFSet) (uniqueS (fix_sol #|[d]| (fix_tys (genv_of Σ.(declarations)) v γ [d])
                                         (fix_bods (genv_of Σ.(declarations)) v γ [d]))).
 Proof.
-  refine (list_steps_solution _ _ _ _ _ hok hbody).
+  refine (list_steps_solution _ _ _ _ _ hok hdom hbody).
   exact (nested_steps_leaves Σ m Tt Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q pre rest kn mdecl idecl lst pu' hg0 hnpars hpar G hGc hmG hd hty hbd hcod hobs hv hΓ (leaf_univs_of Σ brs hlu) hdecl hnotin hlk hmind hidecl hnp hlets hbrs hL1 hnoocc hG hvag hpars hclo hlsh hpu hfld).
 Qed.
 
@@ -2293,7 +2294,7 @@ Proof.
   rw h0 in hf. destruct hf.
 Qed.
 
-Lemma nested_block_data {cf : checker_flags} (Σ : global_env) (m : env_model Σ) ind :
+Lemma nested_block_data {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) (m : env_model Σ) ind :
   NestedListGuard.plain_blockb Σ ind = true ->
   exists pre rest mdecl idecl,
     Σ.(declarations) = pre ++ (ind.(inductive_mind), InductiveDecl mdecl) :: rest /\
@@ -2391,7 +2392,7 @@ Lemma nested_prems_obs {cf : checker_flags} (Σ : global_env) φ Γ mfix :
 Proof.
   intros hn (_ & _ & _ & _ & _ & obs) ob hob.
   have e : @guard_obligations list_nested_guard (Σ, φ) mfix = nested_obligations mfix by (cbn; rw hn; reflexivity).
-  rw e in obs. exact (All_In_ob _ _ obs ob hob).
+  rw e in obs. exact (All_In_ob _ _ obs.1 ob hob).
 Qed.
 
 Lemma nested_prems_headok {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) φ Γ d {g : genv} :
@@ -2419,7 +2420,7 @@ Qed.
 
 (** ** Run 305: a leaf field of a node of the outer type is a list spine of nodes *)
 
-Lemma node_field_spine {cf : checker_flags} Σ (m : env_model Σ) pre rest kn mdecl
+Lemma node_field_spine {cf : checker_flags} {gc : GuardChecker} Σ (m : env_model Σ) pre rest kn mdecl
     (hg0 : genv_ok (block_base (genv_of rest) kn mdecl))
     (hnpars : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params))
     (hpar : forall R R' w, tagree (gV (block_base (genv_of rest) kn mdecl) kn mdecl R) w

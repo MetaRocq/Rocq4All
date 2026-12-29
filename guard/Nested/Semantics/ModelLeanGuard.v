@@ -90,7 +90,7 @@ Proof.
     have solve : structural_prems (gc:=pcuic_lean_guard) Σ g Γ mf ->
         Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
           exS (list ZFSet) (uniqueS (fix_sol #|mf| (fix_tys g v γ mf) (fix_bods g v γ mf)))).
-    { intros prem. apply (structural_solution_of_environment Σ g env Γ mf prem).
+    { intros prem. apply (structural_solution_of_environment (gc:=pcuic_lean_guard) Σ g env Γ mf (fun d => le_n _) prem).
       intros obs bf. destruct (fix_prems_obligations_real _ _ _ _ prem) as [obs' ho].
       exact (kernel_fix_checks_ok Σ.1 mf obs' _ _ _ ho (bf_map _ _ _ bf)
         (bf_lookup _ _ _ bf) (bf_kn_eq _ _ _ bf)). }
@@ -103,8 +103,8 @@ Proof.
       destruct (lean_evidence_checked Σ Γ mf kn md u hp.2.1 ev) as [ctx checked].
       have same : emitted mf md (ReplayDepth.bound mf) = lean_obligations Σ mf.
       { unfold lean_obligations. now rw direct hd ev. }
-      refine (nested_fix_ok _ _ _ _ hp _).
-      exact (@checked_replay_nested cf (with_obs (fun _ _ => emitted mf md (ReplayDepth.bound mf)))
+      refine (nested_fix_ok _ _ _ _ (fun d => (le_n _ : PCUICGuardDepth.def_depth d <= @guard_depth pcuic_lean_guard Σ d)) hp _).
+      exact (@checked_replay_nested cf _ (with_obs (fun _ _ => emitted mf md (ReplayDepth.bound mf)))
         Σ g env Γ mf (pcuic_lean_guard; (mf; (hp,same))) ctx _ kn md u hd checked
         (replay_finite _ _ _ _ _ hp.2.2.2.2.1 hd)).
   - intros Σ g _ Γ mf [_ [impossible _]]. discriminate.

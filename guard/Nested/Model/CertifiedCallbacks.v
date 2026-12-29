@@ -61,7 +61,9 @@ Definition registered Σ mf :=
   forall Σ' mf', variant Σ mf Σ' mf' ->
     Base.accepts Σ' mf' = false /\
     StructuralCallbacks.extra (GuardStage.stage Σ'.(declarations)) (map template_erased_definition mf') = true /\
-    evidence Σ' mf'.
+    evidence Σ' mf' /\
+    forall σ, map MetaRocq.PCUIC.PCUICGuardDepth.def_depth (inst_mfix mf' σ) =
+      map MetaRocq.PCUIC.PCUICGuardDepth.def_depth mf'.
 
 Definition accepts Σ mf := Base.accepts Σ mf = true \/ registered Σ mf.
 Definition obligations Σ mf := if Base.accepts Σ mf then Base.obligations Σ mf else [].
@@ -170,6 +172,16 @@ Proof.
     + intros pc Σ well Γ mf f ok ty. rw rename_mfix_inst.
       exact (proj2 (instantiation Σ well mf (ren f) ok) Γ ty).
     + intros Σ Γ mf mf' ok h. exact (proj2 (raising _ _ _ h ok)).
+    + intros; reflexivity.
+    + intros; reflexivity.
+    + intros Σ Γ mf u decl ok. exact (MetaRocq.PCUIC.PCUICGuardDepth.def_depth_si mf u).
+    + intros pc Σ well Γ mf σ ok ty. cbn. destruct ok as [ok|reg].
+      * cbn in ty. unfold obligations in ty. rw ok in ty.
+        exact (Base.depth_inst (gc:=checker) Σ well mf σ ok Γ ty).
+      * exact (proj2 (proj2 (proj2 (reg _ _ (original _ _)))) σ).
+    + intros Σ Γ mf f ok. exact (MetaRocq.PCUIC.PCUICGuardDepth.def_depth_rename mf f).
+    + intros Σ Γ mf mf' ok raised. exact (MetaRocq.PCUIC.PCUICGuardDepth.def_depth_raise mf mf' raised).
+    + intros pc Σ well Γ mf ok _. exact (MetaRocq.PCUIC.PCUICGuardDepth.def_depth_shape mf).
 Qed.
 
 Theorem body_stable (cf : checker_flags) : @GuardBodyStable cf checker.
@@ -231,7 +243,7 @@ Import U Ls Ls.L Nested CertifiedCallbacks.
     solution of the fixpoint occurs in the evidence. Only environments
     used by the direct interpretation require semantic branch proofs. *)
 Definition branches (Σ : global_env) mf :=
-  forall (cf : checker_flags), @env_model cf Σ ->
+  forall (cf : checker_flags) (base : GuardChecker), @env_model cf base Σ ->
     params_below Σ -> nested_blocks_mono Σ -> on_global_univs Σ.(universes) ->
     NoDup (map fst Σ.(declarations)) ->
     forall φ Γ, data_branches (Σ,φ) Γ mf \/ proof_branches (Σ,φ) Γ mf.
@@ -261,7 +273,7 @@ Proof.
     2: { apply nth_error_None in sel. lia. }
     have member : In (Base.entry #|mf| d) (Base.steps mf).
     { apply in_map. exact (nth_error_In _ _ sel). }
-    destruct (All_In_ob _ _ obs _ (agree _ member)) as [[typed [[_ [sem _]] _]] _].
+    destruct (All_In_ob _ _ obs.1 _ (agree _ member)) as [[typed [[_ [sem _]] _]] _].
     unfold Base.entry in typed, sem.
     destruct (Base.valid #|mf| d) eqn:ok.
     2: { exfalso. exact (typing_annotation_mismatch typed). }
@@ -294,7 +306,7 @@ Proof.
   apply (independent_solution_incl Σ g Γ mf hp). now rw agree.
 Qed.
 
-Theorem certified_solutions {cf : checker_flags} : guard_solutions_at certified.
+Theorem certified_solutions {cf : checker_flags} {gc : GuardChecker} : guard_solutions_at certified.
 Proof.
   intros Σ φ hm hpb hbm hu nd Γ mf hp.
   destruct (Base.accepts Σ mf) eqn:prior.
@@ -302,29 +314,30 @@ Proof.
     + refine (independent_solution (Σ,φ) _ Γ mf hp _).
       change (obligations Σ mf = Base.steps mf).
       unfold obligations, Base.obligations. now rw prior free.
-    + refine (Methods.method_structural_solution_for Σ φ hm hpb hbm hu nd Γ mf hp _).
+    + refine (Methods.method_structural_solution_for Σ φ hm hpb hbm hu nd Γ mf hp (fun d => le_n _) _).
       change (obligations Σ mf = MethodStructural.obligations Σ mf).
       unfold obligations, Base.obligations. now rw prior free.
   - constructor. intros v γ hv hγ.
     destruct hp as (ctx & acc & types & bodies & wff & obs).
     change (accepts branches Σ mf) in acc. destruct acc as [old|reg]; [congruence|].
-    destruct (reg _ _ (original _ _)) as (_ & scanned & rules).
+    destruct (reg _ _ (original _ _)) as (_ & scanned & rules & _).
+    have hdom := typed_fix_dom_ok (gc:=certified) (Σ,φ) _ Γ mf (fun d => le_n _) obs.2 v γ hv hγ.
     pose (R := @typing cf certified (Σ,φ)).
     have body := ordinary_fix_bodies (Σ,φ) _ R Γ mf bodies v γ hv hγ.
-    destruct (rules cf hm hpb hbm hu nd φ Γ) as
+    destruct (rules cf _ hm hpb hbm hu nd φ Γ) as
         [(m & inner & rel & strip & steps)|(m & pr & steps)].
     + destruct (steps v γ hv (box hγ)) as (rep & calls & minor & [local eq]).
       exact (callback_solution (local_env Σ) v γ mf m inner rep calls minor _ scanned rel strip
-        (ordinary_fix_headok (Σ,φ) _ R Γ mf types v γ hv hγ) body local eq).
+        (ordinary_fix_headok (Σ,φ) _ R Γ mf types v γ hv hγ) hdom body local eq).
     + destruct (steps v γ hv (box hγ)) as (rep & calls & [local]).
       exact (fix_sol_nested_prop (local_env Σ) v γ mf m body pr
         (callback_coverage _ _ mf rep calls erased_answer _ scanned local)).
 Qed.
 
 Definition certified_model {cf : checker_flags} :=
-  @direct_model_for cf certified (fun _ _ _ h => h) certified_solutions.
+  @direct_model_for cf certified (fun _ _ _ h => h) (fun _ d => le_n _) certified_solutions.
 Definition certified_consistency {cf : checker_flags} :=
-  @direct_consistency_for cf certified (fun _ _ _ h => h) certified_solutions.
+  @direct_consistency_for cf certified (fun _ _ _ h => h) (fun _ d => le_n _) certified_solutions.
 Definition certified_empty {cf : checker_flags} :=
-  @direct_empty_for cf certified (fun _ _ _ h => h) certified_solutions.
+  @direct_empty_for cf certified (fun _ _ _ h => h) (fun _ d => le_n _) certified_solutions.
 End CallbackModel.

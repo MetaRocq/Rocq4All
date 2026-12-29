@@ -82,7 +82,7 @@ Qed.
 (** Expose the equations of a transported block at the annotated version of
     the scanned block. The callback sees the staged declarations and
     the original certificate at exactly the erasure it inspects. *)
-Theorem with_scan {cf : checker_flags} Σ g Γ mf
+Theorem with_scan {cf : checker_flags} {gc : GuardChecker} Σ g Γ mf
     (hp : @fix_prems cf ScopedDescent.policy Σ g Γ mf)
     (env : guard_environment (cf:=cf) Σ g) v γ (P : SProp) :
   satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
@@ -371,7 +371,7 @@ End Block.
 (** For accepted blocks with this locality property, simultaneous
     inhabitation is both necessary and sufficient. The seed can be
     arbitrary, with no equation or compatibility between members. *)
-Theorem scoped_iff {cf : checker_flags} Σ g Γ mf
+Theorem scoped_iff {cf : checker_flags} {gc : GuardChecker} Σ g Γ mf
     (hp : @fix_prems cf ScopedDescent.policy Σ g Γ mf)
     (env : guard_environment (cf:=cf) Σ g) v γ (hv : satisfies v (global_ext_constraints Σ)) (hγ : sat_ctx g v γ Γ)
     (ar : nat -> nat)
@@ -409,7 +409,7 @@ Qed.
     assuming an inhabitant of any member signature. The trace is for
     the scanned term at the source valuation. All domains and results
     are those of the final block. *)
-Theorem scoped_trace {cf : checker_flags} Σ g Γ mf
+Theorem scoped_trace {cf : checker_flags} {gc : GuardChecker} Σ g Γ mf
     (hp : @fix_prems cf ScopedDescent.policy Σ g Γ mf)
     (env : guard_environment (cf:=cf) Σ g) v γ
     (hv : satisfies v (global_ext_constraints Σ)) (hγ : sat_ctx g v γ Γ)

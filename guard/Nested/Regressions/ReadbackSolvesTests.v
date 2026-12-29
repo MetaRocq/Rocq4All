@@ -248,7 +248,7 @@ Proof.
     ltac:(vm_compute; reflexivity) 0 (hd (@mkdef sort term g_name arrow zero 0 g_sort) wrapped_chain) eq_refl).
 Qed.
 
-Lemma wrapped_chain_solution {cf : checker_flags} g (env : guard_environment (cf:=cf) Σ g)
+Lemma wrapped_chain_solution {cf : checker_flags} {gc : GuardChecker} g (env : guard_environment (cf:=cf) Σ g)
     Γ (hp : @fix_prems cf RecursorView.checker Σ g Γ wrapped_chain) :
   Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     exS (list ZFSet) (uniqueS (fix_sol 1 (fix_tys g v γ wrapped_chain) (fix_bods g v γ wrapped_chain)))).

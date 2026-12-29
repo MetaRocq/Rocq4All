@@ -242,7 +242,7 @@ Import L ListWalk.
 Set Default Goal Selector "!".
 
 Section WalkProof.
-Context {cf : checker_flags} (Σ : global_env) (modeled : Ls.env_model Σ)
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) (modeled : Ls.env_model Σ)
   (declared : declared_minductive Σ nm_target (finite_target nm_target nft_list_families))
   (v : valuation) (valid : satisfies v (global_ext_constraints (Σ,Monomorphic_ctx)))
   (wellformed : wf Σ) (source : declared_minductive Σ npo_name npo_block).
@@ -837,7 +837,7 @@ Definition callback_checker out zero recursor : GuardChecker :=
     the obligations. In particular there is no hypothesis that the old
     structural guard succeeded or that any recursive solution exists. *)
 Section CallbackSolution.
-Context {cf : checker_flags} (Σ : global_env) (modeled : Ls.env_model Σ)
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) (modeled : Ls.env_model Σ)
   (declared : declared_minductive Σ nm_target (finite_target nm_target nft_list_families))
   (wellformed : wf Σ) (source : declared_minductive Σ npo_name npo_block)
   (out zero recursor : kername)

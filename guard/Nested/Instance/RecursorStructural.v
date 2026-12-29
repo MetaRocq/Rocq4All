@@ -58,8 +58,8 @@ Context (agreement : forall g v k n ρ σ t,
     interp g v ρ t ≡ interp g v σ t).
 
 Section Viewed.
-Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (g : genv)
-  (env : guard_environment (cf:=cf) Σ g)
+Context {cf : checker_flags} {gc0 : GuardChecker} {gc : GuardChecker} (Σ : global_env_ext) (g : genv)
+  (env : guard_environment (cf:=cf) (gc:=gc0) Σ g)
   (Γ : context) (mf : mfixpoint) (hp : @fix_prems cf gc Σ g Γ mf).
 Let viewed := RecursorView.block mf.
 
@@ -107,7 +107,8 @@ Definition original_inner shapes k :=
     The original body typing supplies the case side conditions and
     the result type on total assignments. No typing derivation for
     the transformed block is required. *)
-Theorem structural_view (em : forall x A, x ∈ A ∨ ¬ (x ∈ A)) :
+Theorem structural_view (em : forall x A, x ∈ A ∨ ¬ (x ∈ A))
+    (hdepth : forall d, PCUICGuardDepth.def_depth d <= @guard_depth gc Σ d) :
     @guard_obligations gc Σ mf = FixShape.fix_obligation_list Σ viewed ->
     Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
       exS (list ZFSet) (uniqueS (fix_sol #|mf| (fix_tys g v γ mf) (fix_bods g v γ mf)))).
@@ -189,7 +190,8 @@ Proof.
              (bh_recarg _ _ _ _ _ _ _ bh) hrec' heads
              hhd
              (bh_idx _ _ _ _ _ _ _ bh Δf hfixed v γ hv hγ)
-             mf (original_inner (bf_shapes _ _ _ bf)) same_count same_type _ em _ body).
+             mf (original_inner (bf_shapes _ _ _ bf)) same_count same_type _ em _ body
+             (typed_fix_dom_ok Σ g Γ mf hdepth hp.2.2.2.2.2.2 v γ hv hγ)).
     + intros k d sh hk hsh m.
       have sf := ty_shape_facts _ _ _ (bf_map _ _ _ bf) _ _ _ hk hsh.
       destruct (original_case k d sh hk sf) as [bs [h which]].

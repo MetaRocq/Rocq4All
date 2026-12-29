@@ -165,6 +165,11 @@ Section Validate.
 Context {cf : checker_flags} {gc : GuardChecker}.
 Variable decide : context -> mfixpoint -> bool.
 Hypothesis sound : forall Γ mf, decide Γ mf = true -> fix_guard Σ Γ mf.
+Hypothesis domains : forall Γ mf, wf_local Σ Γ -> decide Γ mf = true ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mf) Γ) mf ->
+  All (on_obligation (typing Σ) Γ) (guard_obligations Σ mf) ->
+  All (fun ob => Σ ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+    (domain_obligations Σ mf).
 
 Definition validate Γ raw :=
   match propose Γ raw with
@@ -187,7 +192,7 @@ Proof.
   { destruct (eqb_template_term_spec (Ast.tFix (map template_erased_definition out) 0)
     (Ast.tFix raw 0)) as [same|]; [now injection same|discriminate]. }
   intro ok. exists out. split; [exact same|].
-  exact (CandidateTyping.certificate_sound Σ decide sound _ Γ out local ok).
+  exact (CandidateTyping.certificate_sound Σ decide sound domains _ Γ out local ok).
 Qed.
 
 Definition run ds Γ co ctx raw :=

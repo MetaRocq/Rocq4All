@@ -193,14 +193,42 @@ Qed.
 Lemma canon_len mf : #|canonical mf| = #|mf|.
 Proof. unfold canonical, nl_mfix. now rw !length_map. Qed.
 
+Lemma strip_nl_inv m b inner :
+  FixShape.strip_lambdas m (nl b) = Some inner -> exists i0, FixShape.strip_lambdas m b = Some i0.
+Proof.
+  induction m in b, inner |- *; [intros _; now eexists|].
+  destruct b; cbn; try discriminate. apply IHm.
+Qed.
+
+Lemma relprods_strip_up m t : FixShape.relprods m (strip_up t) = FixShape.relprods m t.
+Proof. destruct m; [reflexivity|]. cbn [FixShape.relprods RecursionSyntax.relprods]. now rw strip_up_idem. Qed.
+
+Lemma dom_sem_strip_up g v m t γ E b : dom_sem g v m (strip_up t) γ E b = dom_sem g v m t γ E b.
+Proof. destruct m; [reflexivity|]. cbn [dom_sem]. now rw strip_up_idem. Qed.
+
+Lemma dom_sem_nl g v m : forall T γ E b, dom_sem g v m T γ E b -> dom_sem g v m (nl T) γ E (nl b).
+Proof.
+  induction m; intros T γ E b h; [exact ttS|]. cbn [dom_sem] in h |- *.
+  rw PCUICFixShapeNameless.strip_up_nl.
+  destruct b; try (destruct h). destruct (strip_up T); try (destruct h). cbn [nl].
+  intros a ha. destruct (h a (transpS (fun X => a ∈ X) (interp_nl _ _ _ _) ha)) as [h1 [h2 h3]].
+  split; [exact (transpS (fun X => a ∈ X) (sym (interp_nl _ _ _ _)) h1)|]. split.
+  - intros hs. destruct (h2 hs) as [h4 h5]. split.
+    + exact (transp2S (fun x y => x ∈ y) (sym (interp_nl _ _ _ _)) (sym (interp_nl _ _ _ _)) h4).
+    + exact (transpS (fun X => X ⊂ oneS) (sym (interp_nl _ _ _ _)) h5).
+  - exact (IHm _ _ _ _ h3).
+Qed.
+
 Lemma canonical_solution {cf : checker_flags} {gc : GuardChecker}
     (Σ : global_env_ext) g Γ mf (hp : fix_prems Σ g Γ mf)
+    (hdepth : forall d, PCUICGuardDepth.def_depth d <= guard_depth Σ d)
     (checked : forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
       nested_block g v γ (canonical mf)) :
   Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     exS (list ZFSet) (uniqueS (fix_sol #|mf| (fix_tys g v γ mf) (fix_bods g v γ mf)))).
 Proof.
   constructor. intros v γ hv hγ.
+  have hdom0 := typed_fix_dom_ok Σ g Γ mf hdepth hp.2.2.2.2.2.2 v γ hv hγ.
   destruct hp as (_ & _ & hty & hbod & _ & _).
   have orig := typed_fix_bodies Σ g Γ mf hbod v γ hv hγ.
   assert (ty : forall k, interp g v γ (fdty (canonical mf) k) ≡ interp g v γ (fdty mf k)).
@@ -216,12 +244,19 @@ Proof.
   { rw canon_len. intros l hl mem k hk. rw canon_body.
     refine (transp2S (fun x y => x ∈ y) (sym (interp_nl _ _ _ _)) (sym (ty k)) (orig l hl _ k hk)).
     intros j hj. exact (transpS (fun X => _ ∈ X) (ty j) (mem j hj)). }
+  assert (hdomc : dom_ok g v γ (canonical mf)).
+  { intros l hl mem k m inner hk hstrip hrel. rw canon_len in hl. rw canon_len in hk.
+    rw canon_body in hstrip. rw canon_type relprods_strip_up PCUICFixShapeNameless.relprods_nl in hrel.
+    destruct (strip_nl_inv _ _ _ hstrip) as [i0 hi0].
+    rw canon_len canon_body canon_type dom_sem_strip_up. apply dom_sem_nl.
+    refine (hdom0 l hl _ k m i0 hk hi0 hrel).
+    intros j hj. rw canon_len in mem. exact (transpS (fun X => _ ∈ X) (ty j) (mem j hj)). }
   assert (sol : exS (list ZFSet) (uniqueS (fix_sol #|canonical mf| (fix_tys g v γ (canonical mf))
       (fix_bods g v γ (canonical mf))))).
   { destruct (checked v γ hv hγ) as [kn md u n nest m family params major ind cert].
     destruct cert as [inner hm hr hs branches|hm hp' branches].
     - exact (nested_fix_solution g kn md u v n nest γ _ m family params major inner
-        ind hm hr branches hs head body).
+        ind hm hr branches hs head body hdomc).
     - exact (nested_proof_solution g kn md u v n nest γ _ m family params major
         ind hm hp' branches body). }
   assert (et : fix_tys g v γ (canonical mf) ≡ fix_tys g v γ mf).
@@ -297,14 +332,15 @@ Definition closed_replay : GuardChecker :=
      guard_obligations := fun Σ mf => @guard_obligations Representative.closed_replay Σ (canonical mf);
      guard_depth := fun _ d => MetaRocq.PCUIC.PCUICGuardDepth.def_depth d |}.
 
-Lemma closed_solution {cf : checker_flags} {gc : GuardChecker}
-    (Σ : global_env_ext) g (env : G.guard_environment (cf:=cf) Σ g) Γ mf
+Lemma closed_solution {cf : checker_flags} {gc0 : GuardChecker} {gc : GuardChecker}
+    (Σ : global_env_ext) g (env : G.guard_environment (cf:=cf) (gc:=gc0) Σ g) Γ mf
     (hp : G.fix_prems Σ g Γ mf) (ok : closed_replayb Σ mf = true)
+    (hdepth : forall d, MetaRocq.PCUIC.PCUICGuardDepth.def_depth d <= guard_depth Σ d)
     (same : @guard_obligations closed_replay Σ mf = @guard_obligations gc Σ mf) :
     ModelSets.Box (forall v γ, satisfies v (global_ext_constraints Σ) -> G.sat_ctx g v γ Γ ->
       SetLogic.exS (list Z.ZFSet) (SetLogic.uniqueS (G.fix_sol #|mf| (G.fix_tys g v γ mf) (G.fix_bods g v γ mf)))).
 Proof.
-  refine (canonical_solution _ _ _ _ hp _).
+  refine (canonical_solution _ _ _ _ hp hdepth _).
   unfold closed_replayb, Representative.closed_replayb in ok. cbn zeta in ok.
   apply andb_prop in ok as [ok _]. apply andb_prop in ok as [ok _].
   apply andb_prop in ok as [ok _]. apply andb_prop in ok as [_ ok].
@@ -312,7 +348,7 @@ Proof.
   destruct (major_hint _ _ _) as [h|] eqn:hint; [|discriminate].
   destruct (replay_data Σ (canonical mf)) as [[[kn md] u]|] eqn:hd.
   2: { unfold major_hint in hint. now rw hd in hint. }
-  refine (@checked_replay_nested cf Representative.closed_replay Σ g env Γ (canonical mf)
+  refine (@checked_replay_nested cf _ Representative.closed_replay Σ g env Γ (canonical mf)
     (gc; (mf; (hp,same))) [] h kn md u hd ok _).
   rw canonical_data in hd. exact (replay_finite _ _ _ _ _ hp.2.2.2.2.1 hd).
 Qed.
@@ -321,7 +357,7 @@ Definition closed_replay_semantic_sound {cf : checker_flags} {pc : PositivityCri
     G.semantic_guard_sound cf closed_replay pc.
 Proof.
   constructor.
-  - intros Σ g _ env _ Γ mf hp. exact (closed_solution Σ g env Γ mf hp hp.2.1 eq_refl).
+  - intros Σ g _ env _ Γ mf hp. exact (closed_solution Σ g env Γ mf hp hp.2.1 (fun d => le_n _) eq_refl).
   - intros Σ g _ Γ mf [_ [impossible _]]. exact impossible.
 Defined.
 
@@ -463,6 +499,13 @@ Proof.
     + intros pc Σ wfΣ Γ mf σ ok _. exact (proj2 (closed_inst Σ mf σ ok)).
     + intros pc Σ wfΣ Γ mf f ok _. exact (proj2 (closed_rename Σ mf f ok)).
     + intros Σ Γ mf mf' ok raised. exact (proj2 (closed_raise mf mf' raised Σ ok)).
+    + intros; reflexivity.
+    + intros; reflexivity.
+    + intros Σ Γ mf u decl ok. exact (MetaRocq.PCUIC.PCUICGuardDepth.def_depth_si mf u).
+    + intros pc Σ wfΣ Γ mf σ ok _. cbn. now rw (proj1 (closed_inst Σ mf σ ok)).
+    + intros Σ Γ mf f ok. exact (MetaRocq.PCUIC.PCUICGuardDepth.def_depth_rename mf f).
+    + intros Σ Γ mf mf' ok raised. exact (MetaRocq.PCUIC.PCUICGuardDepth.def_depth_raise mf mf' raised).
+    + intros pc Σ wfΣ Γ mf ok _. exact (MetaRocq.PCUIC.PCUICGuardDepth.def_depth_shape mf).
 Qed.
 End ClosedLaws.
 End ClosedReplayF.

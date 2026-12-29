@@ -584,7 +584,7 @@ Record registration_facts (Σ : global_env) : SProp := {
     Ls.headok (Ls.genv_of Σ.(declarations)) v γ cb.(cst_type)
 }.
 
-Lemma initial_facts {cf : checker_flags} Σ (modeled : Ls.env_model Σ)
+Lemma initial_facts {cf : checker_flags} {gc : GuardChecker} Σ (modeled : Ls.env_model Σ)
     (wellformed : wf Σ) : registration_facts Σ.
 Proof.
   constructor.
@@ -597,7 +597,7 @@ Proof.
 Qed.
 
 Section Sound.
-Context {cf : checker_flags} (Σ : global_env) (φ : universes_decl)
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) (φ : universes_decl)
   (modeled : Ls.env_model Σ) (Σ0 : global_env) (wellformed : wf Σ0)
   (univs : Σ0.(universes) = Σ.(universes)) (facts : registration_facts Σ).
 Let Σe := (Σ,φ).
@@ -725,7 +725,7 @@ Qed.
 End Sound.
 
 Section Base.
-Context {cf : checker_flags} (Σ : global_env) (φ : universes_decl)
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) (φ : universes_decl)
   (modeled : Ls.env_model Σ) (wellformed : wf Σ).
 Let Σe := (Σ,φ).
 Let env := Ls.genv_of Σ.(declarations).

@@ -80,7 +80,7 @@ Qed.
     recursive context. The witnesses below are semantic terms, never
     inserted into the block or sent to the executable. *)
 Section Seeds.
-Context {cf : checker_flags} (Σ : global_env_ext).
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext).
 
 Inductive seed : term -> term -> Prop :=
 | seed_product na s r A B t :
@@ -209,7 +209,7 @@ Qed.
     for blocks without recursive references needs no assumptions on
     constructor fields. *)
 Section Original.
-Context {cf : checker_flags} (Σ : global_env_ext) (g : genv)
+Context {cf : checker_flags} {gc0 : GuardChecker} (Σ : global_env_ext) (g : genv)
   (Γ : context) (mf : mfixpoint) (hp : @fix_prems cf RecursorView.checker Σ g Γ mf).
 
 Local Abbreviation Sol := (Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
@@ -234,7 +234,7 @@ Qed.
 (** The surrounding environment may contain nested inductives. Only the
     block under inspection needs to take one of these routes. The list
     method rule is disjoint from a successful structural check. *)
-Theorem original_recursor_fix (env : guard_environment (cf:=cf) Σ g) (em : em_hyp) :
+Theorem original_recursor_fix (env : guard_environment (cf:=cf) (gc:=gc0) Σ g) (em : em_hyp) :
     Nonrecursive.independent mf = true \/
     FixShape.skeleton_accepted Σ.1 (RecursorView.block mf) = true \/
     (exists obs, NestedMatches.check (FixShape.lookup_ind Σ.1)
@@ -244,23 +244,23 @@ Proof.
   destruct (Nonrecursive.independent mf) eqn:free.
   - intros _. exact (independent_solution free).
   - intros [bad|[structural|[obs matched]]]; [discriminate| |].
-    + refine (V.structural_view N.rule_agreement Σ g env Γ mf hp em _).
+    + refine (V.structural_view N.rule_agreement Σ g env Γ mf hp em (fun d => le_n _) _).
       rw (viewed_obligations free). unfold MethodStructural.obligations.
       destruct (ListMethod.extra _ _) eqn:extra.
       * have fail := ListMethod.exclusive _ _ extra. congruence.
       * unfold OpenStructural.obligations, NestedStructural.accepts,
           NestedStructural.obligations. now rw structural.
-    + exact (N.recursor_matches_solution Σ g env Γ mf hp obs matched).
+    + exact (N.recursor_matches_solution Σ g env Γ mf hp (fun d => le_n _) obs matched).
 Qed.
 
-Lemma unchanged_solution (env : guard_environment (cf:=cf) Σ g)
+Lemma unchanged_solution (env : guard_environment (cf:=cf) (gc:=gc0) Σ g)
     (fields : environment_constructor_fields Σ.1)
     (nd : NoDup (map fst Σ.1.(declarations))) :
     RecursorView.block mf = mf -> Sol.
 Proof.
   intros unchanged. destruct (Nonrecursive.independent mf) eqn:free.
   - exact (independent_solution free).
-  - refine (P.method_rule Σ g env fields nd Γ mf hp _).
+  - refine (P.method_rule Σ g env fields nd Γ mf hp (fun d => le_n _) _).
     change (Nonrecursive.obligations Σ.1 (RecursorView.block mf) = MethodStructural.obligations Σ.1 mf).
     unfold Nonrecursive.obligations. now rw unchanged free.
 Qed.
@@ -268,7 +268,7 @@ End Original.
 
 (** In the direct model the method rule also handles genuine nested
     fields. Its hypotheses are the ones in [guard_solutions_at]. *)
-Lemma direct_unchanged_solution {cf : checker_flags} (Σ : global_env) φ
+Lemma direct_unchanged_solution {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) φ
     (hm : env_model Σ) (hpb : params_below Σ)
     (hbm : nested_blocks_mono Σ) (hu : on_global_univs Σ.(universes))
     (nd : NoDup (map fst Σ.(declarations))) Γ mf
@@ -281,7 +281,7 @@ Lemma direct_unchanged_solution {cf : checker_flags} (Σ : global_env) φ
 Proof.
   destruct (Nonrecursive.independent mf) eqn:free.
   - exact (independent_solution _ _ _ _ hp free).
-  - refine (B.U.Methods.method_structural_solution_for Σ φ hm hpb hbm hu nd Γ mf hp _).
+  - refine (B.U.Methods.method_structural_solution_for Σ φ hm hpb hbm hu nd Γ mf hp (fun d => le_n _) _).
     change (Nonrecursive.obligations Σ (RecursorView.block mf) = MethodStructural.obligations Σ mf).
     unfold Nonrecursive.obligations. now rw unchanged free.
 Qed.
@@ -343,6 +343,56 @@ Proof.
   - exact (fix_sol_ext _ _ _ _ _ _ (eqS_refl _) (fun k vals => sym (he k vals)) sol).
 Qed.
 
+(** Unfolding a let must not expose a new leading abstraction: the
+    domain facts of the typed block are the ones of its own abstractions. *)
+Fixpoint plain (t : term) : bool :=
+  match t with
+  | tLambda _ _ _ _ _ b => plain b
+  | tLetIn _ _ value _ b _ =>
+    match b{0 := value} with tLambda _ _ _ _ _ _ => false | _ => true end
+  | _ => true end.
+Definition plain_block (mf : mfixpoint) := forallb (fun d : def sort term => plain d.(BasicAst.dbody)) mf.
+
+Lemma plain_strip m : forall t inner, plain t = true ->
+  FixShape.strip_lambdas m (expand t) = Some inner ->
+  exists inner', FixShape.strip_lambdas m t = Some inner'.
+Proof.
+  induction m as [|m ih]; intros t inner ok h; [now exists t|].
+  destruct t; try discriminate h.
+  - exact (ih t3 inner ok h).
+  - cbn [plain] in ok. cbn [expand] in h. destruct (_ {0 := _}); discriminate.
+Qed.
+
+Lemma dom_sem_expand g v m : forall T γ E b,
+  dom_sem g v m T γ E b -> dom_sem g v m T γ E (expand b).
+Proof.
+  induction m as [|m ih]; intros T γ E b h; [exact ttS|]. cbn [dom_sem] in h |- *.
+  destruct b; try (destruct h). cbn [expand]. destruct (strip_up T); try (destruct h).
+  intros a ha. destruct (h a ha) as [h1 [h2 h3]].
+  split; [exact h1|]. split.
+  - intros hs. destruct (h2 hs) as [h4 h5]. split; [|exact h5].
+    exact (transpS (fun x => x ∈ _) (sym (expand_sound _ _ _ _)) h4).
+  - exact (ih _ _ _ _ h3).
+Qed.
+
+Lemma dom_ok_expanded g v γ mf : plain_block mf = true ->
+  dom_ok g v γ mf -> dom_ok g v γ (expanded mf).
+Proof.
+  intros ok h l len mem k m inner hk strip rel.
+  have size : #|expanded mf| = #|mf| by apply length_map.
+  rw size in len, hk |- *. rw same_type in rel |- *.
+  have eb : fdbody (expanded mf) k = expand (fdbody mf k).
+  { unfold expanded, fdbody. rw nth_error_map. now destruct (nth_error mf k). }
+  rw eb in strip |- *.
+  have pl : plain (fdbody mf k) = true.
+  { unfold fdbody. destruct (nth_error mf k) as [d|] eqn:sel; [|reflexivity].
+    unfold plain_block in ok. rw forallb_forall in ok. exact (ok _ (nth_error_In _ _ sel)). }
+  destruct (plain_strip m _ _ pl strip) as [inner' strip'].
+  apply dom_sem_expand.
+  refine (h l len _ k m inner' hk strip' rel).
+  intros j hj. rw -(same_type mf j). apply mem. now rw size.
+Qed.
+
 (** A descent test may inspect a different presentation of the block.
     Generate the induction premises at the annotated bodies which occur
     in the fixpoint equation. No conversion of partial recursive values
@@ -358,7 +408,8 @@ Definition required (Σ : global_env_ext) mf :=
       match R.replay_data Σ mf with
       | Some (kn,md,u) =>
         let obs := R.emitted (expanded mf) md (ReplayDepth.bound (expanded mf)) in
-        if replay Σ (expanded mf) kn md u obs then obs else [FixShape.annotation_mismatch]
+        if plain_block mf && replay Σ (expanded mf) kn md u obs then obs
+        else [FixShape.annotation_mismatch]
       | None => [FixShape.annotation_mismatch]
       end
     end
@@ -373,9 +424,10 @@ Proof.
 Qed.
 
 Section Block.
-Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (g : genv)
-  (env : guard_environment (cf:=cf) Σ g)
-  (Γ : context) (mf : mfixpoint) (hp : @fix_prems cf gc Σ g Γ mf).
+Context {cf : checker_flags} {gc0 : GuardChecker} {gc : GuardChecker} (Σ : global_env_ext) (g : genv)
+  (env : guard_environment (cf:=cf) (gc:=gc0) Σ g)
+  (Γ : context) (mf : mfixpoint) (hp : @fix_prems cf gc Σ g Γ mf)
+  (hdepth : forall d, PCUICGuardDepth.def_depth d <= @guard_depth gc Σ d).
 
 Local Abbreviation Sol := (Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
   exS (list ZFSet) (uniqueS (fix_sol #|mf| (fix_tys g v γ mf) (fix_bods g v γ mf))))).
@@ -384,19 +436,21 @@ Lemma structural :
   incl (FixShape.fix_obligation_list Σ.1 mf) (@guard_obligations gc Σ mf) -> Sol.
 Proof.
   intros sub. have prem : structural_prems (gc:=gc) Σ g Γ mf.
-  { destruct hp as (ctx & gd & ty & bd & wff & obs).
-    exact (ctx, (gd, (ty, (bd, (wff, restrict_obs _ _ _ sub obs))))). }
-  apply (structural_solution_of_environment Σ g env Γ mf prem).
+  { destruct hp as (ctx & gd & ty & bd & wff & obs & dobs).
+    exact (ctx, (gd, (ty, (bd, (wff, (restrict_obs _ _ _ sub obs, dobs)))))). }
+  apply (structural_solution_of_environment (gc:=gc) Σ g env Γ mf hdepth prem).
   intros obs bf. destruct (fix_prems_obligations_real _ _ _ _ prem) as [obs' ho].
   exact (kernel_fix_checks_ok Σ.1 mf obs' _ _ _ ho (bf_map _ _ _ bf)
     (bf_lookup _ _ _ bf) (bf_kn_eq _ _ _ bf)).
 Qed.
 
-Lemma expanded_solution :
+Lemma expanded_solution : plain_block mf = true ->
   (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
       R.nested_block g v γ (expanded mf)) -> Sol.
 Proof.
-  intro cert. constructor. intros v γ hv hγ.
+  intros pl cert. constructor. intros v γ hv hγ.
+  have hdom := dom_ok_expanded g v γ mf pl
+    (typed_fix_dom_ok Σ g Γ mf hdepth hp.2.2.2.2.2.2 v γ hv hγ).
   have len : #|expanded mf| = #|mf| by apply length_map.
   assert (body : forall l, #|l| = #|expanded mf| ->
       (forall k, k < #|expanded mf| -> nth k l ∅ ∈ interp g v γ (fdty (expanded mf) k)) ->
@@ -414,7 +468,7 @@ Proof.
   { destruct (cert v γ hv hγ) as [kn md u n nest m family params major ind evidence].
     destruct evidence as [inner hm hr hs branches|hm hp' branches].
     - exact (R.nested_fix_solution g kn md u v n nest γ (expanded mf) m family params major inner
-        ind hm hr branches hs head body).
+        ind hm hr branches hs head body hdom).
     - exact (R.nested_proof_solution g kn md u v n nest γ (expanded mf) m family params major
         ind hm hp' branches body). }
   destruct sol as [l [sat uniq]]. exists l. split.
@@ -422,14 +476,14 @@ Proof.
   - intros other ok. exact (uniq other (sndS (same_equations g v γ mf other) ok)).
 Qed.
 
-Lemma replay_solution kn md u obs :
+Lemma replay_solution kn md u obs : plain_block mf = true ->
   R.replay_data Σ mf = Some (kn,md,u) ->
   replay Σ (expanded mf) kn md u obs = true ->
   incl obs (@guard_obligations gc Σ mf) -> Sol.
 Proof.
-  intros data checked sub. apply expanded_solution.
+  intros pl data checked sub. apply (expanded_solution pl).
   intros v γ hv hγ.
-  refine (@R.checked_replay_entries cf (R.with_obs (fun _ _ => obs)) Σ g env (expanded mf) []
+  refine (@R.checked_replay_entries cf gc0 (R.with_obs (fun _ _ => obs)) Σ g env (expanded mf) []
     _ kn md u (eq_trans (same_data Σ mf) data) checked (R.replay_finite _ _ _ _ _ hp.2.2.2.2.1 data) v γ hv _).
   intros i ob sel.
   destruct (All_In_ob _ _ hp.2.2.2.2.2.1 ob (sub ob (nth_error_In _ _ sel))) as [ht _].
@@ -447,13 +501,14 @@ Proof.
   - destruct (FixShape.fix_obligations Σ.1 mf) as [obs|] eqn:ordinary.
     + have h := structural. unfold FixShape.fix_obligation_list in h. now rw ordinary in h.
     + destruct (NestedMatches.check _ _) as [obs|] eqn:chain.
-      * intros _. exact (N.matches_solution_from_body Σ g env Γ mf hp obs chain).
+      * intros _. exact (N.matches_solution_from_body Σ g env Γ mf hp hdepth obs chain).
       * have fail : incl [FixShape.annotation_mismatch] (@guard_obligations gc Σ mf) -> Sol.
         { intro sub. destruct (All_In_ob _ _ hp.2.2.2.2.2.1 _ (sub _ (or_introl eq_refl)))
             as [[ill _] _]. exact (False_rect _ (typing_annotation_mismatch ill)). }
         destruct (R.replay_data Σ mf) as [[[kn md] u]|] eqn:data; [|exact fail].
+        destruct (plain_block mf) eqn:pl; [|exact fail]. cbn [andb].
         destruct (replay _ _ _ _ _ _) eqn:ok; [|exact fail].
-        exact (replay_solution _ _ _ _ data ok).
+        exact (replay_solution _ _ _ _ pl data ok).
 Qed.
 End Block.
 
@@ -497,13 +552,13 @@ Definition fix_only (base : GuardChecker) : GuardChecker :=
        match kind with Fix => @fix_guard base Σ Γ mf | CoFix => False end;
      guard_obligations := fun Σ mf =>
        supplement (@guard_obligations base Σ mf) (required Σ mf);
-     guard_depth := fun Σ d => @guard_depth base Σ d |}.
+     guard_depth := fun _ d => MetaRocq.PCUIC.PCUICGuardDepth.def_depth d |}.
 
 Theorem solves {cf : checker_flags} {pc : PositivityCriterion} base spines :
   @GuardSolves cf (fix_only base) pc spines.
 Proof.
   constructor.
-  - intros Σ g _ env _ Γ mf hp. exact (block_solution Σ g env Γ mf hp (covers _ _)).
+  - intros Σ g _ env _ Γ mf hp. exact (block_solution Σ g env Γ mf hp (fun d => le_n _) (covers _ _)).
   - intros Σ g _ Γ mf [_ [bad _]]. exact bad.
 Qed.
 

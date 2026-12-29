@@ -85,7 +85,7 @@ Lemma shown x j : shows x j -> x ∈ U.
 Proof. now intros []. Qed.
 
 Section Representation.
-Context {cf : checker_flags} (Σ : global_env_ext) (env : guard_environment (cf:=cf) Σ g)
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (env : guard_environment (cf:=cf) Σ g)
   (md : mutual_inductive_body)
   (decl : declared_minductive Σ.1 kn md)
   (finite : check_recursivity_kind (lookup_env Σ.1) kn Finite)
@@ -603,7 +603,7 @@ Proof.
 Qed.
 
 Section Solves.
-Context {cf : checker_flags} (Σ : global_env_ext) (g : genv)
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (g : genv)
   (env : guard_environment (cf:=cf) Σ g)
   (kn : kername) (md : mutual_inductive_body) (id : one_inductive_body)
   (decl : declared_minductive Σ.1 kn md)
@@ -631,7 +631,7 @@ Proof.
   destruct (T.pull_family g _ _ _ _ (ge_ok _ _ env) path v γ) as [w [δ [vw same]]].
   pose proof (T.compose _ _ _ same (T.reverse _ _ (I.inspected_eq g w δ original))) as eq.
   refine (T.transfer _ _ eq _).
-  have cover := @representation g v kn id cf Σ env md decl finite single zero mono computes sat.
+  have cover := @representation g v kn id cf _ Σ env md decl finite single zero mono computes sat.
   have repr := revalue g v w kn id (ge_ok _ _ env) vw cover.
   refine (fields_solution g w kn id δ mf syntax depth ds cert
     (T.pull_maps _ _ eq (T.ordinary_maps g Σ Γ final hp v γ sat ctx)) repr _).

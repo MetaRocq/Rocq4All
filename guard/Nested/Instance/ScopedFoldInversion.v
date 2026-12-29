@@ -59,7 +59,7 @@ Proof.
 Qed.
 
 Section Declared.
-Context {cf : checker_flags} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
     (i : inductive) (md : mutual_inductive_body) (u : Instance.t) (v : valuation) (X : ZFSet) (size : #|u| = #|abstract_instance md.(ind_universes)|) (sat : satisfies v (global_ext_constraints Σ)).
 Let L := g.(g_ind) i u v [X].
 
@@ -73,13 +73,14 @@ Lemma declared_application γ kn cb ui body d prefix x z na s r A B :
     Sort.is_propositional r = false ->
     interp g v (tenvn #|prefix| γ (tup prefix)) A ≡ L ->
     z ∈ apps (g.(g_const) kn ui v) (prefix ++ [x]) ->
+    (forall (Σ' : global_env_ext) d', PCUICGuardDepth.def_depth d' <= guard_depth Σ' d') ->
     valid_call g i u v X γ d prefix (g.(g_const) kn ui v).
 Proof.
-  intros decl def fixeq ty ui_ok rel last comp dom result.
-  destruct (declared_fold Σ g env v γ kn cb ui body d decl def fixeq ty ui_ok sat)
-    as [eq typed].
+  intros decl def fixeq ty ui_ok rel last comp dom result hdepth.
+  destruct (declared_fold Σ g env v γ kn cb ui body d decl def fixeq ty ui_ok sat hdepth)
+    as [eq [typed [hok hdom]]].
   pose proof (transpS (fun f => f ∈ _) (sym eq) typed) as member.
-  refine (valid_prefix Σ g i md u v X size γ d prefix _ na s r A B eq member _ last comp dom).
+  refine (valid_prefix Σ g i md u v X size γ d prefix _ na s r A B eq member _ last comp dom hok hdom).
   have e : forall f, apps f (prefix ++ [x]) = app (apps f prefix) x.
   { clear rel last dom result. induction prefix as [|a l ih]; intro f; [reflexivity|exact (ih (app f a))]. }
   rw e in result. destruct (app_elem _ _ _ result) as [y hy].

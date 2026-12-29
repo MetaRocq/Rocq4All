@@ -52,6 +52,7 @@ End Tables.
 Section Solution.
 Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
   (g : genv) Γ mf (hp : @fix_prems cf gc Σ g Γ mf)
+  (hdepth : forall d, PCUICGuardDepth.def_depth d <= guard_depth Σ d)
   depth ds defs (cert : ScopedDescent.certificate depth ds defs)
   (ar : nat -> nat) (inner : nat -> term)
   (rel : forall k, k < #|mf| -> FixShape.relprods (ar k) (fdty mf k))
@@ -70,11 +71,12 @@ Theorem traced_solution {J : Set} (render : J -> Ast.term) (rep : fnode -> J -> 
       I.M.trace render nodes answers rep defs j (answers t) (H t) (actual t)) :
     exS (list ZFSet) (uniqueS (fix_sol #|mf| (fix_tys g v γ mf) (fix_bods g v γ mf))).
 Proof.
-  refine (I.F.F.fix_sol_nested g v γ mf ar _ inner H rel strip _ _ _).
+  refine (I.F.F.fix_sol_nested g v γ mf ar _ inner H rel strip _ _ _ _).
   - exact (ordinary_fix_bodies Σ g (fun Δ b U => @typing cf gc Σ Δ b U)
       Γ mf hp.2.2.2.1 v γ hv hγ).
   - exact (ordinary_fix_headok Σ g (fun Δ b U => @typing cf gc Σ Δ b U)
       Γ mf hp.2.2.1 v γ hv hγ).
+  - exact (typed_fix_dom_ok Σ g Γ mf hdepth hp.2.2.2.2.2.2 v γ hv hγ).
   - exact (certified_cover nodes answers render rep defs H actual represented simulate depth ds cert).
   - exact (I.M.guarded_agreement render nodes answers rep defs H actual represented simulate).
 Qed.

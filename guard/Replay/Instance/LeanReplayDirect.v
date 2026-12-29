@@ -1,5 +1,6 @@
 (* Distributed under the terms of the MIT license. *)
 From Stdlib Require Import ssreflect ssrbool.
+From MetaRocq.SetModel Require ModelNoInductives.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
@@ -16,17 +17,17 @@ Module Select := ReplaySelectionF Z C D.
 Module R := Select.M.
 Import D L.
 
-Theorem replay_at {cf : checker_flags} find :
+Theorem replay_at {cf : checker_flags} {gc : GuardChecker} find :
   guard_solutions_at (R.replay_guard find).
 Proof.
   intros Σ φ hm _ _ hu _.
-  exact (@R.replay_solutions cf structural_guard_checker _ _ Σ φ
+  exact (@R.replay_solutions cf gc ModelNoInductives.no_positivity
+    ModelNoInductives.no_positivity_stable Σ φ
     (mk_global_env Σ.(universes) [] Retroknowledge.empty) hm
-    (wf_univs (cf:=cf) (gc:=structural_guard_checker)
-      (pc:=@pcuic_positivity_criterion cf structural_guard_checker) _ _ hu) eq_refl find).
+    (wf_univs (cf:=cf) (gc:=gc) (pc:=ModelNoInductives.no_positivity) _ _ hu) eq_refl find).
 Qed.
 
-Theorem selected_at {cf : checker_flags} stage :
+Theorem selected_at {cf : checker_flags} {gc : GuardChecker} stage :
   guard_solutions_at (R.replay_guard (Select.selected stage)).
 Proof. exact (replay_at _). Qed.
 
@@ -53,7 +54,7 @@ Proof.
   refine (@env_model_wf_nestedc_guard (R.replay_guard find) cf structural_guard_checker
     (@pcuic_positivity_criterion cf structural_guard_checker) _ _ _
     (fun _ _ => False) univs retro top bottom empty _ hu hbot hn
-    (axiom_free_axioms_ok _ _ free) defs htop (fun _ _ _ h => h) (replay_at find)).
+    (axiom_free_axioms_ok _ _ free) defs htop (fun _ _ _ h => h) (fun _ d => le_n _) (replay_at find)).
   intros ????? _ [].
 Qed.
 
@@ -67,7 +68,7 @@ Proof.
     (mk_global_env Σ1.(universes) bottom Σ1.(retroknowledge)) hm base_wf eq_refl find).2 Γ t T).
 Qed.
 
-Definition replay_typing_model : @TypingModel cf (R.replay_guard find) Σ :=
+Definition replay_typing_model : @TypingModel cf structural_guard_checker (R.replay_guard find) Σ :=
   {| interpretation := replay_model;
      typing_sound := fun Γ t T ht => (replay_typing Γ t T ht).1 |}.
 
@@ -110,7 +111,7 @@ Theorem replay_env_model_production (Σ : global_env) :
   Σ.(retroknowledge) = Retroknowledge.empty ->
   @wf (@pcuic_positivity_criterion cf (R.replay_guard find)) cf (R.replay_guard find) Σ ->
   axiom_free Σ -> direct_okb Σ = true ->
-  env_model Σ.
+  env_model (gc:=R.replay_guard find) Σ.
 Proof.
   intros hr hw ha hok.
   exact (@production_env_model cf (R.replay_guard find) false

@@ -6,6 +6,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
 From MetaRocq.PCUIC Require Import PCUICGuardSpecification PCUICPositivityDefault.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ConsistencySpec.
+From MetaRocq.SetModel Require ModelNoInductives.
 From MetaRocq.SetModel Require Import GuardShape PositivityShape ModelAxioms ModelNestedShapeC.
 From MetaRocq.SetModel Require Import GuardInst PositivityInst NestedDirectConsistency NestedGuardDirect.
 From MetaRocq.SetModel Require Import ModelLeanGuard ReplaySelection.
@@ -112,7 +113,7 @@ End Contraction.
     therefore supplies a member to [rule_steps]. One evaluation with
     a typed result suffices to validate the contracted application at
     every assignment of the mutually recursive variables. *)
-Lemma constructor_rule {cf : checker_flags} (Σ : global_env_ext) g
+Lemma constructor_rule {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) g
     (env : guard_environment (cf:=cf) Σ g) v i md id u args k n t ρ :
     declared_inductive Σ i md id -> ind_informative id ->
     Sort.is_propositional id.(ind_sort) = false ->
@@ -190,7 +191,7 @@ Qed.
 
 Section Chain.
 
-Context {cf : checker_flags} (Σ : global_env_ext) (g : genv) (env : guard_environment (cf:=cf) Σ g)
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (g : genv) (env : guard_environment (cf:=cf) Σ g)
   (v : valuation) (γ : nat -> ZFSet) (kn : kername) (j : nat) (md : mutual_inductive_body)
   (decl : declared_minductive Σ.1 kn md) (shape : unary (mkInd kn j) md = true).
 Let i := mkInd kn j.
@@ -454,8 +455,10 @@ Proof.
     exists body3, md. repeat split; try assumption. exact (chain_view _ _ _ ch).
 Qed.
 
-Lemma descent_solution {gc : GuardChecker} {cf : checker_flags} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
+Lemma descent_solution {gc0 : GuardChecker} {gc : GuardChecker} {cf : checker_flags} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) (gc:=gc0) Σ g)
     Γ mf (hp : @fix_prems cf gc Σ g Γ mf)
+    (hdom0 : forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+      dom_ok g v γ mf)
     (checked : unary_descent Σ.1 mf) :
   Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     exS (list ZFSet) (uniqueS (fix_sol #|mf| (fix_tys g v γ mf) (fix_bods g v γ mf)))).
@@ -486,7 +489,7 @@ Proof.
     exact (transpS (fun z => z ∈ _) (sym (trans (fequal pfst eq) (pfst_pair _ _))) hy). }
   refine (nested_fix_solution g kn md [] v 0 (direct_fields g kn md [] v) γ [x] (fun _ => 1)
     (fun _ => j) (fun _ => []) (fun z => pfst z.2) (fun _ => t)
-    (direct_induction g kn md [] v Σ env decl (eq_sym len) fin hv) major _ _ _ _ _).
+    (direct_induction g kn md [] v Σ env decl (eq_sym len) fin hv) major _ _ _ _ _ (hdom0 v γ hv hγ)).
   - intros [|k] hk; [|cbn in hk; lia]. cbn [fdty nth_error FixShape.relprods]. now rw typ rel.
   - intros z hz P D0 calls cases view.
     destruct (descent_sound Σ g env v γ kn j md decl un x na sa sc typ rel P D0 calls cases hv 1 t ch) as [run].
@@ -518,42 +521,48 @@ Proof.
       refine (transpS (fun a => a ∈ _) _ out).
       have strip : FixShape.strip_lambdas 1 (fdbody [x] 0) = Some t.
       { cbn [fdbody nth_error]. now rw bod. }
-      exact (uncn_lambdas g v 1 (fdty [x] 0) γ _ _ _ e strip relevant body he).
+      exact (uncn_lambdas g v 1 (fdty [x] 0) γ _ _ _ e strip relevant
+        (hdom0 v γ hv hγ l' (length_fvals _ _ _ _ _ _) member 0 1 t (le_n _) strip relevant) he).
   - intros [|k] hk; [|cbn in hk; lia]. cbn [fdbody nth_error]. now rw bod.
   - exact (ordinary_fix_headok Σ g (fun Δ b U => @typing cf gc Σ Δ b U) Γ [x] hty v γ hv hγ).
   - exact (ordinary_fix_bodies Σ g (fun Δ b U => @typing cf gc Σ Δ b U) Γ [x] hbod v γ hv hγ).
 Qed.
 
-Theorem recursor_matches_solution {gc : GuardChecker} {cf : checker_flags}
-    (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
-    Γ mf (hp : @fix_prems cf gc Σ g Γ mf) obs
+Theorem recursor_matches_solution {gc0 : GuardChecker} {gc : GuardChecker} {cf : checker_flags} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) (gc:=gc0) Σ g)
+    Γ mf (hp : @fix_prems cf gc Σ g Γ mf)
+    (hdepth : forall d, PCUICGuardDepth.def_depth d <= @guard_depth gc Σ d) obs
     (checked : check (FixShape.lookup_ind Σ.1) (map canonical_def (RecursorView.block mf)) = Some obs) :
   Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     exS (list ZFSet) (uniqueS (fix_sol #|mf| (fix_tys g v γ mf) (fix_bods g v γ mf)))).
-Proof. exact (descent_solution Σ g env Γ mf hp (checked_view_descent _ _ _ checked)). Qed.
+Proof. exact (descent_solution Σ g env Γ mf hp
+  (typed_fix_dom_ok Σ g Γ mf hdepth hp.2.2.2.2.2.2) (checked_view_descent _ _ _ checked)). Qed.
 
-Lemma matches_solution_from_body {gc : GuardChecker} {cf : checker_flags} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
-    Γ mf (hp : @fix_prems cf gc Σ g Γ mf) obs
+Lemma matches_solution_from_body {gc0 : GuardChecker} {gc : GuardChecker} {cf : checker_flags} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) (gc:=gc0) Σ g)
+    Γ mf (hp : @fix_prems cf gc Σ g Γ mf)
+    (hdepth : forall d, PCUICGuardDepth.def_depth d <= @guard_depth gc Σ d) obs
     (checked : check (FixShape.lookup_ind Σ.1) (map canonical_def mf) = Some obs) :
   Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     exS (list ZFSet) (uniqueS (fix_sol #|mf| (fix_tys g v γ mf) (fix_bods g v γ mf)))).
-Proof. exact (descent_solution Σ g env Γ mf hp (checked_descent _ _ _ checked)). Qed.
+Proof. exact (descent_solution Σ g env Γ mf hp
+  (typed_fix_dom_ok Σ g Γ mf hdepth hp.2.2.2.2.2.2) (checked_descent _ _ _ checked)). Qed.
 
-Lemma matches_solution {gc : GuardChecker} {cf : checker_flags} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
-    Γ mf (hp : @fix_prems cf gc Σ g Γ mf) obs
+Lemma matches_solution {gc0 : GuardChecker} {gc : GuardChecker} {cf : checker_flags} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) (gc:=gc0) Σ g)
+    Γ mf (hp : @fix_prems cf gc Σ g Γ mf)
+    (hdepth : forall d, PCUICGuardDepth.def_depth d <= @guard_depth gc Σ d) obs
     (checked : check (FixShape.lookup_ind Σ.1) (map canonical_def mf) = Some obs)
     (steps : @guard_obligations gc Σ mf = obs) :
   Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     exS (list ZFSet) (uniqueS (fix_sol #|mf| (fix_tys g v γ mf) (fix_bods g v γ mf)))).
 Proof.
-  exact (matches_solution_from_body Σ g env Γ mf hp obs checked).
+  exact (matches_solution_from_body Σ g env Γ mf hp hdepth obs checked).
 Qed.
 
-Lemma open_structural_solution_for {cf : checker_flags} {gc : GuardChecker}
-    (Σ : global_env) φ (hm : env_model Σ) (hpb : params_below Σ)
+Lemma open_structural_solution_for {cf : checker_flags} {base : GuardChecker} {gc : GuardChecker}
+    (Σ : global_env) φ (hm : env_model (gc:=base) Σ) (hpb : params_below Σ)
     (hbm : nested_blocks_mono Σ) (hu : on_global_univs Σ.(universes))
     (nd : NoDup (map fst Σ.(declarations))) Γ mf
     (hp : @fix_prems cf gc (Σ, φ) (genv_of Σ.(declarations)) Γ mf)
+    (hdepth : forall d, PCUICGuardDepth.def_depth d <= @guard_depth gc (Σ, φ) d)
     (agree : @guard_obligations gc (Σ, φ) mf = OpenStructural.obligations Σ mf) :
   Box (forall v γ, satisfies v (global_ext_constraints (Σ, φ)) ->
     sat_ctx (genv_of Σ.(declarations)) v γ Γ ->
@@ -561,7 +570,7 @@ Lemma open_structural_solution_for {cf : checker_flags} {gc : GuardChecker}
       (fix_bods (genv_of Σ.(declarations)) v γ mf)))).
 Proof.
   destruct (NestedStructural.accepts Σ mf) eqn:route.
-  - refine (nested_structural_solution_for Σ φ hm hpb hbm hu nd Γ mf hp _).
+  - refine (nested_structural_solution_for Σ φ hm hpb hbm hu nd Γ mf hp hdepth _).
     rw agree. unfold OpenStructural.obligations. now rw route.
   - have steps : @guard_obligations gc (Σ, φ) mf =
         match check (FixShape.lookup_ind Σ) (map canonical_def mf) with
@@ -569,27 +578,28 @@ Proof.
     { rw agree. unfold OpenStructural.obligations.
       now rw route. }
     destruct (check _ _) as [obs|] eqn:a.
-    + have wf0 := wf_univs (cf:=cf) (gc:=structural_guard_checker)
-        (pc:=@pcuic_positivity_criterion cf structural_guard_checker) _ Retroknowledge.empty hu.
-      pose proof (@gm_guard_environment cf structural_guard_checker (@pcuic_positivity_criterion cf structural_guard_checker) _ (fun _ _ _ => True)
+    + have wf0 := wf_univs (cf:=cf) (gc:=base)
+        (pc:=ModelNoInductives.no_positivity) _ Retroknowledge.empty hu.
+      pose proof (@gm_guard_environment cf base ModelNoInductives.no_positivity
+        ModelNoInductives.no_positivity_stable (fun _ _ _ => True)
         (fun _ _ _ _ => I) Σ _ φ _ (env_gm _ hm) wf0 eq_refl) as env.
-      exact (matches_solution (Σ, φ) _ env Γ mf hp obs a steps).
-    + destruct hp as (_ & _ & _ & _ & _ & bad). rw steps in bad.
+      exact (matches_solution (Σ, φ) _ env Γ mf hp hdepth obs a steps).
+    + destruct hp as (_ & _ & _ & _ & _ & bad & _). rw steps in bad.
       inversion bad as [|? ? [[ill _] _]]. exact (False_rect _ (typing_annotation_mismatch ill)).
 Qed.
 
-Theorem open_structural_solutions {cf : checker_flags} :
+Theorem open_structural_solutions {cf : checker_flags} {gc : GuardChecker} :
   guard_solutions_at OpenStructural.checker.
 Proof.
   intros Σ φ hm hpb hbm hu nd Γ mf hp.
-  exact (open_structural_solution_for Σ φ hm hpb hbm hu nd Γ mf hp eq_refl).
+  exact (open_structural_solution_for Σ φ hm hpb hbm hu nd Γ mf hp (fun d => le_n _) eq_refl).
 Qed.
 
 Definition open_structural_model {cf : checker_flags} :=
-  @direct_model_for cf OpenStructural.checker (fun _ _ _ h => h) open_structural_solutions.
+  @direct_model_for cf OpenStructural.checker (fun _ _ _ h => h) (fun _ d => le_n _) open_structural_solutions.
 Definition open_structural_consistency {cf : checker_flags} :=
-  @direct_consistency_for cf OpenStructural.checker (fun _ _ _ h => h) open_structural_solutions.
+  @direct_consistency_for cf OpenStructural.checker (fun _ _ _ h => h) (fun _ d => le_n _) open_structural_solutions.
 Definition open_structural_empty {cf : checker_flags} :=
-  @direct_empty_for cf OpenStructural.checker (fun _ _ _ h => h) open_structural_solutions.
+  @direct_empty_for cf OpenStructural.checker (fun _ _ _ h => h) (fun _ d => le_n _) open_structural_solutions.
 
 End NestedMatchesDirect.

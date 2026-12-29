@@ -23,6 +23,8 @@ From MetaRocq.PCUIC Require Import PCUICClosed PCUICContextSubst PCUICRenameConv
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 Set Default Goal Selector "!".
 
+From MetaRocq.SetModel Require Nonrecursive.
+
 Module AmbientMethods.
 Import FixShape ClosedBlock.
 
@@ -740,7 +742,64 @@ Proof.
   apply steps_ext. intro i. symmetry. apply supply_su.
 Qed.
 
-Theorem correct (cf : checker_flags) : @GuardCheckerCorrect cf checker.
+(** The depth of a member is the depth of its source definition as soon
+    as the source is settled in the sense of [Nonrecursive.Nonrecursive.settled]. *)
+Definition steady :=
+  forallb (fun d : def sort term => Nonrecursive.Nonrecursive.settled 0 d.(dbody) d.(dtype)) (source p).
+
+Lemma depth_trim mf :
+  map MetaRocq.PCUIC.PCUICGuardDepth.def_depth (trim mf) =
+  map MetaRocq.PCUIC.PCUICGuardDepth.def_depth mf.
+Proof.
+  unfold trim. rw map_map. apply List.map_ext. intros [na A b r s].
+  unfold MetaRocq.PCUIC.PCUICGuardDepth.def_depth, MetaRocq.SafeChecker.GuardChecker.PCUICNestedStructural.ClosedBlock.canonical_def. cbn.
+  destruct b; try reflexivity. cbn. f_equal.
+  induction A in s |- *; try reflexivity. cbn. apply IHA.
+Qed.
+
+Lemma head_prod_nl T : head_prod (nl T) = option_map nl (head_prod T).
+Proof. induction T; try reflexivity. cbn. exact IHT. Qed.
+
+Lemma matched_depth_nl b : forall T,
+  MetaRocq.PCUIC.PCUICGuardDepth.matched_depth (nl b) (nl T) =
+  MetaRocq.PCUIC.PCUICGuardDepth.matched_depth b T.
+Proof.
+  induction b; intro T; try reflexivity. cbn. rw head_prod_nl.
+  destruct (head_prod T); cbn; [now rw IHb3|reflexivity].
+Qed.
+
+Lemma depth_nl mf :
+  map MetaRocq.PCUIC.PCUICGuardDepth.def_depth (nl_mfix mf) =
+  map MetaRocq.PCUIC.PCUICGuardDepth.def_depth mf.
+Proof.
+  unfold nl_mfix. rw map_map. apply List.map_ext. intros [na A b r s].
+  exact (matched_depth_nl b A).
+Qed.
+
+Lemma depth_plug b : steady = true ->
+  map MetaRocq.PCUIC.PCUICGuardDepth.def_depth (plug p b) =
+  map MetaRocq.PCUIC.PCUICGuardDepth.def_depth (source p).
+Proof.
+  intro ok. unfold plug, fill, inst_mfix, subst_instance_mfix. rw !map_map.
+  unfold steady in ok. rw forallb_forall in ok.
+  apply List.map_ext_in. intros [na A b0 r s] hd. specialize (ok _ hd). cbn in ok.
+  unfold MetaRocq.PCUIC.PCUICGuardDepth.def_depth. cbn.
+  rw (Nonrecursive.Nonrecursive.settled_depth (subst_instance b.1 b0) 0 (subst_instance b.1 A) _ _
+    (fun i (h : i < 0) => False_rect _ (Nat.nlt_0_r _ h))).
+  - now rw Nonrecursive.Nonrecursive.settled_su.
+  - apply MetaRocq.PCUIC.PCUICGuardDepth.matched_depth_si.
+Qed.
+
+Lemma depth_matches mf : steady = true -> matches p mf ->
+  map MetaRocq.PCUIC.PCUICGuardDepth.def_depth mf =
+  map MetaRocq.PCUIC.PCUICGuardDepth.def_depth (source p).
+Proof.
+  intros ok [b same]. rw -(depth_plug b ok) -(depth_nl (plug p b)) -same depth_nl depth_trim.
+  reflexivity.
+Qed.
+
+Theorem correct (cf : checker_flags) (steady_source : steady = true) :
+  @GuardCheckerCorrect cf checker.
 Proof.
   constructor.
   - constructor.
@@ -773,6 +832,15 @@ Proof.
     + intros pc Σ well Γ mf f [ok _] ty. rw rename_mfix_inst. exact (instantiation Σ Γ mf _ ok ty).
     + intros Σ Γ mf mf' ok raised. change (obligations Σ mf' = obligations Σ mf).
       unfold obligations. now rw (trim_raise _ _ raised).
+    + intros; reflexivity.
+    + intros; reflexivity.
+    + intros Σ Γ mf u decl ok. exact (MetaRocq.PCUIC.PCUICGuardDepth.def_depth_si mf u).
+    + intros pc Σ well Γ mf σ [_ gd] _. cbn.
+      rw (depth_matches _ steady_source (matches_inst _ _ σ gd)).
+      now rw (depth_matches _ steady_source gd).
+    + intros Σ Γ mf f ok. exact (MetaRocq.PCUIC.PCUICGuardDepth.def_depth_rename mf f).
+    + intros Σ Γ mf mf' ok raised. exact (MetaRocq.PCUIC.PCUICGuardDepth.def_depth_raise mf mf' raised).
+    + intros pc Σ well Γ mf ok _. exact (MetaRocq.PCUIC.PCUICGuardDepth.def_depth_shape mf).
 Qed.
 
 Lemma body_stable (cf : checker_flags) : @GuardBodyStable cf checker.
@@ -937,8 +1005,8 @@ Lemma data_at Σ mf b (form : trim mf = plug p b) kn md ui :
     replay_data Σ (source p) = Some (kn,md,ui) -> replay_data Σ mf = Some (kn,md,ui@[b.1]).
 Proof. rw -(replay_trim Σ mf) form. apply replay_plug. Qed.
 
-Lemma justified {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) g
-    (env : guard_environment (cf:=cf) Σ g) Γ mf (hp : @fix_prems cf gc Σ g Γ mf)
+Lemma justified {cf : checker_flags} {gc0 : GuardChecker} {gc : GuardChecker} (Σ : global_env_ext) g
+    (env : guard_environment (cf:=cf) (gc:=gc0) Σ g) Γ mf (hp : @fix_prems cf gc Σ g Γ mf)
     (same : @guard_obligations gc Σ mf = obligations Σ mf)
     (ready : source_ready Σ = true)
     b (form : trim mf = plug p b) v γ
@@ -951,7 +1019,7 @@ Proof.
   destruct (F.major_hint _ _ _) as [h|] eqn:hint; [|discriminate].
   destruct (replay_data Σ (source p)) as [[[kn md] u]|] eqn:hd.
   2: { unfold F.major_hint in hint. now rw hd in hint. }
-  refine (@checked_replay_at cf original Σ g env (source p) context_hint h kn md u
+  refine (@checked_replay_at cf _ original Σ g env (source p) context_hint h kn md u
     hd ok _ _ _ (induction_subst Σ u (instance_of p b) v hv)
     (entries_at Σ g Γ mf hp same (ge_ok Σ g env) b form v γ hv hγ)).
   exact (replay_finite _ _ _ _ _ hp.2.2.2.2.1 (data_at Σ mf b form _ _ _ hd)).
@@ -967,8 +1035,59 @@ Proof.
   destruct (nth_error mf k) eqn:e; [now left|right; now apply nth_error_None].
 Qed.
 
-Lemma solution {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) g
-    (env : guard_environment (cf:=cf) Σ g) Γ mf (hp : @fix_prems cf gc Σ g Γ mf)
+(** The domain facts of a member are those of its source: the reading of
+    an instantiated block is the reading of the source at the values of
+    the supplied methods. *)
+Lemma dom_sem_inst_back g v m : forall T b inner σ τ γ E δ E',
+    strip_lambdas m b = Some inner -> RecursionSyntax.relprods m T ->
+    (forall i, interp g v γ (σ i) ≡ δ i) -> (forall i, interp g v E (τ i) ≡ E' i) ->
+    dom_sem g v m (inst σ T) γ E (inst τ b) -> dom_sem g v m T δ E' b.
+Proof.
+  induction m as [|m IH]; intros T b inner σ τ γ E δ E' hs hr hσ hτ h; [exact ttS|].
+  destruct (strip_lambdas_S _ _ _ hs) as (na & s1 & s2 & AL & BL & b' & -> & hs').
+  cbn [RecursionSyntax.relprods] in hr. cbn [dom_sem] in h |- *. rw strip_up_inst in h.
+  destruct (RecursionSyntax.strip_up T); try discriminate hr.
+  apply andb_prop in hr as [_ hr']. cbn [inst RecursionSyntax.strip_up] in h.
+  assert (eσ : forall t, interp g v γ (inst σ t) ≡ interp g v δ t).
+  { intros t. exact (trans (interp_inst _ _ _ _ _) (interp_ext _ _ _ _ _ hσ)). }
+  assert (eτ : forall t, interp g v E (inst τ t) ≡ interp g v E' t).
+  { intros t. exact (trans (interp_inst _ _ _ _ _) (interp_ext _ _ _ _ _ hτ)). }
+  intros a ha.
+  assert (hσ' : forall i, interp g v (scons a γ) (up 1 σ i) ≡ scons a δ i).
+  { intros i. refine (trans (interp_up1 _ _ _ _ _ _) _). destruct i; [reflexivity|exact (hσ i)]. }
+  assert (hτ' : forall i, interp g v (scons a E) (up 1 τ i) ≡ scons a E' i).
+  { intros i. refine (trans (interp_up1 _ _ _ _ _ _) _). destruct i; [reflexivity|exact (hτ i)]. }
+  assert (e1 : forall t, interp g v (scons a E) (inst (up 1 τ) t) ≡ interp g v (scons a E') t).
+  { intros t. exact (trans (interp_inst _ _ _ _ _) (interp_ext _ _ _ _ _ hτ')). }
+  destruct (h a (transpS (fun X => a ∈ X) (sym (eσ _)) ha)) as [h1 [h2 h3]].
+  split; [exact (transpS (fun X => a ∈ X) (eτ _) h1)|]. split.
+  - intros hp. destruct (h2 hp) as [x y]. split.
+    + exact (transp2S (fun x y => x ∈ y) (e1 _) (e1 _) x).
+    + exact (transpS (fun X => X ⊂ oneS) (e1 _) y).
+  - exact (IH _ _ _ _ _ _ _ _ _ hs' hr' hσ' hτ' h3).
+Qed.
+
+Lemma dom_sem_su_back g v u : genv_ok g ->
+  forall m t body γ E, dom_sem g v m (subst_instance u t) γ E (subst_instance u body) ->
+    dom_sem g (subst_instance_valuation u v) m t γ E body.
+Proof.
+  intros hg.
+  assert (si : forall t γ, interp g v γ (subst_instance u t) ≡ interp g (subst_instance_valuation u v) γ t).
+  { intros t γ. exact (interp_subst_instance g v u t γ hg). }
+  induction m as [|m IH]; intros t body γ E h; [exact ttS|].
+  cbn [dom_sem] in h |- *. rw strip_up_subst_instance in h.
+  destruct body; try exact h. destruct (RecursionSyntax.strip_up t); try exact h.
+  cbn in h. intros a ha. destruct (h a (transpS (fun X => a ∈ X) (sym (si _ _)) ha)) as [h1 [h2 h3]].
+  split; [exact (transpS (fun X => a ∈ X) (si _ _) h1)|]. split.
+  - intros hp. rw is_propositional_subst_instance in h2. destruct (h2 hp) as [x y]. split.
+    + exact (transp2S (fun x y => x ∈ y) (si _ _) (si _ _) x).
+    + exact (transpS (fun X => X ⊂ oneS) (si _ _) y).
+  - exact (IH _ _ _ _ h3).
+Qed.
+
+Lemma solution {cf : checker_flags} {gc0 : GuardChecker} {gc : GuardChecker} (Σ : global_env_ext) g
+    (env : guard_environment (cf:=cf) (gc:=gc0) Σ g) Γ mf (hp : @fix_prems cf gc Σ g Γ mf)
+    (hdepth : forall d, MetaRocq.PCUIC.PCUICGuardDepth.def_depth d <= @guard_depth gc Σ d)
     (same : @guard_obligations gc Σ mf = obligations Σ mf)
     (ready : source_ready Σ = true) b
     (form : trim mf = plug p b) :
@@ -1013,12 +1132,26 @@ Proof.
       (typed_fix_bodies Σ g Γ mf hp.2.2.2.1 v γ hv hγ l _ _ k _)); try lia.
     intros j hj. assert (hj' : j < #|source p|) by lia.
     exact (transpS (fun X => _ ∈ X) (ty j hj') (mem j hj')). }
+  assert (dom : dom_ok g w δ (source p)).
+  { have base := typed_fix_dom_ok Σ g Γ mf hdepth hp.2.2.2.2.2.2 v γ hv hγ.
+    intros l hl mem k m inner hk strip rel.
+    have strip' := strip_lambdas_inst m (up #|source p| σ) _ _ (PCUICFixShapeUnivSubst.strip_lambdas_si i m _ _ strip).
+    have rel0 : RecursionSyntax.relprods m (fdty (source p) k)@[i] by (rw PCUICFixShapeUnivSubst.relprods_si; exact rel).
+    have rel' := relprods_inst σ m _ rel0.
+    rw (bodies k hk) in strip'. rw (types k hk) in rel'. rw F.relprods_strip_up in rel'.
+    have at_mf := base l ltac:(lia) ltac:(intros j hj; assert (hj' : j < #|source p|) by lia;
+      exact (transpS (fun X => _ ∈ X) (ty j hj') (mem j hj'))) k m _ ltac:(lia) strip' rel'.
+    rw -F.dom_sem_strip_up -(types k hk) -(bodies k hk) -len in at_mf.
+    apply (dom_sem_su_back g v i ok).
+    refine (dom_sem_inst_back g v m _ _ _ σ (up #|source p| σ) γ _ δ _
+      (PCUICFixShapeUnivSubst.strip_lambdas_si i m _ _ strip) rel0 (fun _ => ltac:(reflexivity)) _ at_mf).
+    intros j. apply interp_up. }
   assert (sol : exS (list ZFSet) (uniqueS (fix_sol #|source p| (fix_tys g w δ (source p))
       (fix_bods g w δ (source p))))).
   { destruct (justified Σ g env Γ mf hp same ready b form v γ hv hγ) as [kn md u n nest m family params major ind cert].
     destruct cert as [inner hm hr hs branches|hm hp' branches].
     - exact (nested_fix_solution g kn md u w n nest δ _ m family params major inner
-        ind hm hr branches hs head body).
+        ind hm hr branches hs head body dom).
     - exact (nested_proof_solution g kn md u w n nest δ _ m family params major
         ind hm hp' branches body). }
   assert (et : fix_tys g v γ (trim mf) ≡ fix_tys g v γ mf).
@@ -1053,7 +1186,7 @@ Definition nested_guard_solves {cf : checker_flags} {pc : PositivityCriterion} (
   @D.GuardSolves cf checker pc spines.
 Proof.
   constructor.
-  - intros Σ g _ env _ Γ mf hp. exact (solution Σ g env Γ mf hp eq_refl (proj1 hp.2.1) _ (exact_form Σ g Γ mf hp eq_refl)).
+  - intros Σ g _ env _ Γ mf hp. exact (solution Σ g env Γ mf hp (fun d => le_n _) eq_refl (proj1 hp.2.1) _ (exact_form Σ g Γ mf hp eq_refl)).
   - intros Σ g _ Γ mf [_ [impossible _]]. exact impossible.
 Defined.
 
@@ -1071,7 +1204,7 @@ Definition empty_inductive_production {cf : checker_flags} :=
   @D.whole_empty_inductive cf checker (nested_guard_solves (pc:=D.postel_positivity_criterion) false).
 
 Import A.B.U.
-Theorem solutions {cf : checker_flags} : guard_solutions_at checker.
+Theorem solutions {cf : checker_flags} : guard_solutions_at (base:=structural_guard_checker) checker.
 Proof.
   intros Σ φ hm hpb hbm hu nd Γ mf hp.
   have wf0 := wf_univs (cf:=cf) (gc:=structural_guard_checker)
@@ -1079,19 +1212,20 @@ Proof.
   pose proof (@gm_guard_environment cf structural_guard_checker
     (@pcuic_positivity_criterion cf structural_guard_checker) _ (fun _ _ _ => True)
     (fun _ _ _ _ => I) Σ _ φ _ (env_gm _ hm) wf0 eq_refl) as env.
-  exact (solution (Σ,φ) _ env Γ mf hp eq_refl (proj1 hp.2.1) _ (exact_form _ _ _ _ hp eq_refl)).
+  exact (solution (Σ,φ) _ env Γ mf hp (fun d => le_n _) eq_refl (proj1 hp.2.1) _ (exact_form _ _ _ _ hp eq_refl)).
 Qed.
 
 Definition model {cf : checker_flags} :=
-  @direct_model_for cf checker (fun _ _ _ h => h) solutions.
+  @direct_model_for cf checker (fun _ _ _ h => h) (fun _ d => le_n _) solutions.
 Definition consistency {cf : checker_flags} :=
-  @direct_consistency_for cf checker (fun _ _ _ h => h) solutions.
+  @direct_consistency_for cf checker (fun _ _ _ h => h) (fun _ d => le_n _) solutions.
 Definition empty_inductive {cf : checker_flags} :=
-  @direct_empty_for cf checker (fun _ _ _ h => h) solutions.
+  @direct_empty_for cf checker (fun _ _ _ h => h) (fun _ d => le_n _) solutions.
 
 Section Certificates.
 Context {cf : checker_flags}.
-Local Instance laws : GuardCheckerCorrect := correct cf.
+Hypothesis steady_source : steady = true.
+Local Instance laws : GuardCheckerCorrect := correct cf steady_source.
 
 Definition check (Σ : global_env_ext) Γ mf :=
   wf_fixpoint Σ mf && source_ready Σ &&
@@ -1103,11 +1237,13 @@ Lemma members Σ Γ mf :
   All (on_def_type (lift_typing1 (typing Σ)) Γ) mf ->
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mf) Γ) mf ->
   check Σ Γ mf = true ->
+  All (fun ob => Σ ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+    (domain_obligations Σ mf) ->
   forall i d, nth_error mf i = Some d -> Σ ⨾ Γ ⊢ tFix mf i : d.(dtype).
 Proof.
-  unfold check. intros local sigs defs [[[shape ok]%andb_true_iff eq]%andb_true_iff rest]%andb_true_iff i d sel.
+  unfold check. intros local sigs defs [[[shape ok]%andb_true_iff eq]%andb_true_iff rest]%andb_true_iff doms i d sel.
   refine (type_Fix Σ Γ mf i d local _ sel (All_def_type_c_of sigs)
-    (All_def_body_c_of defs) shape _).
+    (All_def_body_c_of defs) shape _ doms).
   - split; [exact ok|]. exists (decode p (trim mf)). apply eqb_eq in eq. apply f_equal. now injection eq.
   - refine (ReplayCases.complete Σ Γ mf (obligations Σ mf) local defs _).
     destruct (ReplayCases.remaining _ _ _ _); [constructor|discriminate].
@@ -1117,11 +1253,13 @@ Theorem witness Σ ds Γ mf :
   All (on_def_type (lift_typing1 (typing Σ)) Γ) mf ->
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mf) Γ) mf ->
   check Σ Γ mf = true ->
+  All (fun ob => Σ ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+    (domain_obligations Σ mf) ->
   direct_recursive_witness_at (Σ:=Σ) (NestedCertificate.run Σ ds) Γ false
     (map template_erased_definition mf).
 Proof.
-  intros sigs defs done initial erased local _ _ _.
-  constructor. exists mf. split; [symmetry; exact erased|exact (members Σ Γ mf local sigs defs done)].
+  intros sigs defs done doms initial erased local _ _ _.
+  constructor. exists mf. split; [symmetry; exact erased|exact (members Σ Γ mf local sigs defs done doms)].
 Qed.
 
 Context {pc : PositivityCriterion} {pst : PositivityStable}.
@@ -1130,15 +1268,17 @@ Theorem witness_inst (Σ : global_env_ext) {wfΣ : wf Σ} ds Γ Δ σ mf :
   All (on_def_type (lift_typing1 (typing Σ)) Γ) mf ->
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mf) Γ) mf ->
   check Σ Γ mf = true ->
+  All (fun ob => Σ ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+    (domain_obligations Σ mf) ->
   direct_recursive_witness_at (Σ:=Σ) (NestedCertificate.run Σ ds) Δ false
     (map template_erased_definition (inst_mfix mf σ)).
 Proof.
-  intros local sub sigs defs done initial erased dst _ _ _.
+  intros local sub sigs defs done doms initial erased dst _ _ _.
   constructor. exists (inst_mfix mf σ). split; [symmetry; exact erased|].
   intros i d selected. unfold inst_mfix in selected. rw nth_error_map in selected.
   destruct (nth_error mf i) as [decl|] eqn:sel; [|discriminate].
   inversion selected; subst d.
-  exact (type_inst dst sub (members Σ Γ mf local sigs defs done i decl sel)).
+  exact (type_inst dst sub (members Σ Γ mf local sigs defs done doms i decl sel)).
 Qed.
 
 (** Use the shape check on the actual source and recover one common
@@ -1160,9 +1300,14 @@ Proof.
   pose proof (direct_wf_fixpoint_sound well inj norm tr sigs defs formed) as shape.
   constructor. exists out. split; [now rw erased|].
   apply (members Σ Γ out local sigs defs).
-  unfold check. change (wf_fixpoint Σ out = true) in shape.
-  rw shape ready empty. apply andb_true_iff. split; [|reflexivity].
-  apply andb_true_iff. split; [reflexivity|]. now rw (f_equal (fun l => tFix l 0) form) eqb_refl.
+  - unfold check. change (wf_fixpoint Σ out = true) in shape.
+    rw shape ready empty. apply andb_true_iff. split; [|reflexivity].
+    apply andb_true_iff. split; [reflexivity|]. now rw (f_equal (fun l => tFix l 0) form) eqb_refl.
+  - have gd : fix_guard Σ Γ out.
+    { split; [exact ready|]. exists (decode p (trim out)). now apply f_equal. }
+    refine (PCUICFixDomainTyping.domain_obligations_typed well norm inj Γ out gd _ defs).
+    refine (ReplayCases.complete Σ Γ out (obligations Σ out) local defs _).
+    rw empty. constructor.
 Qed.
 End Certificates.
 
