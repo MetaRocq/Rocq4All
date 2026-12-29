@@ -22,42 +22,42 @@ Set Default Goal Selector "!".
 (** The realized model: at any [g], the premise of [gm_sub] and [gm_rec]
     is the universe constraints.  Run 221: an instance of [genv_model]; its
     fields keep their names and statements. *)
-Definition realized_env_model {cf : checker_flags} (Σ : global_env) (g : genv) : Type :=
+Definition realized_env_model {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) (g : genv) : Type :=
   genv_model (fun Σ φ v => satisfies v (global_ext_constraints (Σ, φ))) Σ g.
-Definition rm_ok {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_ok _ _ _ r.
-Definition rm_wfm {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_wfm _ _ _ r.
-Definition rm_type {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_type _ _ _ r.
-Definition rm_body {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_body _ _ _ r.
-Definition rm_quot {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_quot _ _ _ r.
-Definition rm_quot_ty {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_quot_ty _ _ _ r.
-Definition rm_quot_lift {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_quot_lift _ _ _ r.
-Definition rm_ind {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_ind _ _ _ r.
-Definition rm_empty {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_empty _ _ _ r.
-Definition rm_noctors {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_noctors _ _ _ r.
-Definition rm_ctor {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_ctor _ _ _ r.
-Definition rm_branch {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_branch _ _ _ r.
-Definition rm_closed {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_closed _ _ _ r.
-Definition rm_udecl {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_udecl _ _ _ r.
-Definition rm_small {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_small _ _ _ r.
-Definition rm_single_ctors {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_single_ctors _ _ _ r.
-Definition rm_single_args {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_single_args _ _ _ r.
-Definition rm_irr {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_irr _ _ _ r.
-Definition rm_proj_rec {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_proj_rec _ _ _ r.
-Definition rm_field_prop {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_field_prop _ _ _ r.
-Definition rm_uniq {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_uniq _ _ _ r.
-Definition rm_prim_free {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_prim_free _ _ _ r.
-Definition rm_recarg {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_recarg _ _ _ r.
-Definition rm_idxcl {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_idxcl _ _ _ r.
-Definition rm_cidx {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_cidx _ _ _ r.
-Definition rm_var {cf : checker_flags} Σ g (r : realized_env_model Σ g) := gm_var _ _ _ r.
-Definition rm_sub {cf : checker_flags} Σ g (r : realized_env_model Σ g) :
+Definition rm_ok {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_ok _ _ _ r.
+Definition rm_wfm {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_wfm _ _ _ r.
+Definition rm_type {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_type _ _ _ r.
+Definition rm_body {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_body _ _ _ r.
+Definition rm_quot {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_quot _ _ _ r.
+Definition rm_quot_ty {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_quot_ty _ _ _ r.
+Definition rm_quot_lift {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_quot_lift _ _ _ r.
+Definition rm_ind {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_ind _ _ _ r.
+Definition rm_empty {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_empty _ _ _ r.
+Definition rm_noctors {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_noctors _ _ _ r.
+Definition rm_ctor {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_ctor _ _ _ r.
+Definition rm_branch {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_branch _ _ _ r.
+Definition rm_closed {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_closed _ _ _ r.
+Definition rm_udecl {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_udecl _ _ _ r.
+Definition rm_small {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_small _ _ _ r.
+Definition rm_single_ctors {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_single_ctors _ _ _ r.
+Definition rm_single_args {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_single_args _ _ _ r.
+Definition rm_irr {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_irr _ _ _ r.
+Definition rm_proj_rec {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_proj_rec _ _ _ r.
+Definition rm_field_prop {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_field_prop _ _ _ r.
+Definition rm_uniq {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_uniq _ _ _ r.
+Definition rm_prim_free {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_prim_free _ _ _ r.
+Definition rm_recarg {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_recarg _ _ _ r.
+Definition rm_idxcl {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_idxcl _ _ _ r.
+Definition rm_cidx {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_cidx _ _ _ r.
+Definition rm_var {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) := gm_var _ _ _ r.
+Definition rm_sub {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) :
   forall φ ind mdecl idecl u v args x, declared_inductive Σ ind mdecl idecl ->
     ind_informative idecl -> satisfies v (global_ext_constraints (Σ, φ)) ->
     x ∈ g.(g_ind) ind u v args ->
     Box (pars_fit g mdecl (subst_instance_valuation u v) args ∧
          x ∈ ind_sem g mdecl idecl u v args ∧ projs_ok idecl x) :=
   fun φ ind mdecl idecl u v args x hd => gm_sub _ _ _ r ind mdecl idecl u v args x hd φ.
-Definition rm_rec {cf : checker_flags} Σ g (r : realized_env_model Σ g) :
+Definition rm_rec {cf : checker_flags} {gc : GuardChecker} Σ g (r : realized_env_model Σ g) :
   forall φ kn mdecl u v (P : nat -> list ZFSet -> ZFSet -> SProp),
     declared_minductive Σ kn mdecl -> satisfies v (global_ext_constraints (Σ, φ)) ->
     #|u| = #|abstract_instance mdecl.(ind_universes)| ->
@@ -67,7 +67,7 @@ Definition rm_rec {cf : checker_flags} Σ g (r : realized_env_model Σ g) :
       Box (P j a x) :=
   fun φ kn mdecl u v P hd => gm_rec _ _ _ r kn mdecl u v P hd φ.
 
-Definition ordinary_realized_environment {cf : checker_flags} Σ (modeled : env_model Σ) :
+Definition ordinary_realized_environment {cf : checker_flags} {gc : GuardChecker} Σ (modeled : env_model Σ) :
  realized_env_model Σ (genv_of Σ.(declarations)) :=
   gm_weaken (fun _ _ _ => True) _ (fun _ _ _ _ => I) Σ _ (env_gm Σ modeled).
 
