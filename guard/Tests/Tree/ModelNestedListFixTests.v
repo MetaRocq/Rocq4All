@@ -191,7 +191,7 @@ Definition tree_checker : GuardChecker :=
        end;
      guard_obligations := fun _ defs =>
        match tree_obligations defs with Some obs => obs | None => [] end;
-     guard_depth := fun _ _ => 0 |}.
+     guard_depth := fun _ d => PCUICGuardDepth.def_depth d |}.
 
 Lemma tree_checker_spec Σ Γ defs :
   @fix_guard tree_checker Σ Γ defs ->
@@ -220,16 +220,19 @@ Theorem tree_type_Fix {cf : checker_flags} Σ Γ defs n d :
   All_def_body_c P (fix_context defs) Γ defs ->
   wf_fixpoint Σ defs = true ->
   All (@open_minor cf tree_checker Σ Γ) (@guard_obligations tree_checker Σ defs) ->
+  All (fun ob => P (Γ ,,, fix_context defs ,,, ob_ctx ob) (ob_term ob) (ob_type ob))
+    (@domain_obligations tree_checker Σ defs) ->
   P Γ (tFix defs n) d.(dtype).
 Proof.
-  intros P ctx check nth types bodies wf local.
+  intros P ctx check nth types bodies wf local domains.
   exact (@type_Fix cf tree_checker Σ Γ defs n d ctx check nth types bodies wf
-    (@tree_obligations_typed cf tree_checker Σ Γ defs _ (proj1 (tree_checker_spec _ _ _ check)) local)).
+    (@tree_obligations_typed cf tree_checker Σ Γ defs _ (proj1 (tree_checker_spec _ _ _ check)) local)
+    domains).
 Qed.
 
 Section TreeProof.
 Import WalkGuard.
-Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) (modeled : Ls.env_model Σ)
+Context {cf : checker_flags} (Σ : global_env) (modeled : Ls.env_model Σ)
   (declared : declared_minductive Σ nm_target (finite_target nm_target nft_list_families))
   (wellformed : wf Σ) (source : declared_minductive Σ npo_name npo_block).
 Let env := Ls.genv_of Σ.(declarations).
@@ -303,7 +306,7 @@ Theorem tree_checker_hfix Γ defs :
   Box (forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ ->
     exS (list ZFSet) (uniqueS (fix_sol #|defs| (fix_tys g v γ defs) (fix_bods g v γ defs)))).
 Proof.
-  intros (_ & checked & _ & bodies & _ & minors).
+  intros (_ & checked & _ & bodies & _ & minors & _).
   destruct (tree_checker_spec _ _ _ checked) as [gen [raw [_ [old ok]]]].
   exact (tree_obligations_hfix (@typing cf tree_checker Σe) Γ defs _ (stage_completed raw)
     bodies gen minors ok old).

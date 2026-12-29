@@ -42,7 +42,7 @@ Import L.
 Set Default Goal Selector "!".
 
 Section Realization.
-Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) (modeled : Ls.env_model Σ)
+Context {cf : checker_flags} (Σ : global_env) (modeled : Ls.env_model Σ)
   (wellformed : wf Σ)
   (declared : declared_minductive Σ nm_target (finite_target nm_target rose_families))
   (source : declared_minductive Σ npo_name npo_block)
@@ -193,6 +193,29 @@ Proof.
   exact (trans value (sym (repack_interp _ b))).
 Qed.
 
+Lemma repack_dom m : forall t γ E body,
+  Ls.dom_sem env v m t γ E body -> dom_sem g v m t γ E body.
+Proof.
+  induction m as [|m rec]; intros t γ E body h; [exact ttS|].
+  cbn [dom_sem Ls.dom_sem] in h |- *.
+  destruct body; try exact h.
+  destruct (strip_up t); try exact h.
+  intros a ha.
+  destruct (h a (transpS (fun X => a ∈ X) (sym (repack_interp γ _)) ha)) as [inside [proofs tail]].
+  split; [exact (transpS (fun X => a ∈ X) (repack_interp E _) inside)|]. split.
+  - intros pr. destruct (proofs pr) as [member sub]. split.
+    + exact (transp2S (fun x X => x ∈ X) (repack_interp _ _) (repack_interp _ _) member).
+    + exact (transpS (fun X => X ⊂ oneS) (repack_interp _ _) sub).
+  - exact (rec _ _ _ _ tail).
+Qed.
+
+Lemma repack_dom_ok γ mfix : Ls.dom_depth env v γ mfix -> dom_ok g v γ mfix.
+Proof.
+  intro h. apply dom_depth_ok. intros l hl hin k d m hd hm.
+  apply repack_dom. refine (h l hl _ k d m hd hm).
+  intros k' hk'. exact (transpS (fun X => nth k' l ∅ ∈ X) (sym (repack_interp γ _)) (hin k' hk')).
+Qed.
+
 Context (kn : kername) (d : def sort term) (cb : constant_body)
   (registered : declared_constant Σ kn cb)
   (mono : cb.(cst_universes) = Monomorphic_ctx)
@@ -210,7 +233,8 @@ Proof.
 Qed.
 
 Theorem realized_with γ (size : trees ∈ interp_sort v Sort.type0)
-    (sorted : headok g v γ d.(dtype)) : rose_environment rose_tree npo_ind [] [] kn [] Sort.type0 d g v γ.
+    (sorted : headok g v γ d.(dtype)) :
+  rose_environment rose_tree npo_ind [] [] kn [] Sort.type0 d g v γ.
 Proof.
   refine (mkAndS size (mkAndS _ (mkAndS _ (mkAndS _ (mkAndS _
     (mkAndS node_fields (mkAndS cons_fields (mkAndS (spines size)
@@ -227,16 +251,27 @@ Proof.
     destruct (Ls.em_type Σ modeled Monomorphic_ctx kn cb [] v γ registered
       ltac:(rw mono; reflexivity) valid) as [typed].
     rw (closedu_subst_instance [] _ closed) in delta.
+    pose proof closed as closed_fix.
     cbn in closed. apply andb_true_iff in closed as [both _].
     apply andb_true_iff in both as [_ both]. apply andb_true_iff in both as [ty _].
     rw type_eq (closedu_subst_instance [] _ ty) in typed.
     pose proof (trans delta (repack_interp γ (tFix [d] 0))) as unfold_body.
-    split; [exact unfold_body|].
-    exact (transpS (fun f => f ∈ interp g v γ d.(dtype)) unfold_body
-      (transpS (fun X => g.(g_const) kn [] v ∈ X) (repack_interp γ _) typed)).
+    split; [exact unfold_body|]. split.
+    { exact (transpS (fun f => f ∈ interp g v γ d.(dtype)) unfold_body
+        (transpS (fun X => g.(g_const) kn [] v ∈ X) (repack_interp γ _) typed)). }
+    have instance : consistent_instance_ext (Σ, Monomorphic_ctx) cb.(cst_universes) [].
+    { rw mono. reflexivity. }
+    destruct (Ls.em_body_ok Σ modeled Monomorphic_ctx kn cb (tFix [d] 0) [] v γ
+      registered body_eq instance valid) as [hok].
+    destruct (Ls.em_body_dom Σ modeled Monomorphic_ctx kn cb (tFix [d] 0) [] v γ
+      registered (fun _ _ => le_n _) body_eq instance valid) as [hdom].
+    rw (closedu_subst_instance [] _ closed_fix) in hok.
+    rw (closedu_subst_instance [] _ closed_fix) in hdom.
+    split; [exact (repack_head _ _ hok)|exact (repack_dom_ok _ _ hdom)].
 Qed.
 
-Theorem realized γ : rose_environment rose_tree npo_ind [] [] kn [] Sort.type0 d g v γ.
+Theorem realized γ :
+  rose_environment rose_tree npo_ind [] [] kn [] Sort.type0 d g v γ.
 Proof. exact (realized_with γ small (list_sorted γ)). Qed.
 End Realization.
 
@@ -266,7 +301,7 @@ Definition checker : GuardChecker :=
        | CoFix => False
        end;
      guard_obligations := fun _ _ => [];
-     guard_depth := fun _ _ => 0 |}.
+     guard_depth := fun _ d => PCUICGuardDepth.def_depth d |}.
 
 (** The additional nil/cons judgments can also be requested explicitly.
     They follow from the sorted outer type under ordinary weakening.
@@ -300,13 +335,16 @@ Theorem checker_type_Fix {cf : checker_flags} (Σ : global_env_ext) Γ defs n ou
   All_local_env_c P Γ -> @fix_guard checker Σ Γ defs ->
   nth_error defs n = Some outer ->
   All_def_type_c P Γ defs -> All_def_body_c P (fix_context defs) Γ defs ->
-  wf_fixpoint Σ defs = true -> P Γ (tFix defs n) outer.(dtype).
+  wf_fixpoint Σ defs = true ->
+  All (fun ob => P (Γ ,,, fix_context defs ,,, ob_ctx ob) (ob_term ob) (ob_type ob))
+    (@domain_obligations checker Σ defs) ->
+  P Γ (tFix defs n) outer.(dtype).
 Proof.
-  intros P ctx check nth types bodies wf.
-  exact (@type_Fix cf checker Σ Γ defs n outer ctx check nth types bodies wf All_nil All_nil).
+  intros P ctx check nth types bodies wf domains.
+  exact (@type_Fix cf checker Σ Γ defs n outer ctx check nth types bodies wf All_nil domains).
 Qed.
 
-Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) (modeled : Ls.env_model Σ)
+Context {cf : checker_flags} (Σ : global_env) (modeled : Ls.env_model Σ)
   (wellformed : wf Σ).
 Let env := Ls.genv_of Σ.(declarations).
 Let g := mk_genv env.(Ls.g_const) env.(Ls.g_ind) env.(Ls.g_ctor) env.(Ls.g_branch).
@@ -316,16 +354,17 @@ Lemma local_hfix_at (φ : universes_decl) (R : context -> term -> term -> Type) 
   @fix_guard checker (Σ,φ) Γ defs ->
   All (on_def_type (lift_typing1 (Prop_local_conj R (Pty (Σ,φ) g))) Γ) defs ->
   All (on_def_body (lift_typing1 (Prop_local_conj R (Pty (Σ,φ) g))) (fix_context defs) Γ) defs ->
+  (forall v γ, satisfies v (global_ext_constraints (Σ,φ)) -> sat_ctx g v γ Γ -> dom_ok g v γ defs) ->
   Box (forall v γ, satisfies v (global_ext_constraints (Σ,φ)) -> sat_ctx g v γ Γ ->
     exS (list ZFSet) (uniqueS (fix_sol #|defs| (fix_tys g v γ defs) (fix_bods g v γ defs)))).
 Proof.
-  intros [family ok] types bodies.
+  intros [family ok] types bodies dom.
   destruct family as (declared & source & cb & registered & mono & type_eq & body_eq).
   change (accepts defs = true) in ok.
   destruct defs as [|outer [|other rest]]; try discriminate.
   apply andb_true_iff in ok as [closed checked].
   refine (rose_hfix rose_tree npo_ind [] [] kn [] name ih u Sort.type0 s outer d
-    (Σ,φ) g Γ R checked types bodies _).
+    (Σ,φ) g Γ R checked types bodies _ dom).
   intros v γ hv _. unfold global_ext_constraints in hv. apply satisfies_union in hv as [_ hv].
   exact (realized Σ modeled wellformed declared source v hv
     kn d cb registered mono type_eq body_eq closed γ).
@@ -335,17 +374,19 @@ Lemma local_hfix (R : context -> term -> term -> Type) Γ defs :
   @fix_guard checker Σe Γ defs ->
   All (on_def_type (lift_typing1 (Prop_local_conj R (Pty Σe g))) Γ) defs ->
   All (on_def_body (lift_typing1 (Prop_local_conj R (Pty Σe g))) (fix_context defs) Γ) defs ->
+  (forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ -> dom_ok g v γ defs) ->
   Box (forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ ->
     exS (list ZFSet) (uniqueS (fix_sol #|defs| (fix_tys g v γ defs) (fix_bods g v γ defs)))).
 Proof. exact (local_hfix_at Monomorphic_ctx R Γ defs). Qed.
 
 Theorem checker_hfix Γ defs :
   @fix_prems cf checker Σe g Γ defs ->
+  (forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ -> dom_ok g v γ defs) ->
   Box (forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ ->
     exS (list ZFSet) (uniqueS (fix_sol #|defs| (fix_tys g v γ defs) (fix_bods g v γ defs)))).
 Proof.
-  intros (_ & ok & types & bodies & _ & _).
-  exact (local_hfix _ _ _ ok types bodies).
+  intros (_ & ok & types & bodies & _ & _ & _) dom.
+  exact (local_hfix _ _ _ ok types bodies dom).
 Qed.
 
 (** The local typing-induction case, including scoping, membership and
@@ -354,11 +395,12 @@ Lemma local_pty (R : context -> term -> term -> Type) Γ defs n outer :
   @fix_guard checker Σe Γ defs ->
   All (on_def_type (lift_typing1 (Prop_local_conj R (Pty Σe g))) Γ) defs ->
   All (on_def_body (lift_typing1 (Prop_local_conj R (Pty Σe g))) (fix_context defs) Γ) defs ->
+  (forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ -> dom_ok g v γ defs) ->
   nth_error defs n = Some outer ->
   Pty Σe g Γ (tFix defs n) outer.(dtype).
 Proof.
-  intros ok types bodies at_n.
-  destruct (local_hfix R Γ defs ok types bodies) as [solution].
+  intros ok types bodies dom at_n.
+  destruct (local_hfix R Γ defs ok types bodies dom) as [solution].
   destruct ok as [_ check].
   change (accepts defs = true) in check.
   destruct defs as [|first [|other rest]]; try discriminate.
@@ -377,20 +419,22 @@ Qed.
 
 Theorem checker_pty Γ defs n outer :
   @fix_prems cf checker Σe g Γ defs ->
+  (forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ -> dom_ok g v γ defs) ->
   nth_error defs n = Some outer ->
   Pty Σe g Γ (tFix defs n) outer.(dtype).
 Proof.
-  intros (_ & ok & types & bodies & _ & _).
-  exact (local_pty _ _ _ _ _ ok types bodies).
+  intros (_ & ok & types & bodies & _ & _ & _) dom.
+  exact (local_pty _ _ _ _ _ ok types bodies dom).
 Qed.
 
 Theorem checker_unfold Γ outer :
   @fix_prems cf checker Σe g Γ [outer] ->
+  (forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ -> dom_ok g v γ [outer]) ->
   Box (forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ ->
     let f := interp g v γ (tFix [outer] 0) in
     f ≡ interp g v (ctx_env 1 [f] γ) outer.(dbody)).
 Proof.
-  intro prems. destruct (checker_hfix Γ [outer] prems) as [solution].
+  intros prems dom. destruct (checker_hfix Γ [outer] prems dom) as [solution].
   constructor. intros v γ hv hγ.
   destruct (solution v γ hv hγ) as [l solved].
   pose proof (fix_val_eq _ _ _ 0 _ solved ltac:(constructor)) as eq.
@@ -439,11 +483,12 @@ Theorem ordinary_pty Γ defs n outer :
   let R := @typing cf structural_guard_checker Σe in
   @fix_guard checker Σe Γ defs ->
   All_def_type_c R Γ defs -> All_def_body_c R (fix_context defs) Γ defs ->
+  (forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ -> dom_ok g v γ defs) ->
   nth_error defs n = Some outer ->
   Pty Σe g Γ (tFix defs n) outer.(dtype).
 Proof.
-  intros R check types bodies at_n.
-  refine (local_pty R Γ defs n outer check _ _ at_n).
+  intros R check types bodies dom at_n.
+  refine (local_pty R Γ defs n outer check _ _ dom at_n).
   - eapply All_impl; [exact (All_def_type_of_c types)|]. intros x h.
     eapply lift_typing_impl; [exact h|]. intros t T ht. exact (ht, ambient_typing _ _ _ ht).
   - eapply All_impl; [exact (All_def_body_of_c bodies)|]. intros x h.

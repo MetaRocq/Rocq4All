@@ -211,6 +211,9 @@ Proof.
   destruct (M.no_stream (cf:=cf) v ∅ (app_lam_dom _ _ _ _ hz)).
 Qed.
 
+Lemma alias_headok u v γ : headok g v γ (subst_instance u redex).
+Proof. exact ttS. Qed.
+
 Lemma constants : const_interp Σ g.
 Proof.
   have only : forall c cb, declared_constant Σ c cb -> c = alias_key /\ cb = alias.
@@ -227,7 +230,7 @@ Qed.
 (** Reuse the model of the two inductive declarations. All constants
     already denote the empty set there. [alias_empty] supplies the delta
     equation required for the new constant. *)
-Lemma environment : guard_environment (gc:=structural_guard_checker) Σ g.
+Lemma environment {gc : GuardChecker} : guard_environment (gc:=gc) Σ g.
 Proof.
   pose (E := M.environment (cf:=cf)).
   have mind : forall kn md, declared_minductive Σ kn md -> declared_minductive B.Σ kn md.
@@ -256,6 +259,10 @@ Proof.
   - intros i md b u v a x h. exact (ge_idxsem _ _ E i md b u v a x (decl _ _ _ h)).
   - intros i md b h. exact (tclosed_impl _ _ _ _ more (ge_idxcl _ _ E i md b (decl _ _ _ h))).
   - intros i md b k cd v pv bs h. exact (ge_cidx _ _ E i md b k cd v pv bs (decl _ _ _ h)).
+  - intros c cb b u v γ [e|[e|[e|[]]]] hb _ _; inversion e; subst.
+    injection hb as <-. exact (alias_headok u v γ).
+  - intros c cb b u v γ mfix n [e|[e|[e|[]]]] _ hb _ _ fixeq; inversion e; subst.
+    injection hb as <-. discriminate fixeq.
 Qed.
 
 Lemma scoped_premises g'
@@ -270,7 +277,7 @@ Proof.
   - split.
     + constructor; [|constructor]. split; [exact (typed_body, bod)|].
       exists g_sort. split; [exact (arrow_type _ ctx, sig')|constructor; split; reflexivity].
-    + split; [vm_compute; reflexivity|constructor].
+    + split; [vm_compute; reflexivity|split; constructor].
 Qed.
 
 Section Meaning.
@@ -334,7 +341,7 @@ Lemma recursor_excludes_model : @fix_prems cf RecursorView.checker Σ g [] mf ->
 Proof.
   have outer_check : @guard_obligations RecursorView.checker Σ mf =
     [mk_fix_obligation [] f.(dbody) arrow g_sort] by (vm_compute; reflexivity).
-  intros [_ [_ [_ [_ [_ obs]]]]]. rw outer_check in obs.
+  intros [_ [_ [_ [_ [_ [obs _]]]]]]. rw outer_check in obs.
   inversion obs as [|? ? [ht _] _].
   exact (outer_impossible (tpx_tp Σ g ht).2).
 Qed.
@@ -354,7 +361,7 @@ Qed.
 Theorem no_scoped_fix_soundness :
     F.fixes cf ScopedDescent.policy (@pcuic_positivity_criterion cf ScopedDescent.policy) false -> False.
 Proof.
-  intro sound. apply no_fix_solutions. apply sound; [exact well|exact environment|discriminate].
+  intro sound. apply no_fix_solutions. apply sound; [exact well|exact (environment (gc:=ScopedDescent.policy))|discriminate].
 Qed.
 
 Theorem no_postel_fix_soundness :

@@ -730,12 +730,13 @@ Qed.
 Theorem rose_fix_headok
   (outer_strip : FixShape.strip_lambdas 7 outer.(dbody) = Some inner)
   (ok : headok g v γ ty)
+  (dom : dom_ok g v γ [outer])
   (body : forall f, f ∈ interp g v γ ty ->
     interp g v (ctx_env 1 [f] γ) outer.(dbody) ∈ interp g v γ ty) :
   headok g v γ (tFix [outer] 0).
 Proof.
   refine (fix_sol_nested g v γ [outer] (fun _ => 7) _ (fun _ => inner)
-    (partial_step γ) _ _ _ cover agreement).
+    (partial_step γ) _ _ _ dom cover agreement).
   - intros [|f [|h rest]] size fs [|k] hk; try discriminate; try solve [cbn in hk; lia].
     exact (body f (fs 0 hk)).
   - intros [|k] hk; [exact rel|cbn in hk; lia].
@@ -814,11 +815,14 @@ Definition rose_environment g v γ :=
   rose_induction trees ∧
   headok g v γ d.(dtype) ∧
   g.(g_const) kn ui v ≡ interp g v γ (tFix [d] 0) ∧
-  interp g v γ (tFix [d] 0) ∈ interp g v γ d.(dtype).
+  interp g v γ (tFix [d] 0) ∈ interp g v γ d.(dtype) ∧
+  headok g v γ (tFix [d] 0) ∧
+  dom_ok g v γ [d].
 
 Lemma checked_headok g v γ :
   rose_check = true -> rose_environment g v γ ->
   headok g v γ outer.(dtype) ->
+  dom_ok g v γ [outer] ->
   (forall f, f ∈ interp g v γ outer.(dtype) ->
     interp g v (ctx_env 1 [f] γ) outer.(dbody) ∈ interp g v γ outer.(dtype)) ->
   headok g v γ (tFix [outer] 0).
@@ -831,11 +835,11 @@ Proof.
   apply andb_true_iff in ok as [len sc]. apply negb_true_iff in pr. apply Nat.eqb_eq in len.
   destruct (case_matches_spec _ _ _ _ _ lst) as (lc & lp & lz & ls & strip & lid & lun & lok).
   destruct (case_matches_spec _ _ _ _ _ out) as (ci & p & z & c & body & id & un & shape).
-  intros [small [empty [cell [leaf [node [field [fields [members [ind [sorts [delta typed]]]]]]]]]]].
+  intros [small [empty [cell [leaf [node [field [fields [members [ind [sorts [delta [typed [hok hdom]]]]]]]]]]]]].
   have rel := products_rel _ _ prods. rw length_app len in rel.
   refine (rose_fix_headok g v γ tree li tu lu kn ui _ outer ci p z c shape sc _
     res len prods rel name ih u s Δ al eq_refl pref empty cell leaf node members ind
-    d lc lp lz ls level pr small mot pars sorts delta typed (products_rel _ _ pars)
+    d lc lp lz ls level pr small mot pars sorts delta typed hok hdom (products_rel _ _ pars)
     strip lok _ body).
   - now rw id un.
   - now rw lid lun.
@@ -849,12 +853,15 @@ Theorem rose_hfix (Σ : global_env_ext) (g : genv) (Γ : context)
   All (on_def_body (lift_typing1 P) (fix_context [outer]) Γ) [outer] ->
   (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     rose_environment g v γ) ->
+  (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+    dom_ok g v γ [outer]) ->
   Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     exS (list ZFSet) (uniqueS (fix_sol 1 (fix_tys g v γ [outer]) (fix_bods g v γ [outer])))).
 Proof.
-  intros P checked types bodies env. constructor. intros v γ hv hγ.
+  intros P checked types bodies env dom. constructor. intros v γ hv hγ.
   refine (checked_headok g v γ checked (env v γ hv hγ)
-    (ordinary_fix_headok Σ g R Γ [outer] types v γ hv hγ 0 ltac:(constructor)) _).
+    (ordinary_fix_headok Σ g R Γ [outer] types v γ hv hγ 0 ltac:(constructor))
+    (dom v γ hv hγ) _).
   intros f hf. refine (ordinary_fix_bodies Σ g R Γ [outer] bodies v γ hv hγ
     [f] eq_refl _ 0 ltac:(constructor)).
   intros [|k] hk; [exact hf|cbn in hk; lia].

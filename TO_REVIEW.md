@@ -20563,3 +20563,235 @@ memory, 48 GB limit, in one of the eight `domains_check_sound` bullets added aft
 `closed_rule_typed`; the `vm_compute` of the domain replay is too large for one of the blocks
 and needs a hand proof as in `LeanGuardBoundary.canonical_typed`), `ModelClosedRecursor`,
 `ModelWalkGuard`, `ScopedFixBoundary.environment`, `ScopedDescentBoundary.recursor_typed`.
+
+### Set model stage (session six): elimination guard B1
+
+Ruling R1 = B1 applied. One EXECUTABLE definition changes; the statements
+of the elimination guard interface, of the Template side, of
+`SetModelInstantiation.v` and of the three consistency files keep their
+texts. `eliminator_guard_no_depth` is untouched (depth 0, no obligations).
+
+#### `guard/Elimination/PCUIC/PCUICFixElimGuard.v` (EXECUTABLE)
+
+NEW function
+```
+Fixpoint eliminator_prefix_model_view (body : term) : list term :=
+  let name := mkBindAnn nAnon Relevant in
+  let dummy := tSort sProp in
+  let sort_flag s := if Sort.is_propositional s then sProp else Sort.type0 in
+  match body with
+  | tUp _ _ tail | tUpA _ _ tail => eliminator_prefix_model_view tail
+  | tLambda _ _ sb A _ tail =>
+      tLambda name sProp (sort_flag sb) (model_sort_view A) dummy dummy ::
+      eliminator_prefix_model_view tail
+  | tLetIn _ _ value _ tail _ =>
+      tLetIn name sProp (model_sort_view value) dummy dummy dummy ::
+      eliminator_prefix_model_view tail
+  | _ => []
+  end.
+```
+(the `sProp` occurrences are the placeholders already used by
+`model_sort_view` for erased annotations; no rule about the sort is added.)
+
+OLD
+```
+Definition check_component_model_view
+    (def canonical : BasicAst.def sort term) : bool :=
+  let '(lets, branches) := eliminator_body_model_view def.(dbody) in
+  let '(canonical_lets, canonical_branches) := eliminator_body_model_view canonical.(dbody) in
+  eqb_term (model_sort_view def.(dtype))
+    (model_sort_view canonical.(dtype)) &&
+  forallb2 eqb_term lets canonical_lets &&
+  forallb2 eqb_term branches canonical_branches.
+```
+NEW (one more conjunct)
+```
+  ... &&
+  forallb2 eqb_term branches canonical_branches &&
+  forallb2 eqb_term (eliminator_prefix_model_view def.(dbody))
+    (eliminator_prefix_model_view canonical.(dbody)).
+```
+`check_fix`, `eliminator_body_model_view`, `elim_guard_checker` keep their
+texts. The comparison is with the GENERATED body (as the other three
+conjuncts), not directly with the products of the type: the tie to the
+products is a lemma about the generator (`generated_prefix_tied` below),
+because the generated domains are the product domains lifted over the
+recursive block.
+
+Newly rejected: a block with the generated skeleton and the generated
+type, let and branch views whose leading lambdas (or entry lets) differ
+from the generated ones in the model view of a domain (a sort annotation
+whose propositional flag differs inside a domain; `tUp`s and names are
+still ignored) or in the propositional flag of the codomain sort of a
+lambda. No test, fixture or pipeline file is affected (pipeline does not
+depend on this guard: 0 files recompiled).
+
+#### `guard/Elimination/PCUIC/PCUICFixElimGuardCorrect.v`
+
+No statement changed (proofs of the names, instantiation, universe
+instance lemmas take the fourth conjunct). NEW:
+`projected_eliminator_prefix`, `eliminator_prefix_model_view_of_projected`,
+and in module `PCUICFixElimGuardEliminators`
+```
+Fixpoint prefix_tied (n k : nat) (ty : term) (prefix : list term) : Prop :=
+  match ty, prefix with
+  | tProd _ _ sb A B, tLambda _ _ sb' A' _ _ :: rest =>
+      A' = lift n k A /\ sb' = sb /\ prefix_tied n (S k) B rest
+  | tLetIn _ _ value _ B _, tLetIn _ _ value' _ _ _ :: rest =>
+      value' = lift n k value /\ prefix_tied n (S k) B rest
+  | _, _ => True
+  end.
+Lemma closed_prefix_tied n k ctx s T s' T' t :
+  eliminator_prefix_model_view t = [] ->
+  Sort.is_propositional s' = Sort.is_propositional s ->
+  prefix_tied n k (model_sort_view (it_mkProd_or_LetIn ctx s T))
+    (eliminator_prefix_model_view (it_mkLambda_or_LetIn (lift_context n k ctx) T' s' t)).
+Lemma generated_prefix_tied mib kn u s defs :
+  gen_elim_block mib kn u s = Some defs ->
+  forall i d, nth_error defs i = Some d ->
+  prefix_tied #|mib.(ind_bodies)| 0 (model_sort_view d.(dtype))
+    (eliminator_prefix_model_view d.(dbody)).
+```
+
+#### `guard/Elimination/Template/TemplateFixElimGuardCorrect.v`
+
+Only the proof of `check_component_from_views` (one more rewrite). The
+texts of `elim_model_views_agree`, `template_elim_guard_sound`,
+`elim_guard_compatible_on`, `elim_guard_sound_on` are unchanged; the
+MEANING of `elim_model_views_agree` follows the callee, so the hypothesis
+of the conditional Template soundness is the stronger agreement.
+
+#### `guard/Elimination/Instance/PCUICFixElimGuardSemanticsCorrect.v`
+
+Removed: `spine_proof_leaf` (false under Aczel; `unc_cur_spine` keeps its
+statement, its propositional case now uses the induction hypothesis and
+`in_prop_empty`). NEW semantic predicate (the logic of the model, like
+every statement of this file, lives in the strict propositions of the
+meta theory; nothing about the object sort):
+```
+Fixpoint dom_tied (g : genv) (v : valuation) (ty body : term) (Ety Ebody : nat -> ZFSet) : SProp :=
+  match ty, body with
+  | tProd _ _ sB A B, tLambda _ _ sB0 A0 _ b =>
+      Sort.is_propositional sB0 ≡ Sort.is_propositional sB ∧
+      interp g v Ebody A0 ≡ interp g v Ety A ∧
+      (∀ a ∈ interp g v Ety A, dom_tied g v B b (scons a Ety) (scons a Ebody))
+  | tLetIn _ _ value _ B _, tLetIn _ _ value0 _ b _ =>
+      interp g v Ebody value0 ≡ interp g v Ety value ∧
+      dom_tied g v B b (scons (interp g v Ety value) Ety) (scons (interp g v Ebody value0) Ebody)
+  | _, _ => TrueS
+  end.
+```
+OLD
+```
+Lemma unc_elim_body_at g v ty body Ety Ebody inputs :
+  interp g v Ebody body ∈ interp g v Ety ty ->
+  inputs ∈ dsetp_spine g v ty Ety ->
+  unc ty (interp g v Ebody body) inputs ≡ elim_body_at g v ty body Ebody inputs.
+Lemma unc_elim_body_at_spine g v ty body Ety Ebody inputs :
+  interp g v Ebody body ∈ interp g v Ety ty ->
+  inputs ∈ dsetp_spine g v (elim_spine_type ty) Ety -> ...
+```
+NEW: each takes a first hypothesis, `dom_tied g v ty body Ety Ebody`,
+resp. `dom_tied g v (elim_spine_type ty) (elim_entry_body body) Ety Ebody`.
+Section `FixSolution` (and so `actual_eliminator_step_body`,
+`fix_solution_from_constructor_step`), and
+`fix_solution_from_constructor_tuples`, take
+```
+(body_tied : forall values k, k < #|mfix| ->
+  dom_tied g v (elim_spine_type (fdty mfix k)) (elim_entry_body (fdbody mfix k))
+    E (ctx_env #|mfix| (List.rev values) E))
+```
+`solve_eliminator_graph` takes, after the count hypothesis,
+```
+(forall k d, nth_error mfix k = Some d ->
+  PCUICFixElimGuardEliminators.prefix_tied #|mfix| 0 (model_sort_view d.(dtype))
+    (eliminator_prefix_model_view d.(dbody))) ->
+```
+NEW lemmas `prefix_tied_dom_tied` (syntactic to semantic, by
+`interp_model_view` and `interp_rename`) and `accepted_block_prefix_tied`
+(`check_fix Σ Γ defs` gives `prefix_tied #|defs| 0` for every definition).
+Session five leftovers in the same file: `guard_environment (cf:=cf) Σ g`
+hypotheses of functor `BranchBoundary` now name the checker,
+`(gc:=elim_guard_checker)` (ten places, same meaning as before the
+checker became a parameter).
+UNCHANGED: `elim_guard_semantic_model {cf} : semantic_guard_sound cf
+elim_guard_checker syntactic_positivity_criterion`, `syntactic_elim`,
+and every statement of `SetModelInstantiation.v`, `ConsistencySpec.v`,
+`CheckerConsistencySpec.v`, `ConsistencyDirect.v` (files not edited, all
+four compile).
+
+### Set model stage (session six): guard tests after the Aczel encoding
+
+Test files only (guard/Tests, guard/Nested/Regressions). No theory statement changes here.
+
+Test checkers whose depth changes (executable test definitions), old `guard_depth := fun _ _ => 0`,
+new `guard_depth := fun _ d => PCUICGuardDepth.def_depth d`:
+`ModelRoseGuard.checker`, `ModelWalkGuard.callback_checker`, `ModelNestedListFixTests.tree_checker`.
+Their `type_Fix` wrappers gain the typed domain obligations as a last premise:
+
+```coq
+(* checker_type_Fix (Rose), tree_type_Fix (Tree), callback_type_Fix (Walk): new last premise *)
+All (fun ob => P (Γ ,,, fix_context defs ,,, ob_ctx ob) (ob_term ob) (ob_type ob))
+  (@domain_obligations checker Σ defs) ->
+```
+
+Rose (`guard/Tests/Rose/ModelClosedRecursor.v`):
+
+```coq
+(* old *) rose_environment g v γ := ... ∧ <delta of the recursor> ∧ <recursor typed>
+(* new *) rose_environment g v γ := ... ∧ <delta> ∧ <typed> ∧ headok g v γ (tFix [d] 0) ∧ dom_ok g v γ [d]
+(* rose_fix_headok: new binder *) (dom : dom_ok g v γ [outer])
+(* checked_headok: new hypothesis after the headok of the type *) dom_ok g v γ [outer] ->
+(* rose_hfix: new hypothesis after the environment one *)
+(forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ -> dom_ok g v γ [outer]) ->
+```
+
+Rose (`guard/Tests/Rose/ModelRoseGuard.v`, `ModelRosePlan.v`):
+- Sections `Realization`, `Guard` (and the two sections of `ModelRosePlan.v`) no longer
+  quantify over a generic `{gc : GuardChecker}`: the Legacy lemmas they call
+  (`Ls.finite_completed_family_small`, `Ls.sound_in_typingX`) are stated at
+  `structural_guard_checker`, so the generic checker could not be used anyway.
+- New `repack_dom`, `repack_dom_ok` (transport of `dom_sem`/`dom_depth` from the Legacy
+  environment to the local one). `realized_with` now also proves the two new conjuncts from
+  `Ls.em_body_ok` and `Ls.em_body_dom` (at `structural_guard_checker`, depth by `le_n`).
+- `local_hfix_at`, `local_hfix`, `local_pty`, `ordinary_pty`, and ALSO `checker_hfix`,
+  `checker_pty`, `checker_unfold` gain the hypothesis
+
+```coq
+(forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ -> dom_ok g v γ defs) ->
+```
+
+  Review point: for the three `checker_*` theorems this hypothesis should follow from the
+  domain component of `fix_prems` by `typed_fix_dom_ok`, but that lemma lives in
+  `ModelFixSol`, which is not in the include chain of the Rose module
+  (`ModelClosedRecursor` < `ModelRecursorFamily` < `ModelGuardedCalls` < `ModelNestedListFix`
+  < `ModelNestedFix` < `ModelFix`). The Rose test is therefore conditional on `dom_ok` of the
+  checked block until that chain includes `ModelFixSol` (a module restructuring of
+  guard/Nested/Model, not attempted).
+
+Walk (`guard/Tests/Walk/ModelWalkGuard.v`): new `defs_dom : dom_ok g v γ defs` proved by hand
+(one non propositional lambda whose domain is the product domain), passed to
+`fix_sol_guarded_calls` and `fix_sol_nested`. No statement changes besides `callback_type_Fix`.
+
+Tree (`guard/Tests/Tree/ModelNestedListFixTests.v`): Section `TreeProof` no longer quantifies
+over a generic `{gc}` (same Legacy reason). `tree_checker_hfix` unchanged in statement.
+
+`guard/Nested/Regressions/ScopedFixBoundary.v`:
+
+```coq
+(* old *) Lemma environment : guard_environment (gc:=structural_guard_checker) Σ g.
+(* new *) Lemma environment {gc : GuardChecker} : guard_environment (gc:=gc) Σ g.
+```
+
+  with new `alias_headok` and the two fields `ge_body_ok`, `ge_body_dom` proved by hand (the
+  only constant body is an application, so there is no fixpoint body). `recursor_excludes_model`
+  and `scoped_premises` only adapt to the extra component of `fix_prems`.
+
+`guard/Nested/Regressions/ScopedDescentBoundary.v`:
+- new `domains_typed` (the four domain judgments of the identity body, by hand: the replay
+  `domains_check` returns false there because the last one needs a delta step);
+  `recursor_typed` uses it (statement unchanged).
+- new `policy_environment {gc0} g' : guard_environment (gc:=gc0) Σ g' ->
+  guard_environment (gc:=ScopedDescent.policy) Σ g'` (the policy has depth 0, so the
+  conditional field `ge_body_dom` is vacuous for it); `scoped_solution` is now generic in the
+  checker of its environment argument. `ScopedDescent.policy` itself is untouched.

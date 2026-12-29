@@ -120,6 +120,31 @@ Proof.
 Qed.
 Lemma typed_body : Σ ⨾ fix_context mf ⊢ f.(dbody) : arrow.
 Proof. exact (identity_typed _ ctx). Qed.
+
+(** The four domain judgments of the single binder of the body. *)
+Lemma domains_typed :
+  (Σ ⨾ fix_context mf ⊢ A.U : tSort g_sort) ×
+  (Σ ⨾ fix_context mf ,, vass g_name g_sort A.U ⊢ tRel 0 : lift0 1 A.U) ×
+  (Σ ⨾ fix_context mf ,, vass g_name g_sort A.U ⊢ T : tSort g_sort) ×
+  (Σ ⨾ fix_context mf ,, vass g_name g_sort A.U ⊢ tRel 0 : T).
+Proof.
+  have w1 : wf_local Σ (fix_context mf ,, vass g_name g_sort A.U).
+  { constructor; [exact ctx|]. split; [exact tt|]. exists g_sort.
+    split; [exact (arg_type _ ctx)|constructor; split; reflexivity]. }
+  have var : Σ ⨾ fix_context mf ,, vass g_name g_sort A.U ⊢ tRel 0 : lift0 1 A.U
+    by exact (type_Rel _ _ 0 (vass g_name g_sort A.U) (wf_local_c_of_wf_local w1) eq_refl).
+  split; [exact (arg_type _ ctx)|]. split; [exact var|].
+  split; [exact (result_type _ w1)|].
+  apply (type_Conv _ _ _ A.U _ g_sort).
+  - exact var.
+  - exact (result_type _ w1).
+  - apply conv_Sym.
+    have decl : declared_constant Σ name alias by left.
+    have delta := @conv_delta _ gc typing Σ _ name alias A.U decl g_inst
+      (type_Const _ _ name g_inst alias (wf_local_c_of_wf_local w1) decl eq_refl) eq_refl.
+    have inst : A.U@[g_inst] = A.U by (apply eqb_eq; vm_compute; reflexivity).
+    now rw inst alias_type in delta.
+Qed.
 End Kernel.
 
 (** The very same term passes the Template test and the PCUIC guard. *)
@@ -169,18 +194,31 @@ Proof.
   - rw outer_check. constructor; [|constructor]. split.
     + exact (identity_typed [] localenv_nil).
     + exact (arrow_type [] localenv_nil).
-  - apply (CandidateTyping.CandidateTyping.domains_check_sound (gc:=RecursorView.checker) Σ [] mf);
-      [exact ctx|vm_compute; reflexivity].
+  - destruct (domains_typed (gc:=RecursorView.checker)) as [dom [var [res inner]]].
+    constructor; [exact dom|].
+    constructor; [exact var|].
+    constructor; [exact res|].
+    constructor; [exact inner|constructor].
 Qed.
 
 (** The exact conclusion required by [sgs_fix] for the accepted block.
     No extra obligation is requested from the executable. *)
-Lemma scoped_solution g' (env : guard_environment Σ g')
+(** The scoped policy has depth zero, so the domain field of an
+    environment is vacuous for it: any environment is one for the policy. *)
+Lemma policy_environment {gc0 : GuardChecker} g' :
+  guard_environment (gc:=gc0) Σ g' -> guard_environment (gc:=ScopedDescent.policy) Σ g'.
+Proof.
+  intros e. destruct e. constructor; try assumption.
+  intros c cb b u v γ mfix n _ depth. exfalso.
+  have bad := depth Σ f. vm_compute in bad. lia.
+Qed.
+
+Lemma scoped_solution {gc0 : GuardChecker} g' (env : guard_environment (gc:=gc0) Σ g')
     (hp : @fix_prems cf ScopedDescent.policy Σ g' [] mf) :
     Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g' v γ [] ->
       exS (list ZFSet) (uniqueS (fix_sol #|mf| (fix_tys g' v γ mf) (fix_bods g' v γ mf)))).
 Proof.
-  refine (S.independent_alias_solution Σ g' env [] f hp eq_refl
+  refine (S.independent_alias_solution Σ g' (policy_environment g' env) [] f hp eq_refl
     g_name g_sort g_sort A.U name alias A.U g_inst eq_refl _ eq_refl _).
   - left. reflexivity.
   - apply eqb_eq. vm_compute. reflexivity.
@@ -200,7 +238,7 @@ Proof.
   - split.
     + constructor; [|constructor]. split; [exact (typed_body, bod)|].
       exists g_sort. split; [exact (arrow_type _ ctx, sig')|constructor; split; reflexivity].
-    + split; [vm_compute; reflexivity|constructor].
+    + split; [vm_compute; reflexivity|split; constructor].
 Qed.
 
 (** Build the model independently using the structural guard for the
@@ -299,7 +337,7 @@ Qed.
 Lemma recursor_excludes_model :
     @fix_prems cf RecursorView.checker Σ g [] mf -> False.
 Proof.
-  intros [_ [_ [_ [_ [_ obs]]]]]. rw outer_check in obs.
+  intros [_ [_ [_ [_ [_ [obs _]]]]]]. rw outer_check in obs.
   inversion obs as [|? ? [ht _] _].
   destruct (tpx_tp Σ g ht) as [_ [_ both]].
   destruct (box2_fst both) as [mem].

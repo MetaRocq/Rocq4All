@@ -485,6 +485,15 @@ Proof.
   exact (transpS (fun z => z ∈ B) (interpret_minor p x y) h).
 Qed.
 
+(** The one abstraction of the body has the domain of the product. *)
+Lemma defs_dom : dom_ok g v γ defs.
+Proof.
+  intros l hl hin k m inn hk hs hr.
+  change (k < 1) in hk. replace k with 0 in * by lia.
+  destruct m as [|[|m]]; [exact ttS| |discriminate hs].
+  intros a ha. split; [exact ha|]. split; [discriminate|exact ttS].
+Qed.
+
 Section WithMinor.
 Context (minor_ok : forall x y, x ∈ B -> y ∈ B -> combine x y ∈ B).
 
@@ -674,7 +683,7 @@ Theorem guarded_walk_headok ds :
 Proof.
   intro checked.
   refine (fix_sol_guarded_calls render g v γ defs (fun _ => 1) inner represents
-    read_children 1 ds checked _ _ _ body_ok shapes_cover walk_trace).
+    read_children 1 ds checked _ _ _ defs_dom body_ok shapes_cover walk_trace).
   - intros k hk. change (k < 1) in hk. replace k with 0 by lia. reflexivity.
   - intros k hk. change (k < 1) in hk. replace k with 0 by lia. reflexivity.
   - intros k hk. change (k < 1) in hk. replace k with 0 by lia.
@@ -691,7 +700,7 @@ Proof.
   pose (step := fun _ _ x y : ZFSet => combine x y).
   pose (finish := fun _ y : ZFSet => y).
   refine (fix_sol_nested g v γ defs (fun _ => 1) (body_ok combine_ok) inner
-    (list_step at_tree xs_of z step finish) _ _ _ _ _).
+    (list_step at_tree xs_of z step finish) _ _ _ defs_dom _ _).
   - intros k hk. change (k < 1) in hk. replace k with 0 by lia. reflexivity.
   - intros k hk. change (k < 1) in hk. replace k with 0 by lia. reflexivity.
   - intros k hk. change (k < 1) in hk. replace k with 0 by lia.
@@ -830,7 +839,7 @@ Definition callback_checker out zero recursor : GuardChecker :=
        end;
      guard_obligations := fun _ defs =>
        match callback_obligations out zero recursor defs with Some obs => obs | None => [] end;
-     guard_depth := fun _ _ => 0 |}.
+     guard_depth := fun _ d => PCUICGuardDepth.def_depth d |}.
 
 (** The conclusion requested by [hfix], for the recognized branch.
     Both ordinary semantic premises can be proved directly for this
@@ -883,7 +892,7 @@ Theorem callback_checker_hfix Δ defs :
   Box (forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Δ ->
     exS (list ZFSet) (uniqueS (fix_sol #|defs| (fix_tys g v γ defs) (fix_bods g v γ defs)))).
 Proof.
-  intros (_ & [eq [raw [obs [tr [gen check]]]]] & _ & _ & _ & minors). subst Δ.
+  intros (_ & [eq [raw [obs [tr [gen check]]]]] & _ & _ & _ & minors & _). subst Δ.
   cbn [gc callback_checker guard_obligations] in minors. rw gen in minors.
   exact (callback_hfix (@typing cf gc Σe) raw defs obs tr gen check minors).
 Qed.
@@ -897,10 +906,12 @@ Theorem callback_type_Fix Δ defs n d :
   All_def_type_c P Δ defs ->
   All_def_body_c P (fix_context defs) Δ defs ->
   wf_fixpoint Σ defs = true ->
+  All (fun ob => P (Δ ,,, fix_context defs ,,, ob_ctx ob) (ob_term ob) (ob_type ob))
+    (@domain_obligations gc Σe defs) ->
   P Δ (tFix defs n) d.(dtype).
 Proof.
-  intros P ctx check nth types bodies wf.
-  refine (@type_Fix cf gc Σe Δ defs n d ctx check nth types bodies wf _ All_nil).
+  intros P ctx check nth types bodies wf domains.
+  refine (@type_Fix cf gc Σe Δ defs n d ctx check nth types bodies wf _ domains).
   destruct check as [eq witness]. subst Δ.
   assert (gen : callback_obligations out zero recursor defs =
       Some (@guard_obligations gc Σe defs)).
