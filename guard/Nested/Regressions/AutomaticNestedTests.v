@@ -134,6 +134,8 @@ Proof.
   - signatures empty.
   - bodies empty.
   - vm_compute. reflexivity.
+  - apply CandidateTyping.CandidateTyping.domains_check_sound;
+      [apply CandidateTyping.CandidateTyping.bodies_context; [exact empty|bodies empty]|vm_compute; reflexivity].
 Qed.
 
 Theorem callback_witness : direct_recursive_witness_at (Σ:=E)
@@ -153,6 +155,9 @@ Proof.
     apply (T.step 1); [exact w1| |verify w1].
     apply (T.step 2); [exact w2|verify w3|verify w2].
   - vm_compute. reflexivity.
+  - apply CandidateTyping.CandidateTyping.domains_check_sound; [|vm_compute; reflexivity].
+    change (wf_local E (fix_context (R.closed_callback g_name))).
+    constructor 2; [exact empty|binder empty].
 Qed.
 Local Instance laws : GuardCheckerCorrect := A.correct sprop_checker_flags.
 
@@ -212,11 +217,13 @@ Proof.
   intros initial erased w _ _ _. constructor. exists captured.
   split; [now rw erased|]. intros i d sel.
   refine (@type_Fix _ open_policy E R.ambient captured i d w _ sel
-    (All_def_type_c_of (@open_types open_policy)) (All_def_body_c_of (@open_bodies open_policy)) _ _).
+    (All_def_type_c_of (@open_types open_policy)) (All_def_body_c_of (@open_bodies open_policy)) _ _ _).
   - vm_compute. reflexivity.
   - vm_compute. reflexivity.
   - refine (ReplayCases.complete E R.ambient captured _ w (@open_bodies open_policy) _).
     rw (proj1 (proj2 open_alignment)). constructor.
+  - apply CandidateTyping.CandidateTyping.domains_check_sound;
+      [exact (CandidateTyping.CandidateTyping.bodies_context E R.ambient captured w (@open_bodies open_policy))|vm_compute; reflexivity].
 Qed.
 
 Theorem substitution_failure flags : ~ @GuardCheckerCorrect flags open_policy.
