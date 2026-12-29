@@ -46,7 +46,7 @@ Local Abbreviation E := M.local_env.
 Section MissingRegistration.
 Variable depth : nat.
 Local Instance empty_registry : GuardChecker := B.checker depth [].
-Local Instance empty_laws : GuardCheckerCorrect := B.correct depth [] _.
+Local Instance empty_laws : GuardCheckerCorrect := B.correct depth [] _ eq_refl.
 
 Theorem no_unrestricted_witness (kernel : direct_kernel_assumptions) :
   ~ direct_recursive_witness_at (Σ:=E)
@@ -142,7 +142,7 @@ Example branch_checks :
 Proof. vm_compute. repeat split; reflexivity. Qed.
 
 Local Instance policy : GuardChecker := B.checker 8 blocks.
-Local Instance laws : GuardCheckerCorrect := B.correct 8 blocks _.
+Local Instance laws : GuardCheckerCorrect := B.correct 8 blocks _ ltac:(vm_compute; reflexivity).
 Local Abbreviation run := (NestedCertificate.run E M.staged_numbers).
 
 Example open_signature :
