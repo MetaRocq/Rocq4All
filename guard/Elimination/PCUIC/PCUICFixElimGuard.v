@@ -145,8 +145,29 @@ Fixpoint eliminator_body_model_view (body : term) : list term * list term :=
   | _ => ([], [])
   end.
 
+(** The model opens the leading binders of the body against the products
+    and lets of the declared type. Record, in order, what it reads at each
+    binder: the domain and the codomain sort flag of a lambda, the value of
+    a let. Lifts are transparent, as in [eliminator_body_model_view]. *)
+Fixpoint eliminator_prefix_model_view (body : term) : list term :=
+  let name := mkBindAnn nAnon Relevant in
+  let dummy := tSort sProp in
+  let sort_flag s := if Sort.is_propositional s then sProp else Sort.type0 in
+  match body with
+  | tUp _ _ tail | tUpA _ _ tail => eliminator_prefix_model_view tail
+  | tLambda _ _ sb A _ tail =>
+      tLambda name sProp (sort_flag sb) (model_sort_view A) dummy dummy ::
+      eliminator_prefix_model_view tail
+  | tLetIn _ _ value _ tail _ =>
+      tLetIn name sProp (model_sort_view value) dummy dummy dummy ::
+      eliminator_prefix_model_view tail
+  | _ => []
+  end.
+
 (** Compare the copied terms and sort information that the set model
-    uses when rebuilding a constructor step. *)
+    uses when rebuilding a constructor step. The binder prefix of the body
+    is compared with the generated one, whose lambda domains are the
+    domains of the declared products. *)
 Definition check_component_model_view
     (def canonical : BasicAst.def sort term) : bool :=
   let '(lets, branches) := eliminator_body_model_view def.(dbody) in
@@ -154,7 +175,9 @@ Definition check_component_model_view
   eqb_term (model_sort_view def.(dtype))
     (model_sort_view canonical.(dtype)) &&
   forallb2 eqb_term lets canonical_lets &&
-  forallb2 eqb_term branches canonical_branches.
+  forallb2 eqb_term branches canonical_branches &&
+  forallb2 eqb_term (eliminator_prefix_model_view def.(dbody))
+    (eliminator_prefix_model_view canonical.(dbody)).
 
 (** * Check the mutual block *)
 

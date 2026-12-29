@@ -4015,7 +4015,8 @@ Local Lemma check_component_from_views d d' :
 Proof.
   intros types bodies. unfold check_component_model_view.
   have same := eqb_term_spec _ _ bodies.
-  rw !eliminator_body_model_view_of_projected same (eqb_term_spec _ _ types).
+  rw !eliminator_body_model_view_of_projected !eliminator_prefix_model_view_of_projected
+    same (eqb_term_spec _ _ types).
   destruct (projected_eliminator_body _) as [lets branches].
   now rw compare_model_views_refl !(forallb2_refl _ _ compare_model_views_refl).
 Qed.

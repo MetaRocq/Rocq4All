@@ -1389,6 +1389,33 @@ Proof.
   - f_equal; eauto.
 Qed.
 
+(** The binder prefix read by the model is a projection of the model view. *)
+Fixpoint projected_eliminator_prefix (body : term) : list term :=
+  match body with
+  | tLambda na s sb A T tail =>
+      tLambda na s sb A T (tSort sProp) :: projected_eliminator_prefix tail
+  | tLetIn na s value A tail cache =>
+      tLetIn na s value A (tSort sProp) cache :: projected_eliminator_prefix tail
+  | _ => []
+  end.
+
+Lemma eliminator_prefix_model_view_of_projected body :
+  eliminator_prefix_model_view body =
+  projected_eliminator_prefix (model_sort_view body).
+Proof.
+  induction body; cbn; try reflexivity; try assumption.
+  - now rw IHbody3.
+  - now rw IHbody3.
+Qed.
+
+Local Lemma eliminator_prefix_model_view_upto_names t t' :
+  eq_term_upto_univ_napp empty_global_env eq eq 0 t t' ->
+  eliminator_prefix_model_view t = eliminator_prefix_model_view t'.
+Proof.
+  intros named. rw !eliminator_prefix_model_view_of_projected.
+  now rw (model_sort_view_upto_names _ Conv _ _ named).
+Qed.
+
 Local Lemma eliminator_body_model_view_upto_names t : forall (pb : conv_pb) napp t',
   eq_term_upto_univ_napp empty_global_env eq eq napp t t' ->
   eliminator_body_model_view t = eliminator_body_model_view t'.
@@ -1442,7 +1469,8 @@ Proof.
   cbn [forallb2]. rw ih.
   unfold check_component_model_view.
   now rw (model_sort_view_upto_names _ Conv _ _ type)
-    (eliminator_body_model_view_upto_names _ Conv _ _ body).
+    (eliminator_body_model_view_upto_names _ Conv _ _ body)
+    (eliminator_prefix_model_view_upto_names _ _ body).
 Qed.
 
 (** Every preservation law is vacuous for the rejecting CoFix checker. *)
@@ -1712,7 +1740,7 @@ Proof.
   cbn [map forallb forallb2]. move/andP => [/andP [ty body] rest].
   rw (ih _ rest). unfold check_component_model_view.
   cbn [map_def map_def_su dtype dbody].
-  rw !eliminator_body_model_view_of_projected.
+  rw !eliminator_body_model_view_of_projected !eliminator_prefix_model_view_of_projected.
   now rw (model_sort_view_inst_closed0 _ _ ty) (model_sort_view_inst_closed _ _ _ body).
 Qed.
 
@@ -1788,6 +1816,18 @@ Proof.
     now rw !map_map.
 Qed.
 
+Local Lemma eliminator_prefix_model_view_subst_instance v t :
+  eliminator_prefix_model_view (subst_instance v t) =
+  map (subst_instance v) (eliminator_prefix_model_view t).
+Proof.
+  rw !eliminator_prefix_model_view_of_projected model_sort_view_subst_instance.
+  generalize (model_sort_view t) as body. intros body.
+  induction body; cbn [subst_instance PCUICAst.PCUICTerm.subst_instance_constr
+    PCUICAst.subst_instance_constr projected_eliminator_prefix map] in *; try reflexivity.
+  - now rw IHbody3.
+  - now rw IHbody3.
+Qed.
+
 Local Lemma compare_model_views_subst_instance v t t' :
   eqb_term t t' = true ->
   eqb_term (subst_instance v t) (subst_instance v t') = true.
@@ -1801,11 +1841,12 @@ Local Lemma check_component_model_view_subst_instance v d c :
     (map_def_su (subst_instance v) (subst_instance v) (subst_instance v) c).
 Proof.
   unfold check_component_model_view; cbn [map_def_su dtype dbody].
-  rw !model_sort_view_subst_instance !eliminator_body_model_view_subst_instance.
+  rw !model_sort_view_subst_instance !eliminator_body_model_view_subst_instance
+    !eliminator_prefix_model_view_subst_instance.
   destruct (eliminator_body_model_view d.(dbody)) as [dlets dbranches].
   destruct (eliminator_body_model_view c.(dbody)) as [clets cbranches].
   cbn [subst_instance_body_views fst snd].
-  move/andP => [/andP [types lets] branches].
+  move/andP => [/andP [/andP [types lets] branches] prefix].
   have compare := compare_model_views_subst_instance v.
   have lists xs ys : forallb2 (eqb_term) xs ys = true ->
       forallb2 (eqb_term) (map (subst_instance v) xs)
@@ -1813,7 +1854,7 @@ Proof.
   { intros checked. rw forallb2_map.
     apply All2_forallb2. apply forallb2_All2 in checked.
     eapply All2_impl; [exact checked|]. intros x y [same]. constructor. exact (compare x y same). }
-  now rw (compare _ _ types) (lists _ _ lets) (lists _ _ branches).
+  now rw (compare _ _ types) (lists _ _ lets) (lists _ _ branches) (lists _ _ prefix).
 Qed.
 
 Local Lemma check_model_view_block_subst_instance v defs raw :
@@ -2435,6 +2476,137 @@ Proof.
 Qed.
 
 End Acceptance.
+
+(** * The generated binder prefix is tied to the declared products *)
+
+(** Read on model views: each leading lambda of the body carries the domain
+    of the product it faces, lifted over the [n] recursive definitions, and
+    the same codomain sort flag; each leading let carries the lifted value. *)
+Fixpoint prefix_tied (n k : nat) (ty : term) (prefix : list term) : Prop :=
+  match ty, prefix with
+  | tProd _ _ sb A B, tLambda _ _ sb' A' _ _ :: rest =>
+      A' = lift n k A /\ sb' = sb /\ prefix_tied n (S k) B rest
+  | tLetIn _ _ value _ B _, tLetIn _ _ value' _ _ _ :: rest =>
+      value' = lift n k value /\ prefix_tied n (S k) B rest
+  | _, _ => True
+  end.
+
+Local Lemma prefix_tied_nil n k ty : prefix_tied n k ty [].
+Proof. now destruct ty. Qed.
+
+Local Lemma sort_of_product_flag sA sB :
+  Sort.is_propositional (Sort.sort_of_product sA sB) = Sort.is_propositional sB.
+Proof. now destruct sA, sB. Qed.
+
+Local Lemma it_sort_of_prod_flag ctx s :
+  Sort.is_propositional (it_sort_of_prod ctx s) = Sort.is_propositional s.
+Proof.
+  unfold it_sort_of_prod.
+  induction ctx as [|[na [value|] A sort] ctx ih] in s |- *; cbn [fold_left]; [reflexivity| |].
+  - exact (ih _).
+  - rw ih. unfold sort_of_prod_or_LetIn. cbn [decl_body decl_sort].
+    apply sort_of_product_flag.
+Qed.
+
+Local Lemma it_type_of_lambda_flag ctx T s :
+  Sort.is_propositional (it_type_of_lambda_or_LetIn ctx (T, s)).2 = Sort.is_propositional s.
+Proof.
+  unfold it_type_of_lambda_or_LetIn.
+  induction ctx as [|[na [value|] A sort] ctx ih] in T, s |- *; cbn [fold_left]; [reflexivity| |].
+  - exact (ih _ _).
+  - unfold type_of_lambda_or_LetIn at 2. cbn [decl_body decl_sort decl_type decl_name fst snd].
+    rw ih. apply sort_of_product_flag.
+Qed.
+
+Lemma closed_prefix_tied n k ctx s T s' T' t :
+  eliminator_prefix_model_view t = [] ->
+  Sort.is_propositional s' = Sort.is_propositional s ->
+  prefix_tied n k (model_sort_view (it_mkProd_or_LetIn ctx s T))
+    (eliminator_prefix_model_view
+      (it_mkLambda_or_LetIn (lift_context n k ctx) T' s' t)).
+Proof.
+  intros stop flag.
+  revert k. induction ctx as [|decl ctx ih] using rev_ind; intros k.
+  - cbn. rw stop. apply prefix_tied_nil.
+  - change (ctx ++ [decl]) with ([decl] ,,, ctx).
+    rw lift_context_app. unfold app_context.
+    rw it_mkProd_or_LetIn_app it_mkLambda_or_LetIn_app.
+    specialize (ih (S k)).
+    destruct decl as [na [value|] A sort];
+      cbn [lift_context fold_context_k rev mapi mapi_rec app map_decl lift_decl
+        decl_body decl_type decl_name decl_sort option_map length Nat.pred Nat.sub Nat.add
+        it_mkProd_or_LetIn it_mkLambda_or_LetIn fold_left fst snd
+        mkProd_or_LetIn mkLambda_or_LetIn model_sort_view eliminator_prefix_model_view
+        prefix_tied] in ih |- *.
+    + split; [apply model_sort_view_lift|exact ih].
+    + split; [apply model_sort_view_lift|]. split; [|exact ih].
+      now rw it_type_of_lambda_flag it_sort_of_prod_flag flag.
+Qed.
+
+Local Lemma make_case_prefix kn u mib s i component uniform nonuniform nctors shared Γ out :
+  P.make_case kn u mib s i component uniform nonuniform nctors shared Γ = Some out ->
+  eliminator_prefix_model_view out.(annotated_value) = [] /\ out.(annotated_sort) = s.
+Proof.
+  unfold P.make_case.
+  repeat match goal with
+  | |- context [P.make_pred ?ctx ?pos ?pars ?inds ?value] =>
+    destruct (P.make_pred ctx pos pars inds value) as [?|]; [|discriminate]
+  | |- context [map_option_out ?choices] =>
+    destruct (map_option_out choices) as [?|]; [|discriminate]
+  end.
+  now injection 1 as <-.
+Qed.
+
+(** Every definition of a generated block has its binder prefix tied to its
+    declared type. The elimination guard compares the prefix of an accepted
+    block with this one. *)
+Lemma generated_prefix_tied mib kn u s defs :
+  gen_elim_block mib kn u s = Some defs ->
+  forall i d, nth_error defs i = Some d ->
+  prefix_tied #|mib.(ind_bodies)| 0 (model_sort_view d.(dtype))
+    (eliminator_prefix_model_view d.(dbody)).
+Proof.
+  unfold P.gen_elim_block, P.gen_elim_components.
+  destruct (P.make_eliminator_parameters kn u mib s) as [p|]; [|discriminate].
+  cbn [bind option_monad].
+  destruct (map_option_out (mapi (P.make_signature kn u mib s p) mib.(ind_bodies)))
+    as [signatures|] eqn:signed; [|discriminate].
+  match goal with
+  | |- context [map_option_out ?choices] =>
+    destruct (map_option_out choices) as [components|] eqn:built; [|discriminate]
+  end.
+  cbn [option_map]. injection 1 as <-. intros i d found.
+  rw nth_error_map in found.
+  destruct (nth_error components i) as [c|] eqn:component_at; [|discriminate found].
+  injection found as <-.
+  have at_i := proj2 (sequence_options_spec _ _ built) i.
+  have sig_at := proj2 (sequence_options_spec _ _ signed).
+  rw component_at nth_error_mapi in at_i.
+  destruct (nth_error mib.(ind_bodies) i) as [body|]; [|discriminate at_i].
+  cbn [option_map] in at_i.
+  destruct (nth_error signatures i) as [sg|] eqn:signature_at; [|discriminate at_i].
+  cbn [bind option_monad] in at_i.
+  match type of at_i with
+  | context [P.make_case ?kn ?u ?mib ?s ?i ?component ?uniform ?nonuniform ?nctors ?shared ?ctx] =>
+    destruct (P.make_case kn u mib s i component uniform nonuniform nctors shared ctx)
+      as [out|] eqn:made; [|discriminate at_i]
+  end.
+  injection at_i as <-.
+  destruct (make_case_prefix _ _ _ _ _ _ _ _ _ _ _ _ made) as [stop case_sort].
+  specialize (sig_at i). rw signature_at nth_error_mapi in sig_at.
+  have result_sort : sg.(P.elim_result_sort) = s.
+  { destruct (nth_error mib.(ind_bodies) i) as [body'|]; [|discriminate sig_at].
+    cbn [option_map] in sig_at. unfold P.make_signature in sig_at.
+    match type of sig_at with
+    | context [P.make_pred ?ctx ?pos ?pars ?inds ?value] =>
+      destruct (P.make_pred ctx pos pars inds value) as [?|]; [|discriminate sig_at]
+    end.
+    now injection sig_at as <-. }
+  unfold P.close_component, P.close_signature, P.component_body_context, close_prods, close_lambdas.
+  cbn [dtype dbody fst snd P.component_signature P.component_case annotated_value].
+  apply closed_prefix_tied; [exact stop|].
+  now rw case_sort result_sort.
+Qed.
 
 End PCUICFixElimGuardEliminators.
 Import PCUICFixElimGuardEliminators PCUICEliminatorsSpecification PCUICSyntacticPositivityCorrect
