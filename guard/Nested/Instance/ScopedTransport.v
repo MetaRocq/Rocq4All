@@ -225,7 +225,7 @@ Proof.
   intros i hi. rw -(nth_tys g v γ mf i hi). exact (mem i hi).
 Qed.
 
-Theorem certified_source {cf : checker_flags} Σ Γ mf
+Theorem certified_source {cf : checker_flags} {gc : GuardChecker} Σ Γ mf
     (hp : @fix_prems cf ScopedDescent.policy Σ g Γ mf)
     (env : guard_environment (cf:=cf) Σ g) v γ :
   satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->

@@ -399,6 +399,13 @@ Qed.
 
 Variable decision : context -> mfixpoint -> bool.
 Hypothesis accepted : forall Γ mf, decision Γ mf = true -> fix_guard Σ Γ mf.
+(** The typed domain obligations of an accepted block whose bodies and
+    guard obligations are typed. The certificate does not test them. *)
+Hypothesis domains : forall Γ mf, wf_local Σ Γ -> decision Γ mf = true ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mf) Γ) mf ->
+  All (on_obligation (typing Σ) Γ) (guard_obligations Σ mf) ->
+  All (fun ob => Σ ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+    (domain_obligations Σ mf).
 
 Fixpoint certificate depth Γ mf :=
   match depth with
@@ -416,8 +423,10 @@ Proof.
   cbn [certificate]. intros [[[shape ok]%andb_prop test]%andb_prop obs]%andb_prop i d sel.
   destruct (block_with_sound _ ih Γ mf w test) as [sigs bodies].
   refine (type_Fix Σ Γ mf i d w (accepted Γ mf ok) sel
-    (All_def_type_c_of sigs) (All_def_body_c_of bodies) shape _).
-  exact (ReplayCases.complete Σ Γ mf _ w bodies (resolve_all _ ih Γ _ w obs)).
+    (All_def_type_c_of sigs) (All_def_body_c_of bodies) shape _ _).
+  - exact (ReplayCases.complete Σ Γ mf _ w bodies (resolve_all _ ih Γ _ w obs)).
+  - exact (domains Γ mf w ok bodies
+      (ReplayCases.complete Σ Γ mf _ w bodies (resolve_all _ ih Γ _ w obs))).
 Qed.
 
 Lemma certificate_obligations depth Γ mf :

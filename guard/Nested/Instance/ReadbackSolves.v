@@ -432,7 +432,7 @@ Proof.
   refine (@R.checked_replay_entries cf (R.with_obs (fun _ _ => obs)) Σ g env (expanded mf) []
     _ kn md u (eq_trans (same_data Σ mf) data) checked (R.replay_finite _ _ _ _ _ hp.2.2.2.2.1 data) v γ hv _).
   intros i ob sel.
-  destruct (All_In_ob _ _ hp.2.2.2.2.2 ob (sub ob (nth_error_In _ _ sel))) as [ht _].
+  destruct (All_In_ob _ _ hp.2.2.2.2.2.1 ob (sub ob (nth_error_In _ _ sel))) as [ht _].
   destruct (tpx_tp Σ g ht) as [_ [_ both]].
   destruct (box2_fst both) as [mem]. exact (mem v γ hv hγ).
 Qed.
@@ -449,7 +449,7 @@ Proof.
     + destruct (NestedMatches.check _ _) as [obs|] eqn:chain.
       * intros _. exact (N.matches_solution_from_body Σ g env Γ mf hp obs chain).
       * have fail : incl [FixShape.annotation_mismatch] (@guard_obligations gc Σ mf) -> Sol.
-        { intro sub. destruct (All_In_ob _ _ hp.2.2.2.2.2 _ (sub _ (or_introl eq_refl)))
+        { intro sub. destruct (All_In_ob _ _ hp.2.2.2.2.2.1 _ (sub _ (or_introl eq_refl)))
             as [[ill _] _]. exact (False_rect _ (typing_annotation_mismatch ill)). }
         destruct (R.replay_data Σ mf) as [[[kn md] u]|] eqn:data; [|exact fail].
         destruct (replay _ _ _ _ _ _) eqn:ok; [|exact fail].

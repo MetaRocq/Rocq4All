@@ -23,7 +23,7 @@ Local Notation trace := (M.trace render nodes B rep defs major).
 Local Notation total := (M.typed_table nodes B).
 Local Notation table := (I -> ZFSet).
 
-Context {cf : checker_flags} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
     i md (u : Instance.t) v (X : ZFSet)
     (checked : list_shapedb Σ.1 i = true)
     (lookup : lookup_env Σ.1 i.(inductive_mind) = Some (InductiveDecl md))

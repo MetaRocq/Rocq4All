@@ -111,7 +111,7 @@ Definition direct_fields : nest_ann 0 :=
       | None => None end
     | None => None end.
 
-Context {cf : checker_flags} (Σ : global_env_ext) (env : guard_environment (cf:=cf) Σ g)
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (env : guard_environment (cf:=cf) Σ g)
   (decl : declared_minductive Σ.1 kn md)
   (hu : #|u| = #|abstract_instance md.(ind_universes)|).
 
@@ -191,7 +191,7 @@ Proof.
 Qed.
 
 Section Replay.
-Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
+Context {cf : checker_flags} {gc0 : GuardChecker} {gc : GuardChecker} (Σ : global_env_ext)
   (mf : mfixpoint) (ds : template_staged_declarations) (defs : B.mfixpoint Ast.term)
   (kn : kername) (md : mutual_inductive_body) (u : Instance.t)
   (m target : nat -> nat) (indices : nat -> list term) (data : bool).
@@ -826,7 +826,7 @@ End Scoped.
     Every entry read during replay belongs to this very [mf]'s typed
     obligations. No semantic branch, field or induction premises remain. *)
 Theorem replay_nested
-    g (env : guard_environment (cf:=cf) Σ g)
+    g (env : guard_environment (cf:=cf) (gc:=gc0) Σ g)
     (finite : check_recursivity_kind (lookup_env Σ.1) kn Finite)
     (declared : declared_minductive Σ.1 kn md)
     i id (member : nth_error md.(ind_bodies) i = Some id)
@@ -1272,13 +1272,15 @@ Theorem staged_replay_fix (Σ : global_env_ext) ds Γ mf i d :
   wf_local Σ Γ -> nth_error mf i = Some d ->
   All_def_type_c (typing Σ) Γ mf ->
   All_def_body_c (typing Σ) (fix_context mf) Γ mf ->
+  All (fun ob => Σ ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+    (domain_obligations Σ mf) ->
   Σ ⨾ Γ ⊢ tFix mf i : d.(dtype).
 Proof.
-  intros at_stage accepted checks wfΓ idx ty bd.
+  intros at_stage accepted checks wfΓ idx ty bd doms.
   have cert := staged_replay_sound Σ ds Γ mf at_stage accepted checks wfΓ.
   unfold supplemental in checks. apply andb_true_iff in checks as [_ obs].
   exact (ReplayObligations.checked_fix Σ _ Γ mf i d wfΓ (proj1 cert) idx ty bd
-    (proj1 (proj2 cert)) obs).
+    (proj1 (proj2 cert)) obs doms).
 Qed.
 
 (** Use the ordinary typing of the bodies to revisit matches under the
@@ -1294,11 +1296,13 @@ Theorem staged_replay_fix_cases (Σ : global_env_ext) ds Γ mf i d :
   wf_local Σ Γ -> nth_error mf i = Some d ->
   All_def_type_c (typing Σ) Γ mf ->
   All_def_body_c (typing Σ) (fix_context mf) Γ mf ->
+  All (fun ob => Σ ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+    (domain_obligations Σ mf) ->
   Σ ⨾ Γ ⊢ tFix mf i : d.(dtype).
 Proof.
-  intros at_stage accepted aligned shape done wfΓ idx ty bd.
+  intros at_stage accepted aligned shape done wfΓ idx ty bd doms.
   apply (type_Fix _ _ _ _ d wfΓ (proj2 (staged_guard_iff Σ ds Γ mf at_stage accepted)
-    aligned) idx ty bd shape).
+    aligned) idx ty bd shape); [|exact doms].
   apply (ReplayCases.complete Σ Γ mf _ wfΓ (All_def_body_of_c bd)).
   rw done. constructor.
 Qed.
@@ -1415,12 +1419,14 @@ Theorem erased_replay_fix fuel (Σ : global_env_ext) Γ mf raw kn md u i d :
   wf_local Σ Γ -> nth_error mf i = Some d ->
   All_def_type_c (typing Σ) Γ mf ->
   All_def_body_c (typing Σ) (fix_context mf) Γ mf -> wf_fixpoint Σ mf ->
+  All (fun ob => Σ ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+    (domain_obligations Σ mf) ->
   Σ ⨾ Γ ⊢ tFix mf i : d.(dtype).
 Proof.
-  intros tr ds defs path report src align obs wfΓ idx ty bd shape.
+  intros tr ds defs path report src align obs wfΓ idx ty bd shape doms.
   exact (ReplayObligations.checked_fix Σ fuel Γ mf i d wfΓ
     (proj2 (erased_replay_iff depth Σ Γ mf raw kn md u tr path report) (conj src align))
-    idx ty bd shape obs).
+    idx ty bd shape obs doms).
 Qed.
 End ErasedTyping.
 
@@ -1786,8 +1792,8 @@ Qed.
 (** The source context bounds free method slots in the descent scan.
     The target context and the actual PCUIC block determine every typing
     obligation. They need not be the erased source of that scan. *)
-Lemma checked_replay_at {cf : checker_flags} {gc : GuardChecker}
-    (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
+Lemma checked_replay_at {cf : checker_flags} {gc0 : GuardChecker} {gc : GuardChecker}
+    (Σ : global_env_ext) g (env : guard_environment (cf:=cf) (gc:=gc0) Σ g)
     mf source_ctx h kn md u
     (hd : replay_data Σ mf = Some (kn,md,u))
     (gd : @replay_check gc Σ source_ctx mf h kn md u = true) :
@@ -1804,7 +1810,7 @@ Proof.
   rename gd into path. apply eqb_eq in len. apply Nat.ltb_lt in has.
   destruct (nth_error md.(ind_bodies) 0) as [body|] eqn:hb.
   2: { apply nth_error_None in hb. lia. }
-  exact (@replay_nested cf gc Σ mf h.(hint_decls)
+  exact (@replay_nested cf gc0 gc Σ mf h.(hint_decls)
     (LeanGuard.block h.(hint_defs)) kn md u (nargs mf) (replay_member mf) (replay_indices mf)
     (FixShape.relprods (nargs mf 0) (fdty mf 0)) g env
     finite
@@ -1812,8 +1818,8 @@ Proof.
     eq_refl ok path checked).
 Qed.
 
-Lemma checked_replay_entries {cf : checker_flags} {gc : GuardChecker}
-    (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
+Lemma checked_replay_entries {cf : checker_flags} {gc0 : GuardChecker} {gc : GuardChecker}
+    (Σ : global_env_ext) g (env : guard_environment (cf:=cf) (gc:=gc0) Σ g)
     mf source_ctx h kn md u
     (hd : replay_data Σ mf = Some (kn,md,u))
     (gd : @replay_check gc Σ source_ctx mf h kn md u = true) :
@@ -1825,8 +1831,8 @@ Proof.
   exists u,v. split; [exact sat|]. split; [reflexivity|]. split; reflexivity.
 Qed.
 
-Lemma checked_replay_nested {cf : checker_flags} {gc : GuardChecker}
-    (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
+Lemma checked_replay_nested {cf : checker_flags} {gc0 : GuardChecker} {gc : GuardChecker}
+    (Σ : global_env_ext) g (env : guard_environment (cf:=cf) (gc:=gc0) Σ g)
     Γ mf (hp : obligation_prems (cf:=cf) Σ g Γ mf) source_ctx h kn md u
     (hd : replay_data Σ mf = Some (kn,md,u))
     (gd : @replay_check gc Σ source_ctx mf h kn md u = true) :
@@ -1839,22 +1845,23 @@ Proof.
     v γ hv (entries_of_prems Σ g Γ mf hp v γ hv hγ)).
 Qed.
 
-Lemma checked_replay_solution {cf : checker_flags} {gc : GuardChecker}
-    (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
+Lemma checked_replay_solution {cf : checker_flags} {gc0 : GuardChecker} {gc : GuardChecker}
+    (Σ : global_env_ext) g (env : guard_environment (cf:=cf) (gc:=gc0) Σ g)
     Γ mf (hp : fix_prems Σ g Γ mf) source_ctx h kn md u
     (hd : replay_data Σ mf = Some (kn,md,u))
     (gd : @replay_check gc Σ source_ctx mf h kn md u = true) :
+  (forall d, PCUICGuardDepth.def_depth d <= guard_depth Σ d) ->
   Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     exS (list ZFSet) (uniqueS (fix_sol #|mf| (fix_tys g v γ mf) (fix_bods g v γ mf)))).
 Proof.
-  refine (nested_fix_ok _ _ _ _ hp _).
-  exact (@checked_replay_nested cf gc Σ g env Γ mf (gc; (mf; (hp,eq_refl)))
+  intro hdepth. refine (nested_fix_ok _ _ _ _ hdepth hp _).
+  exact (@checked_replay_nested cf gc0 gc Σ g env Γ mf (gc; (mf; (hp,eq_refl)))
     source_ctx h kn md u hd gd (replay_finite Σ mf kn md u hp.2.2.2.2.1 hd)).
 Qed.
 
 (** Hints need no stability assumptions to solve a single accepted block. *)
-Lemma replay_solutions_for {cf : checker_flags} (find : hints) (Σ : global_env_ext) g
-    (env : guard_environment (cf:=cf) Σ g) :
+Lemma replay_solutions_for {cf : checker_flags} {gc0 : GuardChecker} (find : hints) (Σ : global_env_ext) g
+    (env : guard_environment (cf:=cf) (gc:=gc0) Σ g) :
   forall (test : FixCoFix -> global_env_ext -> context -> mfixpoint -> Prop),
   (forall Γ mf, test Fix Σ Γ mf -> replay_guardb find Σ Γ mf = true) ->
   guard_solutions Σ g {| guard := test; guard_obligations := replay_obligations find;
@@ -1871,7 +1878,7 @@ Proof.
   have solve : structural_prems (gc:=other) Σ g Γ mf ->
       Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
         exS (list ZFSet) (uniqueS (fix_sol #|mf| (fix_tys g v γ mf) (fix_bods g v γ mf)))).
-  { intros premises. apply (structural_solution_of_environment Σ g env Γ mf premises).
+  { intros premises. apply (structural_solution_of_environment (gc:=other) Σ g env Γ mf (fun d => le_n _) premises).
     intros obs bf. destruct (fix_prems_obligations_real _ _ _ _ premises) as [obs' ho].
     exact (kernel_fix_checks_ok Σ.1 mf obs' _ _ _ ho (bf_map _ _ _ bf)
       (bf_lookup _ _ _ bf) (bf_kn_eq _ _ _ bf)). }
@@ -1883,11 +1890,11 @@ Proof.
   destruct (replay_data Σ mf) as [[[kn md] u]|] eqn:hd.
   2: { apply solve.
        apply fallback. unfold replay_obligations. now rw hint hd. }
-  exact (@checked_replay_solution cf other Σ g env Γ mf hp Γ h kn md u hd gd).
+  exact (@checked_replay_solution cf gc0 other Σ g env Γ mf hp Γ h kn md u hd gd (fun d => le_n _)).
 Qed.
 
-Lemma replay_solutions_in {cf : checker_flags} (find : hints) (Σ : global_env_ext) g
-    (env : guard_environment (cf:=cf) Σ g) :
+Lemma replay_solutions_in {cf : checker_flags} {gc0 : GuardChecker} (find : hints) (Σ : global_env_ext) g
+    (env : guard_environment (cf:=cf) (gc:=gc0) Σ g) :
   guard_solutions Σ g (replay_guard find).
 Proof.
   exact (replay_solutions_for find Σ g env (@guard (replay_guard find)) (fun _ _ h => h)).

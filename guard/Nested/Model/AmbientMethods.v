@@ -918,7 +918,7 @@ Lemma entries_at {cf : checker_flags} {gc : GuardChecker} Σ g Γ mf (hp : @fix_
   @entries original Σ g (source p) (subst_instance_valuation (instance_of p b) v) (fun i => interp g v γ (supply (method_mask p) b.2 i)).
 Proof.
   intros i ob hit.
-  have obs := hp.2.2.2.2.2.
+  have obs := hp.2.2.2.2.2.1.
   rw same in obs. unfold obligations in obs. rw form project_plug in obs.
   have found : nth_error (steps (map (si_ob (instance_of p b)) (source_entries Σ))
         (supply (method_mask p) b.2)) i =
@@ -1042,7 +1042,7 @@ Lemma exact_form {cf : checker_flags} {gc : GuardChecker} Σ g Γ mf (hp : @fix_
     (same : @guard_obligations gc Σ mf = obligations Σ mf) :
   trim mf = plug p (decode p (trim mf)).
 Proof.
-  have obs := hp.2.2.2.2.2. rw same in obs.
+  have obs := hp.2.2.2.2.2.1. rw same in obs.
   unfold obligations, project in obs. cbn zeta in obs.
   destruct (_ == _) eqn:h.
   - apply eqb_eq in h. now injection h.

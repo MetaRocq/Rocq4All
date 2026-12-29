@@ -357,7 +357,7 @@ Fixpoint nested_env_okb (decls : global_declarations) : bool :=
   | (_, ConstantDecl _) :: rest => nested_env_okb rest
   end.
 
-Theorem shape_env_auto {cf : checker_flags} univs retro decls :
+Theorem shape_env_auto {cf : checker_flags} {gc : GuardChecker} univs retro decls :
   ind_decls_all supported_decl decls ->
   cont_okb decls -> nested_env_okb decls -> shape_env univs retro decls.
 Proof.

@@ -112,7 +112,7 @@ Theorem structural_view (em : forall x A, x ∈ A ∨ ¬ (x ∈ A)) :
     Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
       exS (list ZFSet) (uniqueS (fix_sol #|mf| (fix_tys g v γ mf) (fix_bods g v γ mf)))).
 Proof.
-  intro checks. have all := hp.2.2.2.2.2.
+  intro checks. have all := hp.2.2.2.2.2.1.
   rw checks in all. unfold FixShape.fix_obligation_list in all.
   destruct (FixShape.fix_obligations Σ viewed) as [obs|] eqn:ho.
   2:{ inversion all as [|? ? p]. exact (False_rect _
