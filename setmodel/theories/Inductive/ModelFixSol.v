@@ -1107,6 +1107,44 @@ Section Prems.
     intros i. rw lift_renaming_spec. unfold shiftn, rshiftk. cbn. rw Nat.sub_0_r ctx_env_after. reflexivity.
   Qed.
 
+  (** The same from the model of the obligations alone, at the matched
+      depths: what a declared constant whose body is a block provides. *)
+  Lemma typed_fix_dom_depth Γ mfix :
+    (forall d, PCUICGuardDepth.def_depth d <= guard_depth Σ d) ->
+    All (fun ob => ((Σ ;;; Γ ,,, fix_context mfix ,,, ob_ctx ob |- ob_term ob : ob_type ob) ×
+                    Pty Σ g (Γ ,,, fix_context mfix ,,, ob_ctx ob) (ob_term ob) (ob_type ob))%type)
+      (domain_obligations Σ mfix) ->
+    forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ -> dom_depth g v γ mfix.
+  Proof.
+    intros hdepth hdom v γ hv hγ l hl hin k d m hd hm.
+    have h1 := domain_obligations_agree
+      (fun Δ t T => ((Σ ;;; Δ |- t : T) × Pty Σ g Δ t T)%type) (guard_depth Σ) Γ mfix (fix_context mfix)
+      (fun G h => mismatch_absurd_typing G h.1) hdom.
+    have h2 := nth_error_all hd h1.
+    have h3 := dom_agree_impl _ (Pty Σ g) _ _ _ _ h2 (fun _ _ _ x => x.2).
+    assert (hE : sat_ctx g v (ctx_env #|mfix| (List.rev l) γ) (fix_context mfix ++ Γ)).
+    { apply sat_ctx_ass_app.
+      - exact (fix_context_ass mfix).
+      - apply sat_ass_fix_context; [exact hl|]. intros k' hk'.
+        have h' := hin k' hk'. unfold fdty in h'.
+        destruct (nth_error mfix k') as [d'|] eqn:hd'; [|apply nth_error_None in hd'; lia].
+        rw (nth_fix_tys g v γ mfix k' d' hd'). exact h'.
+      - refine (sat_ctx_ext _ _ _ _ _ _ hγ). intros i. rw fix_context_length ctx_env_after. reflexivity. }
+    have h4 := dom_agree_sem m _ _ _ _ (Nat.le_trans _ _ _ hm (hdepth d)) h3 v _ hv hE.
+    rw lift_rename in h4.
+    apply (dom_sem_rename g v m _ (lift_renaming #|mfix| 0) γ _ _ _) in h4; [exact h4|].
+    intros i. rw lift_renaming_spec. unfold shiftn, rshiftk. cbn. rw Nat.sub_0_r ctx_env_after. reflexivity.
+  Qed.
+
+  (** The domain obligations of a typed block are typed. *)
+  Lemma typing_fix_domains Γ t T : Σ ;;; Γ |- t : T -> forall mfix n, t = tFix mfix n ->
+    All (fun ob => Σ ;;; Γ ,,, fix_context mfix ,,, ob_ctx ob |- ob_term ob : ob_type ob)
+      (domain_obligations Σ mfix).
+  Proof.
+    induction 1; intros mfix' n' eq; try discriminate; eauto.
+    injection eq as -> _. assumption.
+  Qed.
+
   Lemma fix_prems_dom Γ mfix :
     structural_prems Σ g Γ mfix ->
     forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->

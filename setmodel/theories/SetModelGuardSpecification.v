@@ -19,7 +19,7 @@ Import L.
 
 (** The semantic information available both for completed declarations and
     while checking constructors against temporary arities. *)
-Record guard_environment {cf : checker_flags} (Σ : global_env_ext) (g : genv) : Type := {
+Record guard_environment {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (g : genv) : Type := {
   ge_ok : genv_ok g;
   (** A fixpoint signature may unfold a global definition even when the
       recursive context has no satisfying valuation. Supply the same
@@ -110,7 +110,24 @@ Record guard_environment {cf : checker_flags} (Σ : global_env_ext) (g : genv) :
     tsat g v (ptel mdecl) junk pv ->
     tsat g v (ctel cdecl) (penv g v mdecl pv) bs ->
     Box (tsat g v (List.rev idecl.(ind_indices))
-           (penv g v mdecl pv) (cindices g v mdecl cdecl pv bs))
+           (penv g v mdecl pv) (cindices g v mdecl cdecl pv bs));
+  (** The instantiated body of a declared constant has solved fixpoints
+      in head position. *)
+  ge_body_ok : forall c cb b u v γ, declared_constant Σ c cb ->
+    cb.(cst_body) = Some b ->
+    consistent_instance_ext Σ cb.(cst_universes) u ->
+    satisfies v (global_ext_constraints Σ) ->
+    headok g v γ (subst_instance u b);
+  (** When the guard requests the domain obligations of every matched
+      binder, a declared body that is a fixpoint has lambda domains
+      containing the domains of its type. *)
+  ge_body_dom : forall c cb b u v γ mfix n, declared_constant Σ c cb ->
+    (forall (Σ' : global_env_ext) d, PCUICGuardDepth.def_depth d <= guard_depth Σ' d) ->
+    cb.(cst_body) = Some b ->
+    consistent_instance_ext Σ cb.(cst_universes) u ->
+    satisfies v (global_ext_constraints Σ) ->
+    subst_instance u b = tFix mfix n ->
+    dom_ok g v γ mfix
 }.
 
 (** ** Constructor induction *)

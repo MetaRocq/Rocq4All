@@ -26,24 +26,21 @@ Lemma helper_unfold g v γ (d : def sort term) a args Δ T inner :
   FixShape.relprods m d.(dtype) ->
   FixShape.strip_lambdas m d.(dbody) = Some inner ->
   f ∈ interp g v γ d.(dtype) ->
+  headok g v γ (tFix [d] 0) ->
+  dom_ok g v γ [d] ->
   tup (a::args) ∈ dsetn g v m d.(dtype) γ ->
   apps f (a::args) ≡ interp g v (ctx_env m (List.rev (a::args)) (ctx_env 1 [f] γ)) inner.
 Proof.
-  intros m f shape rel strip typed domain.
+  intros m f shape rel strip typed hok hdom domain.
   assert (unfolded : f ≡ interp g v (ctx_env 1 [f] γ) d.(dbody)).
-  { have E : dsetn g v m d.(dtype) γ = dsetn g v m (RecursionSyntax.strip_up d.(dtype)) γ.
-    { generalize d.(dtype). intro t. induction t; try reflexivity. exact IHt. }
-    rw E in domain. rw -interp_strip_up in typed.
-    unfold m in rel. cbn [FixShape.relprods] in rel.
-    destruct (RecursionSyntax.strip_up (dtype d)); try discriminate.
-    apply andb_prop in rel as [sort _]. apply negb_true_iff in sort.
-    cbn [interp] in typed. rw sort in typed.
-    destruct (fstS (in_dsetn_prod _ _ _ _ _ _ _ _ _ _ sort) domain) as [x [hx _]].
-    exact (F.typed_singleton_unfold g v γ d _ _ x typed hx). }
+  { exact (F.typed_singleton_unfold g v γ d hok). }
+  assert (hsem : dom_sem g v m d.(dtype) γ (ctx_env 1 [f] γ) d.(dbody)).
+  { refine (hdom [f] eq_refl _ 0 m inner (le_n 1) strip rel).
+    intros k hk. destruct k; [exact typed|cbn in hk; lia]. }
   refine (trans (sym (uncn_tup m _ _ _ f (a::args) shape eq_refl)) _).
   refine (trans (fequal (fun h => uncn m d.(dtype) h (tup (a::args))) unfolded) _).
   refine (trans (uncn_lambdas g v m d.(dtype) γ d.(dbody) inner (ctx_env 1 [f] γ) (tup (a::args)) strip rel
-    (transpS (fun h => h ∈ _) unfolded typed) domain) _).
+    hsem domain) _).
   apply interp_ext. exact (tenvn_tup (a::args) _).
 Qed.
 
@@ -73,7 +70,7 @@ Definition tail_call := ap (ap (ap (ap (ap (var 7) (var 6)) (var 5)) (var 4)) (v
 Definition cons_body := ap (ap (ap (var 3) (var 1)) (var 0)) tail_call.
 
 Section Lists.
-Context {cf : checker_flags} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
   (i : inductive) md id nilc consc h t
   (decl : declared_inductive Σ i md id)
   (sort : Sort.is_propositional id.(ind_sort) = false)
@@ -100,7 +97,7 @@ End Lists.
 (** The same unfolding applies to a local helper with captured
     parameters and to the declared fold with four fixed parameters. *)
 Section Computation.
-Context {cf : checker_flags} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
   (i : inductive) md id nilc consc h t
   (decl : declared_inductive Σ i md id)
   (informative : Sort.is_propositional id.(ind_sort) = false)
@@ -121,7 +118,8 @@ Context (prods : FixShape.strip_prods m d.(dtype) = Some (Δ,T))
   (which : ci.(ci_ind) = i) (comp : Sort.is_propositional p.(psort) = false)
   (lz : #|z.(bcontext)| = 0) (ls : #|s.(bcontext)| = 2)
   (ez : implements z.(bbody) base) (es : implements s.(bbody) step)
-  (typed : f ∈ interp g v γ d.(dtype)).
+  (typed : f ∈ interp g v γ d.(dtype))
+  (hok : headok g v γ (tFix [d] 0)) (hdom : dom_ok g v γ [d]).
 
 Definition accepts x := tup (args x) ∈ dsetn g v m d.(dtype) γ.
 
@@ -132,7 +130,7 @@ Proof.
   have len : #|args x| = m by unfold args, m; rw length_app; cbn; lia.
   have revx : List.rev (args x) = x :: List.rev prefix by unfold args; rw List.rev_app_distr.
   rw -revx. destruct (args x) as [|a rest]; [discriminate|].
-  cbn [length] in len. rw -len. refine (helper_unfold g v γ d a rest Δ T _ _ _ _ typed); rw len; assumption.
+  cbn [length] in len. rw -len. refine (helper_unfold g v γ d a rest Δ T _ _ _ _ typed hok hdom); rw len; assumption.
 Qed.
 
 Lemma at_nil : accepts nil_value ->
@@ -201,22 +199,24 @@ Definition fold_body i (d : def sort term) γ prefix b c :=
     #|z.(bcontext)| = 0 /\ #|s.(bcontext)| = 2 /\
     implements z.(bbody) base /\ implements s.(bbody) step /\ layout γ b c prefix base step.
 
-Lemma fold_run {cf : checker_flags} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
+Lemma fold_run {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
     i (shape : list_shape Σ i) v γ d prefix b c (syntax : fold_body i d γ prefix b c) :
     let f := interp g v γ (tFix [d] 0) in
     f ∈ interp g v γ d.(dtype) ->
+    headok g v γ (tFix [d] 0) ->
+    dom_ok g v γ [d] ->
     forall l, tails (accepts g v γ d prefix) l ->
       apps f (prefix ++ [spine l]) ≡ run b c l.
 Proof.
   destruct shape as [(md & id & nilc & consc & h & t & decl & sort & ctors & fields & hd & tl)].
   destruct syntax as (Δ & T & ci & p & z & s & base & step & prods & rel & body &
     which & comp & lz & ls & ez & es & place).
-  intros f typed l. induction l as [|a l ih]; intros [valid rest].
+  intros f typed hok hdom l. induction l as [|a l ih]; intros [valid rest].
   - refine (trans (at_nil g id v γ d prefix Δ T ci p z s base prods rel body
-      comp lz ls ez typed valid) _).
+      comp lz ls ez typed hok hdom valid) _).
     destruct place as [A Q|hc hb]; [reflexivity|change (γ 1 ≡ b); now rw hb].
   - refine (trans (at_cons Σ g env i md id nilc consc h t decl sort ctors fields hd tl
-      v γ d prefix Δ T ci p z s step prods rel body which comp lz ls es typed a _ valid) _).
+      v γ d prefix Δ T ci p z s step prods rel body which comp lz ls es typed hok hdom a _ valid) _).
     specialize (ih rest). refine (trans _ (fequal (apply_step c a (spine l)) ih)).
     destruct place as [A Q|hc hb]; [reflexivity|].
     change (apply_step (γ 0) a (spine l) (app f (spine l)) ≡ apply_step c a (spine l) (app f (spine l))). now rw hc.
@@ -308,7 +308,7 @@ Qed.
 
 (* A checked list declaration yields both the representation by a
    finite list of values and closure under taking the tail. *)
-Lemma list_in_guard {cf : checker_flags} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
+Lemma list_in_guard {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
     i md u v X x
     (checked : list_shapedb Σ.1 i = true)
     (lookup : lookup_env Σ.1 i.(inductive_mind) = Some (InductiveDecl md))
@@ -394,7 +394,7 @@ Proof.
       (component_trans _ _ _ (component_right a _) (component_right _ _))).
 Qed.
 
-Lemma list_by_components (induction_rule : pair_induction) {cf : checker_flags} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
+Lemma list_by_components (induction_rule : pair_induction) {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
     i md u v X x
     (checked : list_shapedb Σ.1 i = true)
     (lookup : lookup_env Σ.1 i.(inductive_mind) = Some (InductiveDecl md))
@@ -477,26 +477,31 @@ Qed.
 
 (** A declared fold gets its typing and its unfolding equation from
     the global interpretation. *)
-Lemma declared_fold {cf : checker_flags} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
+Lemma declared_fold {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
     v γ c cb u body d :
     declared_constant Σ c cb -> cb.(cst_body) = Some body ->
     subst_instance u body = tFix [d] 0 ->
     subst_instance u cb.(cst_type) = d.(dtype) ->
     consistent_instance_ext Σ cb.(cst_universes) u ->
     satisfies v (global_ext_constraints Σ) ->
+    (forall (Σ' : global_env_ext) d', PCUICGuardDepth.def_depth d' <= guard_depth Σ' d') ->
     g.(g_const) c u v ≡ interp g v γ (tFix [d] 0) ∧
-    interp g v γ (tFix [d] 0) ∈ interp g v γ d.(dtype).
+    interp g v γ (tFix [d] 0) ∈ interp g v γ d.(dtype) ∧
+    headok g v γ (tFix [d] 0) ∧ dom_ok g v γ [d].
 Proof.
-  intros decl def fixeq ty ui hv.
+  intros decl def fixeq ty ui hv hdepth.
   pose proof (ci_delta Σ g (ge_constants Σ g env) c cb body u v γ decl def) as eq.
   pose proof (ci_const Σ g (ge_constants Σ g env) c cb u v γ decl ui hv) as mem.
-  rw fixeq in eq. rw ty in mem. split; [exact eq|exact (transpS (fun x => x ∈ _) eq mem)].
+  rw fixeq in eq. rw ty in mem. split; [exact eq|]. split; [exact (transpS (fun x => x ∈ _) eq mem)|].
+  split.
+  - have h := ge_body_ok Σ g env c cb body u v γ decl def ui hv. rw fixeq in h. exact h.
+  - exact (ge_body_dom Σ g env c cb body u v γ [d] 0 decl hdepth def ui hv fixeq).
 Qed.
 
 (** The fixed prefix is checked once. Induction on the declared list
     supplies all recursive arguments of the helper. *)
 Section Verified.
-Context {cf : checker_flags} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
     i md (u : Instance.t) v (X : ZFSet)
     (checked : list_shapedb Σ.1 i = true)
     (lookup : lookup_env Σ.1 i.(inductive_mind) = Some (InductiveDecl md))
@@ -508,7 +513,8 @@ Let L := g.(g_ind) i u v [X].
 Definition valid_call γ (d : def sort term) prefix f : SProp :=
   f ≡ interp g v γ (tFix [d] 0) ∧
   f ∈ interp g v γ d.(dtype) ∧
-  (∀ x ∈ L, accepts g v γ d prefix x).
+  (∀ x ∈ L, accepts g v γ d prefix x) ∧
+  headok g v γ (tFix [d] 0) ∧ dom_ok g v γ [d].
 
 Lemma valid_prefix γ d prefix f na s r A B :
     f ≡ interp g v γ (tFix [d] 0) ->
@@ -517,10 +523,11 @@ Lemma valid_prefix γ d prefix f na s r A B :
     dconcln #|prefix| d.(dtype) = tProd na s r A B ->
     Sort.is_propositional r = false ->
     interp g v (tenvn #|prefix| γ (tup prefix)) A ≡ L ->
+    headok g v γ (tFix [d] 0) -> dom_ok g v γ [d] ->
     valid_call γ d prefix f.
 Proof.
-  intros eq typed fixed last rel dom.
-  split; [exact eq|]. split; [exact typed|].
+  intros eq typed fixed last rel dom hok hdom.
+  split; [exact eq|]. split; [exact typed|]. split; [|split; [exact hok|exact hdom]].
   intros y hy. unfold accepts. rw tup_append.
   replace (S #|prefix|) with (#|prefix| + 1) by lia.
   apply tupcat_in_dsetn; [exact fixed|]. rw last. cbn [tup].
@@ -532,10 +539,10 @@ Lemma compute_spine γ d prefix b c f (syntax : fold_body i d γ prefix b c) :
     valid_call γ d prefix f ->
     forall l, spine l ∈ L -> apps f (prefix ++ [spine l]) ≡ run b c l.
 Proof.
-  intros [eq [typed args]] l mem.
+  intros [eq [typed [args [hok hdom]]]] l mem.
   refine (trans (fequal (fun F => apps F (prefix ++ [spine l])) eq) _).
   refine (fold_run Σ g env i (checked_shape Σ i md checked lookup) v γ d prefix b c syntax
-    (transpS (fun F => F ∈ _) eq typed) l _).
+    (transpS (fun F => F ∈ _) eq typed) hok hdom l _).
   induction l as [|a l ih]; split; try exact (args _ mem).
   - exact ttS.
   - apply ih. exact (sndS (list_in_guard Σ g env i md u v X _ checked lookup finite size sat mem)

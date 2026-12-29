@@ -154,7 +154,7 @@ Proof.
   destruct (gm_sound_in_semantic Sp hS GS _ _ (ind_universes mdecl) _ IH wfr eq_refl wfr hspine) as [sndr _].
   have hp := wfl_tclosed _ _ sndr _ (onParams hoi).
   set (d := InductiveDecl (arities_decl mdecl)).
-  have hdecl : GM.decl_ok (mk_global_env univs rest retro) g kn d :=
+  have hdecl : GM.decl_ok (gc:=gc) (mk_global_env univs rest retro) g kn d :=
     (or_introl (variant_arities kn mdecl),
      GM.block_ok_arities_semantic (pst:=pst) Sp hS GS univs retro kn mdecl rest wfr IH hspine hud hoi).
   pose proof (GM.env_model_cons Sp hSu univs retro kn d rest
@@ -241,7 +241,7 @@ Proof.
   destruct (gm_sound_in_semantic Sp hS GS _ _ (ind_universes mdecl) _ IH wfr eq_refl wfr hspine) as [sndr _].
   have hp := wfl_tclosed _ _ sndr _ (onParams hoi).
   set (d := InductiveDecl (arities_decl mdecl)).
-  have hdecl : GM.decl_ok (mk_global_env univs rest retro) g kn d :=
+  have hdecl : GM.decl_ok (gc:=gc) (mk_global_env univs rest retro) g kn d :=
     (or_introl (variant_arities kn mdecl),
      GM.block_ok_arities_semantic (pst:=pst) Sp hS GS univs retro kn mdecl rest wfr IH hspine hud hoi).
   pose proof (GM.env_model_cons Sp hSu univs retro kn d rest
@@ -891,7 +891,7 @@ Proof.
   intros hk. exists d. split; [apply lookup_global_Some_if_In; exact h|exact hk].
 Qed.
 
-Lemma quot_type_value {cf : checker_flags} Σ q cbq v α r :
+Lemma quot_type_value {cf : checker_flags} {gc : GuardChecker} Σ q cbq v α r :
   env_model Σ -> declared_constant Σ q cbq -> cbq.(cst_quot) = Some QuotType ->
   α ∈ interp_sort v (sType quot_lu) ->
   r ∈ interp (genv_of Σ.(declarations)) v (scons α (fun _ => ∅)) quot_rel ->
@@ -907,7 +907,7 @@ Proof.
   exact (app_lam _ _ r hr).
 Qed.
 
-Lemma quot_mk_value {cf : checker_flags} Σ mk cbm v α r a :
+Lemma quot_mk_value {cf : checker_flags} {gc : GuardChecker} Σ mk cbm v α r a :
   env_model Σ -> declared_constant Σ mk cbm -> cbm.(cst_quot) = Some QuotMk ->
   α ∈ interp_sort v (sType quot_lu) ->
   r ∈ interp (genv_of Σ.(declarations)) v (scons α (fun _ => ∅)) quot_rel ->
@@ -1003,7 +1003,7 @@ Qed.
     registered with the environment check): plain
     ([plain_decl], [shape_env_of_supported]) or nested through containers
     ([GMB.nested_shape]). *)
-Fixpoint shape_env {cf : checker_flags} univs retro (decls : global_declarations) : Prop :=
+Fixpoint shape_env {cf : checker_flags} {gc : GuardChecker} univs retro (decls : global_declarations) : Prop :=
   match decls with
   | [] => True
   | (kn, InductiveDecl mdecl) :: rest =>
@@ -1013,11 +1013,11 @@ Fixpoint shape_env {cf : checker_flags} univs retro (decls : global_declarations
   | (_, ConstantDecl _) :: rest => shape_env univs retro rest
   end.
 
-Lemma shape_env_tail {cf : checker_flags} univs retro kn d rest :
+Lemma shape_env_tail {cf : checker_flags} {gc : GuardChecker} univs retro kn d rest :
   shape_env univs retro ((kn, d) :: rest) -> shape_env univs retro rest.
 Proof. destruct d; cbn; [exact id|exact proj2]. Qed.
 
-Lemma shape_env_of_supported {cf : checker_flags} univs retro decls :
+Lemma shape_env_of_supported {cf : checker_flags} {gc : GuardChecker} univs retro decls :
   only_supported (mk_global_env univs decls retro) -> shape_env univs retro decls.
 Proof.
   unfold only_supported; cbn. induction decls as [|[kn [cb|mdecl]] rest IH]; cbn; intros h; [exact I| |].
@@ -1099,7 +1099,7 @@ Lemma model_positivity_sound {cf : checker_flags} {gc : GuardChecker} {pc : Posi
 Proof.
   intros Sp hS hSu g univs retro kn mdecl rest wfr hfresh IH hsp hud hon hs hp hfields.
   set (d := InductiveDecl mdecl).
-  have hdecl : GM.decl_ok (mk_global_env univs rest retro) g kn d :=
+  have hdecl : GM.decl_ok (gc:=gc) (mk_global_env univs rest retro) g kn d :=
     (hs, GMB.block_ok_of (g:=g) (pst:=pst) (psh:=psh) Sp hS hSu GS univs retro kn mdecl rest
       wfr hfresh IH hsp hud hon hs hp).
   split.
@@ -1180,7 +1180,7 @@ Proof.
   pose proof (kn_fresh _ _ _ _ _ _ hd) as hfresh. pose proof (on_udecl_udecl _ _ _ _ _ _ hd) as hud.
   pose proof (on_global_decl_d _ _ _ _ _ _ hd) as hon. cbn in hud, hon.
   destruct d as [cb|mdecl]; cbn in hud, hon.
-  - have hdecl : GM.decl_ok (mk_global_env univs rest retro) (genv_of rest) kn (ConstantDecl cb).
+  - have hdecl : GM.decl_ok (gc:=gc) (mk_global_env univs rest retro) (genv_of rest) kn (ConstantDecl cb).
     { cbn.
       unfold on_constant_decl in hon. destruct hon as [hon [hquot]]. destruct hon as [hbody' [s [hty _]]].
       cbn in hbody', hty.
@@ -1208,7 +1208,12 @@ Proof.
         split; [intros b' e; injection e as <-; exact hwb|]. split; [exact hqi|]. split; [exact hql|].
         split.
         * constructor. intros v hv. unfold const_val. rw hb. exact (hsem v (fun _ => ∅) hv ttS).
-        * constructor. intros b' e v hv. injection e as <-. exact (hbok v (fun _ => ∅) hv ttS).
+        * constructor. intros b' e v hv. injection e as <-.
+          split; [exact (hbok v (fun _ => ∅) hv ttS)|]. intros hdepth.
+          destruct b; try exact ttS.
+          refine (typed_fix_dom_depth _ _ [] mfix (fun d => hdepth _ d) _ v (fun _ => ∅) hv ttS).
+          eapply All_impl; [exact (typing_fix_domains _ _ _ _ hbody' mfix _ eq_refl)|].
+          intros ob h. exact (h, snd _ _ _ h).
       + split; [intros b' e; discriminate e|]. split; [exact hqi|]. split; [exact hql|].
         split; [|constructor; intros b' e; discriminate e].
         destruct (cst_quot cb) as [k|] eqn:hk.

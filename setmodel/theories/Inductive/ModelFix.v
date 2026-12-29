@@ -665,6 +665,30 @@ Definition dom_ok (g : genv) (v : valuation) (γ : nat -> ZFSet) (mfix : mfixpoi
       FixShape.strip_lambdas m (fdbody mfix k) = Some inner -> relprods m (fdty mfix k) ->
       dom_sem g v m (fdty mfix k) γ (ctx_env #|mfix| (List.rev l) γ) (fdbody mfix k).
 
+(** The same obligations at every depth below the matched depth of a
+    definition ([PCUICGuardDepth.def_depth]); a form that an instance
+    substitution, a change of global interpretation and a change of the
+    environment above the block transport. It gives [dom_ok]. *)
+Definition dom_depth (g : genv) (v : valuation) (γ : nat -> ZFSet) (mfix : mfixpoint) : SProp :=
+  forall l, #|l| = #|mfix| ->
+    (forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty mfix k)) ->
+    forall k d m, nth_error mfix k = Some d -> m <= PCUICGuardDepth.def_depth d ->
+      dom_sem g v m d.(dtype) γ (ctx_env #|mfix| (List.rev l) γ) d.(dbody).
+
+Lemma dom_depth_ok g v γ mfix : dom_depth g v γ mfix -> dom_ok g v γ mfix.
+Proof.
+  intros h l hl hin k m inner hk hs hr. unfold fdty, fdbody in *.
+  destruct (nth_error mfix k) as [d|] eqn:hd; [|apply nth_error_None in hd; lia].
+  exact (h l hl hin k d m hd (strip_rel_depth _ _ _ hs hr)).
+Qed.
+
+(** The obligations of a term that is a block. *)
+Definition body_dom (g : genv) (v : valuation) (γ : nat -> ZFSet) (t : term) : SProp :=
+  match t with
+  | tFix mfix _ => dom_depth g v γ mfix
+  | _ => TrueS
+  end.
+
 (** ** A block of proofs
 
     When the first products of the definitions' types are into
