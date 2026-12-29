@@ -152,6 +152,12 @@ Lemma capture_bodies :
 Proof. prove_bodies capture_wf. Qed.
 End Typing.
 
+Local Ltac prove_domains :=
+  constructor; apply CandidateTyping.CandidateTyping.domains_check_sound;
+    [apply extend_fn; first [exact ambient_wf|exact capture_wf|constructor]
+    |vm_compute; reflexivity].
+
+
 Local Abbreviation ds := M.staged_numbers.
 Local Abbreviation raw := (map template_erased_definition before).
 
@@ -201,14 +207,20 @@ Example certified_input evidence :
 Proof.
   apply N.witness_at. exists before. split; [reflexivity|]. split.
   - apply N.checked. exact (proj1 (proj2 (proj2 decisions))).
-  - split; constructor; [exact before_types|exact before_bodies].
+  - split; [constructor; exact before_types|split; [constructor; exact before_bodies|prove_domains]].
+Qed.
+
+Example certified_before evidence : N.certificate evidence E A before.
+Proof.
+  split; [apply N.checked; exact (proj1 (proj2 (proj2 decisions)))|].
+  split; [constructor; exact before_types|split; [constructor; exact before_bodies|prove_domains]].
 Qed.
 
 Example certified_instance evidence :
   N.certificate evidence E [] after.
 Proof.
   split; [apply N.checked; exact (proj2 (proj2 (proj2 decisions)))|].
-  split; constructor; [exact after_types|exact after_bodies].
+  split; [constructor; exact after_types|split; [constructor; exact after_bodies|prove_domains]].
 Qed.
 
 Example returned_decision :
@@ -220,7 +232,7 @@ Example certified_returned evidence :
   N.certificate evidence E [] returned.
 Proof.
   split; [apply N.checked; exact (proj2 returned_decision)|].
-  split; constructor; [exact returned_types|exact returned_bodies].
+  split; [constructor; exact returned_types|split; [constructor; exact returned_bodies|prove_domains]].
 Qed.
 
 Example returned_witness evidence :
@@ -239,7 +251,7 @@ Example certified_let evidence :
   N.certificate evidence E [] let_block.
 Proof.
   split; [apply N.checked; exact (proj2 let_decision)|].
-  split; constructor; [exact let_block_types|exact let_block_bodies].
+  split; [constructor; exact let_block_types|split; [constructor; exact let_block_bodies|prove_domains]].
 Qed.
 
 Example let_witness evidence :
@@ -260,7 +272,7 @@ Example certified_capture evidence :
   N.certificate evidence E [nvar] capture.
 Proof.
   split; [apply N.checked; exact (proj2 capture_decision)|].
-  split; constructor; [exact capture_types|exact capture_bodies].
+  split; [constructor; exact capture_types|split; [constructor; exact capture_bodies|prove_domains]].
 Qed.
 
 (** The certified policy transports the original witness for every typed
@@ -276,8 +288,8 @@ Theorem method_witness Γ σ :
     (map template_erased_definition (inst_mfix before σ)).
 Proof.
   intros dst sub.
-  eapply (N.validated_inst evidence E (wfΣ := M.prefix_wf) ds A Γ σ before);
-    [exact ambient_wf|exact dst|exact sub|discriminate|reflexivity].
+  eapply (N.witness_inst evidence E (wfΣ := M.prefix_wf) ds A Γ σ before);
+    [exact ambient_wf|exact dst|exact sub|discriminate|exact (certified_before evidence)].
 Qed.
 End Instances.
 
@@ -309,11 +321,12 @@ Proof.
   have test : CandidateTyping.block E Γ pred_block = true by reflexivity.
   destruct (CandidateTyping.block_sound E Γ pred_block w test) as [sigs bodies].
   refine (type_Fix E Γ pred_block 0 _ w _ eq_refl (All_def_type_c_of sigs)
-    (All_def_body_c_of bodies) _ _).
+    (All_def_body_c_of bodies) _ _ _).
   - reflexivity.
   - reflexivity.
   - apply (ReplayCases.complete E Γ pred_block _ w bodies).
     constructor.
+  - apply CandidateTyping.domains_check_sound; [apply extend_fn; exact w|reflexivity].
 Qed.
 
 Lemma pred_substitution : E ⨾ [] ⊢s pred_method : A.
@@ -329,8 +342,9 @@ Qed.
 Lemma before_typed : E ⨾ A ⊢ tFix before 0 : fn.
 Proof.
   refine (type_Fix E A before 0 _ ambient_wf _ eq_refl
-    (All_def_type_c_of before_types) (All_def_body_c_of before_bodies) _ before_obs);
-    reflexivity.
+    (All_def_type_c_of before_types) (All_def_body_c_of before_bodies) _ before_obs _);
+    [reflexivity|reflexivity|].
+  apply CandidateTyping.domains_check_sound; [apply extend_fn; exact ambient_wf|reflexivity].
 Qed.
 
 (** The same two calls pass the Template decision and its PCUIC
@@ -378,11 +392,20 @@ Example residual_checked :
   forallb (CandidateTyping.resolves E (check 1) []) rest = true.
 Proof. vm_compute. repeat split; reflexivity. Qed.
 
+(** Under Aczel's encoding the certificate needs the typed domain
+    obligations of every accepted block. The plain replay cannot produce
+    them for a body that contains a local fixpoint, so they are assumed. *)
+Hypothesis decide_domains : forall Γ mf, wf_local E Γ -> decide Γ mf = true ->
+  All (on_def_body (lift_typing1 (typing E)) (fix_context mf) Γ) mf ->
+  All (on_obligation (typing E) Γ) (guard_obligations E mf) ->
+  All (fun ob => E ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+    (domain_obligations E mf).
+
 Lemma replaced_obs :
   All (on_obligation (typing E) []) (guard_obligations E replaced).
 Proof.
   have w : wf_local E [] by constructor.
-  exact (CandidateTyping.certificate_obligations E decide (fun _ _ h => h)
+  exact (CandidateTyping.certificate_obligations E decide (fun _ _ h => h) decide_domains
     1 [] replaced w (proj2 method_depth)).
 Qed.
 
@@ -390,7 +413,7 @@ Theorem replaced_typed :
   E ⨾ [] ⊢ PCUICSigmaCalculus.inst pred_method (tFix before 0) : fn.
 Proof.
   have w : wf_local E [] by constructor.
-  exact (CandidateTyping.certificate_sound E decide (fun _ _ h => h)
+  exact (CandidateTyping.certificate_sound E decide (fun _ _ h => h) decide_domains
     2 [] replaced w (proj2 method_depth) 0 _ eq_refl).
 Qed.
 
@@ -424,7 +447,7 @@ Theorem partial_typed :
   E ⨾ [nvar] ⊢ PCUICSigmaCalculus.inst open_sub (tFix before 0) : fn.
 Proof.
   have ok : check 1 [nvar] applied = true by reflexivity.
-  exact (CandidateTyping.certificate_sound E decide (fun _ _ h => h)
+  exact (CandidateTyping.certificate_sound E decide (fun _ _ h => h) decide_domains
     1 [nvar] applied capture_wf ok 0 _ eq_refl).
 Qed.
 End TypedStability.
@@ -439,11 +462,17 @@ Local Instance stable_laws : GuardCheckerCorrect := N.C.correct evidence _.
 Lemma stable_replacement : N.certificate evidence E [] replaced.
 Proof.
   have local : wf_local E [] by constructor.
-  have method : E ⨾ [] ⊢ tFix pred_block 0 : fn :=
-    N.validate_members evidence E [] pred_block local eq_refl 0 _ eq_refl.
+  have cert : N.certificate evidence E [] pred_block.
+  { destruct (CandidateTyping.block_sound E [] pred_block local eq_refl) as [sigs bodies].
+    split; [apply N.checked; reflexivity|].
+    split; [constructor; exact sigs|split; [constructor; exact bodies|]].
+    constructor.
+    apply CandidateTyping.domains_check_sound; [apply extend_fn; exact local|reflexivity]. }
+  destruct (N.members evidence E [] pred_block local cert) as [typed].
+  have method : E ⨾ [] ⊢ tFix pred_block 0 : fn := typed 0 _ eq_refl.
   eapply (N.certificate_inst evidence E (wfΣ := M.prefix_wf) A [] pred_method before);
     [exact ambient_wf|exact local|exact (pred_subst method)|discriminate|].
-  apply N.validated_certificate; [exact ambient_wf|discriminate|reflexivity].
+  exact (certified_before evidence).
 Qed.
 
 Example stable_direct : N.validate evidence E [] replaced = true.
@@ -486,10 +515,11 @@ Proof.
   apply (N.witness_at evidence Σ ds). exists good.
   split; [symmetry; exact same_input|].
   split; [apply N.checked; exact (proj1 (proj2 same_source))|].
-  split; constructor.
+  split; [constructor|split; [constructor; exact canonical_bodies|]].
   - apply All_def_type_of_c. econstructor 2 with (s:=g_sort); [repeat constructor| |constructor].
     apply (ReplayObligations.check_sound Σ 4); [constructor|vm_compute; reflexivity].
-  - exact canonical_bodies.
+  - constructor; apply CandidateTyping.CandidateTyping.domains_check_sound;
+      [apply CandidateTyping.CandidateTyping.bodies_context; [constructor|exact canonical_bodies]|vm_compute; reflexivity].
 Qed.
 End Input.
 End Reannotation.
@@ -508,7 +538,9 @@ Example closed_witness :
 Proof.
   apply (N.witness_at evidence Σ ds). exists pair. split; [reflexivity|].
   split; [apply N.checked; vm_compute; reflexivity|].
-  split; constructor; [exact types_pair|exact bodies_pair].
+  split; [constructor; exact types_pair|split; [constructor; exact bodies_pair|]].
+  constructor; apply CandidateTyping.CandidateTyping.domains_check_sound;
+      [apply CandidateTyping.CandidateTyping.bodies_context; [constructor|exact bodies_pair]|vm_compute; reflexivity].
 Qed.
 
 (** The cached type of the let in the second member refers to the
@@ -536,7 +568,9 @@ Proof. vm_compute. split; reflexivity. Qed.
 Theorem certified : N.certificate evidence Σ [method_arg] open_pair.
 Proof.
   split; [apply N.checked; exact (proj2 checked)|].
-  split; constructor; [exact open_types|exact open_bodies].
+  split; [constructor; exact open_types|split; [constructor; exact open_bodies|]].
+  constructor; apply CandidateTyping.CandidateTyping.domains_check_sound;
+      [apply CandidateTyping.CandidateTyping.bodies_context; [exact ambient_wf|exact open_bodies]|vm_compute; reflexivity].
 Qed.
 
 Theorem witness :
@@ -560,9 +594,11 @@ Proof.
     (comparison_neutral_injectivity cmp) norm cmp.
   have view := proj1 Bidirectional.open_view.
   refine (N.independent_witness evidence Σ ds [method_arg] open_raw open_pair
-    well inj norm cmp translated (((independent, trace), open_types), open_bodies) view _).
-  have done : N.remaining Σ [method_arg] open_pair = [] by (vm_compute; reflexivity).
-  rw done. constructor; constructor.
+    well inj norm cmp translated (((independent, trace), open_types), open_bodies) view _ _).
+  - have done : N.remaining Σ [method_arg] open_pair = [] by (vm_compute; reflexivity).
+    rw done. constructor; constructor.
+  - constructor; apply CandidateTyping.CandidateTyping.domains_check_sound;
+      [apply CandidateTyping.CandidateTyping.bodies_context; [exact ambient_wf|exact open_bodies]|vm_compute; reflexivity].
 Qed.
 End Input.
 End OpenPair.
