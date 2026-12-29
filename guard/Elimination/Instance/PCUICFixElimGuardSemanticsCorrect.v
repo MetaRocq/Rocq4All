@@ -25,6 +25,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICOnFreeVarsConv PCUICContextSelfInstantiation.
 From MetaRocq.PCUIC Require Import PCUICClosedTyp PCUICOnFreeVars PCUICPrimitiveFree PCUICUnivSubstitutionTyp.
 From MetaRocq.PCUIC Require Import PCUICRecursionSyntax PCUICRecursionSyntaxLemmas.
+From MetaRocq.PCUIC Require PCUICSigmaCalculus.
 From MetaRocq.PCUIC Require Import PCUICGuardSpecification.
 From MetaRocq.PCUIC.SyntacticPositivity Require Import
   PCUICSyntacticPositivity PCUICSyntacticPositivityCorrect
@@ -294,37 +295,6 @@ Proof.
   exact (trans (fequal (fun f => unc t2 f (psnd e)) (app_empty _)) (IHt2 _)).
 Qed.
 
-(** At an admissible tuple, a proof-valued inhabited type has a proof-valued
-    residual type. An informative product with an admissible argument cannot
-    contain the erased value. *)
-Local Lemma spine_proof_leaf g v t γ e :
-  headok g v γ t ->
-  ∅ ∈ interp g v γ t ->
-  interp g v γ t ⊂ oneS ->
-  e ∈ dsetp_spine g v t γ ->
-  interp g v (denv g v t γ e) (dconcl t) ⊂ oneS.
-Proof.
-  induction t in γ, e |- *;
-    try solve [intros _ _ subset _; exact subset]; try solve [apply IHt3].
-  intros head member _ tuple.
-  apply in_dsetp_spine_prod in tuple.
-  destruct tuple as [a [in_domain [tail [in_tail pair]]]].
-  destruct (sym pair).
-  destruct (Sort.is_propositional sB) eqn:prop.
-  - cbn [interp headok] in head, member. rw prop in member.
-    have sorted := fstS (sndS head a in_domain).
-    rw (interp_sort_prop v _ prop) in sorted.
-    have empty_tail := propPi_app _ _ _ _ member in_domain.
-    have subset := IHt2 _ _ (sndS (sndS head a in_domain))
-      empty_tail (fstS (ZFinpower _ _) sorted) in_tail.
-    cbn [denv dconcl].
-    exact (transp2S (fun x y =>
-       interp g v (denv g v t2 (scons x γ) y) (dconcl t2) ⊂ oneS)
-      (sym (pfst_pair a tail)) (sym (psnd_pair a tail)) subset).
-  - rw interp_prod_rel in member; [exact prop|].
-    destruct (empty_not_in_pi _ _ _ member in_domain).
-Qed.
-
 (** Reading the curried function returns the supplied typed leaf. The typing
     premise matters when a product erases its proof-valued codomain. *)
 Lemma unc_cur_spine g v t γ F e :
@@ -354,14 +324,13 @@ Proof.
   destruct (sndS head a in_domain) as [sorted tail_head].
   destruct (Sort.is_propositional sB) eqn:prop; cbn [unc cur]; rw prop.
   - refine (trans (fequal (fun f => unc t2 f (psnd ⟨ a ; tail ⟩)) (app_empty _)) _).
-    refine (trans (unc_empty_spine _ _) _). apply sym, in_oneS.
+    refine (trans (unc_empty_spine _ _) _).
     rw (interp_sort_prop v _ prop) in sorted.
     have empty_tail := in_prop_empty _ _ sorted (cur_in_spine _ _ _ _ _ tail_head tail_typed).
-    have cur_member := cur_in_spine _ _ _ _ _ tail_head tail_typed.
-    have empty_member := transpS (fun f => f ∈ interp g v (scons a γ) t2)
-      empty_tail cur_member.
-    exact (spine_proof_leaf _ _ _ _ _ tail_head empty_member (fstS (ZFinpower _ _) sorted) in_tail
-      _ (tail_typed tail in_tail)).
+    have read := IHt2 _ _ _ tail_head tail_typed in_tail.
+    have erased := unc_empty_spine t2 tail.
+    exact (trans (sym erased)
+      (trans (fequal (fun f => unc t2 f tail) (sym empty_tail)) read)).
   - refine (trans (fequal2 (fun x y => unc t2 (app (lam (interp g v γ t1) _) x) y)
       (pfst_pair a tail) (psnd_pair a tail)) _).
     refine (trans (fequal (fun f => unc t2 f tail) (app_lam _ _ _ in_domain)) _).
@@ -393,10 +362,29 @@ Proof.
   exact (cur_ext_spine _ _ _ _ _ _ at_tuple).
 Qed.
 
-(** Body membership alone justifies exposing every lambda in the tuple.
-    A graph belonging to the declared product must accept each domain value,
-    even when the lambda has a different cached domain. *)
+(** The leading binders of the body agree with the declared type: a lambda
+    facing a product has the same domain and the same codomain sort flag, a
+    let facing a let has the same value. The elimination guard establishes
+    this by comparing the binder prefix with the generated one. *)
+Fixpoint dom_tied (g : genv) (v : valuation) (ty body : term)
+    (Ety Ebody : nat -> ZFSet) : SProp :=
+  match ty, body with
+  | tProd _ _ sB A B, tLambda _ _ sB0 A0 _ b =>
+      Sort.is_propositional sB0 ≡ Sort.is_propositional sB ∧
+      interp g v Ebody A0 ≡ interp g v Ety A ∧
+      (∀ a ∈ interp g v Ety A, dom_tied g v B b (scons a Ety) (scons a Ebody))
+  | tLetIn _ _ value _ B _, tLetIn _ _ value0 _ b _ =>
+      interp g v Ebody value0 ≡ interp g v Ety value ∧
+      dom_tied g v B b (scons (interp g v Ety value) Ety)
+        (scons (interp g v Ebody value0) Ebody)
+  | _, _ => TrueS
+  end.
+
+(** Body membership and agreement of the binders justify exposing every
+    lambda in the tuple: each domain value of the declared product belongs
+    to the domain of the facing lambda. *)
 Lemma unc_elim_body_at g v ty body Ety Ebody inputs :
+  dom_tied g v ty body Ety Ebody ->
   interp g v Ebody body ∈ interp g v Ety ty ->
   inputs ∈ dsetp_spine g v ty Ety ->
   unc ty (interp g v Ebody body) inputs ≡ elim_body_at g v ty body Ebody inputs.
@@ -404,7 +392,7 @@ Proof.
   induction ty in body, Ety, Ebody, inputs |- *;
     try (destruct body; intros; reflexivity).
   - destruct body; try (intros; reflexivity).
-    intros typed fit. apply in_dsetp_spine_prod in fit.
+    intros [flags [domains tied]] typed fit. apply in_dsetp_spine_prod in fit.
     destruct fit as [arg [in_domain [tail [in_tail eq_pair]]]].
     destruct (sym eq_pair).
     cbn [elim_body_at unc].
@@ -425,15 +413,16 @@ Proof.
       have applied := app_in_pi _ _ _ _ typed in_domain.
       cbn [interp] in typed, applied |- *.
       destruct (Sort.is_propositional sB0) eqn:proof_lambda.
-      * destruct (empty_not_in_pi _ _ _ typed in_domain).
-      * have arg_body := lam_dom _ _ _ _ _ typed in_domain.
+      * destruct (transpS (fun b : bool => if b then TrueS else FalseS) flags ttS).
+      * have arg_body := transpS (fun X => arg ∈ X) (sym domains) in_domain.
         pose proof (app_lam _ (fun a => interp g v (scons a Ebody) body3) _ arg_body) as beta.
         refine (trans (fequal (fun f => unc ty2 f tail) beta) _).
-        exact (IHty2 body3 (scons arg Ety) (scons arg Ebody) tail
+        exact (IHty2 body3 (scons arg Ety) (scons arg Ebody) tail (tied arg in_domain)
           (transpS (fun f => f ∈ _) beta applied) in_tail).
   - destruct body; try (intros; reflexivity).
+    intros [values tied].
     exact (IHty3 _ (scons (interp g v Ety ty1) Ety)
-      (scons (interp g v Ebody body1) Ebody) inputs).
+      (scons (interp g v Ebody body1) Ebody) inputs tied).
 Qed.
 
 Lemma cur_in_elim_spine g v t E F :
@@ -496,15 +485,17 @@ Proof.
 Qed.
 
 Lemma unc_elim_body_at_spine g v ty body Ety Ebody inputs :
+  dom_tied g v (elim_spine_type ty) (elim_entry_body body) Ety Ebody ->
   interp g v Ebody body ∈ interp g v Ety ty ->
   inputs ∈ dsetp_spine g v (elim_spine_type ty) Ety ->
   unc (elim_spine_type ty) (interp g v Ebody body) inputs ≡
     elim_body_at g v (elim_spine_type ty) (elim_entry_body body) Ebody inputs.
 Proof.
-  intros typed fit.
+  intros tied typed fit.
   have body_eq := interp_elim_entry_body g v Ebody body.
   refine (trans (fequal (fun value => unc (elim_spine_type ty) value inputs) (sym body_eq)) _).
-  apply (unc_elim_body_at g v (elim_spine_type ty) (elim_entry_body body) Ety); [|exact fit].
+  apply (unc_elim_body_at g v (elim_spine_type ty) (elim_entry_body body) Ety);
+    [exact tied| |exact fit].
   exact (transp2S (fun x X => x ∈ X) (sym body_eq)
     (sym (interp_elim_spine_type g v Ety ty)) typed).
 Qed.
@@ -533,6 +524,9 @@ Definition eliminator_values_typed (values : list ZFSet) : SProp :=
   forall k, k < #|mfix| -> nth k values ∅ ∈ interp g v E (fdty mfix k).
 
 Context (type_headok : forall k, k < #|mfix| -> headok g v E (fdty mfix k)).
+Context (body_tied : forall values k, k < #|mfix| ->
+  dom_tied g v (elim_spine_type (fdty mfix k)) (elim_entry_body (fdbody mfix k))
+    E (ctx_env #|mfix| (List.rev values) E)).
 
 Local Lemma eliminator_values_typed_from_results recur :
   (forall k, k < #|mfix| ->
@@ -571,7 +565,8 @@ Proof.
       (ctx_env #|mfix| (List.rev l) E) inputs)
     (curry_read_eliminator_values _ count typed)) _).
   rw nth_bods in membership |- *; try exact bound.
-  apply sym. exact (unc_elim_body_at_spine _ _ _ _ _ _ _ membership fit).
+  apply sym.
+  exact (unc_elim_body_at_spine _ _ _ _ _ _ _ (body_tied values k bound) membership fit).
 Qed.
 
 Let step := actual_eliminator_step g v E mfix.
@@ -1847,6 +1842,9 @@ Let child := eliminator_tuple_child g v E mfix valid_input prefix uniform_parame
     local to smaller inputs and realizes the corresponding original body. *)
 Lemma fix_solution_from_constructor_tuples
     (type_headok : forall k, k < #|mfix| -> headok g v E (fdty mfix k))
+    (body_tied : forall values k, k < #|mfix| ->
+      Graph.dom_tied g v (elim_spine_type (fdty mfix k)) (elim_entry_body (fdbody mfix k))
+        E (ctx_env #|mfix| (List.rev values) E))
     (body_typed : forall values, #|values| = #|mfix| ->
       Graph.eliminator_values_typed g v E mfix values ->
       forall k, k < #|mfix| ->
@@ -1879,7 +1877,7 @@ Lemma fix_solution_from_constructor_tuples
       (fun k inputs => right (k, inputs))) :
   exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v E mfix) (fix_bods g v E mfix))).
 Proof.
-  apply (Graph.fix_solution_from_constructor_step g v E mfix type_headok body_typed child).
+  apply (Graph.fix_solution_from_constructor_step g v E mfix type_headok body_tied body_typed child).
   - apply (eliminator_tuple_induction g v E mfix valid_input prefix uniform_parameters decode kn mib u
       decode_valid).
     intros fixed P advance.
@@ -6478,7 +6476,7 @@ Proof.
   unfold check_component_model_view.
   destruct (eliminator_body_model_view def.(dbody)),
     (eliminator_body_model_view canonical.(dbody)).
-  move/andP => [/andP [types lets] branches]. split; [exact types|].
+  move/andP => [/andP [/andP [types lets] branches] _]. split; [exact types|].
   now rw lets branches.
 Qed.
 
@@ -8087,7 +8085,7 @@ Local Lemma accepted_case_at_declared_result {cf : checker_flags} {pc : Positivi
   wf (gc := elim_guard_checker) Σ.1 ->
   F.fix_prems (gc := elim_guard_checker) Σ g Γ mfix ->
   genv_ok g ->
-  guard_environment (cf:=cf) Σ g ->
+  guard_environment (cf:=cf) (gc:=elim_guard_checker) Σ g ->
   satisfies v (global_ext_constraints Σ) ->
   sat_ctx g v E Γ ->
   nth_error mfix i = Some def ->
@@ -9255,7 +9253,7 @@ Local Lemma accepted_case_sort_agreement {cf : checker_flags} {pc : PositivityCr
   wf (gc := elim_guard_checker) Σ.1 ->
   F.fix_prems (gc := elim_guard_checker) Σ g Γ mfix ->
   genv_ok g ->
-  guard_environment (cf:=cf) Σ g ->
+  guard_environment (cf:=cf) (gc:=elim_guard_checker) Σ g ->
   satisfies v (global_ext_constraints Σ) ->
   sat_ctx g v E Γ ->
   nth_error mfix i = Some def ->
@@ -9365,7 +9363,7 @@ Qed.
 Local Lemma rebuilt_call_telescope_fit {cf : checker_flags}
     (Σ : global_env_ext) g v E kn mib u callee entry checked_sort checked_canonical input fixed :
   genv_ok g ->
-  guard_environment (cf:=cf) Σ g ->
+  guard_environment (cf:=cf) (gc:=elim_guard_checker) Σ g ->
   declared_minductive Σ.1 kn mib ->
   context_assumptions mib.(ind_params) = mib.(ind_npars) ->
   gen_elim_block mib kn u checked_sort = Some checked_canonical ->
@@ -9532,7 +9530,7 @@ Local Lemma accepted_recursive_read_tuple_valid {cf : checker_flags} {pc : Posit
   wf (gc := elim_guard_checker) Σ.1 ->
   F.fix_prems (gc := elim_guard_checker) Σ g Γ mfix ->
   genv_ok g ->
-  guard_environment (cf:=cf) Σ g ->
+  guard_environment (cf:=cf) (gc:=elim_guard_checker) Σ g ->
   satisfies v (global_ext_constraints Σ) ->
   sat_ctx g v E Γ ->
   nth_error mfix i = Some def ->
@@ -11605,7 +11603,7 @@ Local Lemma accepted_parent_parameter_values {cf : checker_flags} {pc : Positivi
     Δ core nfix recursive_values tuple params indices value :
   wf (gc := elim_guard_checker) Σ.1 ->
   genv_ok g ->
-  guard_environment (cf:=cf) Σ g ->
+  guard_environment (cf:=cf) (gc:=elim_guard_checker) Σ g ->
   declared_inductive Σ.1 (mkInd kn i) mib idecl ->
   entry.(component_idecl) = idecl ->
   gen_elim_block mib kn u s = Some canonical ->
@@ -12017,7 +12015,7 @@ Qed.
 (** A constructor term with the decoded parameters and fields denotes
     the scrutinee of the selected branch. *)
 Local Lemma method_result_constructor_value {cf : checker_flags} Σ g
-    (environment : guard_environment (cf:=cf) Σ g)
+    (environment : guard_environment (cf:=cf) (gc:=elim_guard_checker) Σ g)
     kn i mib idecl k u v assignment arguments params fields value :
   declared_inductive Σ (mkInd kn i) mib idecl ->
   length params = mib.(ind_npars) ->
@@ -12936,7 +12934,7 @@ Qed.
     types using their generated motive layouts. The remaining lookup
     premises describe the assignment made by the interleaved telescope. *)
 Local Lemma accepted_method_result_sets_agree {cf : checker_flags} Σ g
-    (environment : guard_environment (cf:=cf) Σ g)
+    (environment : guard_environment (cf:=cf) (gc:=elim_guard_checker) Σ g)
     kn mib idecl ctor i k u v
     (def : BasicAst.def sort term) (decl : context_decl)
     (E : nat -> ZFSet) tuple arguments q
@@ -14921,7 +14919,7 @@ Context {cf : checker_flags} {pc : PositivityCriterion}
 Hypothesis wf_env : wf (gc := elim_guard_checker) Σ.1.
 Hypothesis premises : F.fix_prems (gc := elim_guard_checker) Σ g Γ mfix.
 Hypothesis coherent : genv_ok g.
-Hypothesis environment : guard_environment (cf:=cf) Σ g.
+Hypothesis environment : guard_environment (cf:=cf) (gc:=elim_guard_checker) Σ g.
 Hypothesis valuation : satisfies v (global_ext_constraints Σ).
 Hypothesis local : sat_ctx g v E Γ.
 Hypothesis chosen : nth_error mfix i = Some def.
@@ -17228,7 +17226,7 @@ Lemma accepted_branch_with_induction_hypotheses {cf : checker_flags} {pc : Posit
   wf (gc := elim_guard_checker) Σ.1 ->
   F.fix_prems (gc := elim_guard_checker) Σ g Γ mfix ->
   genv_ok g ->
-  guard_environment (cf:=cf) Σ g ->
+  guard_environment (cf:=cf) (gc:=elim_guard_checker) Σ g ->
   satisfies v (global_ext_constraints Σ) ->
   sat_ctx g v E Γ ->
   nth_error mfix i = Some def ->
@@ -17292,6 +17290,94 @@ Proof.
     + intros informative_sort candidate agrees.
       eapply accepted_actual_branch_agrees; try eassumption.
       eapply accepted_recursive_read_tuple_valid; eassumption.
+Qed.
+
+(** The syntactic agreement established by the guard gives the semantic
+    agreement of binders used when the body is read on a tuple. The body
+    lives under the [n] recursive definitions, which its domains ignore. *)
+Local Lemma interp_lift_tied g v n k t Ety Ebody :
+  (forall i, Ebody (if k <=? i then n + i else i) ≡ Ety i) ->
+  interp g v Ebody (lift n k t) ≡ interp g v Ety t.
+Proof.
+  intros env. rw PCUICSigmaCalculus.lift_rename.
+  refine (trans (interp_rename _ _ _ _ _) _).
+  apply interp_ext. exact env.
+Qed.
+
+Local Lemma tied_env_scons n k a Ety Ebody :
+  (forall i, Ebody (if k <=? i then n + i else i) ≡ Ety i) ->
+  forall i, scons a Ebody (if S k <=? i then n + i else i) ≡ scons a Ety i.
+Proof.
+  intros env [|i]; [reflexivity|].
+  have at_i := env i. cbn [Nat.leb].
+  destruct (k <=? i); [rw Nat.add_succ_r|]; exact at_i.
+Qed.
+
+Lemma prefix_tied_dom_tied g v n k ty body Ety Ebody :
+  PCUICFixElimGuardEliminators.prefix_tied n k (model_sort_view ty)
+    (eliminator_prefix_model_view body) ->
+  (forall i, Ebody (if k <=? i then n + i else i) ≡ Ety i) ->
+  Graph.dom_tied g v (elim_spine_type ty) (elim_entry_body body) Ety Ebody.
+Proof.
+  assert (read : forall t t0 k Ety Ebody,
+    model_sort_view t0 = lift n k (model_sort_view t) ->
+    (forall i, Ebody (if k <=? i then n + i else i) ≡ Ety i) ->
+    interp g v Ebody t0 ≡ interp g v Ety t).
+  { intros t t0 k' Ety' Ebody' same env.
+    refine (trans (sym (SortView.interp_model_view g v Ebody' t0)) _).
+    unfold SortView.model_view. rw same.
+    exact (trans (interp_lift_tied g v n k' _ Ety' Ebody' env)
+      (SortView.interp_model_view g v Ety' t)). }
+  induction ty in k, body, Ety, Ebody |- *;
+    cbn [elim_spine_type model_sort_view]; try (intros; exact ttS).
+  - exact (IHty _ _ _ _).
+  - induction body;
+      cbn [elim_entry_body eliminator_prefix_model_view Graph.dom_tied
+        PCUICFixElimGuardEliminators.prefix_tied];
+      try (intros; exact ttS); try assumption.
+    intros [domain [flag tail]] env. split; [|split].
+    + destruct (Sort.is_propositional sB0), (Sort.is_propositional sB);
+        try reflexivity; discriminate flag.
+    + exact (read _ _ _ _ _ domain env).
+    + intros a in_domain.
+      exact (IHty2 (S k) _ _ _ tail (tied_env_scons n k a Ety Ebody env)).
+  - induction body;
+      cbn [elim_entry_body eliminator_prefix_model_view Graph.dom_tied
+        PCUICFixElimGuardEliminators.prefix_tied];
+      try (intros; exact ttS); try assumption.
+    intros [value tail] env.
+    have same := read _ _ _ _ _ value env.
+    split; [exact same|].
+    apply (IHty3 (S k)); [exact tail|].
+    intros [|i]; [exact same|].
+    have at_i := env i. cbn [Nat.leb].
+    destruct (k <=? i); [rw Nat.add_succ_r|]; exact at_i.
+Qed.
+
+(** An accepted block has the binder prefix of the generated block, which
+    is tied to the declared types. *)
+Lemma accepted_block_prefix_tied (Σ : global_env_ext) Γ defs :
+  check_fix Σ Γ defs ->
+  forall k d, nth_error defs k = Some d ->
+  PCUICFixElimGuardEliminators.prefix_tied #|defs| 0 (model_sort_view d.(dtype))
+    (eliminator_prefix_model_view d.(dbody)).
+Proof.
+  intros guarded k d chosen.
+  destruct (check_fix_generated_layout_with_model _ _ _ guarded)
+    as (kn & mib & u & s & generated & _ & built & _ & _ & views).
+  have pairs := forallb2_All2 views.
+  have same_count := All2_length pairs.
+  destruct (All2_nth_error_Some _ _ pairs chosen) as [c [canonical_at [checked]]].
+  rw same_count (generated_block_component_count _ _ _ _ _ built).
+  have tied := PCUICFixElimGuardEliminators.generated_prefix_tied _ _ _ _ _ built k c canonical_at.
+  move: checked. unfold check_component_model_view.
+  destruct (eliminator_body_model_view d.(dbody)), (eliminator_body_model_view c.(dbody)).
+  move/andP => [/andP [/andP [types _] _] prefix].
+  have prefix_eq : eliminator_prefix_model_view d.(dbody) =
+    eliminator_prefix_model_view c.(dbody).
+  { apply All2_eq. eapply All2_impl; [exact (forallb2_All2 prefix)|].
+    intros x y [same]. constructor. exact (eqb_term_spec _ _ same). }
+  rw prefix_eq (eqb_term_spec _ _ types). exact tied.
 Qed.
 
 Section GuardModelAssembly.
@@ -17493,7 +17579,7 @@ Qed.
 Context (pst : @PositivityStable syntactic_positivity_criterion) (Γ : context).
 Context (premises : F.fix_prems (gc := elim_guard_checker) Σ g Γ mfix).
 Context (coherent : genv_ok g)
-  (environment : guard_environment (cf:=cf) Σ g).
+  (environment : guard_environment (cf:=cf) (gc:=elim_guard_checker) Σ g).
 Context (universe_values : satisfies v (global_ext_constraints Σ))
   (local_values : sat_ctx g v E Γ).
 
@@ -17963,13 +18049,26 @@ Definition graph_proof_steps : SProp :=
 Lemma solve_eliminator_graph :
   PCUICEliminators.gen_elim_block mib kn u s = Some canonical ->
   #|mfix| = #|mib.(ind_bodies)| ->
+  (forall k d, nth_error mfix k = Some d ->
+    PCUICFixElimGuardEliminators.prefix_tied #|mfix| 0 (model_sort_view d.(dtype))
+      (eliminator_prefix_model_view d.(dbody))) ->
   guard_spine_induction_when true Σ.1 g ->
   abstract_constructor_field_instances kn mib ->
   (Sort.is_propositional s = false -> graph_informative_steps) ->
   (Sort.is_propositional s = true -> graph_proof_steps) ->
   exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v E mfix) (fix_bods g v E mfix))).
 Proof.
-  intros generated count spine_induction recursive_instances informative_steps proof_steps.
+  intros generated count tied spine_induction recursive_instances informative_steps proof_steps.
+  assert (tied_bodies : forall values k, k < #|mfix| ->
+    Graph.dom_tied g v (elim_spine_type (fdty mfix k)) (elim_entry_body (fdbody mfix k))
+      E (ctx_env #|mfix| (List.rev values) E)).
+  { intros values k bound.
+    destruct (nth_error mfix k) as [d|] eqn:chosen; [|apply nth_error_None in chosen; lia].
+    unfold fdty, fdbody. rw chosen.
+    apply (prefix_tied_dom_tied g v #|mfix| 0); [exact (tied k d chosen)|].
+    intros i. cbn [Nat.leb]. unfold ctx_env.
+    rw (proj2 (Nat.ltb_ge _ _) (Nat.le_add_r #|mfix| i)).
+    replace (#|mfix| + i - #|mfix|) with i by lia. reflexivity. }
   assert (block_declared : declared_minductive Σ.1 kn mib).
   { now apply declared_minductive_from_gen. }
   assert (block_completed : All (fun component => component.(ind_kelim) <> None) mib.(ind_bodies)).
@@ -18008,7 +18107,7 @@ Proof.
     unfold graph_valid_node. cbn [fst snd]. now rw (proj2 (Nat.ltb_lt _ _) bound).
   - apply (Raw.Constructor.fix_solution_from_constructor_tuples g v s E mfix kn mib u
       graph_fixed_arguments graph_inductive_input Σ environment
-      type_headok bodies prop block_declared completed_block universe_values spine_induction wf_env (graph_block_allowed generated prop count)
+      type_headok tied_bodies bodies prop block_declared completed_block universe_values spine_induction wf_env (graph_block_allowed generated prop count)
       coherent instance_count constraints recursive_instances graph_node_valid).
     + intros node recur valid. exact (fstS (informative_steps prop node valid) recur).
     + intros node recur other valid. exact (sndS (informative_steps prop node valid) recur other).
@@ -18211,7 +18310,8 @@ Proof.
   constructor. intros v E valuation local.
   eapply (Boundary.solve_eliminator_graph g v E mfix kn mib u s canonical metadata entries
     Σ wf_env at_block plain_fields syntactic_positivity_stable Γ premises coherent environment valuation local
-    generated count spine_induction recursive_instances).
+    generated count (Boundary.accepted_block_prefix_tied Σ Γ mfix guarded)
+    spine_induction recursive_instances).
   - exact (Boundary.graph_informative_constructor_steps g v E mfix kn mib u s canonical metadata entries
       Σ wf_env at_block plain_fields syntactic_positivity_stable Γ premises coherent environment valuation local
       generated recursive_instances).
