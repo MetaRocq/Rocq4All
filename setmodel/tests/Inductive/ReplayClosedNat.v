@@ -6,6 +6,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICLiftSubst PCUICAstUtils PCUICTy
   PCUICCumulativitySpec PCUICWfUniverses PCUICPositivityDefault PCUICReflect.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard.
 From MetaRocq.SetModel Require Import SetTheory ReplayObligations ModelLeanGuard ConsistencySpec LeanReplayDirect.
+From MetaRocq.SetModel Require CandidateTyping.
 Set Default Goal Selector "!".
 Local Existing Instance sprop_checker_flags.
 
@@ -314,6 +315,8 @@ Proof.
     apply (ReplayObligations.check_sound Σ0 4); [exact fn_ctx|vm_compute; reflexivity].
   - vm_compute. reflexivity.
   - vm_compute. reflexivity.
+  - apply (CandidateTyping.CandidateTyping.domains_check_sound Σ0 [] rule);
+      [exact fn_ctx|vm_compute; reflexivity].
 Qed.
 
 Lemma env1_wf : wf env1.

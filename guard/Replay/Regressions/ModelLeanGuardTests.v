@@ -1014,7 +1014,7 @@ Proof.
     + apply (ReplayObligations.check_sound Σ 4); [exact w|vm_compute; reflexivity].
   - apply CandidateTyping.CandidateTyping.domains_check_sound;
       [first [exact w|exact fn_ctx|assumption|exact (@fn_ctx typed_guard)]
-      |first [vm_compute; reflexivity|destruct index as [->| ->]; vm_compute; reflexivity]].
+      |destruct index as [->| ->]; vm_compute; reflexivity].
 Qed.
 End TypedRule.
 
