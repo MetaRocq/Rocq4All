@@ -303,7 +303,7 @@ Theorem checker_type_Fix {cf : checker_flags} (Σ : global_env_ext) Γ defs n ou
   wf_fixpoint Σ defs = true -> P Γ (tFix defs n) outer.(dtype).
 Proof.
   intros P ctx check nth types bodies wf.
-  exact (@type_Fix cf checker Σ Γ defs n outer ctx check nth types bodies wf All_nil).
+  exact (@type_Fix cf checker Σ Γ defs n outer ctx check nth types bodies wf All_nil All_nil).
 Qed.
 
 Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) (modeled : Ls.env_model Σ)

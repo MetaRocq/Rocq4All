@@ -242,7 +242,7 @@ Import L ListWalk.
 Set Default Goal Selector "!".
 
 Section WalkProof.
-Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) (modeled : Ls.env_model Σ)
+Context {cf : checker_flags} (Σ : global_env) (modeled : Ls.env_model Σ)
   (declared : declared_minductive Σ nm_target (finite_target nm_target nft_list_families))
   (v : valuation) (valid : satisfies v (global_ext_constraints (Σ,Monomorphic_ctx)))
   (wellformed : wf Σ) (source : declared_minductive Σ npo_name npo_block).
@@ -394,9 +394,10 @@ Proof.
   rw (PCUICUnivSubst.closedu_subst_instance [] (tFix [fold_def] 0) eq_refl) in unfolded.
   refine (trans unfolded (trans _ (fequal (fun h => interp g v (ctx_env 1 [h] γ) fold_def.(dbody))
     (sym unfolded)))).
-  exact (typed_singleton_unfold g v γ fold_def
-    U (fun X => interp g v (scons X γ) (family (tRel 0))) A
-    (transpS (fun h => h ∈ interp g v γ fold_type) unfolded typed) tree_small).
+  destruct (Ls.em_body_ok Σ modeled Monomorphic_ctx recursor fold_decl (tFix [fold_def] 0) [] v γ
+    registered eq_refl eq_refl valid) as [hok].
+  rw (PCUICUnivSubst.closedu_subst_instance [] (tFix [fold_def] 0) eq_refl) in hok.
+  exact (typed_singleton_unfold g v γ fold_def hok).
 Qed.
 
 Lemma cons_fields a xs :
@@ -837,7 +838,7 @@ Definition callback_checker out zero recursor : GuardChecker :=
     the obligations. In particular there is no hypothesis that the old
     structural guard succeeded or that any recursive solution exists. *)
 Section CallbackSolution.
-Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) (modeled : Ls.env_model Σ)
+Context {cf : checker_flags} (Σ : global_env) (modeled : Ls.env_model Σ)
   (declared : declared_minductive Σ nm_target (finite_target nm_target nft_list_families))
   (wellformed : wf Σ) (source : declared_minductive Σ npo_name npo_block)
   (out zero recursor : kername)
@@ -899,7 +900,7 @@ Theorem callback_type_Fix Δ defs n d :
   P Δ (tFix defs n) d.(dtype).
 Proof.
   intros P ctx check nth types bodies wf.
-  refine (@type_Fix cf gc Σe Δ defs n d ctx check nth types bodies wf _).
+  refine (@type_Fix cf gc Σe Δ defs n d ctx check nth types bodies wf _ All_nil).
   destruct check as [eq witness]. subst Δ.
   assert (gen : callback_obligations out zero recursor defs =
       Some (@guard_obligations gc Σe defs)).

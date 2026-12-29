@@ -360,7 +360,7 @@ Qed.
 Theorem rose_size_generic_model {cf : checker_flags} (em : em_hyp)
     (ind : Fold.pair_induction) :
   @wf_ext (@pcuic_positivity_criterion cf RecursorView.checker) cf RecursorView.checker wrapped_ext ->
-  @TypingModel cf RecursorView.checker wrapped_ext.
+  @TypingModel cf structural_guard_checker RecursorView.checker wrapped_ext.
 Proof.
   intro hwf.
   refine (Direct.original_recursor_generic_model em ind wrapped_ext eq_refl hwf _ _ _).

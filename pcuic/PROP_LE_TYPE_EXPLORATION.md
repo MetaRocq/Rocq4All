@@ -6229,3 +6229,93 @@ downstream of red files and were read, not compiled.
    `fix_ok_original`, `uncn_lambdas`.
 5. R1 files, then `make guard-tests` (`Makefile.tests` was regenerated; it
    was stale) and `tests/Inductive/ReplayClosedNat.v`.
+
+## Set model stage, session five
+
+Start: tip 10f4b223c. Rulings applied: R6, R5, R2, R4 (kept). R1 (B1, the executable
+elimination guard change) was NOT started. Legacy untouched.
+
+### State at the end
+
+- `setmodel` (theories and `guard` target): everything outside Legacy is green except
+  `guard/Elimination/Instance/PCUICFixElimGuardSemanticsCorrect.v` l.325 (R1,
+  `empty_not_in_pi`), which blocks `theories/SetModelInstantiation.v`.
+- Guard tests (`Makefile.tests`): partly green. Red: the Rose, Walk, Tree and Global test
+  instances (need the switch to `def_depth`, see below), `ScopedFixBoundary.environment`
+  (two new `guard_environment` fields for a hand built environment), and
+  `ScopedDescentBoundary.recursor_typed` (domain obligations through a delta alias, the replay
+  aid cannot check them).
+
+### R6
+
+`Nonrecursive.valid` is now `shape_ok n d && settled 0 d.(dbody) d.(dtype)`. `settled` walks
+the matched lambdas and products; at the residual it refuses a type that is a `tRel` under
+`tUp`s, and a body that is a `tRel` not bound by the walked lambdas. This follows the ruling
+literally and refuses slightly more than the depth law needs (an ambient variable body at a
+type that is neither a product nor a variable; any body at a variable type). `settled_depth`
+gives `Nonrecursive.depth_inst`; `RecursorView.view_depth`, `block_depth`, `depth_inst` close
+the seven depth laws of `RecursorView.correct`.
+
+### R5
+
+All providers of the fold fact are declared constants, so the facts live on declared bodies:
+`ge_body_ok` and `ge_body_dom` in `guard_environment`, backed by `gm_body_ok`, the new
+`gm_body_dom`, and a second component of `decl_ok`. Two deviations from the letter of the
+ruling, both forced:
+
+1. The generic instance path (`env_model_wf_semantic`, public `ModelInstance`) has no
+   `GuardShape`, so `def_depth d <= guard_depth Σ d` is unknown there. The domain fact is
+   therefore CONDITIONAL on that property (a premise of `gm_body_dom`, `ge_body_dom` and of
+   the `decl_ok` component). Every concrete consumer supplies it with `le_n`.
+2. That premise mentions `guard_depth`, so `guard_environment`, `genv_fields`, `genv_model`,
+   `env_model`, `TypingModel` gain an implicit checker parameter. Where the model checker and
+   the typing checker differ, lemmas take two (`gc0`/`base` for the environment, `gc` for
+   typing). A trap found on the way: a statement with only `{cf}` that mentions `env_model`
+   silently resolves the checker to the imported `structural_guard_checker`.
+
+### R2
+
+`certificate_sound` takes `domains` (typed domain obligations for accepted blocks);
+`staged_replay_fix`, `_cases`, `erased_replay_fix`, `selected_fix`, the `members` lemmas take
+the typed domain obligations; `covers` and `NestedCertificate.certificate` carry them. The
+readback pipeline runs the certificate in pruned environments that are not known well formed,
+so `PCUICFixDomainTyping.domain_obligations_typed` cannot discharge the hypothesis there and
+it propagates up to `ReadbackPipeline.main_sound` (new first premise
+`CandidateTyping.domains_typed RecursorView.decision`). That theorem is now conditional and
+needs a ruling: either accept it, or let the certificate replay the domain obligations
+(`CandidateTyping.with_domains` is the proof side of that option; using it in the executable
+certificate would be an executable change).
+
+### Depth laws
+
+Done: RecursorView, ClosedReplay, ReplayFallback, AutomaticNested, CertifiedCallbacks,
+AmbientMethods, MultipleBlocks. Three needed more than a proof:
+
+- `CertifiedCallbacks.registered` gained a conjunct (depth stable under substitution for every
+  variant): the registered branch has no obligations and is closed under substitution.
+- `AmbientMethods.correct` takes `steady = true` (every source body is `settled`);
+  `MultipleBlocks.correct` and `environment` take `steady_blocks = true`.
+- `ReadbackSolves.fix_only` (test wrapper) now has depth `def_depth`, and `required` only
+  replays when `plain_block mf` (no leading let that exposes a new lambda).
+
+STOP item: `ScopedDescent.policy` stays at depth 0. Its guard is a proposition closed under
+arbitrary substitution with no obligations, so the substitution depth law needs a settled
+style check in the predicate and in the executable Template test.
+
+### Remaining work, in build order
+
+1. Test instances at depth 0: Rose (`ModelRoseGuard.checker`, `rose_fix_headok` needs
+   `dom_ok g v γ [outer]`; `rose_environment` must carry `headok (tFix [d] 0)` and
+   `dom_ok [d]`, available from `em_body_ok`/`em_body_dom`), Walk (`callback_checker`,
+   `guarded_walk_headok`), Tree (`tree_checker`, `tree_type_Fix` needs the domain argument),
+   Global (`ModelGlobalGuard`), `with_obs`. Their `*_hfix` lemmas take only types and bodies;
+   they must take the typed domain obligations, which requires depth `def_depth` and the depth
+   laws (the Rose guard checks closedness, so substitution is the identity there).
+2. `ScopedFixBoundary.environment`, `ScopedDescentBoundary.recursor_typed`; then the tests not
+   yet reached (NestedMethodTyping, AutomaticNestedTests, AmbientMethodsTests,
+   MultipleBlocksTests, NestedReadbackTests, RegistryBoundary, ReadbackEnvironmentTests):
+   expect `domains`, `steady` and `steady_blocks` arguments.
+3. `setmodel/tests/Inductive/ReplayClosedNat.v` (edited for `conv_beta`, not compiled).
+4. R1 = B1, then `SetModelInstantiation.v`, then checker i72 and the regression chain.
+5. Scan of guard tests against the new `valid`: no failure attributable to it in the files
+   that compile; the scan is incomplete until the tests of item 2 compile.

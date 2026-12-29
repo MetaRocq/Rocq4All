@@ -133,7 +133,7 @@ Import D D.L BasicAst.
 Section Flags.
 Context {cf : checker_flags}.
 
-Lemma full_model : @TypingModel cf structural_guard_checker Σ.
+Lemma full_model : @TypingModel cf structural_guard_checker structural_guard_checker Σ.
 Proof.
   refine (@production_typing_model cf structural_guard_checker false
     shape_guard_solves Σ eq_refl _ _ _ _).
@@ -144,7 +144,7 @@ Proof.
 Qed.
 
 Definition g := genv_of Σ.1.(declarations).
-Lemma environment : guard_environment Σ g.
+Lemma environment : guard_environment (gc:=structural_guard_checker) Σ g.
 Proof.
   destruct full_model as [model interp_ok].
   exact (@gm_guard_environment cf structural_guard_checker postel_positivity_criterion

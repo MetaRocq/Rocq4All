@@ -14,7 +14,7 @@ From MetaRocq.SetModel Require Import SetTheory ModelLeanGuard ModelNestedGuardT
 From MetaRocq.Common Require Import BasicAst Universes Kernames EnvironmentTyping.
 From MetaRocq.PCUIC Require Import PCUICInstDef PCUICEnvUniverses PCUICWfUniverses PCUICEquality
   PCUICPositivityDefault PCUICFixObligation.
-From MetaRocq.SetModel Require LeanGuardBoundary CertifiedCallbacks.
+From MetaRocq.SetModel Require LeanGuardBoundary CertifiedCallbacks CandidateTyping.
 
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralCallbacks.
 Module ReplayTests (Import Z : IZFU) (Import C : ChoiceOp Z).
@@ -209,7 +209,13 @@ Local Lemma motive_beta Γ a :
 Proof.
   intros w arg. pose proof (push Γ w) as ext.
   unfold result. eapply (conv_beta _ _ _ G.g_name G.natT G.natT a (tSort G.g_sort)
-    G.g_sort (Sort.super G.g_sort)).
+    G.g_sort (Sort.super G.g_sort)
+    G.g_name G.natT (tSort G.g_sort) G.g_sort (Sort.super G.g_sort)).
+  - apply ReplayObligations.checked_binder; [reflexivity|].
+    apply (ReplayObligations.check_sound Σ 2); [exact w|vm_compute; reflexivity].
+  - apply (ReplayObligations.check_sound Σ 2); [exact ext|vm_compute; reflexivity].
+  - apply (ReplayObligations.check_sound Σ 2); [exact ext|vm_compute; reflexivity].
+  - exact arg.
   - apply ReplayObligations.checked_binder; [reflexivity|].
     apply (ReplayObligations.check_sound Σ 2); [exact w|vm_compute; reflexivity].
   - apply (ReplayObligations.check_sound Σ 2); [exact ext|vm_compute; reflexivity].
@@ -342,6 +348,7 @@ Proof.
     apply (ReplayObligations.check_sound Σ 4); [exact fn_ctx|vm_compute; reflexivity].
   - vm_compute. reflexivity.
   - vm_compute. reflexivity.
+  - apply (CandidateTyping.CandidateTyping.domains_check_sound Σ [] rule); [exact fn_ctx|vm_compute; reflexivity].
 Qed.
 End ClosedTyping.
 
@@ -359,6 +366,9 @@ Proof.
     apply (ReplayObligations.check_sound Σ 4); [constructor|vm_compute; reflexivity].
   - econstructor 2 with (s:=G.g_sort); [repeat constructor|exact typed_body| |constructor].
     apply (ReplayObligations.check_sound Σ 4); [exact fn_ctx|vm_compute; reflexivity].
+  - apply CandidateTyping.CandidateTyping.domains_check_sound;
+      [first [exact w|exact fn_ctx|assumption|exact (@fn_ctx typed_guard)]
+      |first [vm_compute; reflexivity|destruct index as [->| ->]; vm_compute; reflexivity]].
 Qed.
 
 (** Use the same rule while a fresh inductive signature is pending.
@@ -555,6 +565,9 @@ Proof.
         -- apply (ReplayObligations.check_sound Σ 2); [exact w1|vm_compute; reflexivity].
         -- apply (ReplayObligations.check_sound Σ 6); [exact w2|vm_compute; reflexivity].
     + apply (ReplayObligations.check_sound Σ 4); [exact w|vm_compute; reflexivity].
+  - apply CandidateTyping.CandidateTyping.domains_check_sound;
+      [first [exact w|exact fn_ctx|assumption|exact (@fn_ctx typed_guard)]
+      |first [vm_compute; reflexivity|destruct index as [->| ->]; vm_compute; reflexivity]].
 Qed.
 
 Example automatic_bounds :
@@ -672,6 +685,9 @@ Proof.
                  --- apply (ReplayObligations.check_sound Σ 2); [exact w4|vm_compute; reflexivity].
               ** apply (ReplayObligations.check_sound Σ 6); [exact w4|vm_compute; reflexivity].
     + apply (ReplayObligations.check_sound Σ 4); [exact w|vm_compute; reflexivity].
+  - apply CandidateTyping.CandidateTyping.domains_check_sound;
+      [first [exact w|exact fn_ctx|assumption|exact (@fn_ctx typed_guard)]
+      |first [vm_compute; reflexivity|destruct index as [->| ->]; vm_compute; reflexivity]].
 Qed.
 
 Local Definition wrapped_call i j := apply_nat
@@ -720,6 +736,9 @@ Proof.
            ++ apply (ReplayObligations.check_sound Σ 2); [exact w2|vm_compute; reflexivity].
            ++ apply (ReplayObligations.check_sound Σ 6); [exact w3|vm_compute; reflexivity].
     + apply (ReplayObligations.check_sound Σ 4); [exact w|vm_compute; reflexivity].
+  - apply CandidateTyping.CandidateTyping.domains_check_sound;
+      [first [exact w|exact fn_ctx|assumption|exact (@fn_ctx typed_guard)]
+      |first [vm_compute; reflexivity|destruct index as [->| ->]; vm_compute; reflexivity]].
 Qed.
 
 (** This block needs no recursive call. The inner case is an ordinary
@@ -796,6 +815,9 @@ Proof.
   - reflexivity.
   - apply inside_types.
   - exact no_call_bodies.
+  - apply CandidateTyping.CandidateTyping.domains_check_sound;
+      [first [exact w|exact fn_ctx|assumption|exact (@fn_ctx typed_guard)]
+      |first [vm_compute; reflexivity|destruct index as [->| ->]; vm_compute; reflexivity]].
 Qed.
 (** The recursive call on the outer predecessor becomes a local
     induction hypothesis beneath the inner successor binder. *)
@@ -817,6 +839,9 @@ Proof.
   - reflexivity.
   - apply inside_types.
   - apply inside_bodies. vm_compute. reflexivity.
+  - apply CandidateTyping.CandidateTyping.domains_check_sound;
+      [first [exact w|exact fn_ctx|assumption|exact (@fn_ctx typed_guard)]
+      |first [vm_compute; reflexivity|destruct index as [->| ->]; vm_compute; reflexivity]].
 Qed.
 
 Local Definition revisit mf i t :=
@@ -987,6 +1012,9 @@ Proof.
            ++ apply (ReplayObligations.check_sound Σ 2); [exact w2|vm_compute; reflexivity].
            ++ apply (ReplayObligations.check_sound Σ 7); [exact w3|destruct index as [->| ->]; vm_compute; reflexivity].
     + apply (ReplayObligations.check_sound Σ 4); [exact w|vm_compute; reflexivity].
+  - apply CandidateTyping.CandidateTyping.domains_check_sound;
+      [first [exact w|exact fn_ctx|assumption|exact (@fn_ctx typed_guard)]
+      |first [vm_compute; reflexivity|destruct index as [->| ->]; vm_compute; reflexivity]].
 Qed.
 End TypedRule.
 
@@ -1030,6 +1058,9 @@ Proof.
     + apply (ReplayObligations.check_sound Σ 6); [exact w|vm_compute; reflexivity].
   - vm_compute. reflexivity.
   - vm_compute. reflexivity.
+  - apply CandidateTyping.CandidateTyping.domains_check_sound;
+      [first [exact w|exact fn_ctx|assumption|exact (@fn_ctx typed_guard)]
+      |first [vm_compute; reflexivity|destruct index as [->| ->]; vm_compute; reflexivity]].
 Qed.
 End ClosedCallbackTyping.
 

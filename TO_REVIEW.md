@@ -20521,3 +20521,45 @@ Definitions changed:
   guard files).
 
 STOP item: `ScopedDescent.policy` stays at depth 0 (see the notes).
+
+#### Guard tests (session five, after commit afb7b795e)
+
+Test statements restated (hypotheses added; nothing weakened in `setmodel/theories`):
+
+- `guard/Nested/Regressions/LeanGuardBoundary.v` `canonical_typed`: new hypothesis
+  `(depth : guard_depth Σ (member U) = 1)` after `obs` (the section checker is abstract, so the
+  domain obligations cannot be computed without it); `structural_at_input` discharges it by
+  computation.
+- `guard/Nested/Regressions/ReadbackSolvesTests.v` `scoped_solution`: new hypothesis
+  `(hdepth : forall d, def_depth d <= @guard_depth ScopedDescent.policy Σ d)`. It is NOT
+  satisfiable while `ScopedDescent.policy` stays at depth 0 (STOP item), so this test lemma is
+  currently vacuous. `contracted_method_solution`, `wrapped_solution`: same premise at the
+  section checker.
+- `guard/Nested/Regressions/ModelMutualGuardTests.v` `pair_unique`: new hypothesis
+  `(dom : dom_ok g v γ pair_defs)`.
+- `guard/Nested/Tests/ModelListCallback.v`: sections Head, Nodes, Transported take
+  `(hdepth : forall (Σ' : global_env_ext) d', def_depth d' <= guard_depth Σ' d')`.
+- `guard/Tests/Rose/ModelClosedRecursor.v`: `unfold_at` takes `headok g v γ (tFix [d] 0)`;
+  `closed_apply` takes that and `dom_ok g v γ [d]`; sections ListRec, Rose, Outer take
+  `(hok : headok g v γ (tFix [d] 0)) (hdom : dom_ok g v γ [d])`. The file is still RED at
+  `rose_fix_headok` (needs `dom_ok g v γ [outer]`, see remaining work).
+- `guard/Tests/Walk/ModelWalkGuard.v` `fold_unfold`: proof now through `Ls.em_body_ok`
+  (statement unchanged). Still RED at `guarded_walk_headok` (needs `dom_ok g v γ defs`).
+- `conv_beta` callers (`ModelLeanGuardTests.motive_beta`, `ScopedFixBoundary`,
+  `setmodel/tests/Inductive/ReplayClosedNat.v`) adapted to the nine premise form that an earlier
+  session introduced; proofs only.
+- Explicit `@TypingModel cf base gc Σ` in `ScopedStreamBoundary`, `ScopedDescentBoundary`,
+  `RoseSizeGuardTests`; `guard_environment (gc:=structural_guard_checker) Σ g` in
+  `ScopedStreamBoundary`, `ScopedFixBoundary`.
+
+New proof aids in `guard/Nested/Model/CandidateTyping.v` (no guard calls them):
+`domains_check`, `domains_check_sound`, `block_context`, `bodies_context`, `with_domains`,
+`with_domains_typed`. They replay the domain obligations of a concrete block with the existing
+body replay, which is how the regression files discharge the new `type_Fix` premise and the R2
+hypothesis `domains`.
+
+Still red among the guard tests at the end of session five: `ModelLeanGuardTests` (out of
+memory, 48 GB limit, in one of the eight `domains_check_sound` bullets added after
+`closed_rule_typed`; the `vm_compute` of the domain replay is too large for one of the blocks
+and needs a hand proof as in `LeanGuardBoundary.canonical_typed`), `ModelClosedRecursor`,
+`ModelWalkGuard`, `ScopedFixBoundary.environment`, `ScopedDescentBoundary.recursor_typed`.

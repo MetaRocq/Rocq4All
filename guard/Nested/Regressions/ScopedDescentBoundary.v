@@ -11,6 +11,7 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateStaged TemplateGuardSpecification
   TemplateConversionFoundations TemplateDirectCheckEliminations TemplateConversionDeltaHeightSoundness.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard PCUICGuardCorrectProofs.
+From MetaRocq.SetModel Require CandidateTyping.
 From MetaRocq.SetModel Require Import GuardInst RecursorView ScopedDescent LeanGuardBoundary ReadbackSolves.
 Import TemplateConversionContexts TemplateStaged.
 Set Default Goal Selector "!".
@@ -149,7 +150,7 @@ Qed.
 
 Example typed : @typing cf ScopedDescent.policy Σ [] (tFix mf 0) arrow.
 Proof.
-  apply (type_Fix Σ [] mf 0 f); [constructor|exact accepts|reflexivity| | |reflexivity|constructor].
+  apply (type_Fix Σ [] mf 0 f); [constructor|exact accepts|reflexivity| | |reflexivity|constructor|constructor].
   - econstructor 2 with (s:=g_sort); [repeat constructor|apply arrow_type; constructor|constructor].
   - econstructor 2 with (s:=g_sort); [repeat constructor|exact typed_body|exact (arrow_type _ ctx)|constructor].
 Qed.
@@ -162,12 +163,14 @@ Proof. vm_compute. reflexivity. Qed.
 
 Example recursor_typed : @typing cf RecursorView.checker Σ [] (tFix mf 0) arrow.
 Proof.
-  apply (type_Fix Σ [] mf 0 f); [constructor|vm_compute; reflexivity|reflexivity| | |reflexivity|].
+  apply (type_Fix Σ [] mf 0 f); [constructor|vm_compute; reflexivity|reflexivity| | |reflexivity| |].
   - econstructor 2 with (s:=g_sort); [repeat constructor|apply arrow_type; constructor|constructor].
   - econstructor 2 with (s:=g_sort); [repeat constructor|exact typed_body|exact (arrow_type _ ctx)|constructor].
   - rw outer_check. constructor; [|constructor]. split.
     + exact (identity_typed [] localenv_nil).
     + exact (arrow_type [] localenv_nil).
+  - apply (CandidateTyping.CandidateTyping.domains_check_sound (gc:=RecursorView.checker) Σ [] mf);
+      [exact ctx|vm_compute; reflexivity].
 Qed.
 
 (** The exact conclusion required by [sgs_fix] for the accepted block.
@@ -202,7 +205,7 @@ Qed.
 
 (** Build the model independently using the structural guard for the
     two declarations preceding the fixpoint. *)
-Lemma full_model : @TypingModel cf structural_guard_checker Σ.
+Lemma full_model : @TypingModel cf structural_guard_checker structural_guard_checker Σ.
 Proof.
   refine (@production_typing_model cf structural_guard_checker false
     shape_guard_solves Σ eq_refl _ _ _ _).
@@ -229,7 +232,7 @@ Qed.
 
 (** Negative control. The prefix model interprets [Bit] correctly and
     leaves the newly declared [Alias] empty. *)
-Lemma prefix : @TypingModel cf structural_guard_checker A.Σ.
+Lemma prefix : @TypingModel cf structural_guard_checker structural_guard_checker A.Σ.
 Proof.
   refine (@production_typing_model cf structural_guard_checker false
     shape_guard_solves A.Σ eq_refl _ _ _ _).

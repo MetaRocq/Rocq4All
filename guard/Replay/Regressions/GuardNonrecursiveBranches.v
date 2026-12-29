@@ -26,6 +26,7 @@ Local Existing Instance sprop_checker_flags.
 From MetaRocq.SafeChecker Require Import TemplateDirectCheck TemplateDirectCheckApplication
   TemplateBidirectional TemplateDirectReconstruction TemplateDirectConversionModel
   TemplateConversion TemplateConversionTwoContexts TemplateConversionEnvironmentModel.
+From MetaRocq.SetModel Require CandidateTyping.
 From MetaRocq.SetModel Require Import LeanGuardBoundary.
 From Partial Require Import Util Partial.
 Import LeanGuardBoundary.
@@ -905,6 +906,8 @@ Proof.
     have empty : ReplayCases.remaining Σ [method_arg] open_pair
         (guard_obligations Σ open_pair) = [] by (vm_compute; reflexivity).
     rw empty. constructor.
+  - apply (CandidateTyping.CandidateTyping.domains_check_sound Σ [method_arg] open_pair);
+      [exact (CandidateTyping.CandidateTyping.bodies_context Σ _ _ ambient_wf open_bodies)|vm_compute; reflexivity].
 Qed.
 
 End OpenReplay.
@@ -933,6 +936,8 @@ Proof.
     have empty : ReplayCases.remaining Σ [method_arg] open_pair
         (guard_obligations Σ open_pair) = [] by (vm_compute; reflexivity).
     rw empty. constructor.
+  - apply (CandidateTyping.CandidateTyping.domains_check_sound Σ [method_arg] open_pair);
+      [exact (CandidateTyping.CandidateTyping.bodies_context Σ _ _ ambient_wf open_bodies)|vm_compute; reflexivity].
 Qed.
 End Synchronized.
 
@@ -1014,6 +1019,8 @@ Proof.
   - exact sel.
   - exact (All_def_type_c_of types_pair).
   - exact (All_def_body_c_of bodies_pair).
+  - apply (CandidateTyping.CandidateTyping.domains_check_sound Σ [] pair);
+      [exact (CandidateTyping.CandidateTyping.bodies_context Σ _ _ localenv_nil bodies_pair)|vm_compute; reflexivity].
 Qed.
 
 Example bounded_both :
@@ -1036,6 +1043,8 @@ Proof.
   - exact sel.
   - exact (All_def_type_c_of types_pair).
   - exact (All_def_body_c_of bodies_pair).
+  - apply (CandidateTyping.CandidateTyping.domains_check_sound Σ [] pair);
+      [exact (CandidateTyping.CandidateTyping.bodies_context Σ _ _ localenv_nil bodies_pair)|vm_compute; reflexivity].
 Qed.
 
 Example typed_both :
@@ -1051,11 +1060,13 @@ Lemma fallback_pair i d (sel : nth_error pair i = Some d) :
   Σ ⨾ [] ⊢ tFix pair i : d.(dtype).
 Proof.
   eapply type_Fix; [constructor|vm_compute; reflexivity|exact sel|exact types_pair|
-    exact bodies_pair|exact (proj2 (proj2 (proj2 decisions)))|].
-  apply (ReplayCases.complete Σ [] pair _ localenv_nil bodies_pair).
-  have empty : ReplayCases.remaining Σ [] pair (guard_obligations Σ pair) = []
-    by (vm_compute; reflexivity).
-  rw empty. constructor.
+    exact bodies_pair|exact (proj2 (proj2 (proj2 decisions)))| |].
+  - apply (ReplayCases.complete Σ [] pair _ localenv_nil bodies_pair).
+    have empty : ReplayCases.remaining Σ [] pair (guard_obligations Σ pair) = []
+      by (vm_compute; reflexivity).
+    rw empty. constructor.
+  - apply (CandidateTyping.CandidateTyping.domains_check_sound Σ [] pair);
+      [exact (CandidateTyping.CandidateTyping.bodies_context Σ _ _ localenv_nil bodies_pair)|vm_compute; reflexivity].
 Qed.
 
 Theorem fallback_at_input :

@@ -140,6 +140,7 @@ Proof.
       exact (@conv_beta cf ScopedDescent.policy typing Σ _ g_name B.S A.U (tCoFix B.mf 0)
         (tSort g_sort) g_sort (Sort.super g_sort) g_name B.S (tSort g_sort) g_sort
         (Sort.super g_sort) bd sort (arg_type _ local') (repeat_typed _ w)
+        bd sort (arg_type _ local') (repeat_typed _ w)
         (type_Lambda _ _ _ _ _ _ _ _ bd sort (arg_type _ local'))).
 Qed.
 
@@ -177,7 +178,7 @@ Qed.
 
 Example typed : @typing cf ScopedDescent.policy Σ [] (tFix mf 0) arrow.
 Proof.
-  apply (type_Fix Σ [] mf 0 f); [constructor|exact accepts|reflexivity| | |reflexivity|constructor].
+  apply (type_Fix Σ [] mf 0 f); [constructor|exact accepts|reflexivity| | |reflexivity|constructor|constructor].
   - econstructor 2 with (s:=g_sort); [repeat constructor|apply arrow_type; constructor|constructor].
   - econstructor 2 with (s:=g_sort); [repeat constructor|exact typed_body|exact (arrow_type _ ctx)|constructor].
 Qed.
@@ -226,7 +227,7 @@ Qed.
 (** Reuse the model of the two inductive declarations. All constants
     already denote the empty set there. [alias_empty] supplies the delta
     equation required for the new constant. *)
-Lemma environment : guard_environment Σ g.
+Lemma environment : guard_environment (gc:=structural_guard_checker) Σ g.
 Proof.
   pose (E := M.environment (cf:=cf)).
   have mind : forall kn md, declared_minductive Σ kn md -> declared_minductive B.Σ kn md.

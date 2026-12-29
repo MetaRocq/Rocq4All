@@ -39,31 +39,31 @@ Qed.
     without postulating that its domain is globally inhabited. *)
 Lemma unfold_at g v γ d x xs :
   let f := interp g v γ (tFix [d] 0) in
+  headok g v γ (tFix [d] 0) ->
   f ∈ interp g v γ d.(dtype) ->
   relprods (S #|xs|) d.(dtype) ->
   enc (x::xs) ∈ dsetn g v (S #|xs|) d.(dtype) γ ->
   f ≡ interp g v (ctx_env 1 [f] γ) d.(dbody).
 Proof.
-  intro f. generalize d.(dtype). intro t. up_induct t.
-  intros hf hr args.
-  destruct (relprods_S _ _ nu hr) as (na & s1 & s2 & A & B & -> & pr & _).
-  apply (in_dsetn_prod _ _ _ _ _ _ _ _ _ _ pr) in args.
-  destruct args as [a [ha _]]. cbn [interp] in hf. rw pr in hf.
-  exact (typed_singleton_unfold g v γ d _ _ a hf ha).
+  intros f hok. exact (fun _ _ _ => typed_singleton_unfold g v γ d hok).
 Qed.
+
 
 Lemma closed_apply g v γ d inner x xs :
   let f := interp g v γ (tFix [d] 0) in
+  headok g v γ (tFix [d] 0) -> dom_ok g v γ [d] ->
   f ∈ interp g v γ d.(dtype) ->
   relprods (S #|xs|) d.(dtype) ->
   FixShape.strip_lambdas (S #|xs|) d.(dbody) = Some inner ->
   enc (x::xs) ∈ dsetn g v (S #|xs|) d.(dtype) γ ->
   apps f (x::xs) ≡ interp g v (extend_args (ctx_env 1 [f] γ) (x::xs)) inner.
 Proof.
-  intros f hf hr strip args.
-  have eq := unfold_at g v γ d x xs hf hr args.
+  intros f hok hdom hf hr strip args.
+  have eq := unfold_at g v γ d x xs hok hf hr args.
   pose (E := ctx_env 1 [f] γ).
-  have hb := transpS (fun z => z ∈ interp g v γ d.(dtype)) eq hf.
+  assert (hb : dom_sem g v (S #|xs|) d.(dtype) γ E d.(dbody)).
+  { refine (hdom [f] eq_refl _ 0 (S #|xs|) inner (le_n 1) strip hr).
+    intros k hk. destruct k; [exact hf|cbn in hk; lia]. }
   refine (trans (sym (tuple_apps _ f (x::xs) hr)) _).
   refine (trans (fequal (fun h => uncn (S #|xs|) d.(dtype) h (enc (x::xs))) eq) _).
   refine (trans (uncn_lambdas g v _ _ _ _ _ E _ strip hr hb args) _).
@@ -130,6 +130,7 @@ Definition list_shape :=
   Nat.eqb #|p.(pindices)| 0.
 
 Context (typed : f ∈ interp g v γ d.(dtype))
+  (hok : headok g v γ (tFix [d] 0)) (hdom : dom_ok g v γ [d])
   (rel : relprods 5 d.(dtype))
   (strip : FixShape.strip_lambdas 5 d.(dbody) = Some body)
   (shape : list_shape = true).
@@ -146,7 +147,7 @@ Lemma list_select A Q base cb l :
     [base; apps cb [a;tail;eliminate A Q base cb tail]].
 Proof.
   intros args fs a tail.
-  refine (trans (closed_apply g v γ d body A [Q;base;cb;l] typed rel strip args) _).
+  refine (trans (closed_apply g v γ d body A [Q;base;cb;l] hok hdom typed rel strip args) _).
   have ok := shape. unfold list_shape in ok.
   apply andb_true_iff in ok as [ok inds]. apply Nat.eqb_eq, length_zero_iff_nil in inds.
   apply andb_true_iff in ok as [ok hc]. apply andb_true_iff in ok as [ok nc].
@@ -227,6 +228,7 @@ Qed.
 Context (d : def sort term) (ci : case_info) (p : predicate term)
   (z c : branch term)
   (typed : interp g v γ (tFix [d] 0) ∈ interp g v γ d.(dtype))
+  (hok : headok g v γ (tFix [d] 0)) (hdom : dom_ok g v γ [d])
   (list_rel : relprods 5 d.(dtype))
   (strip : FixShape.strip_lambdas 5 d.(dbody) = Some (tCase ci p (tRel 0) [z;c]))
   (shape : list_shape p z c = true)
@@ -253,13 +255,13 @@ Theorem callback_run r
   eval_list r (spine l) ≡ run (at_rose E) (E 1) (rose_step E) r l.
 Proof.
   induction l as [|a l ind]; intro hl.
-  - have eq := list_nil g v γ d ci p z c typed list_rel strip shape _ _ _ _
+  - have eq := list_nil g v γ d ci p z c typed hok hdom list_rel strip shape _ _ _ _
       (uses _ (members [] hl)).
     split; [|exact eq].
     exact (transpS (fun x => x ∈ Q nil_value) (sym eq)
       (rose_nil g v E tree li tu lu name ih u s ty Δ aligned sat prefix empty)).
   - destruct hl as [ha tail]. destruct (ind tail) as [hy ey].
-    have eq := list_cons g v γ d ci p z c typed list_rel strip shape
+    have eq := list_cons g v γ d ci p z c typed hok hdom list_rel strip shape
       trees (E 4) (E 1) (callback r) a (spine l)
       (uses _ (members (a::l) (mkAndS ha tail))) (fields _ _).
     have step := trans eq (callback_beta r a _ _ ha (members _ tail) hy (child a ha)).
@@ -689,6 +691,7 @@ Qed.
 
 Context (delta : g.(g_const) kn ui v ≡ interp g v γ (tFix [d] 0))
   (typed : interp g v γ (tFix [d] 0) ∈ interp g v γ d.(dtype))
+  (hok : headok g v γ (tFix [d] 0)) (hdom : dom_ok g v γ [d])
   (list_rel : relprods 5 d.(dtype))
   (strip : FixShape.strip_lambdas 5 d.(dbody) = Some (tCase lc lp (tRel 0) [lz;ls]))
   (list_ok : list_shape lp lz ls = true)
@@ -711,7 +714,7 @@ Proof.
     { intros b hb. exact (transpS (fun Y => r (at_rose E b) ∈ Y) (result_at E b)
         (total _ (in_domain E b ok hb))). }
     have computes := sndS (callback_run g v γ tree li tu lu E ty rel
-      d lc lp lz ls typed list_rel strip list_ok list_fields name ih u s Δ
+      d lc lp lz ls typed hok hdom list_rel strip list_ok list_fields name ih u s Δ
       aligned sat prefix empty cell (fun b hb => in_domain E b ok hb)
       members r reads (callback_args E r ok sat reads) xs inside).
     refine (trans (partial_node γ E (spine xs) r) _).

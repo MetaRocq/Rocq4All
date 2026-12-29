@@ -169,7 +169,13 @@ Local Lemma motive_beta Γ a :
 Proof.
   intros w arg. pose proof (push Γ w) as ext.
   unfold result. eapply (conv_beta _ _ _ g_name natT natT a (tSort g_sort)
-    g_sort (Sort.super g_sort)).
+    g_sort (Sort.super g_sort)
+    g_name natT (tSort g_sort) g_sort (Sort.super g_sort)).
+  - apply ReplayObligations.checked_binder; [reflexivity|].
+    apply (ReplayObligations.check_sound Σ0 2); [exact w|vm_compute; reflexivity].
+  - apply (ReplayObligations.check_sound Σ0 2); [exact ext|vm_compute; reflexivity].
+  - apply (ReplayObligations.check_sound Σ0 2); [exact ext|vm_compute; reflexivity].
+  - exact arg.
   - apply ReplayObligations.checked_binder; [reflexivity|].
     apply (ReplayObligations.check_sound Σ0 2); [exact w|vm_compute; reflexivity].
   - apply (ReplayObligations.check_sound Σ0 2); [exact ext|vm_compute; reflexivity].
