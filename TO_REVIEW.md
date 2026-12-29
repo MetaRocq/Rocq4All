@@ -20795,3 +20795,23 @@ over a generic `{gc}` (same Legacy reason). `tree_checker_hfix` unchanged in sta
   guard_environment (gc:=ScopedDescent.policy) Σ g'` (the policy has depth 0, so the
   conditional field `ge_body_dom` is vacuous for it); `scoped_solution` is now generic in the
   checker of its environment argument. `ScopedDescent.policy` itself is untouched.
+
+#### Further test repairs (session six)
+
+- `guard/Nested/Regressions/RegistryBoundary.v`, Section Kernel: the section takes
+  `(steady : B.steady_blocks entries = true)` (needed by `MultipleBlocks.correct` and
+  `MultipleBlocks.environment` since session five). Restated:
+
+  ```coq
+  (* old *)
+  Theorem no_coverage (kernel : direct_kernel_assumptions) :
+    ~ @B.coverage depth entries cf pcuic_positivity_criterion.
+  (* new: same text, in a section with the extra hypothesis
+     steady : B.steady_blocks entries = true *)
+  ```
+
+- `setmodel/tests/Inductive/ModelBlockNTests.v`: `r_env0 {cf} {gc : GuardChecker}` (was
+  `{cf}` only; `env_model` has an implicit checker since session five).
+- `setmodel/tests/Inductive/ModelFamTests.v`: `pi_app_small` reproved for Aczel's encoding
+  (statement unchanged): an inhabited `app F a` with `F` in a product has `a` in the domain,
+  by `lam_app_eta` and `app_lam_dom`.

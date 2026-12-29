@@ -206,15 +206,16 @@ Proof.
 Qed.
 
 Section Kernel.
-Context {cf : checker_flags} (depth : nat) (entries : list entry).
+Context {cf : checker_flags} (depth : nat) (entries : list entry)
+  (steady : B.steady_blocks entries = true).
 Local Instance policy : GuardChecker := B.checker depth entries.
-Local Instance laws : GuardCheckerCorrect := B.correct depth entries cf.
+Local Instance laws : GuardCheckerCorrect := B.correct depth entries cf steady.
 
 Theorem no_coverage (kernel : direct_kernel_assumptions) :
   ~ @B.coverage depth entries cf pcuic_positivity_criterion.
 Proof.
   intro covers. apply (no_certificate depth entries use_sprop).
-  exact (B.environment depth entries use_sprop covers eq_refl kernel).
+  exact (B.environment depth entries steady use_sprop covers eq_refl kernel).
 Qed.
 End Kernel.
 End FiniteRegistries.

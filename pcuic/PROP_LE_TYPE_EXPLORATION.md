@@ -6319,3 +6319,83 @@ style check in the predicate and in the executable Template test.
 4. R1 = B1, then `SetModelInstantiation.v`, then checker i72 and the regression chain.
 5. Scan of guard tests against the new `valid`: no failure attributable to it in the files
    that compile; the scan is incomplete until the tests of item 2 compile.
+
+## Set model stage, session six
+
+Start: b96b27488. Ruling R1 = B1 (executable change of the elimination guard) implemented.
+
+### Paper check (before editing), result positive
+
+Design retained: the binder prefix of each accepted body is compared with the binder prefix of
+the GENERATED body (as B1 was written in session two), not directly with the products of the
+type. The tie to the products is then a theorem about the generator.
+
+- (i) Completeness. `check_component_model_view d d` holds by reflexivity, so the generated
+  block passes; `generated_block_model_view`, `generated_eliminator_passes_guard`,
+  `GuardAcceptsEliminators` and the completeness theorems compile unchanged.
+- (ii) Model. `close_component` builds the type with `it_mkProd_or_LetIn inputs` and the body
+  with `it_mkLambda_or_LetIn (lift_context ninds 0 inputs)` over a `tCase`, so each generated
+  lambda domain is `lift ninds k` of the facing product domain, with the same propositional
+  flag of the codomain sort (`sort_of_product` has the flag of its second argument), and each
+  let value likewise. This is `generated_prefix_tied` (compiled, PCUICFixElimGuardCorrect.v).
+  Since the model view of a term has the interpretation of the term
+  (`interp_model_view`), and `lift` is interpreted by the environment shift
+  (`interp_rename`, `ctx_env`), the domain of each lambda of an accepted body has the
+  interpretation of the product domain, so `app_lam` applies. No use of `lam_dom` or
+  `empty_not_in_pi`.
+- (iii) Template. `elim_model_views_agree` is textually unchanged (it calls
+  `check_component_model_view`); only the proof of `check_component_from_views` changes.
+  `template_elim_guard_sound`, `elim_guard_compatible_on`, `elim_guard_sound_on`,
+  `elim_model_views_agree_of_check_fix` unchanged in statement. Depth stays 0
+  (`eliminator_guard_no_depth` untouched).
+
+### What was done
+
+- `guard/Elimination/PCUIC/PCUICFixElimGuard.v`: new `eliminator_prefix_model_view`; fourth
+  conjunct of `check_component_model_view`. `check_fix`, `elim_guard_checker` textually
+  unchanged.
+- `PCUICFixElimGuardCorrect.v`: stability of the new view (names, instantiation, universe
+  instances, projection through `model_sort_view`); `prefix_tied`, `closed_prefix_tied`,
+  `generated_prefix_tied`.
+- `TemplateFixElimGuardCorrect.v`: one proof line.
+- `guard/Elimination/Instance/PCUICFixElimGuardSemanticsCorrect.v`: `spine_proof_leaf`
+  (false under Aczel) removed, `unc_cur_spine` reproved with the same statement; semantic
+  predicate `dom_tied`; `unc_elim_body_at` and `unc_elim_body_at_spine` take it; Section
+  FixSolution and `fix_solution_from_constructor_tuples` carry `body_tied`;
+  `prefix_tied_dom_tied` and `accepted_block_prefix_tied` connect the check to it;
+  `solve_eliminator_graph` takes the syntactic agreement. `elim_guard_semantic_model`
+  unchanged. Ten `guard_environment` hypotheses got `(gc:=elim_guard_checker)` (session five
+  leftover that the l.325 error was hiding).
+- `SetModelInstantiation.v`, `ConsistencySpec.v`, `CheckerConsistencySpec.v`,
+  `ConsistencyDirect.v` compile unedited.
+- Checker i72: byte identical to i71 (pipeline does not depend on the elimination guard).
+  Chain i72 vs i71: failures 0, BINARY SAME, 38 ACCEPT, VERDICTS SAME, ASSUM SAME 60,
+  FIX DIFF only the known MutualProp32/QuotProp32 lines against fix_rb.txt (fixture columns
+  equal to i71).
+
+Newly rejected by `check_fix`: blocks with the generated skeleton whose leading lambdas (or
+entry lets) differ from the generated ones in the model view of a domain (sort flags inside
+the domain, since names, `tUp` and sort levels are erased by the view and the skeleton
+already fixes the shape) or in the propositional flag of the lambda codomain sort. No test
+or fixture is affected (PCUICFixElimGuardTests.v, TemplateFixElimGuardTests.v green; chain
+verdicts same).
+
+### Guard tests (task 2)
+
+Green now: Rose (ModelClosedRecursor, ModelRoseGuard, ModelRosePlan,
+ModelClosedRecursorTests), Walk (ModelWalkGuard), Tree (ModelNestedListFixTests),
+ScopedFixBoundary, ScopedDescentBoundary. Test checkers `ModelRoseGuard.checker`,
+`callback_checker`, `tree_checker` are at depth `def_depth`. Facts worth keeping:
+
+- The tests over `Ls := ModelNestedMutualListTests` (Legacy) must not have a generic
+  `{gc : GuardChecker}` in their sections: the Legacy lemmas are at
+  `structural_guard_checker` (the implicit checker trap of session five).
+- `typed_fix_dom_ok` (ModelFixSol) is not in the include chain of the Rose module
+  (`ModelClosedRecursor` < `ModelRecursorFamily` < `ModelGuardedCalls` < `ModelNestedFix`
+  < `ModelFix`), so `checker_hfix`, `checker_pty`, `checker_unfold` take `dom_ok` as an
+  explicit hypothesis. Walk proves `dom_ok` by hand (`defs_dom`); Tree uses the proof valued
+  route which needs none.
+- `ScopedDescent.policy` untouched: `policy_environment` in the boundary test transports an
+  environment to the policy (its `ge_body_dom` field is vacuous at depth 0).
+- `ScopedDescentBoundary.recursor_typed`: `domains_check` computes to false there (delta step
+  for `tRel 0 : T`), replaced by the hand lemma `domains_typed`.

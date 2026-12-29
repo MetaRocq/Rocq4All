@@ -583,7 +583,7 @@ Proof.
   - exists {| valuation_mono := fun _ => 1%positive; valuation_poly := fun _ => 0 |}. intros c hc. apply UnivConstraintSet.empty_spec in hc. destruct hc.
 Qed.
 
-Lemma r_env0 {cf : checker_flags} : env_model (mk_global_env r_univs [] Retroknowledge.empty).
+Lemma r_env0 {cf : checker_flags} {gc : GuardChecker} : env_model (mk_global_env r_univs [] Retroknowledge.empty).
 Proof. constructor; try reflexivity; intros *; intros hc; exfalso; first [exact hc|exact (proj1 hc)]. Qed.
 
 Theorem list_env_model {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}

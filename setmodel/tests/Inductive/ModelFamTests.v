@@ -163,11 +163,9 @@ Lemma pi_app_small m A B F a : F ∈ InformativeProducts.setPi A B -> A ∈ 𝕍
 Proof.
   intros hF hA hv.
   apply (sub_in_univ m _ (⋃ (repl A (app F)))).
-  - intros z hz. have hz' := hz. apply ZFinunion in hz'. destruct hz' as [b [hb _]].
-    apply ZFincomp in hb. destruct hb as [_ hab].
-    have hF' := hF. apply ZFincomp in hF'. destruct hF' as [harr _].
-    apply ZFincomp in harr. destruct harr as [hsub _]. apply ZFinpower in hsub.
-    have ha := fstS (setMkPair_detyping (hsub _ hab)).
+  - intros z hz.
+    have hz' := transpS (fun X => z ∈ app X a) (sym (InformativeProducts.lam_app_eta A B F hF)) hz.
+    have ha := app_lam_dom _ _ _ _ hz'.
     apply ZFinunion. exists (app F a). split; [exact (repl_in A (app F) a ha)|exact hz].
   - apply union_in_univ; [exact (repl_in_univ m A (app F) hA hv)|].
     intros y hy. apply in_repl in hy. destruct hy as [x [hx e]].
