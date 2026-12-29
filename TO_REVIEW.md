@@ -20403,3 +20403,121 @@ No executable certificate is changed.
   `checked_replay_nested`, `checked_replay_solution`,
   `replay_solutions_for`, `replay_solutions_in`: the environment is at an
   arbitrary second checker `gc0`.
+
+#### Propagation (commits 6b882893a, 3fe09838d)
+
+`hdepth` below abbreviates the premise
+`forall d, PCUICGuardDepth.def_depth d <= guard_depth Σ d` at the typing
+checker; `D Γ mf` is as in R2. `gc0` (or `base`) is the checker of the
+model or environment, now independent of the typing checker `gc`.
+
+PUBLIC:
+- `setmodel/theories/SetModelInstanceSpecification.v`, record
+  `TypingModel`: OLD `{cf : checker_flags} {gc : GuardChecker} (Σ)` with
+  `interpretation : env_model Σ.1`; NEW
+  `{cf} {base : GuardChecker} {gc : GuardChecker} (Σ)` with
+  `interpretation : env_model (gc:=base) Σ.1`. Section `Consequences`
+  takes `model : TypingModel (base:=base) Σ`. Reason: `env_model` now
+  mentions a checker (through `gm_body_dom`), and the direct instances
+  build the model at the structural checker while typing at another.
+
+Definitions changed:
+- `guard/Nested/Model/CertifiedCallbacks.v`, `registered` (a
+  proposition, part of the guard predicate `accepts`): OLD three
+  conjuncts for every variant; NEW a fourth conjunct
+  `forall σ, map def_depth (inst_mfix mf' σ) = map def_depth mf'`. The
+  registered branch emits no obligation and is closed under
+  substitution, so the depth law under substitution has no other source.
+  `branches`: OLD `forall (cf : checker_flags), @env_model cf Σ -> ...`,
+  NEW `forall (cf : checker_flags) (base : GuardChecker), @env_model cf base Σ -> ...`.
+- `guard/Nested/Instance/ReadbackSolves.v`, `fix_only base` (wrapper
+  used by tests, no correctness instance): OLD
+  `guard_depth := fun Σ d => @guard_depth base Σ d`, NEW
+  `guard_depth := fun _ d => def_depth d`. `required`: OLD replay branch
+  `if replay Σ (expanded mf) kn md u obs then obs else [annotation_mismatch]`,
+  NEW `if plain_block mf && replay Σ (expanded mf) kn md u obs then ...`
+  with NEW `plain`, `plain_block` (no leading let whose unfolding exposes
+  a lambda). `expanded_solution`, `replay_solution`: NEW first premise
+  `plain_block mf = true`.
+- `guard/Nested/Model/NestedCertificate.v`, proposition `certificate`
+  (hence `covers`): NEW fourth conjunct `∥ D Γ mf ∥`.
+  `validate_members`, `validated_certificate`, `validated_inst`: NEW
+  hypothesis `domains` (same shape as in `CandidateTyping`, for
+  `Base.accepts`). `independent_witness`, `reannotated_witness`: NEW last
+  hypothesis `∥ D Γ out ∥`.
+- `guard/Nested/Model/MultipleBlocks.v`: proposition `covers`: NEW last
+  conjunct `∥ D Γ out ∥`. Section `Certificates`: NEW hypotheses
+  `steady_registry : steady_blocks = true` and `domains` (for
+  `verified`); `members`, `witness`, `witness_inst`, `validated_witness`,
+  `automatic_blocks` gain them. NEW `steady_blocks` (every registered
+  source is `settled`). `correct`: OLD `correct (cf)`, NEW
+  `correct (cf) (steady_registry : steady_blocks = true)`. `environment`:
+  NEW first premise `steady_registry`. `Local Instance all_laws` removed.
+  `solutions`: NEW `guard_solutions_at (base:=structural_guard_checker) checker`.
+- `guard/Nested/Model/AmbientMethods.v`: NEW `steady` (every definition
+  of the source is `Nonrecursive.settled`). `correct`: OLD
+  `correct (cf)`, NEW `correct (cf) (steady_source : steady = true)`.
+  Section `Certificates`: NEW hypothesis `steady_source`. `members`,
+  `witness`, `witness_inst`: NEW premise `D Γ mf`. `solution`: NEW
+  premise `hdepth`. `solutions`: at base `structural_guard_checker`.
+- `guard/Nested/Model/CandidateTyping.v`: NEW definition
+  `domains_typed decide` (the `domains` hypothesis for a decision taking
+  the environment).
+- NEW hypothesis `domains : CandidateTyping.domains_typed decide` in
+  `NestedReadback` (section `Validate`: `validate_sound`, `blocks`),
+  `ReadbackContext` (`attempt_sound`, `validate_sound`),
+  `StagedReadback` (`validate_at_sound`, `prefix_sound_agree`, `blocks`,
+  `environment`, section `Nested`, `check_constant_sound`),
+  `ReadbackEnvironment` (`constant_sound`, `guard_spec`,
+  `declarations_sound`, `run_with_sound`, `run_sound`, `check_sound`).
+- `guard/Nested/Model/ReadbackPipeline.v`, `main_sound`: NEW FIRST
+  premise `domains : CandidateTyping.domains_typed (gc:=policy) RecursorView.decision`.
+  The pipeline replays the certificate in pruned environments that are
+  not known well formed, so `domain_obligations_typed` does not apply
+  there. NEEDS A RULING: the pipeline soundness theorem is now
+  conditional.
+- `guard/Nested/Model/AutomaticNested.v`: `members`, `witness`: NEW
+  premise `D Γ mf`; `from_annotation` unchanged (supplies it from
+  `domain_obligations_typed`). `solutions`: at `base:=gc`.
+- `guard/Replay/Model/ReplaySelection.v`, `selected_fix`: NEW last
+  premise `D [] mf`.
+- `guard/Replay/Model/ClosedReplay.v`: `canonical_solution`,
+  `closed_solution`: NEW premise `hdepth`; `closed_solution` env at
+  `gc0`. `closed_correct`, `ReplayFallback.fallback_correct`,
+  `AutomaticNested.correct`, `CertifiedCallbacks.correct`: depth laws
+  proved, statements unchanged.
+- NEW premise `hdepth` (after `hp`): `ScopedCover` section `Solution`,
+  `RecursorStructural.structural_view`, `NestedPlain` section
+  `Solutions`, `ReadbackSolves` section `Block`,
+  `NestedMatchesDirect.recursor_matches_solution`,
+  `matches_solution_from_body`, `matches_solution`,
+  `open_structural_solution_for`,
+  `NestedListGuardDirect.nested_structural_evidence`,
+  `nested_structural_solution_for`,
+  `ListMethodDirect.method_evidence`, `method_structural_solution_for`,
+  `RecursorDirect.viewed_list_solution`.
+- NEW premise `dom_ok g v γ [d]` (or the family over `v γ`):
+  `NestedListSem.list_steps_solution`, `nested_fix_sol`,
+  `RecursorDirect.original_steps`,
+  `NestedMatchesDirect.descent_solution`,
+  `UnaryDescent.scoped_family_solution`,
+  `ModelMutualGuard.mutual_solution`, `callback_solution`.
+- `NestedListGuardDirect.nested_evidence`: NEW field `ne_dom`. Section
+  `DirectGuard`: NEW hypothesis
+  `depth : forall Σ d, def_depth d <= @guard_depth other Σ d`, so
+  `direct_model_for`, `direct_consistency_for`, `direct_empty_for` take
+  it after `reject`; `solve : guard_solutions_at (base:=structural_guard_checker) other`.
+- `setmodel/theories/Inductive/Instance/NestedGuardDirect.v`:
+  `guard_solutions_at`: OLD `{cf} (other)` over `env_model Σ`, NEW
+  `{cf} {base : GuardChecker} (other)` over `env_model (gc:=base) Σ`.
+  `definition_step`, `env_model_wf_nestedc_guard`: NEW premise
+  `forall Σ d, def_depth d <= @guard_depth other Σ d`.
+- `ScopedFoldInversion.declared_application`: NEW last premise
+  `forall Σ' d', def_depth d' <= guard_depth Σ' d'`.
+- `ModelMutualGuard` section `Global`: implicit `pc`, `pst` added.
+- Mechanical `{gc : GuardChecker}` next to `{cf}` in statements over
+  `env_model`, `guard_environment`, `realized_env_model`
+  (`ModelRealizedEnv`, `ModelNestedShape`, `ModelNestedShapeC`, and the
+  guard files).
+
+STOP item: `ScopedDescent.policy` stays at depth 0 (see the notes).
