@@ -235,6 +235,36 @@ Proof.
   destruct step as [->|[s ->]]; [now left|right; now exists s].
 Qed.
 
+(** The view keeps the leading abstractions of a body and never turns
+    what follows them into an abstraction or a variable: the depth of a
+    definition is that of its view. *)
+Lemma view_depth t : forall k n T,
+  PCUICGuardDepth.matched_depth (view k n t) T = PCUICGuardDepth.matched_depth t T.
+Proof.
+  induction t using term_forall_list_ind; intros lvl bnd T; try reflexivity;
+    rw (view_eq lvl bnd);
+    match goal with |- context [if noccur_plain_idx _ _ ?t then _ else _] =>
+      destruct (noccur_plain_idx lvl bnd t); [reflexivity|] end; try reflexivity.
+  cbn. destruct (head_prod T); [|reflexivity]. f_equal. apply IHt3.
+Qed.
+
+Lemma block_depth mf :
+  map PCUICGuardDepth.def_depth (block mf) = map PCUICGuardDepth.def_depth mf.
+Proof.
+  unfold block. rw map_map. apply map_ext. intro d.
+  unfold PCUICGuardDepth.def_depth. cbn. apply view_depth.
+Qed.
+
+Lemma depth_inst {gc : GuardChecker} {cf : checker_flags} {pc : PositivityCriterion}
+    (Σ : global_env_ext) (well : @wf pc cf gc Σ) mf σ :
+  Nonrecursive.accepts Σ.1 (block mf) = true ->
+  forall Γ, All (on_obligation (@typing cf gc Σ) Γ) (Nonrecursive.obligations Σ.1 (block mf)) ->
+    map PCUICGuardDepth.def_depth (inst_mfix mf σ) = map PCUICGuardDepth.def_depth mf.
+Proof.
+  intros ok Γ ty. have h := Nonrecursive.depth_inst Σ well (block mf) σ ok Γ ty.
+  rw -block_inst !block_depth in h. exact h.
+Qed.
+
 Definition decision (Σ : global_env_ext) (_ : context) mf :=
   Nonrecursive.accepts Σ.1 (block mf).
 
@@ -277,6 +307,13 @@ Proof.
     + intros pc Σ well Γ mf f ok ty. rw rename_mfix_inst. cbn [checker guard_obligations]. rw block_inst.
       exact (proj2 (nested_inst (gc:=checker) Σ well _ (ren f) ok) Γ ty).
     + intros Σ Γ mf mf' ok h. exact (proj2 (raised Σ.1 _ _ (block_raised _ _ h))).
+    + intros; reflexivity.
+    + intros; reflexivity.
+    + intros Σ Γ mf u univs _. exact (PCUICGuardDepth.def_depth_si mf u).
+    + intros pc Σ well Γ mf σ ok ty. exact (depth_inst (gc:=checker) Σ well mf σ ok Γ ty).
+    + intros Σ Γ mf f _. exact (PCUICGuardDepth.def_depth_rename mf f).
+    + intros Σ Γ mf mf' _ h. exact (PCUICGuardDepth.def_depth_raise mf mf' h).
+    + intros pc Σ well Γ mf _ _. exact (PCUICGuardDepth.def_depth_shape mf).
 Qed.
 
 End RecursorView.
