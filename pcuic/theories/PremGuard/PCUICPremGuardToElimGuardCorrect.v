@@ -10,7 +10,7 @@ From MetaRocq.PCUIC.SyntacticPositivity Require Import PCUICSyntacticPositivityE
 From MetaRocq.PCUIC.SyntacticPositivity Require PCUICSyntacticPositivityEliminatorsCorrect.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalSound.
-From MetaRocq.PCUIC.GuardCompilation Require Import PCUICGuardCompilationSpecification PCUICGuardCompilationLemmas.
+From MetaRocq.PCUIC.GuardCompilation Require Import PCUICGuardCompilationSpecification PCUICGuardCompilationPreservation.
 From MetaRocq.PCUIC.Conversion Require Import PCUICAlphaCase PCUICOnFreeVarsConv PCUICRenameConv PCUICInstConv PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC.ElimGuard Require Import PCUICFixElimGuardCorrect.
 Import PCUICFixElimGuardUniverses.
@@ -170,6 +170,14 @@ Proof.
   intros raises encoded encoded' typed.
   rw (encode_fix_raise _ _ _ _ (raises_raised_mfix Σ raises)) encoded in encoded'.
   injection encoded' as <-. now apply conv_Refl.
+Qed.
+
+Lemma prem_to_elim_compile_tFix_raising Σ' :
+  @FixpointCompilationPreservesRaising cf PCUICFixElimGuard.elim_guard_checker
+    encode_fix Σ'.
+Proof.
+  intros Γ Γ' mfix raised translated raised' focus T t t' _ _ _ _ raises ht ht' typed _.
+  eapply encode_fix_raising_conversion; eassumption.
 Qed.
 
 End RaisingConversion.
@@ -582,7 +590,7 @@ Qed.
 
 End EncodingInstance.
 Lemma encode_fix_compile_tFix_instance Σ :
-  compile_tFix_instance encode_fix Σ.
+  FixpointCompilationIsStableUnderInstance encode_fix Σ.
 Proof.
   intros defs i compiled u success.
   now apply encode_fix_subst_instance.
@@ -2259,254 +2267,6 @@ Qed.
 
 End EliminatorClosure.
 
-Module TypedTermLift.
-
-Fixpoint compilation_term_size t : nat :=
-  match t with
-  | tRel i => 1
-  | tEvar ev args => S (list_size compilation_term_size args)
-  | tUp _ _ A => S (compilation_term_size A)
-  | tUpA T _ f => S (compilation_term_size T + compilation_term_size f)
-  | tLambda na _ _ T C M => S (compilation_term_size T + compilation_term_size C + compilation_term_size M)
-  | tApp _ _ _ A B u v => S (compilation_term_size A + compilation_term_size B + compilation_term_size u + compilation_term_size v)
-  | tProd na _ _ A B => S (compilation_term_size A + compilation_term_size B)
-  | tLetIn na _ b t b' T => S (compilation_term_size b + compilation_term_size t + compilation_term_size b' + compilation_term_size T)
-  | tCase ind p c brs => S (predicate_size compilation_term_size p +
-    compilation_term_size c + list_size (branch_size compilation_term_size) brs)
-  | tInd _ _ args => S (list_size compilation_term_size args)
-  | tConstruct _ _ _ args => S (list_size compilation_term_size args)
-  | tProj p _ pars _ c => S (list_size compilation_term_size pars + compilation_term_size c)
-  | tFix mfix idx => S (mfixpoint_size compilation_term_size mfix)
-  | tCoFix mfix idx => S (mfixpoint_size compilation_term_size mfix)
-  | tStr _ _ expansion => S (compilation_term_size expansion)
-  | tPrim p => S (prim_size compilation_term_size p)
-  | _ => 1
-  end.
-
-Section TypedLift.
-Context {pc : PositivityCriterion} {cf : checker_flags} {gc : GuardChecker}.
-Context (compile_tFix : global_env_ext -> mfixpoint -> nat -> option term)
-  (Σ' : global_env_ext) (bound : nat).
-Context (reject_cofix : forall Σ Γ defs, @cofix_guard gc Σ Γ defs -> False).
-Local Abbreviation translate := (translate_fixpoints compile_tFix Σ').
-
-Definition compile_typed_fixpoint_lift_below (Σ : global_env_ext) : Type :=
-  forall Γ defs defs' focus compiled n k,
-    compilation_term_size (tFix defs focus) < bound ->
-    @typed_fixpoint_block cf gc Σ Γ defs ->
-    translate_mfixpoint translate defs = Some defs' ->
-    compile_tFix Σ' defs' focus = Some compiled ->
-    compile_tFix Σ' (lift_mfixpoint n k defs') focus = Some (lift n k compiled).
-
-Local Definition lift_compatible t :=
-  forall n k out, translate t = Some out -> translate (lift n k t) = Some (lift n k out).
-
-Local Definition typed_lift_compatible Σ t :=
-  compilation_term_size t < bound -> compile_typed_fixpoint_lift_below Σ -> lift_compatible t.
-
-Local Lemma all_lift_compatible Σ xs :
-  list_size compilation_term_size xs <= bound ->
-  All (typed_lift_compatible Σ) xs ->
-  compile_typed_fixpoint_lift_below Σ ->
-  All lift_compatible xs.
-Proof.
-  intros bound_xs ih compile_lift.
-  induction ih as [|a xs ha hs ih]; constructor.
-  - apply ha; [cbn [list_size] in bound_xs; lia|exact compile_lift].
-  - apply ih. cbn [list_size] in bound_xs. lia.
-Qed.
-
-Local Ltac typed_lift_children :=
-  repeat match goal with
-    | e : (translate ?t = Some ?t'), ih : lift_compatible ?t |-
-        context [translate (lift ?n ?k ?t)] =>
-      rw (ih n k t' e)
-    | e : translate_list translate ?xs = Some ?ys, ih : All lift_compatible ?xs |-
-        context [translate_list translate (map (lift ?n ?k) ?xs)] =>
-      rw (PCUICGuardCompilationLemmas.translate_lift_list compile_tFix Σ' xs n k ys ih e)
-    | e : (translate ?t = Some ?t'), ih : typed_lift_compatible ?Σ ?t,
-      compile_lift : compile_typed_fixpoint_lift_below ?Σ |-
-        context [translate (lift ?n ?k ?t)] =>
-      rw (ih ltac:(cbn [compilation_term_size] in *; lia) compile_lift n k t' e)
-    | e : translate_list translate ?xs = Some ?ys, ih : All (typed_lift_compatible ?Σ) ?xs,
-      compile_lift : compile_typed_fixpoint_lift_below ?Σ |-
-        context [translate_list translate (map (lift ?n ?k) ?xs)] =>
-      rw (PCUICGuardCompilationLemmas.translate_lift_list compile_tFix Σ' xs n k ys
-        (all_lift_compatible Σ xs ltac:(cbn [compilation_term_size] in *; lia) ih compile_lift) e)
-    end.
-
-Local Ltac unpack_translation h :=
-  repeat lazymatch type of h with
-    | (let* x := ?u in _) = Some _ =>
-        let e := fresh "e" in destruct u eqn:e; cbv beta iota in h; try discriminate
-    | option_map _ ?u = Some _ =>
-        let e := fresh "e" in destruct u eqn:e; cbn [option_map] in h; try discriminate
-    end.
-
-Local Lemma ctx_inst_typed_lift Σ Γ args Δ :
-  ctx_inst (Prop_conj typing (fun Σ _ t _ => typed_lift_compatible Σ t) Σ) Γ args Δ ->
-  All (typed_lift_compatible Σ) args.
-Proof.
-  intro h; induction h as [|na s t i args Δ [typed ih] inst tail|na s b t args Δ inst tail].
-  - constructor.
-  - now constructor.
-  - exact tail.
-Qed.
-
-Local Lemma translate_lift_predicate_bodies p p' n k :
-  (All lift_compatible p.(pparams) × All lift_compatible p.(pindices) × lift_compatible p.(preturn)) ->
-  translate_predicate translate p = Some p' ->
-  translate_predicate translate (map_predicate_k id (lift n) k p) =
-    Some (map_predicate_k id (lift n) k p').
-Proof.
-  destruct p as [params indices sort univ ctx ret].
-  intros [hp [hi hr]] h.
-  unfold translate_predicate in h |- *.
-  cbn [map_predicate_k pparams pindices pcontext preturn psort puinst] in *.
-  unpack_translation h. injection h as <-.
-  cbn [map_predicate_k pcontext pparams pindices preturn psort puinst].
-  typed_lift_children.
-  match goal with
-  | e : translate_context translate ctx = Some ?ctx' |- _ =>
-      cbn [map_predicate_k pcontext bcontext]; rw (translate_list_length (translate_decl translate) _ _ e)
-  end.
-  reflexivity.
-Qed.
-
-Local Lemma translate_lift_branch_bodies branches branches' n k :
-  All (fun br => lift_compatible br.(bbody)) branches ->
-  translate_branches translate branches = Some branches' ->
-  translate_branches translate (map_branches_k (lift n) id k branches) =
-    Some (map_branches_k (lift n) id k branches').
-Proof.
-  intros hall. unfold translate_branches, map_branches_k.
-  apply translate_list_map.
-  induction hall as [|[ctx body] bs hb hall ih]; constructor; auto.
-  intros b' h. unfold translate_branch, map_branch_k in h |- *.
-  cbn [bcontext bbody id] in *.
-  unpack_translation h. injection h as <-.
-  cbn [bcontext bbody].
-  typed_lift_children.
-  match goal with
-  | e : translate_context translate ctx = Some ?ctx' |- _ =>
-      cbn [map_predicate_k pcontext bcontext]; rw (translate_list_length (translate_decl translate) _ _ e)
-  end.
-  reflexivity.
-Qed.
-
-Lemma translate_typed_term_lift_below :
-  forall Σ, wf Σ.1 -> forall Γ t T, @typing cf gc Σ Γ t T -> typed_lift_compatible Σ t.
-Proof.
-  apply (typing_ind_env
-    (fun Σ _ t _ => typed_lift_compatible Σ t)
-    (fun Σ _ => lift_wf_term (typed_lift_compatible Σ))
-    (fun _ _ => unit)).
-  1: { intros Σ wfΣ Γ [tm ty su rel] [tm_ih [s [[ty_ty ty_ih] _]]].
-    cbn [lift_wf_term j_term j_typ]. split; [|exact ty_ih].
-    destruct tm as [tm|]; [exact tm_ih.2|exact tt]. }
-  1: intros; exact tt.
-  all: repeat lazymatch goal with |- typed_lift_compatible _ _ => idtac | |- forall _, _ => intro | |- let _ := _ in _ => intro end.
-  all: repeat match goal with
-    | h : lift_wf_term _ _ |- _ => destruct h as [term_ih type_ih]; cbn [j_term j_typ option_default] in term_ih, type_ih
-    | h : PCUICTyping.ctx_inst _ _ _ _ |- _ =>
-        apply ctx_inst_typed_lift in h
-    end.
-  all: try solve [contradiction | exfalso; eapply reject_cofix; eassumption].
-  all: try assumption.
-  all: unfold typed_lift_compatible, lift_compatible at 1.
-  all: intros small compile_lift amount cutoff out translated.
-  all: cbn [lift translate_fixpoints] in translated |- *.
-  all: try solve [injection translated as <-; reflexivity].
-  all: try solve [
-    unpack_translation translated; injection translated as <-; cbn [lift];
-    typed_lift_children; reflexivity].
-  - rw -H11 in X2.
-    change (S (predicate_size compilation_term_size p + compilation_term_size c + list_size (branch_size compilation_term_size) brs) < bound) in small.
-    destruct (All_app X2) as [params indices_ih].
-    have raw_branches : All (fun br => typed_lift_compatible Σ br.(bbody)) brs.
-    { eapply All2i_All_right; [exact X4|]. intros i ctor br [_ [_ [[_ ih] _]]]. exact ih. }
-    have branches : All (fun br => lift_compatible br.(bbody)) brs.
-    { apply In_All. intros br member.
-      destruct (In_nth_error _ _ member) as [i at_i].
-      pose proof (nth_error_all at_i raw_branches) as ih.
-      pose proof (nth_error_size (branch_size compilation_term_size) at_i) as measure.
-      unfold branch_size at 1 in measure. apply ih; [lia|exact compile_lift]. }
-    have predicate :
-      All lift_compatible p.(pparams) × All lift_compatible p.(pindices) × lift_compatible p.(preturn).
-    { split; [|split].
-      - eapply (all_lift_compatible Σ p.(pparams)); [|exact params|exact compile_lift]. unfold predicate_size in small. lia.
-      - eapply (all_lift_compatible Σ p.(pindices)); [|exact indices_ih|exact compile_lift]. unfold predicate_size in small. lia.
-      - apply H3; [unfold predicate_size in small; lia|exact compile_lift]. }
-    unpack_translation translated. injection translated as <-. cbn [lift].
-    match goal with
-    | ep : translate_predicate translate p = Some ?p',
-      eb : translate_branches translate brs = Some ?brs' |- _ =>
-      rw (translate_lift_predicate_bodies _ _ _ _ predicate ep)
-         (translate_lift_branch_bodies _ _ _ _ branches eb)
-    end.
-    typed_lift_children. reflexivity.
-  - destruct (translate_mfixpoint translate mfix) as [defs'|] eqn:members;
-      cbn [bind] in translated; [|discriminate].
-    have compatible : tFixProp lift_compatible lift_compatible mfix.
-    { apply In_All. intros d member.
-      destruct (In_nth_error _ _ member) as [i at_i].
-      destruct (nth_error_all at_i X0) as [_ hty].
-      destruct (nth_error_all at_i X2) as [hb _].
-      change (typed_lift_compatible Σ d.(dtype)) in hty.
-      change (typed_lift_compatible Σ d.(dbody)) in hb.
-      pose proof (nth_error_size (def_size compilation_term_size) at_i) as measure.
-      change (S (mfixpoint_size compilation_term_size mfix) < bound) in small.
-      unfold mfixpoint_size in small. unfold def_size at 1 in measure.
-      split; [apply hty|apply hb]; try lia; exact compile_lift. }
-    rw (PCUICGuardCompilationLemmas.translate_lift_defs compile_tFix Σ' _ _ _ _ _
-      compatible members).
-    cbn [bind].
-    have block : @typed_fixpoint_block cf gc Σ Γ mfix.
-    { constructor; [exact wfΓ|exact H|now apply All_def_type_c_of|
-        now apply All_def_body_c_of|exact H2]. }
-    have lifted := compile_lift Γ mfix defs' n out amount cutoff small block members translated.
-    unfold lift_mfixpoint in lifted.
-    unfold translate_mfixpoint in members.
-    rw -(translate_list_length _ _ _ members) in lifted.
-    exact lifted.
-  - destruct p as [tag []]; try (injection translated as <-; reflexivity).
-    destruct a as [level default ty values].
-    match goal with
-    | hyp : primitive_typing_hyps _ _ _ _ |- _ =>
-      inversion hyp; subst; clear hyp
-    end.
-    cbn [array_type array_default array_value] in *.
-    cbn in translated |- *.
-    unfold RecursionSyntax.obind in translated |- *.
-    unfold option_map in translated.
-    change (map_option_out (map translate values)) with (translate_list translate values) in translated.
-    destruct (translate default) eqn:ed, (translate ty) eqn:et,
-      (translate_list translate values) eqn:ev; try discriminate.
-    injection translated as <-.
-    cbn.
-    change (map_option_out (map translate (map (lift amount cutoff) values)))
-      with (translate_list translate (map (lift amount cutoff) values)).
-    change (S (compilation_term_size default + compilation_term_size ty + list_size compilation_term_size values) < bound) in small.
-    change (All (typed_lift_compatible Σ) values) in hvalue.
-    typed_lift_children. reflexivity.
-  - change ((let* ty' := translate (tProd na sA sB A B) in
-        option_map (tUpA ty' s') (translate f)) = Some out) in translated.
-    change ((let* ty' := translate (lift amount cutoff (tProd na sA sB A B)) in
-        option_map (tUpA ty' s') (translate (lift amount cutoff f))) = Some (lift amount cutoff out)).
-    unpack_translation translated. injection translated as <-. cbn [lift].
-    match goal with
-    | ih : typed_lift_compatible Σ (tProd na sA sB A B),
-      arity_at : translate (tProd na sA sB A B) = Some ?arity' |- _ =>
-        have arity_lifted := ih ltac:(cbn [compilation_term_size] in *; lia)
-          compile_lift amount cutoff arity' arity_at;
-        cbn [lift] in arity_lifted; rw arity_lifted
-    end.
-    typed_lift_children. reflexivity.
-Qed.
-End TypedLift.
-
-End TypedTermLift.
-
 Import TypedTermLift.
 
 Module EncodingSourceLayout.
@@ -2600,7 +2360,7 @@ Qed.
     structural-argument check and the number of pending recursive arguments. *)
 Section TranslateRecursiveSpine.
 Context (Σ : global_env_ext).
-Local Abbreviation translate := (translate_fixpoints encode_fix Σ).
+Local Abbreviation translate := (translate_term encode_fix Σ).
 
 Lemma translate_recursive_spine t translated :
   translate t = Some translated ->
@@ -2609,7 +2369,7 @@ Lemma translate_recursive_spine t translated :
   (forall rargs depth, PCUICFixPremGuard.recursive_call_arguments_needed rargs depth translated =
                        PCUICFixPremGuard.recursive_call_arguments_needed rargs depth t).
 Proof.
-  induction t in translated |- *; cbn [translate_fixpoints];
+  induction t in translated |- *; cbn [translate_term];
     try (intros success; injection success as <-; split; reflexivity).
   all: repeat
     match goal with
@@ -2640,12 +2400,12 @@ Qed.
 (** The encoder cannot create or remove a product on the spine of a stored
     arity. This check is independent of its domain annotations. *)
 Lemma translate_check_arity_prefix t translated :
-  translate_fixpoints encode_fix Σ t = Some translated ->
+  translate_term encode_fix Σ t = Some translated ->
   forall needed,
     PCUICFixPremGuard.check_arity_prefix needed translated =
     PCUICFixPremGuard.check_arity_prefix needed t.
 Proof.
-  induction t in translated |- *; cbn [translate_fixpoints];
+  induction t in translated |- *; cbn [translate_term];
     try (intros success; injection success as <-; reflexivity).
   all: repeat
     match goal with
@@ -2742,13 +2502,13 @@ Proof. now destruct t; cbn [encoded_application_head strip_lifts]; try discrimin
 
 Section TranslateHead.
 Context (Σ : global_env_ext).
-Local Abbreviation translate := (translate_fixpoints encode_fix Σ).
+Local Abbreviation translate := (translate_term encode_fix Σ).
 
 Lemma translate_preserves_rel_head t t' i :
   translate t = Some t' ->
   (strip_lifts t = tRel i <-> strip_lifts t' = tRel i).
 Proof.
-  induction t in t', i |- *; cbn [translate_fixpoints bind strip_lifts];
+  induction t in t', i |- *; cbn [translate_term bind strip_lifts];
     try solve [intro translated; injection translated as <-; reflexivity].
   all: repeat
     match goal with
@@ -2772,7 +2532,7 @@ End TranslateHead.
 
 Section TranslateInductiveHead.
 Context (Σ : global_env_ext).
-Local Abbreviation translate := (translate_fixpoints encode_fix Σ).
+Local Abbreviation translate := (translate_term encode_fix Σ).
 Local Abbreviation translate_inductive_view :=
   (fun '(ind, u, args) => option_map (fun args' => (ind, u, args')) (translate_list translate args)).
 
@@ -2781,7 +2541,7 @@ Lemma translate_appplied_tInd_view t t' :
   PCUICFixPremGuard.view_appplied_tInd t' =
     obind (PCUICFixPremGuard.view_appplied_tInd t) translate_inductive_view.
 Proof.
-  induction t in t' |- *; cbn [translate_fixpoints bind PCUICFixPremGuard.view_appplied_tInd];
+  induction t in t' |- *; cbn [translate_term bind PCUICFixPremGuard.view_appplied_tInd];
     try solve [intro translated; injection translated as <-; reflexivity].
   all: repeat
     match goal with
@@ -2818,7 +2578,7 @@ Local Lemma translate_strip_lifts t t' :
   translate t = Some t' ->
   translate (strip_lifts t) = Some (strip_lifts t').
 Proof.
-  induction t in t' |- *; cbn [translate_fixpoints bind strip_lifts].
+  induction t in t' |- *; cbn [translate_term bind strip_lifts].
   all: repeat
     match goal with
     | |- context [translate ?arg] => destruct (translate arg) as [?|] eqn:?; cbn [bind option_map]; try discriminate
@@ -2847,13 +2607,13 @@ End TranslateInductiveHead.
 
 Section TranslateStructuralArguments.
 Context (Σ : global_env_ext).
-Local Abbreviation translate := (translate_fixpoints encode_fix Σ).
+Local Abbreviation translate := (translate_term encode_fix Σ).
 
 Local Lemma translate_strip_up t t' :
   translate t = Some t' ->
   translate (strip_up t) = Some (strip_up t').
 Proof.
-  induction t in t' |- *; cbn [translate_fixpoints bind strip_up].
+  induction t in t' |- *; cbn [translate_term bind strip_up].
   all: repeat
     match goal with
     | |- context [translate ?arg] => destruct (translate arg) as [?|] eqn:?; cbn [bind option_map]; try discriminate
@@ -2875,7 +2635,7 @@ Local Lemma translate_product_inv t na sA sB A' B' :
   exists A B, t = tProd na sA sB A B /\
     translate A = Some A' /\ translate B = Some B'.
 Proof.
-  destruct t; cbn [translate_fixpoints bind].
+  destruct t; cbn [translate_term bind].
   all: repeat
     match goal with
     | |- context [translate ?arg] => destruct (translate arg) as [?|] eqn:?; cbn [bind option_map]; try discriminate
@@ -3039,14 +2799,14 @@ Local Ltac solve_translation_constructor translated :=
     | option_map _ ?x = Some _ => destruct x eqn:?; cbn [option_map] in translated; try discriminate translated
   end; injection translated as <-.
 
-Lemma translate_fixpoints_encode_fix_uniform Σ t t' :
-  translate_fixpoints encode_fix Σ t = Some t' ->
+Lemma translate_term_encode_fix_uniform Σ t t' :
+  translate_term encode_fix Σ t = Some t' ->
   forall kn ninds npars refs,
     parameter_reference refs t = parameter_reference refs t' /\
     uniform_field kn ninds npars refs t = uniform_field kn ninds npars refs t'.
 Proof.
   induction t using term_forall_list_ind in t' |- *;
-    intros translated kn ninds npars refs; cbn [translate_fixpoints] in translated.
+    intros translated kn ninds npars refs; cbn [translate_term] in translated.
   all: try solve [solve_translation_constructor translated; cbn [parameter_reference uniform_field]; auto].
   - solve_translation_constructor translated.
     cbn [parameter_reference uniform_field]. split; [reflexivity|].
@@ -3054,7 +2814,7 @@ Proof.
   - solve_translation_constructor translated.
     cbn [parameter_reference uniform_field]. split; [reflexivity|].
     apply (proj2 (IHt3 _ eq_refl kn ninds npars (None :: refs))).
-  - destruct (translate_list (translate_fixpoints encode_fix Σ) args) as [args'|] eqn:arguments;
+  - destruct (translate_list (translate_term encode_fix Σ) args) as [args'|] eqn:arguments;
       cbn [option_map] in translated; [|discriminate].
     injection translated as <-. cbn [parameter_reference uniform_field]. split; [reflexivity|].
     destruct (_ && _); [|reflexivity].
@@ -3063,7 +2823,7 @@ Proof.
     eapply All2_All_mix_left in arguments; [|exact X].
     eapply All2_impl; [exact arguments|].
     intros x y [ih h]. exact (proj1 (ih _ h kn ninds npars refs)).
-  - destruct (translate_mfixpoint (translate_fixpoints encode_fix Σ) m) as [defs'|] eqn:block;
+  - destruct (translate_mfixpoint (translate_term encode_fix Σ) m) as [defs'|] eqn:block;
       [|discriminate].
     cbn [uniform_field parameter_reference].
     destruct (encode_fix_uniform _ _ _ _ kn ninds npars refs translated) as [P F].
@@ -3072,7 +2832,7 @@ Qed.
 
 Section DeclarationMetadata.
 Context (Σ : global_env_ext).
-Local Abbreviation translate := (translate_fixpoints encode_fix Σ).
+Local Abbreviation translate := (translate_term encode_fix Σ).
 
 Local Lemma translate_decl_body_shape d d' :
   translate_decl translate d = Some d' ->
@@ -3109,7 +2869,7 @@ Proof.
   cbn [uniform_fields].
   destruct x.(decl_body), y.(decl_body); try discriminate; [apply ih|].
   rw ih. f_equal.
-  exact (proj2 (translate_fixpoints_encode_fix_uniform _ _ _ field kn ninds npars refs)).
+  exact (proj2 (translate_term_encode_fix_uniform _ _ _ field kn ninds npars refs)).
 Qed.
 
 Local Lemma translate_uniform_constructor kn ninds npars refs c c' :
@@ -3301,8 +3061,8 @@ Lemma translated_guarded_prefix_member_layout Σ_source Σ_target defs defs' kn 
     j source' component' :
   recover_fixpoint_block Σ_source (map skeleton_def defs) = Some (kn, mib, u, prefix) ->
   check_annotated_block Σ_source defs ->
-  translate_mfixpoint (translate_fixpoints encode_fix Σ_target) defs = Some defs' ->
-  translate_mutual_inductive_body (translate_fixpoints encode_fix Σ_target) mib = Some mib' ->
+  translate_mfixpoint (translate_term encode_fix Σ_target) defs = Some defs' ->
+  translate_mutual_inductive_body (translate_term encode_fix Σ_target) mib = Some mib' ->
   nth_error defs' j = Some source' ->
   nth_error mib'.(ind_bodies) j = Some component' ->
   prefix.(prefix_nfixed) + (mib'.(ind_npars) - count_uniform_parameters kn mib' +
@@ -3319,8 +3079,8 @@ Proof.
     as [source [source_at translates]].
   have rarg_eq : source.(rarg) = source'.(rarg).
   { unfold translate_def in translates.
-    destruct (translate_fixpoints encode_fix Σ_target source.(dtype)); [|discriminate].
-    destruct (translate_fixpoints encode_fix Σ_target source.(dbody)); [|discriminate].
+    destruct (translate_term encode_fix Σ_target source.(dtype)); [|discriminate].
+    destruct (translate_term encode_fix Σ_target source.(dbody)); [|discriminate].
     now injection translates as <-. }
   destruct (guarded_prefix_member_layout _ _ _ _ _ _ _ _ _ recovered shape source_at component_at)
     as [rarg count].
@@ -3331,10 +3091,10 @@ Qed.
 (** The declared source result is selected by computation. Transport its
     translation proof without eliminating a propositional witness to [Type]. *)
 Local Lemma translate_entry_arity_result Σ remaining A A' Δ' result' :
-  translate_fixpoints encode_fix Σ A = Some A' ->
+  translate_term encode_fix Σ A = Some A' ->
   strip_prods remaining A' = Some (Δ', result') ->
   ∑ Δ result, (strip_prods remaining A = Some (Δ, result)) ×
-    (translate_fixpoints encode_fix Σ result = Some result').
+    (translate_term encode_fix Σ result = Some result').
 Proof.
   intros translated read'.
   destruct (strip_prods remaining A) as [[Δ result]|] eqn:read.
@@ -3351,22 +3111,22 @@ Qed.
 Lemma translate_decompose_entry_case_inv Σ count t t'
     sk_ci sk_pred sk_scrutinee sk_branches ci p c branches lifts' :
   strip_lambdas count (annotation_skeleton t) = Some (tCase sk_ci sk_pred sk_scrutinee sk_branches) ->
-  translate_fixpoints encode_fix Σ t = Some t' ->
+  translate_term encode_fix Σ t = Some t' ->
   decompose_entry count t' = Some (tCase ci p c branches, lifts') ->
   ∑ p0 c0 branches0 lifts,
     (sk_ci = ci) ×
     (decompose_entry count t = Some (tCase ci p0 c0 branches0, lifts)) ×
-    (translate_predicate (translate_fixpoints encode_fix Σ) p0 = Some p) ×
-    (translate_fixpoints encode_fix Σ c0 = Some c) ×
-    (translate_branches (translate_fixpoints encode_fix Σ) branches0 = Some branches) ×
+    (translate_predicate (translate_term encode_fix Σ) p0 = Some p) ×
+    (translate_term encode_fix Σ c0 = Some c) ×
+    (translate_branches (translate_term encode_fix Σ) branches0 = Some branches) ×
     (translate_list (fun '(arity, target) =>
-      option_map (fun arity' => (arity', target)) (translate_fixpoints encode_fix Σ arity)) lifts =
+      option_map (fun arity' => (arity', target)) (translate_term encode_fix Σ arity)) lifts =
       Some lifts').
 Proof.
   induction t in count, t', lifts' |- *; destruct count;
     intros shape translated stripped;
     cbn [strip_lambdas annotation_skeleton] in shape; try discriminate.
-  all: cbn [translate_fixpoints] in translated.
+  all: cbn [translate_term] in translated.
   all: repeat match type of translated with
     | (match ?x with Some _ => _ | None => _ end) = Some _ =>
         destruct x eqn:?; cbn [obind] in translated; try discriminate translated
@@ -3384,7 +3144,7 @@ Proof.
     exists p0, c0, branches0, ((tSort s, s') :: lifts).
     cbn [decompose_entry]; rw read; cbn [obind].
     repeat split; try assumption.
-    unfold translate_list. cbn [map translate_fixpoints option_map].
+    unfold translate_list. cbn [map translate_term option_map].
     unfold translate_list in steps_eq. cbn [map_option_out obind]. now rw steps_eq. }
   { exact (IHt3 _ _ _ shape eq_refl stripped). }
   { injection shape as -> _ _ _. injection stripped as <- <- <- <- <-.
@@ -3539,18 +3299,18 @@ Proof.
 Qed.
 
 Lemma translate_def_layout Σ_target d d' :
-  translate_def (translate_fixpoints encode_fix Σ_target) d = Some d' ->
+  translate_def (translate_term encode_fix Σ_target) d = Some d' ->
   d.(rarg) = d'.(rarg) /\
-  translate_fixpoints encode_fix Σ_target d.(dbody) = Some d'.(dbody).
+  translate_term encode_fix Σ_target d.(dbody) = Some d'.(dbody).
 Proof.
   unfold translate_def.
-  destruct (translate_fixpoints encode_fix Σ_target d.(dtype)); [|discriminate].
-  destruct (translate_fixpoints encode_fix Σ_target d.(dbody)); [|discriminate].
+  destruct (translate_term encode_fix Σ_target d.(dtype)); [|discriminate].
+  destruct (translate_term encode_fix Σ_target d.(dbody)); [|discriminate].
   now intros [= <-].
 Qed.
 
 Lemma translated_mfixpoint_recargs Σ_target defs defs' :
-  translate_mfixpoint (translate_fixpoints encode_fix Σ_target) defs = Some defs' ->
+  translate_mfixpoint (translate_term encode_fix Σ_target) defs = Some defs' ->
   map rarg defs' = map rarg defs.
 Proof.
   unfold translate_mfixpoint. intros translated. apply translate_list_as_All2 in translated.
@@ -3563,8 +3323,8 @@ Lemma translated_guarded_constructor_layout Σ_target Γ defs defs' kn mib mib' 
   recover_fixpoint_block Σ.1 (map skeleton_def defs) = Some (kn, mib, u, prefix) ->
   check_annotated_block Σ.1 defs ->
   @typed_fixpoint_block cf gc Σ Γ defs ->
-  translate_mfixpoint (translate_fixpoints encode_fix Σ_target) defs = Some defs' ->
-  translate_mutual_inductive_body (translate_fixpoints encode_fix Σ_target) mib = Some mib' ->
+  translate_mfixpoint (translate_term encode_fix Σ_target) defs = Some defs' ->
+  translate_mutual_inductive_body (translate_term encode_fix Σ_target) mib = Some mib' ->
   nth_error defs' j = Some source' ->
   nth_error mib'.(ind_bodies) j = Some component' ->
   decompose_entry (S source'.(rarg)) source'.(dbody) = Some (tCase ci p c brs', lifts') ->
@@ -3597,7 +3357,7 @@ Proof.
   have br_length : #|br.(bcontext)| = #|br'.(bcontext)|.
   { unfold translate_branch in translated_br.
     destruct (translate_context _ br.(bcontext)) as [ctx'|] eqn:ctx; [|discriminate].
-    destruct (translate_fixpoints encode_fix Σ_target br.(bbody)); [|discriminate].
+    destruct (translate_term encode_fix Σ_target br.(bbody)); [|discriminate].
     injection translated_br as <-. exact (translate_list_length _ _ _ ctx). }
   pose proof (typing_bodies := @typed_fixpoint_block_bodies _ _ _ _ _ block_typed).
   pose proof (typing_body := nth_error_all source_at (All_def_body_of_c typing_bodies)).
@@ -3617,8 +3377,8 @@ Lemma translated_guarded_branch_count Σ_target Γ defs defs' kn mib mib' u pref
   recover_fixpoint_block Σ.1 (map skeleton_def defs) = Some (kn, mib, u, prefix) ->
   check_annotated_block Σ.1 defs ->
   @typed_fixpoint_block cf gc Σ Γ defs ->
-  translate_mfixpoint (translate_fixpoints encode_fix Σ_target) defs = Some defs' ->
-  translate_mutual_inductive_body (translate_fixpoints encode_fix Σ_target) mib = Some mib' ->
+  translate_mfixpoint (translate_term encode_fix Σ_target) defs = Some defs' ->
+  translate_mutual_inductive_body (translate_term encode_fix Σ_target) mib = Some mib' ->
   nth_error defs' j = Some source' ->
   nth_error mib'.(ind_bodies) j = Some component' ->
   decompose_entry (S source'.(rarg)) source'.(dbody) = Some (tCase ci p c brs', lifts') ->
@@ -3662,8 +3422,8 @@ Lemma typed_source_branch_of_translation Σ_target Γ defs defs' kn mib mib' u p
   recover_fixpoint_block Σ.1 (map skeleton_def defs) = Some (kn, mib, u, prefix) ->
   check_annotated_block Σ.1 defs ->
   @typed_fixpoint_block cf gc Σ Γ defs ->
-  translate_mfixpoint (translate_fixpoints encode_fix Σ_target) defs = Some defs' ->
-  translate_mutual_inductive_body (translate_fixpoints encode_fix Σ_target) mib = Some mib' ->
+  translate_mfixpoint (translate_term encode_fix Σ_target) defs = Some defs' ->
+  translate_mutual_inductive_body (translate_term encode_fix Σ_target) mib = Some mib' ->
   nth_error defs' j = Some source' ->
   nth_error mib'.(ind_bodies) j = Some component' ->
   decompose_entry (S source'.(rarg)) source'.(dbody) = Some (tCase ci p c brs', lifts') ->
@@ -3674,10 +3434,10 @@ Lemma typed_source_branch_of_translation Σ_target Γ defs defs' kn mib mib' u p
     (source.(rarg) = source'.(rarg)) ×
     (decompose_entry (S source.(rarg)) source.(dbody) = Some (tCase ci p0 c0 source_branches, lifts)) ×
     (translate_list (fun '(arity, target) =>
-      option_map (fun arity' => (arity', target)) (translate_fixpoints encode_fix Σ_target arity)) lifts =
+      option_map (fun arity' => (arity', target)) (translate_term encode_fix Σ_target arity)) lifts =
       Some lifts') ×
     (nth_error source_branches k = Some source_branch) ×
-    (translate_branch (translate_fixpoints encode_fix Σ_target) source_branch = Some br') ×
+    (translate_branch (translate_term encode_fix Σ_target) source_branch = Some br') ×
     typing Σ context_of_branch source_branch.(bbody) branch_type.
 Proof.
   intros recovered shape block_typed members block selected member stripped br_at.
@@ -3911,9 +3671,9 @@ Proof.
 Qed.
 
 Lemma guard_uniform_scope_translated Σ Σ' Γ source source_tail target ind u target_args target_mib target_component :
-  translated_declarations (translate_fixpoints encode_fix) Σ Σ' ->
+  translated_declarations (translate_term encode_fix) Σ Σ' ->
   check_fix Σ Γ (source :: source_tail) ->
-  translate_def (translate_fixpoints encode_fix Σ') source = Some target ->
+  translate_def (translate_term encode_fix Σ') source = Some target ->
   structural_inductive_view target.(rarg) target.(dtype) = Some (ind, u, target_args) ->
   lookup_env Σ'.1 ind.(inductive_mind) = Some (InductiveDecl target_mib) ->
   nth_error target_mib.(ind_bodies) ind.(inductive_ind) = Some target_component ->
@@ -3922,7 +3682,7 @@ Lemma guard_uniform_scope_translated Σ Σ' Γ source source_tail target ind u t
   exists source_uniform,
     nvarying <= target.(rarg) /\
     forallb (annotation_free_vars true (fun i => nvarying <=? i)) source_uniform /\
-    translate_list (translate_fixpoints encode_fix Σ') source_uniform =
+    translate_list (translate_term encode_fix Σ') source_uniform =
       Some (firstn nuniform target_args) /\
     (exists source_args,
       structural_inductive_view source.(rarg) source.(dtype) = Some (ind, u, source_args) /\
@@ -3930,7 +3690,7 @@ Lemma guard_uniform_scope_translated Σ Σ' Γ source source_tail target ind u t
     exists source_mib prefix,
       recover_fixpoint_block Σ.1 (map skeleton_def (source :: source_tail)) =
         Some (ind.(inductive_mind), source_mib, u, prefix) /\
-      translate_mutual_inductive_body (translate_fixpoints encode_fix Σ') source_mib = Some target_mib /\
+      translate_mutual_inductive_body (translate_term encode_fix Σ') source_mib = Some target_mib /\
       prefix.(prefix_nfixed) = target.(rarg) - nvarying /\
       nuniform <= #|target_args|.
 Proof.
@@ -5751,7 +5511,7 @@ Fixpoint relocated_translated_spine_subterms (defs : mfixpoint) (ctx : context)
 
 Lemma recursive_application_exposed_after_translation Σ (defs : mfixpoint) Δ ctx depth σ t translated
     original trailing transformed :
-  translate_fixpoints encode_fix Σ t = Some translated ->
+  translate_term encode_fix Σ t = Some translated ->
   recursive_binder_relocation #|defs| #|Δ| (depth + #|ctx|) σ ->
   constructor_field_relocation Δ ctx depth σ ->
   guard_fix_body_spine #|defs| defs 0 Δ (annotation_skeleton t)
@@ -5766,19 +5526,19 @@ Proof.
   revert translated original trailing transformed translated_term shaped raw agrees parts.
   induction t; intros translated original trailing transformed translated_term shaped raw agrees parts;
     try solve [apply (recursive_calls_exposed_append _ _ _ _ _ [] transformed); exact parts].
-  { cbn [translate_fixpoints] in translated_term. injection translated_term as <-.
+  { cbn [translate_term] in translated_term. injection translated_term as <-.
     eapply relocated_recursive_call_exposed_at_rel; eassumption. }
-  { cbn [translate_fixpoints] in translated_term.
-    destruct (translate_fixpoints encode_fix Σ t) as [compiled|] eqn:compiled_at;
+  { cbn [translate_term] in translated_term.
+    destruct (translate_term encode_fix Σ t) as [compiled|] eqn:compiled_at;
       cbn [option_map obind] in translated_term; [|discriminate].
     injection translated_term as <-. cbn [inst recursive_calls_exposed].
     apply (IHt compiled [] (original ++ trailing) []); try eassumption; try reflexivity.
     apply relocated_spine_empty. }
-  { cbn [translate_fixpoints] in translated_term.
-    destruct (translate_fixpoints encode_fix Σ t1) as [dom|] eqn:dom_at; [|discriminate].
-    destruct (translate_fixpoints encode_fix Σ t2) as [cod|] eqn:cod_at; [|discriminate].
-    destruct (translate_fixpoints encode_fix Σ t3) as [compiled|] eqn:fn_at; [|discriminate].
-    destruct (translate_fixpoints encode_fix Σ t4) as [arg|] eqn:arg_at; [|discriminate].
+  { cbn [translate_term] in translated_term.
+    destruct (translate_term encode_fix Σ t1) as [dom|] eqn:dom_at; [|discriminate].
+    destruct (translate_term encode_fix Σ t2) as [cod|] eqn:cod_at; [|discriminate].
+    destruct (translate_term encode_fix Σ t3) as [compiled|] eqn:fn_at; [|discriminate].
+    destruct (translate_term encode_fix Σ t4) as [arg|] eqn:arg_at; [|discriminate].
     injection translated_term as <-. cbn [relocated_translated_spine_subterms] in parts.
     destruct parts as [dom_exposed [cod_exposed [arg_exposed fn_exposed]]].
     cbn [inst recursive_calls_exposed]. split; [exact dom_exposed|].
@@ -5789,9 +5549,9 @@ Proof.
     apply (IHt3 compiled (t4 :: original) trailing); try eassumption; try reflexivity.
     eapply relocated_spine_push; [exact fields|exact agrees| |reflexivity].
     exact (proj1 (translate_recursive_spine _ _ _ arg_at) _). }
-  { cbn [translate_fixpoints] in translated_term.
-    destruct (translate_fixpoints encode_fix Σ t1) as [compiled_arity|] eqn:arity_at; [|discriminate].
-    destruct (translate_fixpoints encode_fix Σ t2) as [compiled|] eqn:fn_at; [|discriminate].
+  { cbn [translate_term] in translated_term.
+    destruct (translate_term encode_fix Σ t1) as [compiled_arity|] eqn:arity_at; [|discriminate].
+    destruct (translate_term encode_fix Σ t2) as [compiled|] eqn:fn_at; [|discriminate].
     injection translated_term as <-. cbn [relocated_translated_spine_subterms] in parts.
     destruct parts as [arity_exposed fn_exposed].
     cbn [check_recursive_app_syntax_spine check_recursive_app_syntax_spine_with_fixed] in raw.
@@ -8096,7 +7856,7 @@ Local Ltac ambient_unpack translated :=
 
 Section AmbientTranslation.
 Context (Σ : global_env_ext).
-Local Abbreviation translate := (translate_fixpoints encode_fix Σ).
+Local Abbreviation translate := (translate_term encode_fix Σ).
 
 Local Fixpoint ambient_encoded_head (t : term) : bool :=
   match t with
@@ -8115,7 +7875,7 @@ Lemma translate_recursive_field_head t translated :
   translate t = Some translated ->
   recursive_field_head translated = recursive_field_head t.
 Proof.
-  induction t in translated |- *; cbn [translate_fixpoints] in *; intros translated_at;
+  induction t in translated |- *; cbn [translate_term] in *; intros translated_at;
     ambient_unpack translated_at; try solve [injection translated_at as <-; reflexivity].
   - injection translated_at as <-. cbn. now eapply IHt3.
   - eapply encoded_head_no_recursive_field.
@@ -8220,7 +7980,7 @@ Lemma translate_ambient_calls t : ambient_translation_property t.
 Proof.
   induction t using term_forall_list_ind; unfold ambient_translation_property in |- *;
     intros translated rarg_of is_field spine spine' result spine_result gap callbacks raw;
-    cbn [translate_fixpoints] in result;
+    cbn [translate_term] in result;
     cbn [ambient_fixpoint_nodes recursive_calls_use_fields] in callbacks, raw;
     ambient_unpack result.
   - injection result as <-. cbn [recursive_calls_use_fields].
@@ -9180,14 +8940,14 @@ Proof.
 Qed.
 
 Lemma recover_encoding_inputs_lift_from_guard Σ Σ' Γ source source_tail target target_tail n k :
-  translated_declarations (translate_fixpoints encode_fix) Σ Σ' ->
+  translated_declarations (translate_term encode_fix) Σ Σ' ->
   PCUICFixPremGuard.check_fix Σ Γ (source :: source_tail) ->
-  translate_def (translate_fixpoints encode_fix Σ') source = Some target ->
+  translate_def (translate_term encode_fix Σ') source = Some target ->
   (forall ind u args arg arg',
     structural_inductive_view source.(rarg) source.(dtype) = Some (ind, u, args) ->
     In arg args ->
-    translate_fixpoints encode_fix Σ' arg = Some arg' ->
-    forall cutoff, translate_fixpoints encode_fix Σ' (lift 1 cutoff arg) =
+    translate_term encode_fix Σ' arg = Some arg' ->
+    forall cutoff, translate_term encode_fix Σ' (lift 1 cutoff arg) =
       Some (lift 1 cutoff arg')) ->
   recover_encoding_inputs Σ'.1 (lift_mfixpoint n k (target :: target_tail)) =
   option_map (fun '(kn, mib, u, fixed, uniform, s) =>
@@ -9444,14 +9204,14 @@ Import PCUICFixPremGuard.
 
 Lemma recovered_guarded_layout Σ Σ' Γ source source_tail target target_tail
     kn mib u fixed uniform s :
-  translated_declarations (translate_fixpoints encode_fix) Σ Σ' ->
+  translated_declarations (translate_term encode_fix) Σ Σ' ->
   check_fix Σ Γ (source :: source_tail) ->
-  translate_def (translate_fixpoints encode_fix Σ') source = Some target ->
+  translate_def (translate_term encode_fix Σ') source = Some target ->
   recover_encoding_inputs Σ'.1 (target :: target_tail) = Some (kn, mib, u, fixed, uniform, s) ->
   exists mib_source prefix,
     recover_fixpoint_block Σ.1 (map skeleton_def (source :: source_tail)) =
       Some (kn, mib_source, u, prefix) /\
-    translate_mutual_inductive_body (translate_fixpoints encode_fix Σ') mib_source = Some mib /\
+    translate_mutual_inductive_body (translate_term encode_fix Σ') mib_source = Some mib /\
     #|fixed| = prefix.(prefix_nfixed) /\
     #|uniform| = count_uniform_parameters kn mib.
 Proof.
@@ -9484,8 +9244,8 @@ Qed.
 Lemma guarded_target_arities Σ Σ' defs defs' kn mib mib' u prefix :
   recover_fixpoint_block Σ (map skeleton_def defs) = Some (kn, mib, u, prefix) ->
   check_annotated_block Σ defs ->
-  translate_mfixpoint (translate_fixpoints encode_fix Σ') defs = Some defs' ->
-  translate_mutual_inductive_body (translate_fixpoints encode_fix Σ') mib = Some mib' ->
+  translate_mfixpoint (translate_term encode_fix Σ') defs = Some defs' ->
+  translate_mutual_inductive_body (translate_term encode_fix Σ') mib = Some mib' ->
   Forall (fun (member : def sort term) => prefix.(prefix_nfixed) <= S member.(rarg)) defs'.
 Proof.
   intros recovered shape members block.
@@ -9515,9 +9275,9 @@ Import RecursiveCallScope.
 (** The input to raw lowering fits in the structural telescope of the
     translated definition, by the source guard's layout check. *)
 Lemma guarded_translated_recovery_fits Σ Σ' Γ source source_tail target
-    (env : translated_declarations (translate_fixpoints encode_fix) Σ Σ') :
+    (env : translated_declarations (translate_term encode_fix) Σ Σ') :
   check_fix Σ Γ (source :: source_tail) ->
-  translate_def (translate_fixpoints encode_fix Σ') source = Some target ->
+  translate_def (translate_term encode_fix Σ') source = Some target ->
   forall ind instance args mib component,
     structural_inductive_view target.(rarg) target.(dtype) = Some (ind, instance, args) ->
     lookup_env Σ'.1 ind.(inductive_mind) = Some (InductiveDecl mib) ->
@@ -9943,19 +9703,19 @@ Proof.
       * apply nth_error_None in at_index. lia.
 Qed.
 Local Lemma translate_recursive_signature Σ t t' ind count :
-  translate_fixpoints encode_fix Σ t = Some t' ->
+  translate_term encode_fix Σ t = Some t' ->
   PCUICSyntacticPositivityEliminatorsCorrect.recursive_signature t = Some (ind, count) ->
   PCUICSyntacticPositivityEliminatorsCorrect.recursive_signature t' = Some (ind, count).
 Proof.
   induction t in t', ind, count |- *;
-    cbn [PCUICSyntacticPositivityEliminatorsCorrect.recursive_signature translate_fixpoints]; try discriminate.
+    cbn [PCUICSyntacticPositivityEliminatorsCorrect.recursive_signature translate_term]; try discriminate.
   all: repeat
     lazymatch goal with
-    | |- context [translate_fixpoints encode_fix ?env ?t] =>
-      destruct (translate_fixpoints encode_fix env t) eqn:?;
+    | |- context [translate_term encode_fix ?env ?t] =>
+      destruct (translate_term encode_fix env t) eqn:?;
         cbn [obind option_map]; try discriminate
-    | |- context [translate_list (translate_fixpoints encode_fix ?env) ?ts] =>
-      destruct (translate_list (translate_fixpoints encode_fix env) ts) eqn:?;
+    | |- context [translate_list (translate_term encode_fix ?env) ?ts] =>
+      destruct (translate_list (translate_term encode_fix env) ts) eqn:?;
         cbn [obind option_map]; try discriminate
     end.
   all: intros [= <-] selected; cbn [PCUICSyntacticPositivityEliminatorsCorrect.recursive_signature] in *;
@@ -9964,7 +9724,7 @@ Proof.
 Qed.
 
 Local Lemma translate_recursive_field_selection Σ ind ctx ctx' index :
-  translate_context (translate_fixpoints encode_fix Σ) ctx = Some ctx' ->
+  translate_context (translate_term encode_fix Σ) ctx = Some ctx' ->
   nth_error (PCUICFixPremGuard.recursive_field_selection ind ctx) index = Some true ->
   nth_error (PCUICFixPremGuard.recursive_field_selection ind ctx') index = Some true.
 Proof.
@@ -9976,7 +9736,7 @@ Proof.
   intro selected. injection selected as selected.
   destruct (All2_nth_error_Some index _ translated field) as [d' [field' step]].
   unfold translate_decl in step. cbn [decl_type decl_sort decl_body decl_name] in step.
-  destruct (translate_fixpoints encode_fix Σ A) as [A'|] eqn:ty; cbn [obind translate_optional] in step;
+  destruct (translate_term encode_fix Σ A) as [A'|] eqn:ty; cbn [obind translate_optional] in step;
     [|discriminate].
   injection step as <-. rewrite field'. cbn [option_map decl_body decl_type decl_sort].
   rw EliminatorClosure.recursive_field_view_isSome_signature in selected.
@@ -9986,30 +9746,30 @@ Proof.
 Qed.
 
 Local Lemma translate_selected_constructor_context Σ mib mib' i j component' ctor' :
-  translate_mutual_inductive_body (translate_fixpoints encode_fix Σ) mib = Some mib' ->
+  translate_mutual_inductive_body (translate_term encode_fix Σ) mib = Some mib' ->
   nth_error mib'.(ind_bodies) i = Some component' ->
   nth_error component'.(ind_ctors) j = Some ctor' ->
   ∑ component ctor, (nth_error mib.(ind_bodies) i = Some component) ×
     (nth_error component.(ind_ctors) j = Some ctor) ×
-    (translate_context (translate_fixpoints encode_fix Σ) ctor.(cstr_args) = Some ctor'.(cstr_args)).
+    (translate_context (translate_term encode_fix Σ) ctor.(cstr_args) = Some ctor'.(cstr_args)).
 Proof.
   unfold translate_mutual_inductive_body.
   destruct (translate_context _ mib.(ind_params)); cbn [obind]; [|discriminate].
-  destruct (translate_list (translate_one_inductive_body (translate_fixpoints encode_fix Σ)) mib.(ind_bodies)) eqn:bodies; cbn [obind]; [|discriminate].
+  destruct (translate_list (translate_one_inductive_body (translate_term encode_fix Σ)) mib.(ind_bodies)) eqn:bodies; cbn [obind]; [|discriminate].
   intros [= <-] member constructor.
   apply translate_list_as_All2 in bodies.
   destruct (All2_nth_error_Some_r _ _ bodies member) as [component [component_at step]].
   unfold translate_one_inductive_body in step.
   destruct (translate_context _ component.(ind_indices)),
-    (translate_fixpoints encode_fix Σ component.(ind_type)),
-    (translate_list (translate_constructor_body (translate_fixpoints encode_fix Σ)) component.(ind_ctors)) eqn:constructors,
-    (translate_list (translate_projection_body (translate_fixpoints encode_fix Σ)) component.(ind_projs)); cbn [obind] in step; try discriminate.
+    (translate_term encode_fix Σ component.(ind_type)),
+    (translate_list (translate_constructor_body (translate_term encode_fix Σ)) component.(ind_ctors)) eqn:constructors,
+    (translate_list (translate_projection_body (translate_term encode_fix Σ)) component.(ind_projs)); cbn [obind] in step; try discriminate.
   injection step as <-.
   apply translate_list_as_All2 in constructors.
   destruct (All2_nth_error_Some_r _ _ constructors constructor) as [ctor [ctor_at step]].
   unfold translate_constructor_body in step.
   destruct (translate_context _ ctor.(cstr_args)) eqn:args,
-    (translate_list (translate_fixpoints encode_fix Σ) ctor.(cstr_indices)), (translate_fixpoints encode_fix Σ ctor.(cstr_type));
+    (translate_list (translate_term encode_fix Σ) ctor.(cstr_indices)), (translate_term encode_fix Σ ctor.(cstr_type));
     cbn [obind] in step; try discriminate.
   injection step as <-.
   now exists component, ctor.
@@ -10035,7 +9795,7 @@ Local Lemma translate_residual_field_certificates
   list_scope (fun entry => recursive_calls_use_fields rarg_of (fun _ => false) entry.1 [])
     source_lifts ->
   translate_list (fun '(arity, target) =>
-    option_map (fun arity' => (arity', target)) (translate_fixpoints encode_fix Σ' arity)) source_lifts =
+    option_map (fun arity' => (arity', target)) (translate_term encode_fix Σ' arity)) source_lifts =
     Some target_lifts ->
   list_scope (fun entry => recursive_calls_use_fields rarg_of (fun _ => false) entry.1 [])
     target_lifts.
@@ -10048,7 +9808,7 @@ Proof.
   - exact tt.
   - destruct nodes as [head tail]. destruct fields as [scope rest_scope].
     cbn [fst] in head, scope, step |- *.
-    destruct (translate_fixpoints encode_fix Σ' arity) as [out|] eqn:converted; [|discriminate].
+    destruct (translate_term encode_fix Σ' arity) as [out|] eqn:converted; [|discriminate].
     injection step as <- <-.
     split; [|now apply ih].
     eapply (translate_ambient_calls Σ' arity out rarg_of (fun _ => false) [] []);
@@ -10066,8 +9826,8 @@ Local Lemma guarded_method_branch_origin Γ defs defs' kn mib mib' u prefix
   recover_fixpoint_block Σ.1 (map skeleton_def defs) = Some (kn,mib,u,prefix) ->
   check_fix Σ Γ defs ->
   @typed_fixpoint_block cf gc_source Σ Γ defs ->
-  translate_mfixpoint (translate_fixpoints encode_fix Σ') defs = Some defs' ->
-  translate_mutual_inductive_body (translate_fixpoints encode_fix Σ') mib = Some mib' ->
+  translate_mfixpoint (translate_term encode_fix Σ') defs = Some defs' ->
+  translate_mutual_inductive_body (translate_term encode_fix Σ') mib = Some mib' ->
   nth_error defs' i = Some source ->
   nth_error mib'.(ind_bodies) i = Some component ->
   decompose_entry (S source.(rarg)) source.(dbody) = Some (tCase ci p (tRel 0) branches, lifts) ->
@@ -10092,10 +9852,10 @@ Proof.
     recovered shape typed members block source_at component_at stripped ctor_at br_at)
     as [case_ind [fields_count _]].
   have branch_layout : #|br0.(bcontext)| = #|br.(bcontext)| /\
-      translate_fixpoints encode_fix Σ' br0.(bbody) = Some br.(bbody).
+      translate_term encode_fix Σ' br0.(bbody) = Some br.(bbody).
   { unfold translate_branch in branch_translation.
     destruct (translate_context _ br0.(bcontext)) as [ctx'|] eqn:contexts; [|discriminate].
-    destruct (translate_fixpoints encode_fix Σ' br0.(bbody)) as [body'|] eqn:bodies; [|discriminate].
+    destruct (translate_term encode_fix Σ' br0.(bbody)) as [body'|] eqn:bodies; [|discriminate].
     injection branch_translation as <-. cbn. split; [exact (translate_list_length _ _ _ contexts)|reflexivity]. }
   destruct branch_layout as [branch_size branch_body].
   destruct (RecursiveCallScope.guarded_source_branch_context Σ.1 defs kn mib u prefix i source0 component0
@@ -10219,8 +9979,8 @@ Local Lemma guarded_generated_method_field_calls Γ defs defs' kn mib mib' u pre
   recover_fixpoint_block Σ.1 (map skeleton_def defs) = Some (kn,mib,u,prefix) ->
   check_fix Σ Γ defs ->
   @typed_fixpoint_block cf gc_source Σ Γ defs ->
-  translate_mfixpoint (translate_fixpoints encode_fix Σ') defs = Some defs' ->
-  translate_mutual_inductive_body (translate_fixpoints encode_fix Σ') mib = Some mib' ->
+  translate_mfixpoint (translate_term encode_fix Σ') defs = Some defs' ->
+  translate_mutual_inductive_body (translate_term encode_fix Σ') mib = Some mib' ->
   nth_error defs' i = Some source ->
   nth_error mib'.(ind_bodies) i = Some component ->
   decompose_entry (S source.(rarg)) source.(dbody) = Some (tCase ci p (tRel 0) branches, lifts) ->
@@ -10541,8 +10301,8 @@ Lemma guarded_method_lift_inputs Γ defs defs' kn mib mib' u prefix
   recover_fixpoint_block Σ.1 (map skeleton_def defs) = Some (kn,mib,u,prefix) ->
   check_fix Σ Γ defs ->
   @typed_fixpoint_block cf gc_source Σ Γ defs ->
-  translate_mfixpoint (translate_fixpoints encode_fix Σ') defs = Some defs' ->
-  translate_mutual_inductive_body (translate_fixpoints encode_fix Σ') mib = Some mib' ->
+  translate_mfixpoint (translate_term encode_fix Σ') defs = Some defs' ->
+  translate_mutual_inductive_body (translate_term encode_fix Σ') mib = Some mib' ->
   prefix.(prefix_nfixed) = nfixed ->
   nnonuniform = mib'.(ind_npars) - count_uniform_parameters kn mib' ->
   (forall Δ block i, @typed_fixpoint_block cf gc_source Σ Δ block ->
@@ -10942,14 +10702,14 @@ Qed.
 Lemma guarded_ambient_fixpoint_translation {cf : checker_flags}
     {gc_source gc_target : GuardChecker} (Σ Σ' : global_env_ext)
     (wf_target : @wf syntactic_positivity_criterion cf gc_target Σ'.1)
-    (env : translated_declarations (translate_fixpoints encode_fix) Σ Σ')
+    (env : translated_declarations (translate_term encode_fix) Σ Σ')
     (source_guard : forall Γ defs, @fix_guard gc_source Σ Γ defs -> PCUICFixPremGuard.check_fix Σ Γ defs)
     Γ defs focus :
   @typed_fixpoint_block cf gc_source Σ Γ defs ->
   (forall defs' kn mib_source mib u prefix (fixed : context) (uniform : list term) s params open_methods sources,
-    translate_mfixpoint (translate_fixpoints encode_fix Σ') defs = Some defs' ->
+    translate_mfixpoint (translate_term encode_fix Σ') defs = Some defs' ->
     PCUICFixPremGuard.recover_fixpoint_block Σ.1 (map skeleton_def defs) = Some (kn,mib_source,u,prefix) ->
-    translate_mutual_inductive_body (translate_fixpoints encode_fix Σ') mib_source = Some mib ->
+    translate_mutual_inductive_body (translate_term encode_fix Σ') mib_source = Some mib ->
     declared_minductive Σ'.1 kn mib ->
     #|fixed| = prefix.(PCUICFixPremGuard.prefix_nfixed) ->
     #|uniform| = count_uniform_parameters kn mib ->
@@ -10973,7 +10733,7 @@ Proof.
   { cbn [translate_mfixpoint translate_list map map_option_out] in translated.
     injection translated as <-. discriminate recovered. }
   destruct defs' as [|target target_tail]; [discriminate recovered|].
-  have translated_head : translate_def (translate_fixpoints encode_fix Σ') source = Some target.
+  have translated_head : translate_def (translate_term encode_fix Σ') source = Some target.
   { unfold translate_mfixpoint in translated. apply translate_list_as_All2 in translated.
     now inversion translated. }
   have raw_ty : use_fields r f target.(dtype) [].
@@ -10991,7 +10751,7 @@ Proof.
     as [[[[kn0 mib_source] u0] prefix]|] eqn:source_recovered.
   2: { exfalso. destruct layout as (? & ? & impossible & _). discriminate impossible. }
   have agrees : kn0 = kn /\ u0 = u /\
-    translate_mutual_inductive_body (translate_fixpoints encode_fix Σ') mib_source = Some mib /\
+    translate_mutual_inductive_body (translate_term encode_fix Σ') mib_source = Some mib /\
     #|fixed| = prefix.(PCUICFixPremGuard.prefix_nfixed) /\ #|uniform| = count_uniform_parameters kn mib.
   { destruct layout as (? & ? & matched & rest).
     inversion matched. subst. now repeat split. }
@@ -11033,7 +10793,7 @@ Context {cf : checker_flags} {gc_source gc_target : GuardChecker}
   (Σ Σ' : global_env_ext)
   (wf_source : @wf syntactic_positivity_criterion cf gc_source Σ.1)
   (wf_target : @wf syntactic_positivity_criterion cf gc_target Σ'.1)
-  (env : translated_declarations (translate_fixpoints encode_fix) Σ Σ')
+  (env : translated_declarations (translate_term encode_fix) Σ Σ')
   (source_guard : forall Γ defs, @fix_guard gc_source Σ Γ defs -> check_fix Σ Γ defs).
 
 Local Lemma ambient_schemas_of_origins Γ defs defs' kn mib mib' u prefix
@@ -11041,8 +10801,8 @@ Local Lemma ambient_schemas_of_origins Γ defs defs' kn mib mib' u prefix
   recover_fixpoint_block Σ.1 (map skeleton_def defs) = Some (kn,mib,u,prefix) ->
   check_annotated_block Σ.1 defs ->
   @typed_fixpoint_block cf gc_source Σ Γ defs ->
-  translate_mfixpoint (translate_fixpoints encode_fix Σ') defs = Some defs' ->
-  translate_mutual_inductive_body (translate_fixpoints encode_fix Σ') mib = Some mib' ->
+  translate_mfixpoint (translate_term encode_fix Σ') defs = Some defs' ->
+  translate_mutual_inductive_body (translate_term encode_fix Σ') mib = Some mib' ->
   prefix.(prefix_nfixed) = nfixed ->
   nnonuniform = mib'.(ind_npars) - count_uniform_parameters kn mib' ->
   All2i (method_scope kn base nnonuniform) previous entries methods ->
@@ -11221,10 +10981,10 @@ Context {cf : checker_flags} {gc_source gc_target : GuardChecker}
   (wf_target : @wf syntactic_positivity_criterion cf gc_target Σ'.1).
 
 Local Lemma encode_fix_lift_with_scope Γ defs defs' focus compiled n k :
-  translated_declarations (translate_fixpoints encode_fix) Σ Σ' ->
+  translated_declarations (translate_term encode_fix) Σ Σ' ->
   check_fix Σ Γ defs ->
   @typed_fixpoint_block cf gc_source Σ Γ defs ->
-  translate_mfixpoint (translate_fixpoints encode_fix Σ') defs = Some defs' ->
+  translate_mfixpoint (translate_term encode_fix Σ') defs = Some defs' ->
   encode_fix Σ' defs' focus = Some compiled ->
   (forall source ind u args arg arg' Δ A,
     nth_error defs 0 = Some source ->
@@ -11232,8 +10992,8 @@ Local Lemma encode_fix_lift_with_scope Γ defs defs' focus compiled n k :
     In arg args ->
     compilation_term_size arg < compilation_term_size (tFix defs focus) ->
     @typing cf gc_source Σ Δ arg A ->
-    translate_fixpoints encode_fix Σ' arg = Some arg' ->
-    forall cutoff, translate_fixpoints encode_fix Σ' (lift 1 cutoff arg) =
+    translate_term encode_fix Σ' arg = Some arg' ->
+    forall cutoff, translate_term encode_fix Σ' (lift 1 cutoff arg) =
       Some (lift 1 cutoff arg')) ->
   (forall Δ block i, @typed_fixpoint_block cf gc_source Σ Δ block ->
     ambient_fixpoint_translation Σ' block i) ->
@@ -11253,7 +11013,7 @@ Proof.
   { cbn [translate_mfixpoint translate_list map map_option_out] in translated.
     injection translated as <-. discriminate recovered. }
   destruct defs' as [|target target_tail]; [discriminate recovered|].
-  have translated_head : translate_def (translate_fixpoints encode_fix Σ') source = Some target.
+  have translated_head : translate_def (translate_term encode_fix Σ') source = Some target.
   { unfold translate_mfixpoint in translated. apply translate_list_as_All2 in translated.
     now inversion translated. }
   destruct (recovered_guarded_layout _ _ _ _ _ _ _ _ _ _ _ _ _
@@ -11266,8 +11026,8 @@ Proof.
   have scoped_arguments i instance args arg arg' :
     structural_inductive_view source.(rarg) source.(dtype) = Some (i, instance, args) ->
     In arg args ->
-    translate_fixpoints encode_fix Σ' arg = Some arg' ->
-    forall cutoff, translate_fixpoints encode_fix Σ' (lift 1 cutoff arg) =
+    translate_term encode_fix Σ' arg = Some arg' ->
+    forall cutoff, translate_term encode_fix Σ' (lift 1 cutoff arg) =
       Some (lift 1 cutoff arg').
   { intros view member arg_translation cutoff.
     destruct (typed_structural_arguments wf_source _ _ _ _ _ _ _ source_type view) as [Δ types].
@@ -11318,12 +11078,11 @@ Qed.
 
 (** Encoding commutes with debruijn lifting of a translated, typed block. *)
 Lemma encode_fix_lift
-  (env : translated_declarations (translate_fixpoints encode_fix) Σ Σ')
-  (source_guard : forall Γ defs, @fix_guard gc_source Σ Γ defs -> check_fix Σ Γ defs)
-  (source_reject_cofix : forall Σ0 Γ defs, @cofix_guard gc_source Σ0 Γ defs -> False) :
+  (env : translated_declarations (translate_term encode_fix) Σ Σ')
+  (source_guard : forall Γ defs, @fix_guard gc_source Σ Γ defs -> check_fix Σ Γ defs) :
   forall Γ defs defs' focus compiled n k,
     @typed_fixpoint_block cf gc_source Σ Γ defs ->
-    translate_mfixpoint (translate_fixpoints encode_fix Σ') defs = Some defs' ->
+    translate_mfixpoint (translate_term encode_fix Σ') defs = Some defs' ->
     encode_fix Σ' defs' focus = Some compiled ->
     encode_fix Σ' (lift_mfixpoint n k defs') focus = Some (lift n k compiled).
 Proof.
@@ -11335,7 +11094,7 @@ Proof.
       typed translated successful).
     - intros source ind u args arg arg' Δ A member view in_args smaller arg_type arg_translation cutoff.
       exact (@translate_typed_term_lift_below syntactic_positivity_criterion cf gc_source encode_fix Σ'
-        (compilation_term_size (tFix defs focus)) source_reject_cofix Σ wf_source Δ arg A arg_type
+        (compilation_term_size (tFix defs focus)) Σ wf_source Δ arg A arg_type
         smaller (IH _ small) 1 cutoff arg' arg_translation).
     - exact (guarded_encoding_ambient Σ Σ' wf_source wf_target env source_guard). }
   intros Γ defs defs' focus compiled n k typed translated successful.
@@ -11352,19 +11111,15 @@ Lemma prem_to_elim_compile_tFix_lift {cf : checker_flags} Σ Σ'
       PCUICFixPremGuard.prem_guard_checker Σ.1)
     (wf_target : @wf syntactic_positivity_criterion cf
       PCUICFixElimGuard.elim_guard_checker Σ'.1)
-    (env : translated_declarations (translate_fixpoints encode_fix) Σ Σ') :
-  forall Γ defs defs' focus compiled n k,
-    @typed_fixpoint_block cf PCUICFixPremGuard.prem_guard_checker Σ Γ defs ->
-    translate_mfixpoint (translate_fixpoints encode_fix Σ') defs = Some defs' ->
-    encode_fix Σ' defs' focus = Some compiled ->
-    encode_fix Σ' (lift_mfixpoint n k defs') focus = Some (lift n k compiled).
+    (env : translated_declarations (translate_term encode_fix) Σ Σ') :
+  @FixpointCompilationIsStableUnderLift cf PCUICFixPremGuard.prem_guard_checker
+    encode_fix Σ Σ'.
 Proof.
   refine (@encode_fix_lift cf PCUICFixPremGuard.prem_guard_checker
     PCUICFixElimGuard.elim_guard_checker
     (@PCUICFixPremGuardCorrect.prem_guard_checker_correct cf)
-    Σ Σ' wf_source wf_target env _ _).
-  - intros Γ defs guarded. exact guarded.
-  - intros Σ_local Γ defs guarded. exact guarded.
+    Σ Σ' wf_source wf_target env _).
+  intros Γ defs guarded. exact guarded.
 Qed.
 
 Section EncodingSubstitutionSyntax.
@@ -11821,28 +11576,28 @@ Qed.
 
 Local Lemma translate_entry_arity_concl Σ' T T' s :
   arity_concl T = Some s ->
-  translate_fixpoints encode_fix Σ' T = Some T' ->
+  translate_term encode_fix Σ' T = Some T' ->
   arity_concl T' = Some s.
 Proof.
   induction T in T', s |- *; cbn [arity_concl] in *; try discriminate.
   - intros e h. injection h as <-. exact e.
-  - intros e h. cbn [translate_fixpoints] in h.
-    destruct (translate_fixpoints encode_fix Σ' T1),
-      (translate_fixpoints encode_fix Σ' T2) eqn:eb; try discriminate.
+  - intros e h. cbn [translate_term] in h.
+    destruct (translate_term encode_fix Σ' T1),
+      (translate_term encode_fix Σ' T2) eqn:eb; try discriminate.
     injection h as <-. cbn [arity_concl]. eapply IHT2; [exact e|reflexivity].
 Qed.
 
 Local Lemma translate_entry_lifts_arities Σ' lifts lifts' :
   entry_lifts_arities lifts ->
   translate_list (fun '(arity, target) =>
-      option_map (fun arity' => (arity', target)) (translate_fixpoints encode_fix Σ' arity)) lifts =
+      option_map (fun arity' => (arity', target)) (translate_term encode_fix Σ' arity)) lifts =
     Some lifts' ->
   entry_lifts_arities lifts'.
 Proof.
   intros arities. induction arities as [|[arity target] lifts [s concl] ok ih] in lifts' |- *;
     cbn [translate_list map map_option_out option_map obind].
   - intros [= <-]. constructor.
-  - destruct (translate_fixpoints encode_fix Σ' arity) as [arity'|] eqn:translated;
+  - destruct (translate_term encode_fix Σ' arity) as [arity'|] eqn:translated;
       cbn [obind]; [|discriminate].
     destruct (map_option_out _) eqn:tail; cbn [obind]; [|discriminate].
     intros [= <-]. constructor.
@@ -11854,7 +11609,7 @@ Lemma guarded_translated_entry_arities Σ' Γ defs defs' kn mib u prefix :
   recover_fixpoint_block Σ.1 (map skeleton_def defs) = Some (kn, mib, u, prefix) ->
   check_annotated_block Σ.1 defs ->
   @typed_fixpoint_block cf gc Σ Γ defs ->
-  translate_mfixpoint (translate_fixpoints encode_fix Σ') defs = Some defs' ->
+  translate_mfixpoint (translate_term encode_fix Σ') defs = Some defs' ->
   Forall source_entry_arities defs'.
 Proof.
   intros recovered guarded typed translated.
@@ -12717,15 +12472,14 @@ Context {cf : checker_flags} {gc_source gc_target : GuardChecker}
   (wf_target : @wf syntactic_positivity_criterion cf gc_target Σ'.1).
 
 Lemma encode_fix_subst Γ defs defs' focus compiled σ k :
-  translated_declarations (translate_fixpoints encode_fix) Σ Σ' ->
+  translated_declarations (translate_term encode_fix) Σ Σ' ->
   (forall Γ defs, @fix_guard gc_source Σ Γ defs -> check_fix Σ Γ defs) ->
-  (forall Σ0 Γ defs, @cofix_guard gc_source Σ0 Γ defs -> False) ->
   @typed_fixpoint_block cf gc_source Σ Γ defs ->
-  translate_mfixpoint (translate_fixpoints encode_fix Σ') defs = Some defs' ->
+  translate_mfixpoint (translate_term encode_fix Σ') defs = Some defs' ->
   encode_fix Σ' defs' focus = Some compiled ->
   encode_fix Σ' (subst_mfixpoint σ k defs') focus = Some (subst σ k compiled).
 Proof.
-  intros env source_guard reject_cofix typed translated encoded.
+  intros env source_guard typed translated encoded.
   have guarded := source_guard _ _ (@typed_fixpoint_block_guard cf gc_source Σ Γ defs typed).
   have shape : check_annotated_block Σ.1 defs by exact guarded.
   have recovered : exists kn mib u fixed uniform s,
@@ -12740,7 +12494,7 @@ Proof.
   { cbn [translate_mfixpoint translate_list map map_option_out] in translated.
     injection translated as <-. discriminate recovered. }
   destruct defs' as [|target target_tail]; [discriminate recovered|].
-  have translated_head : translate_def (translate_fixpoints encode_fix Σ') source = Some target.
+  have translated_head : translate_def (translate_term encode_fix Σ') source = Some target.
   { unfold translate_mfixpoint in translated. apply translate_list_as_All2 in translated.
     now inversion translated. }
   destruct (recovered_guarded_layout _ _ _ _ _ _ _ _ _ _ _ _ _
@@ -12753,19 +12507,16 @@ Proof.
   have scoped_arguments i instance args arg arg' :
     structural_inductive_view source.(rarg) source.(dtype) = Some (i, instance, args) ->
     In arg args ->
-    translate_fixpoints encode_fix Σ' arg = Some arg' ->
-    forall cutoff, translate_fixpoints encode_fix Σ' (lift 1 cutoff arg) =
+    translate_term encode_fix Σ' arg = Some arg' ->
+    forall cutoff, translate_term encode_fix Σ' (lift 1 cutoff arg) =
       Some (lift 1 cutoff arg').
   { intros view member arg_translation cutoff.
     destruct (typed_structural_arguments wf_source _ _ _ _ _ _ _ source_type view) as [Δ types].
     destruct (All_In _ _ _ member types) as [[A arg_type]].
-    eapply (@translate_typed_term_lift_below syntactic_positivity_criterion cf gc_source encode_fix Σ'
-      (S (compilation_term_size arg)) reject_cofix Σ wf_source Δ arg A arg_type).
-    - lia.
-    - intros local_ctx nested_defs translated_nested_defs nested_index nested_compiled n depth _ typed' translated' encoded'.
-      exact (encode_fix_lift Σ Σ' wf_source wf_target env source_guard reject_cofix _ _ _ _ _ _ _
-        typed' translated' encoded').
-    - exact arg_translation. }
+    eapply (@translate_typed_term_lift syntactic_positivity_criterion cf gc_source
+      encode_fix Σ' Σ Δ arg A wf_source
+      (encode_fix_lift Σ Σ' wf_source wf_target env source_guard) arg_type).
+    exact arg_translation. }
   have substituted : recover_encoding_inputs Σ'.1 (subst_mfixpoint σ k (target :: target_tail)) =
     Some (kn, mib, u, subst_context σ k fixed, map (subst σ (#|fixed| + k)) uniform, s).
   { eapply recover_encoding_inputs_subst; [|exact recovered].
@@ -12833,14 +12584,9 @@ Lemma prem_to_elim_compile_tFix_subst {cf : checker_flags} Σ Σ'
       PCUICFixPremGuard.prem_guard_checker Σ.1)
     (wf_target : @wf syntactic_positivity_criterion cf
       PCUICFixElimGuard.elim_guard_checker Σ'.1)
-    (env : translated_declarations (translate_fixpoints encode_fix) Σ Σ') :
-  forall Γ defs defs' focus compiled source_substitution translated_substitution k,
-    @typed_fixpoint_block cf PCUICFixPremGuard.prem_guard_checker Σ Γ defs ->
-    translate_mfixpoint (translate_fixpoints encode_fix Σ') defs = Some defs' ->
-    translate_list (translate_fixpoints encode_fix Σ') source_substitution = Some translated_substitution ->
-    encode_fix Σ' defs' focus = Some compiled ->
-    encode_fix Σ' (subst_mfixpoint translated_substitution k defs') focus =
-      Some (subst translated_substitution k compiled).
+    (env : translated_declarations (translate_term encode_fix) Σ Σ') :
+  @FixpointCompilationIsStableUnderSubstitution cf PCUICFixPremGuard.prem_guard_checker
+    encode_fix Σ Σ'.
 Proof.
   intros Γ defs defs' focus compiled source_substitution translated_substitution k
     typed translated _ encoded.
@@ -12848,5 +12594,5 @@ Proof.
     PCUICFixElimGuard.elim_guard_checker
     (@PCUICFixPremGuardCorrect.prem_guard_checker_correct cf)
     Σ Σ' wf_source wf_target Γ defs defs' focus compiled translated_substitution k
-    env (fun _ _ guarded => guarded) (fun _ _ _ guarded => guarded) typed translated encoded).
+    env (fun _ _ guarded => guarded) typed translated encoded).
 Qed.

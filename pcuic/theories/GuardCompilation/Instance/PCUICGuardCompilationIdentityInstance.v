@@ -2,7 +2,7 @@
 From MetaRocq.Utils Require Import utils MROption.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
-From MetaRocq.PCUIC.GuardCompilation Require Import PCUICGuardCompilationSpecification PCUICGuardCompilationLemmas.
+From MetaRocq.PCUIC.GuardCompilation Require Import PCUICGuardCompilationSpecification PCUICGuardCompilationPreservation.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalSound.
 From Equations.Prop Require Import DepElim.
 Import PCUICEnvironment.
@@ -72,15 +72,15 @@ Definition identity_tFix (_ : global_env_ext) (defs : mfixpoint) (i : nat) :=
   Some (tFix defs i).
 
 Lemma identity_fixpoint_translation Σ t :
-  translate_fixpoints identity_tFix Σ t = Some t.
-Proof. apply translate_fixpoints_identity. reflexivity. Qed.
+  translate_term identity_tFix Σ t = Some t.
+Proof. apply translate_term_identity. reflexivity. Qed.
 
 Lemma translate_environment_identity Σ :
-  translate_environment (translate_fixpoints identity_tFix) Σ = Some Σ.
+  translate_environment (translate_term identity_tFix) Σ = Some Σ.
 Proof. apply translate_environment_same, identity_fixpoint_translation. Qed.
 
 Theorem identity_compilation cf pc gc :
-  GuardCompilationSpecification cf pc gc gc (translate_fixpoints identity_tFix).
+  GuardCompilationSpecification cf pc gc gc (translate_term identity_tFix).
 Proof.
   apply fixpoint_compilation_specification.
   - intros Σ wfΣ. exists Σ. split; auto.
@@ -111,18 +111,18 @@ Context (cf : checker_flags) (gc : GuardChecker) (Σ : global_env_ext)
   (empty : forall Σ defs, @guard_obligations gc Σ defs = []).
 
 Local Lemma identity_fixpoint_context Γ :
-  translate_context (translate_fixpoints identity_tFix Σ) Γ = Some Γ.
+  translate_context (translate_term identity_tFix Σ) Γ = Some Γ.
 Proof. apply translate_context_identity, identity_fixpoint_translation. Qed.
 
 Local Lemma identity_fixpoint_block defs :
-  translate_mfixpoint (translate_fixpoints identity_tFix Σ) defs = Some defs.
+  translate_mfixpoint (translate_term identity_tFix Σ) defs = Some defs.
 Proof.
   apply translate_mfixpoint_same. induction defs; constructor; auto.
   split; apply identity_fixpoint_translation.
 Qed.
 
 Local Lemma identity_fixpoint_spine args :
-  translate_spine (translate_fixpoints identity_tFix Σ) args = Some args.
+  translate_spine (translate_term identity_tFix Σ) args = Some args.
 Proof.
   apply translate_list_identity. intros [].
   unfold translate_annot. cbn. now rewrite !identity_fixpoint_translation.
@@ -133,10 +133,10 @@ Local Lemma typed_fixpoint_types Γ defs index T :
   All_def_type_c (@typing cf gc Σ) Γ defs.
 Proof. intros h. depind h; eauto. Qed.
 
-Lemma identity_tFix_lift : compile_tFix_lift identity_tFix Σ.
+Lemma identity_tFix_lift : raw_tFix_lift identity_tFix Σ.
 Proof. intros defs i out n k h. injection h as <-. reflexivity. Qed.
 
-Lemma identity_tFix_subst : compile_tFix_subst identity_tFix Σ.
+Lemma identity_tFix_subst : raw_tFix_subst identity_tFix Σ.
 Proof.
   intros defs i out values values' k hvalues hout.
   rewrite translate_list_identity in hvalues by apply identity_fixpoint_translation.
@@ -152,14 +152,14 @@ Proof.
   - intros Γ source_defs translated_defs index compiled values values' depth _ _.
     apply identity_tFix_subst.
   - intros defs i out u h. injection h as <-. reflexivity.
-  - intros Γ Γ' defs defs' hΓ hdefs hs _ _ _.
+  - intros Γ Γ' defs defs' hΓ hdefs hs _.
       apply forall_nth_error_Alli. intros i d hi.
       rewrite identity_fixpoint_context in hΓ. injection hΓ as <-.
       rewrite identity_fixpoint_block in hdefs. injection hdefs as <-.
       exists (tFix defs i). split; [reflexivity|].
       destruct hs. eapply type_Fix; eauto using wf_local_c_of_wf_local.
       rewrite empty. constructor.
-  - intros Γ Γ' defs defs' block other i d out out' hΓ hblock hother hs hs' _ _ _ _ hc hi h1 h2 _ _.
+  - intros Γ Γ' defs defs' block other i d out out' hΓ hblock hother hs hs' _ _ hc hi h1 h2 _ _.
       rewrite identity_fixpoint_context in hΓ. injection hΓ as <-.
       rewrite identity_fixpoint_block in hblock, hother.
       injection hblock as <-. injection hother as <-.
@@ -174,7 +174,7 @@ Proof.
       apply on_def_type_typing, All_def_type_of_c.
       exact (typed_fixpoint_types _ _ _ _ ht1).
   - intros Γ Γ' defs defs' i args args' narg fn arg Targ T T' out d' values
-        hΓ hdefs hargs hi hout hvalues ht hunfold hcon harg htarg hrel _ ht'.
+        hΓ hdefs _ _ _ hargs hi hout hvalues ht hunfold hcon harg htarg hrel _ ht'.
       rewrite identity_fixpoint_context in hΓ. injection hΓ as <-.
       rewrite identity_fixpoint_block in hdefs. injection hdefs as <-.
       rewrite identity_fixpoint_spine in hargs. injection hargs as <-.

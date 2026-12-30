@@ -65,52 +65,58 @@ End Syntax.
     The replacement is returned directly, so the callback can emit target
     fixpoints. Co-fixpoints keep their outer constructor. *)
 Section FixpointTranslation.
-Context (compile_tFix : global_env_ext -> mfixpoint -> nat -> option term).
+Context (translate_tFix : global_env_ext -> mfixpoint -> nat -> option term).
 Context (Σ : global_env_ext).
 
-Fixpoint translate_fixpoints (t : term) : option term :=
+(** Translation proceeds from the inside out. The recursive term translator
+    [translate_term] translates every signature and body via [translate_mfixpoint]
+    before the callback [translate_tFix] handles the enclosing block. A nested
+    fixpoint may therefore have disappeared by the time the callback sees its
+    parent. Encoders that recognize a particular nested recursion pattern may
+    need access to the original block in a future version of this interface. *)
+Fixpoint translate_term (t : term) : option term :=
   match t with
   | tRel _ | tVar _ | tSort _ | tConst _ _ | tNat _ _ => Some t
-  | tEvar ev args => option_map (tEvar ev) (translate_list translate_fixpoints args)
-  | tUp s s' ty => option_map (tUp s s') (translate_fixpoints ty)
+  | tEvar ev args => option_map (tEvar ev) (translate_list translate_term args)
+  | tUp s s' ty => option_map (tUp s s') (translate_term ty)
   | tUpA ty s f =>
-      let* ty' := translate_fixpoints ty in
-      option_map (tUpA ty' s) (translate_fixpoints f)
+      let* ty' := translate_term ty in
+      option_map (tUpA ty' s) (translate_term f)
   | tProd na sA sB A B =>
-      let* A' := translate_fixpoints A in
-      option_map (tProd na sA sB A') (translate_fixpoints B)
+      let* A' := translate_term A in
+      option_map (tProd na sA sB A') (translate_term B)
   | tLambda na sA sB A B body =>
-      let* A' := translate_fixpoints A in
-      let* B' := translate_fixpoints B in
-      option_map (tLambda na sA sB A' B') (translate_fixpoints body)
+      let* A' := translate_term A in
+      let* B' := translate_term B in
+      option_map (tLambda na sA sB A' B') (translate_term body)
   | tLetIn na s value A body B =>
-      let* value' := translate_fixpoints value in
-      let* A' := translate_fixpoints A in
-      let* body' := translate_fixpoints body in
-      option_map (tLetIn na s value' A' body') (translate_fixpoints B)
+      let* value' := translate_term value in
+      let* A' := translate_term A in
+      let* body' := translate_term body in
+      option_map (tLetIn na s value' A' body') (translate_term B)
   | tApp na sA sB A B f arg =>
-      let* A' := translate_fixpoints A in
-      let* B' := translate_fixpoints B in
-      let* f' := translate_fixpoints f in
-      option_map (tApp na sA sB A' B' f') (translate_fixpoints arg)
-  | tInd ind u args => option_map (tInd ind u) (translate_list translate_fixpoints args)
+      let* A' := translate_term A in
+      let* B' := translate_term B in
+      let* f' := translate_term f in
+      option_map (tApp na sA sB A' B' f') (translate_term arg)
+  | tInd ind u args => option_map (tInd ind u) (translate_list translate_term args)
   | tConstruct ind i u args =>
-      option_map (tConstruct ind i u) (translate_list translate_fixpoints args)
+      option_map (tConstruct ind i u) (translate_list translate_term args)
   | tCase ci p scrutinee branches =>
-      let* p' := translate_predicate translate_fixpoints p in
-      let* scrutinee' := translate_fixpoints scrutinee in
-      option_map (tCase ci p' scrutinee') (translate_branches translate_fixpoints branches)
+      let* p' := translate_predicate translate_term p in
+      let* scrutinee' := translate_term scrutinee in
+      option_map (tCase ci p' scrutinee') (translate_branches translate_term branches)
   | tProj proj u params s record =>
-      let* params' := translate_list translate_fixpoints params in
-      option_map (tProj proj u params' s) (translate_fixpoints record)
-  | tFix defs i =>
-      let* defs' := translate_mfixpoint translate_fixpoints defs in
-      compile_tFix Σ defs' i
+      let* params' := translate_list translate_term params in
+      option_map (tProj proj u params' s) (translate_term record)
+  | tFix mfix focus =>
+      let* translated_mfix := translate_mfixpoint translate_term mfix in
+      translate_tFix Σ translated_mfix focus
   | tCoFix defs i =>
-      option_map (fun defs' => tCoFix defs' i) (translate_mfixpoint translate_fixpoints defs)
-  | tPrim p => option_map tPrim (RecursionSyntax.prim_mapo translate_fixpoints p)
+      option_map (fun defs' => tCoFix defs' i) (translate_mfixpoint translate_term defs)
+  | tPrim p => option_map tPrim (RecursionSyntax.prim_mapo translate_term p)
   | tStr names payload expansion =>
-      option_map (tStr names payload) (translate_fixpoints expansion)
+      option_map (tStr names payload) (translate_term expansion)
   end.
 
 End FixpointTranslation.
@@ -212,58 +218,3 @@ Definition translate_program (p : program) : option program :=
   Some (env, t).
 
 End Compilation.
-
-(** * Translation of mutual definitions and recursive substitutions *)
-
-Local Open Scope type_scope.
-
-Lemma translate_list_as_All2 {A B} (f : A -> option B) xs ys :
-  translate_list f xs = Some ys <~> All2 (fun x y => f x = Some y) xs ys.
-Proof.
-  split.
-  - apply map_option_out_map_Some.
-  - unfold translate_list. intros h. induction h as [|x y xs ys hxy hxs ih]; cbn; [reflexivity|now rewrite hxy, ih].
-Defined.
-
-Lemma translate_list_nth_error {A B} (f : A -> option B) xs ys n x :
-  translate_list f xs = Some ys ->
-  nth_error xs n = Some x ->
-  ∑ y, (nth_error ys n = Some y) × (f x = Some y).
-Proof.
-  intros h hx. apply translate_list_as_All2 in h.
-  destruct (All2_nth_error_Some n x h hx) as [y [hy hf]].
-  exists y. exact (hy, hf).
-Defined.
-
-Lemma translate_mfixpoint_nth f defs defs' i d :
-  translate_mfixpoint f defs = Some defs' ->
-  nth_error defs i = Some d ->
-  ∑ d', (nth_error defs' i = Some d') × (translate_def f d = Some d').
-Proof. apply translate_list_nth_error. Defined.
-
-Lemma translate_fixpoints_tFix compile_tFix Σ defs defs' i :
-  translate_mfixpoint (translate_fixpoints compile_tFix Σ) defs = Some defs' ->
-  translate_fixpoints compile_tFix Σ (tFix defs i) = compile_tFix Σ defs' i.
-Proof. cbn [translate_fixpoints]. now intros ->. Qed.
-
-Lemma translate_fixpoints_fix_subst compile_tFix Σ defs defs' :
-  let f := translate_fixpoints compile_tFix Σ in
-  translate_mfixpoint f defs = Some defs' ->
-  (forall i, i < #|defs| -> ∑ t, compile_tFix Σ defs' i = Some t) ->
-  ∑ values, translate_list f (fix_subst defs) = Some values.
-Proof.
-  cbv zeta. intros hdefs hcompile.
-  unfold fix_subst.
-  assert (aux : forall n, n <= #|defs| ->
-    ∑ values, translate_list (translate_fixpoints compile_tFix Σ)
-      ((fix aux n := match n with
-       | 0 => [] | S k => tFix defs k :: aux k end) n) = Some values).
-  { induction n; intros hn; [exists []; reflexivity|].
-    destruct (IHn (Nat.le_trans _ _ _ (Nat.le_succ_diag_r _) hn)) as [values hvalues].
-    destruct (hcompile n hn) as [t ht].
-    exists (t :: values).
-    unfold translate_list in *. cbn [map map_option_out].
-    rewrite (translate_fixpoints_tFix _ _ _ _ _ hdefs), ht, hvalues.
-    reflexivity. }
-  apply aux, Nat.le_refl.
-Qed.

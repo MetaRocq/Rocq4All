@@ -236,8 +236,6 @@ theories/SyntacticPositivity/PCUICSyntacticPositivityUniformParametersLemmas.v
 # Compilation between guard conditions
 theories/GuardCompilation/PCUICGuardCompilation.v
 theories/GuardCompilation/PCUICGuardCompilationSpecification.v
-theories/GuardCompilation/PCUICGuardCompilationLemmas.v
-theories/GuardCompilation/PCUICGuardCompilationRules.v
 theories/GuardCompilation/PCUICGuardCompilationPreservation.v
 theories/GuardCompilation/Instance/PCUICGuardCompilationIdentityInstance.v
 theories/GuardCompilation/Instance/PCUICGuardCompilationInclusionInstance.v

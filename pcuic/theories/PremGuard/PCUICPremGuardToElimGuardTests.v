@@ -393,7 +393,7 @@ End NonUniformParameterEncoding.
 Module NestedFixpointEncoding.
 Import NestedFixpointAnnotations.
 
-Definition compile_nested_fixpoints := translate_fixpoints PE.encode_fix test_env.
+Definition compile_nested_fixpoints := translate_term PE.encode_fix test_env.
 
 Example nested_encoding_exposes_outer_calls_in_annotations :
   match translate_mfixpoint compile_nested_fixpoints [outer_fixpoint] with
@@ -506,7 +506,7 @@ Example substitution_reaches_captured_value_in_nested_fixpoints :
   let inner := function_capturing (tRel 5) in
   let outer := nat_function (test_lambda
     (test_case (tRel 0) (test_app (tFix [inner] 0) (tRel 0)))) in
-  let compile := translate_fixpoints PE.encode_fix test_env in
+  let compile := translate_term PE.encode_fix test_env in
   match compile (tFix [outer] 0) with
   | Some compiled =>
       compile (tFix (substitute_block [test_zero] 0 [outer]) 0) =
@@ -516,3 +516,20 @@ Example substitution_reaches_captured_value_in_nested_fixpoints :
 Proof. vm_compute. reflexivity. Qed.
 
 End AmbientSubstitutionEncoding.
+
+From MetaRocq.PCUIC.GuardCompilation Require Import PCUICGuardCompilationSpecification.
+Import EncodingTests.
+
+(** A bare recursive reference passes the raw encoder but fails the guard.
+    Its free index witnesses why lift and substitution need source typing. *)
+Example raw_fixpoint_equations :
+  let d := nat_function (test_lambda (test_case (tRel 0) (tRel 2))) in
+  let enc := fun ds => PCUICPremGuardToElimGuard.encode_fix test_env ds 0 in
+  let translate := translate_term PCUICPremGuardToElimGuard.encode_fix test_env in
+  check_fix test_env [] [d] = false /\
+  encoding_succeeded (enc [d]) = true /\
+  translate_list translate [test_zero] = Some [test_zero] /\
+  enc (lift_mfixpoint 1 0 [d]) <> option_map (lift 1 0) (enc [d]) /\
+  enc (subst_mfixpoint [test_zero] 0 [d]) <>
+    option_map (subst [test_zero] 0) (enc [d]).
+Proof. vm_compute. repeat split; discriminate. Qed.

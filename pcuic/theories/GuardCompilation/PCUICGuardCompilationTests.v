@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import BasicAst Universes config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICGuard PCUICTyping PCUICAlwaysRejectGuard.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICGuard PCUICTyping PCUICGuardSpecification PCUICAlwaysRejectGuard.
 From MetaRocq.PCUIC.GuardCompilation Require Import PCUICGuardCompilation
   PCUICGuardCompilationSpecification PCUICGuardCompilationPreservation.
 From MetaRocq.PCUIC.GuardCompilation.Instance Require Import PCUICGuardCompilationIdentityInstance PCUICGuardCompilationInclusionInstance.
@@ -23,19 +23,19 @@ Definition test_env :=
   empty_ext (mk_global_env ContextSet.empty [] Retroknowledge.empty).
 
 Example nested_fixpoint_in_annotation :
-  translate_fixpoints inline_body test_env
+  translate_term inline_body test_env
     (tLambda binder a_sort a_sort a_type
       (tFix (block (tFix (block (tRel 1)) 0)) 0) (tRel 0)) =
   Some (tLambda binder a_sort a_sort a_type (tRel 1) (tRel 0)).
 Proof. reflexivity. Qed.
 
 Example failure_in_annotation :
-  translate_fixpoints inline_body test_env
+  translate_term inline_body test_env
     (tLambda binder a_sort a_sort a_type (tFix (block a_type) 1) (tRel 0)) = None.
 Proof. reflexivity. Qed.
 
 Example cofixpoint_keeps_its_outer_constructor :
-  translate_fixpoints inline_body test_env
+  translate_term inline_body test_env
     (tCoFix (block (tFix (block (tRel 0)) 0)) 0) =
   Some (tCoFix (block (tRel 0)) 0).
 Proof. reflexivity. Qed.
@@ -58,9 +58,9 @@ Definition env (ds : global_declarations) :=
 
 Example fixpoint_callback_sees_translated_prefix :
   let body := tFix (FixpointTranslationTests.block (tRel 0)) 0 in
-  let compile_tFix (Σ : global_env_ext) (_ : mfixpoint) (_ : nat) :=
+  let translate_tFix (Σ : global_env_ext) (_ : mfixpoint) (_ : nat) :=
     Some (tRel #|Σ.1.(declarations)|) in
-  translate_program (translate_fixpoints compile_tFix)
+  translate_program (translate_term translate_tFix)
     (env [(newer, declaration body (Some body));
           (older, declaration body None)], body) =
   Some (env [(newer, declaration (tRel 1) (Some (tRel 1)));
@@ -112,7 +112,7 @@ Proof. intros kind Σ Γ defs rejected. contradiction. Qed.
 
 Example identity_compiles_between_guards pc :
   GuardCompilationSpecification prop_checker_flags pc always_reject_guard elim
-    (translate_fixpoints identity_tFix).
+    (translate_term identity_tFix).
 Proof. apply guard_inclusion_compilation; [exact reject_to_elim|reflexivity]. Qed.
 
 Example local_identity_compiles_between_guards Σ :
@@ -122,7 +122,7 @@ Proof. exact (guard_inclusion_fixpoint_specification reject_to_elim (fun _ _ => 
 
 Example generic_identity_compiles_between_guards (pc : PositivityCriterion) {stable : @PositivityStable pc} :
   GuardCompilationSpecification prop_checker_flags pc always_reject_guard elim
-    (translate_fixpoints identity_tFix).
+    (translate_term identity_tFix).
 Proof.
   apply compile_fixpoints_correct.
   - exact (compilation_environment (identity_compiles_between_guards pc)).
@@ -132,8 +132,6 @@ Proof.
     rewrite translate_environment_identity in translated. injection translated as <-.
     exact (guard_inclusion_fixpoint_specification reject_to_elim (fun _ _ => eq_refl) Σ).
   - intros Σ _ Γ defs hguard. contradiction.
-  - intros Σ'. apply identity_tFix_lift.
-  - intros Σ'. apply identity_tFix_subst.
   - reflexivity.
   - reflexivity.
 Qed.
@@ -150,3 +148,34 @@ Proof.
 Qed.
 
 End InclusionTests.
+
+
+(** The entry theorem derives typing preservation from the local specification
+    without requiring equations about compilation of malformed blocks. *)
+Section GenericCompilationInterface.
+Context {pc : PositivityCriterion} {cf : checker_flags}
+  {gc_source gc_target : GuardChecker}
+  {positivity_stable : @PositivityStable pc}
+  {source_correct : @GuardCheckerCorrect cf gc_source}
+  {target_correct : @GuardCheckerCorrect cf gc_target}.
+Context (translate_tFix : global_env_ext -> mfixpoint -> nat -> option term).
+Local Abbreviation compile := (translate_term translate_tFix).
+
+Example generic_compilation_requires_local_specification :
+  compilation_preserves_environment cf pc gc_source gc_target compile ->
+  compile_tFix_prefix_coherent translate_tFix ->
+  (forall Σ Σ', @wf_ext pc cf gc_source Σ -> @wf_ext pc cf gc_target Σ' ->
+    translate_environment compile Σ = Some Σ' ->
+    translated_declarations compile Σ Σ' ->
+    FixpointCompilationSpecification cf gc_source gc_target translate_tFix Σ Σ') ->
+  (forall Σ, @wf_ext pc cf gc_source Σ ->
+    forall Γ mfix, @cofix_guard gc_source Σ Γ mfix -> False) ->
+  (forall Σ mfix, @guard_obligations gc_source Σ mfix = []) ->
+  (forall Σ mfix, @guard_obligations gc_target Σ mfix = []) ->
+  GuardCompilationSpecification cf pc gc_source gc_target compile.
+Proof.
+  intros environment coherent local_spec reject_cofix source_empty target_empty.
+  eapply compile_fixpoints_correct; eassumption.
+Qed.
+
+End GenericCompilationInterface.

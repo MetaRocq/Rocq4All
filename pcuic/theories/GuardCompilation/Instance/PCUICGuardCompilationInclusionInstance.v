@@ -2,7 +2,7 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulSize.
-From MetaRocq.PCUIC.GuardCompilation Require Import PCUICGuardCompilationSpecification.
+From MetaRocq.PCUIC.GuardCompilation Require Import PCUICGuardCompilationSpecification PCUICGuardCompilationPreservation.
 From MetaRocq.PCUIC.GuardCompilation.Instance Require Import PCUICGuardCompilationIdentityInstance.
 Import PCUICEnvironment.
 Local Open Scope type_scope.
@@ -246,7 +246,7 @@ Qed.
 Theorem guard_inclusion_compilation pc cf gc_source gc_target
     (inc : GuardInclusion gc_source gc_target)
   (target_empty : forall Σ defs, @guard_obligations gc_target Σ defs = []) :
-  GuardCompilationSpecification cf pc gc_source gc_target (translate_fixpoints identity_tFix).
+  GuardCompilationSpecification cf pc gc_source gc_target (translate_term identity_tFix).
 Proof.
   apply fixpoint_compilation_specification.
   - intros Σ wfΣ. exists Σ. split; [apply translate_environment_identity|].
@@ -303,17 +303,18 @@ Proof.
   - intros Γ source_defs translated_defs index compiled values values' depth _ _.
     apply identity_tFix_subst.
   - exact (compilation_fixpoint_instance _ _ _ identity).
-  - intros Γ Γ' defs defs' hΓ hdefs hs hctx htypes hbodies.
+  - intros Γ Γ' defs defs' hΓ hdefs hs block.
       exact (compilation_fixpoint_typing _ _ _ identity Γ Γ' defs defs'
-        hΓ hdefs (include_typed_fixpoint_block _ _ hs) hctx htypes hbodies).
+        hΓ hdefs (include_typed_fixpoint_block _ _ hs) block).
   - intros Γ Γ' defs defs' block other i d out out' hΓ hl hr hs hs'.
       exact (compilation_fixpoint_congruence _ _ _ identity Γ Γ' defs defs' block other i d
         out out' hΓ hl hr (include_typed_fixpoint_block _ _ hs)
         (include_typed_fixpoint_block _ _ hs')).
   - exact (compilation_fixpoint_raising _ _ _ identity).
   - intros Γ Γ' defs defs' i args args' narg fn arg Targ T T' out d' values
-        hΓ hdefs hargs hi hout hvalues ht hunfold hcon harg htarg hrel hlen ht'.
+        hΓ hdefs source block members hargs hi hout hvalues ht hunfold hcon harg htarg hrel hlen ht'.
       eapply (compilation_fixpoint_unfolding _ _ _ identity); try eassumption.
+    + exact (include_typed_fixpoint_block _ _ source).
     + exact (inct _ _ _ ht).
     + exact (inct _ _ _ htarg).
     + destruct hrel as [s [hs hrel]]. exists s. exact (inct _ _ _ hs, hrel).
