@@ -74,10 +74,16 @@ Example staged_rejects_successor_field :
     (map template_erased_definition U.T.replaced) = false.
 Proof. vm_compute. reflexivity. Qed.
 
+(** The readback theorem is conditional on the typed domain obligations
+    of the registry, as the tests of [MultipleBlocksTests] are. *)
+Section TypedDomains.
+Hypothesis domains : T.typed_domains T.blocks.
+
 Theorem recovered Γ raw :
   direct_recursive_witness_at (Σ:=E)
     (B.automatic_run 8 T.blocks E T.M.staged_numbers Γ) Γ false raw.
-Proof. apply B.automatic_blocks. Qed.
+Proof. apply B.automatic_blocks. exact domains. Qed.
+End TypedDomains.
 End AutomaticReadbackTests.
 
 From MetaRocq.SafeChecker Require Import TemplateStaged.
@@ -222,10 +228,14 @@ Definition represents (Σ : global_env_ext) raw :=
     (map template_erased_definition out = raw)
     (forall n d, nth_error out n = Some d -> Σ ⨾ [] ⊢ tFix out n : d.(dtype)) ∥.
 
+(** The typing of a recovered block is conditional on the typed domain
+    obligations of the blocks the decision accepts. *)
+Hypothesis domains : CandidateTyping.CandidateTyping.domains_typed StagedReadback.decision.
+
 Lemma typed (Σ : global_env_ext) raw : wf Σ -> run Σ raw = true -> represents Σ raw.
 Proof.
   intro well. exact (StagedReadback.prefix_sound _
-    (StagedReadback.decision_sound (fun _ _ => False))
+    (StagedReadback.decision_sound (fun _ _ => False)) domains
     Σ staged [] raw well ltac:(constructor)).
 Qed.
 

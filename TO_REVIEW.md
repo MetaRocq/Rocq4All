@@ -20912,3 +20912,82 @@ over a generic `{gc}` (same Legacy reason). `tree_checker_hfix` unchanged in sta
   (ElimGuard paragraph) now state that `template_elim_guard_sound` is conditional on an
   `annotation_derivation` and on `elim_model_views_agree`, and that
   `check_component_model_view` also compares the binder prefix.
+
+### Set model stage (session eight)
+
+Repairs of the red guard test files. No change to `ScopedDescent.policy`, `settled`,
+`setmodel/theories/Legacy` or `tests/Legacy`. No new axiom or admitted proof.
+
+- `guard/Nested/Regressions/MultipleBlocksTests.v`: tests made CONDITIONAL on the typed
+  domain obligations, no executable change. New in `Module CombinedExample`:
+  `Lemma steady : B.steady_blocks blocks = true` (by `vm_compute`), and
+  `Definition typed_domains (registry : list BlockIndex.entry) : Type :=
+  let gc : GuardChecker := B.checker 8 registry in forall (Σ : global_env_ext) Γ mf,
+  wf_local Σ Γ -> B.verified 8 registry Σ mf = true ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mf) Γ) mf ->
+  All (on_obligation (typing Σ) Γ) (guard_obligations Σ mf) ->
+  All (fun ob => Σ ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+  (domain_obligations Σ mf)` (the `domains` hypothesis of
+  `MultipleBlocks.Certificates`, verbatim, per registry). New
+  `Section TypedDomains. Hypothesis domains : forall registry, typed_domains registry.`
+  from after `laws` to just before `End CombinedExample`.
+  OLD: every theorem of that range was closed. NEW: the theorems that call `B.witness`,
+  `B.witness_inst`, `B.members`, `B.certified_witness`, `B.certified_blocks`,
+  `B.validated_witness`, `B.validated_blocks` take `domains` as a first argument after
+  the section closes; their statements are unchanged in text. Concerned:
+  `parameter_witness`, `specialize_witness`, `validated_all`, `validated_original`,
+  `certified_all`, `original_run_witness`, `both_witnesses`, `substituted`,
+  `validated_nested_witness`, `typed_inner`, `nested_blocks`, `separate_witness`,
+  `independent_substitution`, `poly_typed`, `swapped_witness`, and the theorems built
+  from them. `laws` OLD `B.correct 8 blocks _ ltac:(vm_compute; reflexivity)`, NEW
+  `B.correct 8 blocks _ steady`.
+  Review point: the hypothesis is universal over registries, environments and blocks;
+  an unconditional version for one concrete block is not available since the model
+  hypothesis itself is universal over `Σ Γ mf`.
+- `guard/Nested/Regressions/NestedReadbackTests.v`: two conditional tests, statements
+  unchanged in text. `AutomaticReadbackTests.recovered` is now inside
+  `Section TypedDomains` with `Hypothesis domains : T.typed_domains T.blocks`.
+  In `HiddenField`, `Section Compatible` has the new
+  `Hypothesis domains : CandidateTyping.CandidateTyping.domains_typed
+  StagedReadback.decision`, used by `typed` (argument of `StagedReadback.prefix_sound`),
+  so `typed` and `both_typed` depend on it.
+- `guard/Tests/Global/ModelGlobalGuard.v`: CHANGED TEST CHECKER `nested_guard` (ruling:
+  head-lifted bodies are rejected, depth is `def_depth`).
+  OLD `guard_depth := fun _ _ => 0`; NEW
+  `guard_depth := fun _ d => PCUICGuardDepth.def_depth d`.
+  OLD `annotations Σ defs := check_block ... && check_block ... && forallb (fun d =>
+  def_kn d == Some nm_target) (map FixShape.guard_skeleton_def defs) && match reference
+  defs with Some kn => check_reference Σ kn (map view defs) | None => false end`;
+  NEW the same conjunction followed by `&& forallb plain defs`, with
+  `Fixpoint type_lifts_only t := match t with tUp _ _ A => type_lifts_only A
+  | tUpA _ _ _ => false | _ => true end` and
+  `Definition plain d := match d.(dbody) with tUp _ _ _ | tUpA _ _ _ => false
+  | _ => true end && type_lifts_only d.(dtype)`.
+  The guard proposition `dispatch` is unchanged (it reads skeletons, which cannot see
+  lifts); the rejection is in the obligation side, as for the other exact checks of the
+  file: a non-plain block on the nested path gets the unprovable obligation
+  `[FixShape.annotation_mismatch]`. The structural path is unchanged.
+  Review point: `plain` also rejects a type whose head lift chain contains an arity
+  lift `tUpA`, which goes slightly beyond the literal ruling. Reason: `head_prod` and
+  `strip_up` look through `tUp` only, so `def_depth` is 0 there while the view of the
+  type (by `strip_lifts`) may be a product, and `dom_ok` of the view is again not
+  derivable.
+  RESTATED `recognized_solution Γ defs R`: two new premises,
+  `forallb plain defs = true` (after `recognized Σe Γ defs`) and
+  `(forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ ->
+  dom_ok g v γ defs)` (after the bodies premise). `nested_solutions` and
+  `nested_sound_over` have unchanged statements; `dom_ok` is derived there from the
+  seventh component of `fix_prems` by `typed_dom_ok`.
+  New lemmas: `type_lifts_only_strip`, `plain_view`, `view_dom_ok`.
+  Legacy trap: OLD `initial_facts {cf} {gc : GuardChecker} Σ (modeled) (wellformed :
+  wf Σ)`, NEW `initial_facts {cf} Σ (modeled) (wellformed : @wf _ cf
+  structural_guard_checker Σ)`; the same replacement of the generic `{gc}` and `wf` in
+  the contexts of `Section Sound` (`Σ0`) and `Section Base` (`Σ`).
+- `guard/Tests/Global/ModelGuardEnvironment.v`: the generic `{gc : GuardChecker}` is
+  removed from `Record interpreted`, `facts_cons` and `Section Extension`; `wf_base` of
+  `definition_cons` and `base_wf` of `Section Extension` are now
+  `@wf _ cf structural_guard_checker base`. The proof of `definition_cons` supplies the
+  new last component of `decl_ok` (head and `body_dom` of the body) as in
+  `NestedGuardDirect`, by `typed_fix_dom_depth` at `nested_guard`.
+- `guard/Tests/Global/ModelGlobalGuardTests.v`: unchanged, compiles. No existing example
+  is rejected by the changed checker.

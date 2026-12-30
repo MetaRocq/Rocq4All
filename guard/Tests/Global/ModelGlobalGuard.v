@@ -180,6 +180,37 @@ Definition check_reference (Σ : global_env) kn defs :=
   | _ => false
   end.
 
+(** The recognition reads a definition through [view], which removes the
+    lifts at the head of its type and of its body. The matched depth of a
+    definition whose body has a lift at its head is zero, so its typing
+    derivation has no domain obligation, and none for the view either: such
+    a body is rejected. The type is read alike when the lifts at its head
+    are type lifts only. *)
+Fixpoint type_lifts_only (t : term) : bool :=
+  match t with
+  | tUp _ _ A => type_lifts_only A
+  | tUpA _ _ _ => false
+  | _ => true
+  end.
+
+Definition plain (d : def sort term) : bool :=
+  match d.(dbody) with
+  | tUp _ _ _ | tUpA _ _ _ => false
+  | _ => true
+  end && type_lifts_only d.(dtype).
+
+Lemma type_lifts_only_strip t :
+  type_lifts_only t = true -> strip_lifts t = PCUICCumulativitySpec.strip_up t.
+Proof. induction t; cbn; try reflexivity; [exact IHt|discriminate]. Qed.
+
+Lemma plain_view d : plain d = true ->
+  (view d).(dbody) = d.(dbody) /\ (view d).(dtype) = PCUICCumulativitySpec.strip_up d.(dtype).
+Proof.
+  unfold plain. intros [body type]%andb_true_iff. cbn [view dbody dtype].
+  split; [|exact (type_lifts_only_strip _ type)].
+  destruct d.(dbody); try discriminate; reflexivity.
+Qed.
+
 Definition annotations (Σ : global_env) defs :=
   check_block Σ nm_target (finite_target nm_target rose_families) &&
   check_block Σ npo_name npo_block &&
@@ -187,7 +218,8 @@ Definition annotations (Σ : global_env) defs :=
   match reference defs with
   | Some kn => check_reference Σ kn (map view defs)
   | None => false
-  end.
+  end &&
+  forallb plain defs.
 
 (** On matching erasures and lookups, the Template route is exactly the
     PCUIC dispatcher. It does not decide the separate typing premises. *)
@@ -261,7 +293,7 @@ Definition nested_guard : GuardChecker :=
       | CoFix => False
       end;
      guard_obligations := obligations;
-     guard_depth := fun _ _ => 0 |}.
+     guard_depth := fun _ d => PCUICGuardDepth.def_depth d |}.
 
 Lemma nested_rejects_cofix : forall Σ Γ defs, @cofix_guard nested_guard Σ Γ defs -> False.
 Proof. exact (fun _ _ _ h => h). Qed.
@@ -315,9 +347,12 @@ Proof.
   assert (views : map view defs = map view out).
   { clear same sk. induction raised as [|d d' l l' hd _ IH]; cbn [map]; [reflexivity|].
     f_equal; [|exact IH]. destruct hd as [->|[s ->]]; reflexivity. }
+  assert (plains : forallb plain defs = forallb plain out).
+  { clear same sk views. induction raised as [|d d' l l' hd _ IH]; cbn [forallb]; [reflexivity|].
+    f_equal; [|exact IH]. destruct hd as [->|[s ->]]; reflexivity. }
   unfold obligations, annotations, reference.
   unfold FixShape.guard_skeleton_def. rw -!map_map.
-  rw sk same views (fix_obligation_list_raise _ _ _ raised). reflexivity.
+  rw sk same views plains (fix_obligation_list_raise _ _ _ raised). reflexivity.
 Qed.
 
 Lemma raise_guard Σ Γ defs out :
@@ -418,7 +453,8 @@ Lemma annotations_preserved Σ Σ' defs :
   FixShape.skeleton_accepted Σ' defs = FixShape.skeleton_accepted Σ defs.
 Proof.
   unfold annotations.
-  intros keep bodies [[[tree source]%andb_true_iff targets]%andb_true_iff checked]%andb_true_iff.
+  intros keep bodies [[[[tree source]%andb_true_iff targets]%andb_true_iff checked]%andb_true_iff
+    plains]%andb_true_iff.
   have tree_elim : exists i, In i (finite_target nm_target rose_families).(ind_bodies) /\
       i.(ind_kelim) <> None.
   { eexists. split; [left; reflexivity|discriminate]. }
@@ -427,7 +463,7 @@ Proof.
   have [tree' same] := block_preserved _ _ _ _ keep tree_elim tree.
   have [source' _] := block_preserved _ _ _ _ keep list_elim source.
   split.
-  - rw tree' source' targets.
+  - rw tree' source' targets plains andb_true_r.
     destruct (reference defs) as [kn|]; [|discriminate].
     revert checked. unfold check_reference.
     destruct (lookup_env Σ kn) as [[cb|found]|] eqn:e; try discriminate.
@@ -555,7 +591,7 @@ Lemma recover (Σ : global_env_ext) Γ defs :
   annotations Σ.1 defs = true -> recognized Σ Γ defs.
 Proof.
   unfold annotations, check_reference.
-  intros [[blocks _]%andb_true_iff ok]%andb_true_iff.
+  intros [[[blocks _]%andb_true_iff ok]%andb_true_iff _]%andb_true_iff.
   apply andb_true_iff in blocks as [tree source].
   apply check_block_sound in tree. apply check_block_sound in source.
   revert ok.
@@ -584,8 +620,8 @@ Record registration_facts (Σ : global_env) : SProp := {
     Ls.headok (Ls.genv_of Σ.(declarations)) v γ cb.(cst_type)
 }.
 
-Lemma initial_facts {cf : checker_flags} {gc : GuardChecker} Σ (modeled : Ls.env_model Σ)
-    (wellformed : wf Σ) : registration_facts Σ.
+Lemma initial_facts {cf : checker_flags} Σ (modeled : Ls.env_model Σ)
+    (wellformed : @wf _ cf structural_guard_checker Σ) : registration_facts Σ.
 Proof.
   constructor.
   - intros declared v valid. exact (small Σ modeled wellformed declared v valid).
@@ -597,8 +633,9 @@ Proof.
 Qed.
 
 Section Sound.
-Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) (φ : universes_decl)
-  (modeled : Ls.env_model Σ) (Σ0 : global_env) (wellformed : wf Σ0)
+Context {cf : checker_flags} (Σ : global_env) (φ : universes_decl)
+  (modeled : Ls.env_model Σ) (Σ0 : global_env)
+  (wellformed : @wf _ cf structural_guard_checker Σ0)
   (univs : Σ0.(universes) = Σ.(universes)) (facts : registration_facts Σ).
 Let Σe := (Σ,φ).
 Let env := Ls.genv_of Σ.(declarations).
@@ -644,17 +681,42 @@ Qed.
 Lemma head_lifts v γ t : headok g v γ (strip_lifts t) = headok g v γ t.
 Proof. induction t; try reflexivity; [exact IHt|exact IHt2]. Qed.
 
+(** The domain facts of a plain definition are those of its view: the
+    bodies are the same, and the types differ by type lifts at the head. *)
+Lemma view_dom_ok v γ outer :
+  plain outer = true -> dom_ok g v γ [outer] -> dom_ok g v γ [view outer].
+Proof.
+  intros pl dom. destruct (plain_view _ pl) as [eb et].
+  intros l hl hin k m inner hk hs hr.
+  destruct k as [|k]; [|cbn in hk; lia].
+  unfold fdty, fdbody in *. cbn [nth_error] in *.
+  rw eb in hs. rw et in hr. rw eb et.
+  assert (hr' : FixShape.relprods m outer.(dtype)).
+  { destruct m; [reflexivity|]. cbn [RecursionSyntax.relprods] in hr |- *.
+    now rw PCUICCumulativitySpec.strip_up_idem in hr. }
+  assert (hin' : forall k, k < #|[outer]| -> nth k l ∅ ∈ interp g v γ (fdty [outer] k)).
+  { intros [|j] hj; [|cbn in hj; lia]. have h := hin 0 hj.
+    unfold fdty in h |- *. cbn [nth_error] in h |- *. rw et interp_strip_up in h. exact h. }
+  have h := dom l hl hin' 0 m inner ltac:(cbn; lia) hs hr'.
+  unfold fdty, fdbody in h. cbn [nth_error] in h.
+  destruct m; [exact ttS|]. cbn [dom_sem] in h |- *.
+  rw PCUICCumulativitySpec.strip_up_idem. exact h.
+Qed.
+
 (** Keep ordinary typing on the original definition. Only the semantic
     equations are transported to the view used for recognition. *)
 Lemma recognized_solution Γ defs (R : context -> term -> term -> Type) :
   let P := Prop_local_conj R (Pty Σe g) in
   recognized Σe Γ defs ->
+  forallb plain defs = true ->
   All (on_def_type (lift_typing1 P) Γ) defs ->
   All (on_def_body (lift_typing1 P) (fix_context defs) Γ) defs ->
+  (forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ ->
+    dom_ok g v γ defs) ->
   forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ ->
     exS (list ZFSet) (uniqueS (fix_sol #|defs| (fix_tys g v γ defs) (fix_bods g v γ defs))).
 Proof.
-  intros P (kn & d & name & ih & u & s & family & ok) types bodies v γ hv hγ.
+  intros P (kn & d & name & ih & u & s & family & ok) plains types bodies dom v γ hv hγ.
   destruct family as (declared & source & cb & registered & mono & type_eq & body_eq).
   change (accepts kn d name ih u s (map view defs) = true) in ok.
   destruct defs as [|outer [|other rest]]; try discriminate.
@@ -674,8 +736,11 @@ Proof.
   { cbn [view dtype dbody]. intros f. rw !interp_strip_lifts. intro hf.
     refine (ordinary_fix_bodies Σe g R Γ [outer] bodies v γ hv hγ [f] eq_refl _ 0 ltac:(constructor)).
     intros [|k] below; [exact hf|cbn in below; lia]. }
+  assert (hd : dom_ok g v γ [view outer]).
+  { cbn [forallb] in plains. apply andb_true_iff in plains as [pl _].
+    exact (view_dom_ok v γ outer pl (dom v γ hv hγ)). }
   pose proof (checked_headok rose_tree npo_ind [] [] kn [] name ih u Sort.type0
-    s (view outer) d g v γ checked env_ok hk hb) as solved.
+    s (view outer) d g v γ checked env_ok hk hd hb) as solved.
   change (exS (list ZFSet) (uniqueS
     (fix_sol 1 (fix_tys g v γ [view outer]) (fix_bods g v γ [view outer])))) in solved.
   assert (et : fix_tys g v γ [view outer] ≡ fix_tys g v γ [outer]).
@@ -692,16 +757,18 @@ Qed.
 Lemma nested_solutions : Ls.guard_solutions Σe env nested_guard.
 Proof.
   intros Γ defs prems.
-  destruct prems as (ctx & admitted & types & bodies & wff & obs).
+  destruct prems as (ctx & admitted & types & bodies & wff & obs & doms).
   destruct (FixShape.skeleton_accepted Σe.1 defs) eqn:plan.
   - refine (Ls.structural_solution Σ φ Σ0 modeled wellformed univs
-      nested_guard Γ defs _).
-    refine (ctx, (_, (types, (bodies, (wff, _))))).
+      nested_guard Γ defs (fun d => le_n _) _).
+    refine (ctx, (_, (types, (bodies, (wff, (_, doms)))))).
     + exact admitted.
     + cbn [nested_guard guard_obligations] in obs.
       unfold obligations in obs. now rw plan in obs.
   - have annot := @typed_annotations cf Σe Γ defs _ plan (fun _ h => fst (fst h)) obs.
     have checked := recover Σe Γ defs annot.
+    assert (plains : forallb plain defs = true).
+    { unfold annotations in annot. now apply andb_true_iff in annot as [_ ?]. }
     constructor. intros v γ hv hγ. apply global_solution.
     pose (R := @typing cf nested_guard Σe).
     pose (P := Prop_local_conj R (Pty Σe g)).
@@ -711,7 +778,11 @@ Proof.
     assert (bd : All (on_def_body (lift_typing1 P) (fix_context defs) Γ) defs).
     { eapply All_impl; [exact bodies|]. intros x h.
       eapply lift_typing_impl; [exact h|]. intros t T [ht hT]. exact (ht,local_typing _ _ _ hT). }
-    exact (recognized_solution Γ defs R checked ty bd v γ hv (local_context v Γ γ hγ)).
+    assert (dom : forall w δ, satisfies w (global_ext_constraints Σe) -> sat_ctx g w δ Γ ->
+      dom_ok g w δ defs).
+    { refine (typed_dom_ok (gc := nested_guard) Σe g Γ defs (fun d => le_n _) _).
+      eapply All_impl; [exact doms|]. intros ob h. exact (h.1, local_typing _ _ _ h.2.1). }
+    exact (recognized_solution Γ defs R checked plains ty bd dom v γ hv (local_context v Γ γ hγ)).
 Qed.
 
 Theorem nested_sound_over :
@@ -725,8 +796,8 @@ Qed.
 End Sound.
 
 Section Base.
-Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) (φ : universes_decl)
-  (modeled : Ls.env_model Σ) (wellformed : wf Σ).
+Context {cf : checker_flags} (Σ : global_env) (φ : universes_decl)
+  (modeled : Ls.env_model Σ) (wellformed : @wf _ cf structural_guard_checker Σ).
 Let Σe := (Σ,φ).
 Let env := Ls.genv_of Σ.(declarations).
 

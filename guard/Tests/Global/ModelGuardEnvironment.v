@@ -15,7 +15,7 @@ Module M := G.W.Ls.
 Import M L.
 Set Default Goal Selector "!".
 
-Record interpreted {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) : Type := {
+Record interpreted {cf : checker_flags} (Σ : global_env) : Type := {
   model : env_model Σ;
   facts : G.registration_facts Σ
 }.
@@ -69,7 +69,7 @@ Proof.
   - apply andb_true_iff in scoped as [_ f]. exact (IHt2 _ _ f ok).
 Qed.
 
-Lemma facts_cons {cf : checker_flags} {gc : GuardChecker} (model : env_model Σ)
+Lemma facts_cons {cf : checker_flags} (model : env_model Σ)
     (facts : G.registration_facts Σ) :
   wfm (declared_name Σ) 0 cb.(cst_type) ->
   (forall v γ, satisfies v (global_ext_constraints (Σ,cb.(cst_universes))) ->
@@ -88,7 +88,7 @@ Proof.
 Qed.
 
 Lemma definition_cons {cf : checker_flags} (base : global_env)
-    (wf_base : wf base) (same : base.(universes) = univs) :
+    (wf_base : @wf _ cf structural_guard_checker base) (same : base.(universes) = univs) :
   interpreted Σ ->
   on_udecl univs cb.(cst_universes) ->
   on_constant_decl (lift_typing (@typing cf G.nested_guard)) (Σ,cb.(cst_universes)) kn cb ->
@@ -102,23 +102,29 @@ Proof.
   cbn in typed. rw value in typed.
   have sound := snd (G.nested_sound_over Σ cb.(cst_universes) hm base wf_base same hf).
   destruct (sound [] _ _ sorted) as [[scope [_ heads]] _].
-  destruct (sound [] _ _ typed) as [[bound [member _]] _].
+  destruct (sound [] _ _ typed) as [[bound [member heads_body]] _].
   constructor.
   - refine (env_model_cons univs retro kn (ConstantDecl cb) rest base wf_base same fresh hm _).
     split; [exact ud|]. split; [exact scope|]. split.
     + intros b e. rw value in e. injection e as <-. exact bound.
     + split; [intros k eq; rw noquot in eq; discriminate|].
-      split; constructor.
+      split; [constructor|split; constructor].
       * intro eq. rw noquot in eq. discriminate.
       * intros v valid. unfold const_val. rw value.
         exact (member v (fun _ => ∅) valid ttS).
+      * intros b e v valid. rw value in e. injection e as <-.
+        split; [exact (heads_body v (fun _ => ∅) valid ttS)|].
+        intros _. destruct body; try exact ttS.
+        refine (@typed_fix_dom_depth cf G.nested_guard _ _ [] mfix (fun d => le_n _) _ v (fun _ => ∅) valid ttS).
+        eapply All_impl; [exact (@typing_fix_domains cf G.nested_guard _ _ _ _ typed mfix _ eq_refl)|].
+        intros ob h. exact (h, (sound _ _ _ h).1).
   - exact (facts_cons hm hf scope (fun v γ valid => heads v γ valid ttS)).
 Qed.
 End Fresh.
 
 Section Extension.
-Context {cf : checker_flags} {gc : GuardChecker} (base : global_env)
-  (base_model : env_model base) (base_wf : wf base).
+Context {cf : checker_flags} (base : global_env)
+  (base_model : env_model base) (base_wf : @wf _ cf structural_guard_checker base).
 
 Definition over (rest : global_declarations) :=
   mk_global_env base.(universes) rest base.(retroknowledge).

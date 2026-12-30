@@ -142,7 +142,23 @@ Example branch_checks :
 Proof. vm_compute. repeat split; reflexivity. Qed.
 
 Local Instance policy : GuardChecker := B.checker 8 blocks.
-Local Instance laws : GuardCheckerCorrect := B.correct 8 blocks _ ltac:(vm_compute; reflexivity).
+Lemma steady : B.steady_blocks blocks = true.
+Proof. vm_compute. reflexivity. Qed.
+Local Instance laws : GuardCheckerCorrect := B.correct 8 blocks _ steady.
+
+(** The typed domain obligations of verified blocks are a premise of the
+    certificate theorems of the model. The typing tests below are
+    conditional on them, for every registry at fuel 8. *)
+Definition typed_domains (registry : list BlockIndex.entry) : Type :=
+  let gc : GuardChecker := B.checker 8 registry in
+  forall (Σ : global_env_ext) Γ mf, wf_local Σ Γ -> B.verified 8 registry Σ mf = true ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mf) Γ) mf ->
+  All (on_obligation (typing Σ) Γ) (guard_obligations Σ mf) ->
+  All (fun ob => Σ ⨾ Γ ,,, fix_context mf ,,, ob_ctx ob ⊢ ob_term ob : ob_type ob)
+    (domain_obligations Σ mf).
+
+Section TypedDomains.
+Hypothesis domains : forall registry, typed_domains registry.
 Local Abbreviation run := (NestedCertificate.run E M.staged_numbers).
 
 Example open_signature :
@@ -187,7 +203,7 @@ Theorem parameter_witness :
   direct_recursive_witness_at (Σ:=E) run type_ctx false
     (map template_erased_definition (parametric 0)).
 Proof.
-  exact (B.witness 8 blocks E M.staged_numbers type_ctx (parametric 0)
+  exact (B.witness 8 blocks (domains _) E M.staged_numbers type_ctx (parametric 0)
     parameter_types parameter_bodies (proj1 (proj2 open_signature))).
 Qed.
 
@@ -200,7 +216,7 @@ Proof.
     - intros [|[|x]] d hd; try discriminate. injection hd as <-.
       have w : wf_local E [] by constructor. verify w.
     - intros [|[|x]] d hd; try discriminate. injection hd as <-. intros b hb. discriminate. }
-  exact (B.witness_inst 8 blocks E (wfΣ:=M.prefix_wf) M.staged_numbers
+  exact (B.witness_inst 8 blocks steady (domains _) E (wfΣ:=M.prefix_wf) M.staged_numbers
     type_ctx [] specialize_nat (parametric 0) type_wf sub parameter_types parameter_bodies
     (proj1 (proj2 open_signature))).
 Qed.
@@ -263,11 +279,11 @@ Proof. vm_compute. repeat split; reflexivity. Qed.
 Theorem validated_all choices co raw :
   direct_recursive_witness_at (Σ:=E)
     (B.validated_run 8 blocks E M.staged_numbers R.ambient choices) R.ambient co raw.
-Proof. apply B.validated_blocks. Qed.
+Proof. apply B.validated_blocks. exact (domains _). Qed.
 
 Theorem validated_original :
   direct_recursive_witness_at (Σ:=E) run R.ambient false U.raw.
-Proof. apply (B.validated_witness 8 blocks E M.staged_numbers R.ambient alternatives).
+Proof. apply (B.validated_witness 8 blocks (domains _) E M.staged_numbers R.ambient alternatives).
   vm_compute. reflexivity.
 Qed.
 
@@ -283,12 +299,12 @@ Proof. vm_compute. repeat split; reflexivity. Qed.
 Theorem certified_all co raw :
   direct_recursive_witness_at (Σ:=E)
     (B.certified_run 8 blocks E M.staged_numbers R.ambient alternatives) R.ambient co raw.
-Proof. exact (B.certified_blocks 8 blocks E M.staged_numbers R.ambient alternatives alternatives_typed co raw). Qed.
+Proof. exact (B.certified_blocks 8 blocks (domains _) E M.staged_numbers R.ambient alternatives alternatives_typed co raw). Qed.
 
 Theorem original_run_witness :
   direct_recursive_witness_at (Σ:=E) run R.ambient false U.raw.
 Proof.
-  apply (B.certified_witness 8 blocks E M.staged_numbers R.ambient alternatives U.raw alternatives_typed).
+  apply (B.certified_witness 8 blocks (domains _) E M.staged_numbers R.ambient alternatives U.raw alternatives_typed).
   vm_compute. reflexivity.
 Qed.
 
@@ -297,9 +313,9 @@ Theorem both_witnesses :
   direct_recursive_witness_at (Σ:=E) run R.ambient false (map template_erased_definition twice).
 Proof.
   split.
-  - exact (B.witness 8 blocks E M.staged_numbers R.ambient U.captured
+  - exact (B.witness 8 blocks (domains _) E M.staged_numbers R.ambient U.captured
       U.open_types U.open_bodies (proj1 checked)).
-  - exact (B.witness 8 blocks E M.staged_numbers R.ambient twice
+  - exact (B.witness 8 blocks (domains _) E M.staged_numbers R.ambient twice
       U.twice_types U.twice_bodies (proj1 (proj2 checked))).
 Qed.
 
@@ -311,10 +327,10 @@ Theorem substituted {pst : PositivityStable} Δ σ :
     (map template_erased_definition (inst_mfix twice σ)).
 Proof.
   intro sub. split.
-  - exact (B.witness_inst 8 blocks E (wfΣ:=M.prefix_wf)
+  - exact (B.witness_inst 8 blocks steady (domains _) E (wfΣ:=M.prefix_wf)
       M.staged_numbers R.ambient Δ σ U.captured U.T.ambient_wf sub
       U.open_types U.open_bodies (proj1 checked)).
-  - exact (B.witness_inst 8 blocks E (wfΣ:=M.prefix_wf)
+  - exact (B.witness_inst 8 blocks steady (domains _) E (wfΣ:=M.prefix_wf)
       M.staged_numbers R.ambient Δ σ twice U.T.ambient_wf sub
       U.twice_types U.twice_bodies (proj1 (proj2 checked))).
 Qed.
@@ -334,7 +350,7 @@ Theorem validated_nested_witness :
   direct_recursive_witness_at (Σ:=E) run R.ambient false
     (map template_erased_definition (inst_mfix U.captured inner)).
 Proof.
-  exact (B.validated_witness 8 blocks E M.staged_numbers R.ambient
+  exact (B.validated_witness 8 blocks (domains _) E M.staged_numbers R.ambient
     [inst_mfix U.captured inner] _ validated_nested).
 Qed.
 
@@ -343,7 +359,7 @@ Proof.
   split.
   - intros [|[|x]] d atx; try discriminate. injection atx as <-.
     change (E ⨾ R.ambient ⊢ tFix twice 0 : R.fn).
-    exact (B.members 8 blocks E R.ambient twice U.T.ambient_wf
+    exact (B.members 8 blocks (domains _) E R.ambient twice U.T.ambient_wf
       U.twice_types U.twice_bodies (proj1 (proj2 checked)) 0 _ eq_refl).
   - intros [|[|x]] d atx; try discriminate. injection atx as <-.
     intros b hb. discriminate.
@@ -353,7 +369,7 @@ Theorem nested_blocks {pst : PositivityStable} :
   E ⨾ R.ambient ⊢ tFix (inst_mfix U.captured inner) 0 : R.fn.
 Proof.
   have outer : E ⨾ R.ambient ⊢ tFix U.captured 0 : R.fn :=
-    B.members 8 blocks E R.ambient U.captured U.T.ambient_wf
+    B.members 8 blocks (domains _) E R.ambient U.captured U.T.ambient_wf
       U.open_types U.open_bodies (proj1 checked) 0 _ eq_refl.
   exact (type_inst (wfΣ:=M.prefix_wf) U.T.ambient_wf typed_inner outer).
 Qed.
@@ -368,7 +384,7 @@ Theorem separate_witness :
   direct_recursive_witness_at (Σ:=E) run U.methods false
     (map template_erased_definition U.separate).
 Proof.
-  exact (B.witness 8 blocks E M.staged_numbers U.methods U.separate
+  exact (B.witness 8 blocks (domains _) E M.staged_numbers U.methods U.separate
     U.separate_types U.separate_bodies separate_checked).
 Qed.
 
@@ -377,7 +393,7 @@ Theorem independent_substitution {pst : PositivityStable} Δ σ :
   direct_recursive_witness_at (Σ:=E) run Δ false
     (map template_erased_definition (inst_mfix U.separate σ)).
 Proof.
-  intro sub. exact (B.witness_inst 8 blocks E (wfΣ:=M.prefix_wf)
+  intro sub. exact (B.witness_inst 8 blocks steady (domains _) E (wfΣ:=M.prefix_wf)
     M.staged_numbers U.methods Δ σ U.separate U.methods_wf sub
     U.separate_types U.separate_bodies separate_checked).
 Qed.
@@ -476,7 +492,7 @@ Lemma poly_typed (checked : B.check 8 entries poly_env [] (poly 0) = true) :
     [] false (map template_erased_definition (poly 0)).
 Proof.
   have w : wf_local poly_env [] by constructor.
-  apply (B.witness 8 entries).
+  apply (B.witness 8 entries (domains _)).
   - apply All_def_type_of_c.
     econstructor 2 with (s:=poly_sort); [repeat constructor|verify_poly w|constructor].
   - have wf : wf_local poly_env [vass g_name poly_sort poly_fn].
@@ -664,7 +680,7 @@ Theorem swapped_witness :
     [] false (map template_erased_definition (swapped 0)).
 Proof.
   have w : wf_local poly_env [] by constructor.
-  apply (B.witness 8 pair_registry).
+  apply (B.witness 8 pair_registry (domains _)).
   - apply All_def_type_of_c.
     econstructor 2 with (s:=swapped_sort); [repeat constructor|verify_poly w|constructor].
   - have wf : wf_local poly_env [vass g_name swapped_sort swapped_fn].
@@ -705,6 +721,8 @@ Example inferred_budget :
   | None => false
   end = true.
 Proof. vm_compute. reflexivity. Qed.
+
+End TypedDomains.
 
 End CombinedExample.
 

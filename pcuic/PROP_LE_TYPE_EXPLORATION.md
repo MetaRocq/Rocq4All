@@ -6467,3 +6467,47 @@ Changes, tests and READMEs only:
 After the changes the guard tests show the same three errors and nothing else.
 Still open: items 1, 3, 5, 6 of session six (rulings and Legacy), and the four Rose
 `local_*`/`ordinary_pty` lemmas above.
+
+## Set model stage, session eight
+
+Two user rulings applied; tests only, Legacy untouched.
+
+1. `MultipleBlocksTests.v` and `NestedReadbackTests.v` are conditional on the typed
+   domain obligations. `CombinedExample.typed_domains registry` restates the `domains`
+   hypothesis of `MultipleBlocks.Certificates` for one registry, and a
+   `Section TypedDomains` with `Hypothesis domains : forall registry, typed_domains
+   registry` covers the tests from `laws` to the end of the module. `steady` is a named
+   lemma (by computation). In `NestedReadbackTests.v`, `recovered` assumes
+   `T.typed_domains T.blocks`, and `Section Compatible` of `HiddenField` assumes
+   `CandidateTyping.domains_typed StagedReadback.decision` (new argument of
+   `StagedReadback.prefix_sound`). No executable change. A concrete unconditional proof
+   was not attempted further: the model hypotheses are universal over `Σ Γ mf`.
+2. Global tests. The test checker `nested_guard` of `ModelGlobalGuard.v` now has
+   `guard_depth := def_depth`, and its obligation side test `annotations` has the
+   additional conjunct `forallb plain defs`: a definition is plain when its body does
+   not have a lift (`tUp` or `tUpA`) at its head and the lifts at the head of its type
+   are type lifts only. The guard proposition `dispatch` reads skeletons and is
+   unchanged; a non-plain block on the nested path gets `annotation_mismatch`. The
+   second condition (no `tUpA` at the head of the type) is slightly more than the
+   ruling: `head_prod` and `strip_up` see through `tUp` only, so `def_depth` is 0 on
+   such a type while its view may be a product. With this, `view_dom_ok` transports
+   `dom_ok` from a plain definition to its view, and `nested_solutions` derives `dom_ok`
+   from the seventh component of `fix_prems` (`typed_dom_ok`). `recognized_solution`
+   has two new premises (plainness and `dom_ok`).
+   Legacy trap: the generic `{gc : GuardChecker}` is removed from `initial_facts`,
+   `Section Sound`, `Section Base` (and from `interpreted`, `facts_cons`,
+   `Section Extension` of `ModelGuardEnvironment.v`); well-formedness of the base is
+   stated at `structural_guard_checker`. `definition_cons` supplies the body component
+   of `decl_ok` by `typed_fix_dom_depth`, as `NestedGuardDirect` does.
+   No existing example is rejected: `ModelGlobalGuardTests.v` compiles unchanged.
+
+Result: the guard test targets of `_RocqTests.in` (30 files, keep-going) have one
+error, `tests/Legacy/NestedMvpCompileTests.v` l.6 (stale Legacy object), which blocks
+`RoseSizeGuardTests`. `setmodel guard` is green with nothing to recompile. Note: the
+default target of `Makefile.tests` also compiles `tests/Legacy`, where four more files
+fail on stale Legacy objects (`ModelNestedSubstitutedPrefixTests`,
+`ModelNestedCandidateObservationsTests`, `ModelNestedSourceTests`,
+`ModelNestedObservationTests`); they are not guard tests. In zsh the target list must
+be word split (`bash -c` or `${=T}`).
+Still open: items 5 and 6 of session six (Legacy), and the four Rose
+`local_*`/`ordinary_pty` lemmas that keep `dom_ok`.
