@@ -21,6 +21,112 @@ From MetaRocq.PCUIC Require Import PCUICWeakeningEnvTyp PCUICConversionBoundary.
 From MetaRocq.PCUIC Require Import PCUICCases PCUICIrrelevantIota.
 Set Default Goal Selector "!".
 
+(** * Successful construction
+
+    This witness records the actual intermediate values of [encode_fix].
+    In particular the prefix recovered from the first member and the
+    telescope of the selected member need not be syntactically identical.
+    No typing or guard premise is needed to inspect a successful result. *)
+Record encoding_layout (Σ : global_env_ext) (mfix : mfixpoint) (focus : nat)
+    (t : term) : Type := {
+  layout_kn : kername;
+  layout_mib : mutual_inductive_body;
+  layout_instance : Instance.t;
+  layout_fixed : context;
+  layout_uniform : list term;
+  layout_sort : sort;
+  layout_params : eliminator_parameters;
+  layout_open_methods : list eliminator_method;
+  layout_sources : list encoding_source;
+  layout_values : list term;
+  layout_methods : list term;
+  layout_components : list eliminator_component;
+  layout_block := map (close_component #|layout_mib.(ind_bodies)| layout_sort) layout_components;
+  layout_selected : def sort term;
+  layout_application : term;
+  layout_member : def sort term;
+  layout_prefix : context;
+  layout_result : term;
+  layout_result_sort : sort;
+  layout_common : PCUICFixPremGuard.check_common_result_sort mfix = true;
+  layout_recovered : recover_encoding_inputs Σ.1 mfix =
+    Some (layout_kn, layout_mib, layout_instance, layout_fixed, layout_uniform, layout_sort);
+  layout_prepared : prepare_eliminator (fun ms m => m :: ms) []
+    layout_kn layout_instance layout_mib layout_sort = Some (layout_params, layout_open_methods);
+  layout_collected : map_option_out (map2i (fun _ idecl source =>
+    let* (ctx, result, rs) := read_source_type source in
+    prepare_source #|layout_fixed| idecl source
+      (firstn (S source.(rarg) - #|layout_fixed|) ctx) result rs)
+    layout_mib.(ind_bodies) mfix) = Some layout_sources;
+  layout_substituted : make_context_subst
+    (List.rev (layout_params.(elim_motives) ++ layout_params.(elim_uniform)))
+    (layout_uniform ++ map source_motive layout_sources) [] = Some layout_values;
+  layout_encoded_methods : encode_methods mfix #|layout_fixed| layout_sort
+    (List.rev layout_open_methods) (concat (map source_branches layout_sources))
+    layout_values = Some layout_methods;
+  layout_generated : gen_elim_components_prepared layout_mib layout_kn layout_instance
+    layout_sort layout_params = Some layout_components;
+  layout_selected_at : nth_error layout_block focus = Some layout_selected;
+  layout_applied : apply_arguments_from_type layout_selected.(dtype) (tFix layout_block focus) []
+    (layout_uniform ++ map source_motive layout_sources ++ layout_methods) = Some layout_application;
+  layout_member_at : nth_error mfix focus = Some layout_member;
+  layout_stripped : strip_prods_s #|layout_fixed| layout_member.(dtype) layout_member.(dsort) =
+    Some (layout_prefix, layout_result, layout_result_sort);
+  layout_output : t = it_mkLambda_or_LetIn layout_prefix layout_result layout_result_sort layout_application
+}.
+
+Lemma encode_fix_inv Σ defs focus encoded :
+  encode_fix Σ defs focus = Some encoded -> encoding_layout Σ defs focus encoded.
+Proof.
+  unfold encode_fix.
+  destruct (PCUICFixPremGuard.check_common_result_sort defs) eqn:common; [|discriminate].
+  destruct (recover_encoding_inputs _ _) as [[[[[[block mib] u] fixed] uniform] s]|] eqn:recovered;
+    cbn [obind]; [|discriminate].
+  destruct (prepare_eliminator _ _ _ _ _ _) as [[params open_methods]|] eqn:prepared; cbn [obind]; [|discriminate].
+  destruct (map_option_out (map2i _ _ _)) as [sources|] eqn:collected; cbn [obind]; [|discriminate].
+  destruct (make_context_subst _ _ _) as [values|] eqn:substituted; cbn [obind]; [|discriminate].
+  destruct (encode_methods _ _ _ _ _ _) as [methods|] eqn:encoded_methods; cbn [obind]; [|discriminate].
+  destruct (gen_elim_components_prepared _ _ _ _ _) as [components|] eqn:generated;
+    cbn [obind]; [|discriminate].
+  destruct (nth_error (map (close_component #|mib.(ind_bodies)| s) components) focus)
+    as [selected_component|] eqn:selected; cbn [obind]; [|discriminate].
+  destruct (apply_arguments_from_type _ _ _ _) as [out|] eqn:applied;
+    cbn [obind]; [|discriminate].
+  destruct (nth_error defs focus) as [source|] eqn:member; cbn [bind]; [|discriminate].
+  destruct (strip_prods_s _ _ _) as [[[ctx result] rs]|] eqn:strip; cbn [bind]; [|discriminate].
+  intros done. injection done as <-.
+  exact (Build_encoding_layout Σ defs focus _ block mib u fixed uniform s params open_methods
+    sources values methods components selected_component out source ctx result rs
+    common recovered prepared collected substituted encoded_methods generated selected applied
+    member strip eq_refl).
+Defined.
+
+(** Conversely, generation can build the stages one at a time. *)
+Lemma encode_fix_of_layout Σ mfix focus t :
+  encoding_layout Σ mfix focus t -> encode_fix Σ mfix focus = Some t.
+Proof.
+  intros [kn mib u fixed uniform s params open_methods sources values methods components
+    block selected out source ctx result rs common recovered prepared collected substituted
+    generated_methods generated selected_at applied member strip ->].
+  unfold encode_fix. rw common recovered. cbn [obind].
+  rw prepared. cbn [obind]. rw collected. cbn [obind].
+  rw substituted. cbn [obind]. rw generated_methods. cbn [obind].
+  rw generated. cbn [obind]. unfold block in selected_at, applied.
+  rw selected_at. cbn [obind]. rw applied. cbn [obind].
+  rw member. cbn [obind]. now rw strip.
+Qed.
+
+
+Lemma encode_fix_recovery Σ defs focus encoded :
+  encode_fix Σ defs focus = Some encoded ->
+  exists kn mib u fixed uniform s,
+    recover_encoding_inputs Σ.1 defs = Some (kn, mib, u, fixed, uniform, s).
+Proof.
+  intros success. pose proof (encode_fix_inv _ _ _ _ success) as layout.
+  do 6 eexists. exact (layout_recovered _ _ _ _ layout).
+Qed.
+
+(** * Root raising *)
 Section Raising.
 
 Local Lemma read_source_type_up s d :
@@ -182,6 +288,7 @@ Qed.
 
 End RaisingConversion.
 
+(** * Universe instantiation *)
 Section UniverseSubstitution.
 Context (v : Instance.t).
 Local Abbreviation SU := (subst_instance v).
@@ -803,6 +910,7 @@ Qed.
 
 (** Scope of generated eliminators, including declarations copied into
     application annotations and case context schemas. *)
+(** * Closure of the generated eliminator *)
 Module EliminatorClosure.
 
 Local Lemma closed_context_field_type n (ctx : context) i (d : context_decl) :
@@ -2269,6 +2377,7 @@ End EliminatorClosure.
 
 Import TypedTermLift.
 
+(** * Fixed and varying arguments, entry matches and constructor layout *)
 Module EncodingSourceLayout.
 
 Local Fixpoint encoded_application_head (t : term) : bool :=
@@ -2320,113 +2429,13 @@ Lemma encode_fix_application_head Σ defs focus encoded :
   encode_fix Σ defs focus = Some encoded ->
   encoded_application_head encoded.
 Proof.
-  unfold encode_fix.
-  destruct (PCUICFixPremGuard.check_common_result_sort defs); [|discriminate].
-  destruct (recover_encoding_inputs _ _) as [[[[[[block mib] u] fixed] uniform] s]|];
-    cbn [obind]; [|discriminate].
-  destruct (prepare_eliminator _ _ _ _ _ _) as [[params open_methods]|]; cbn [obind]; [|discriminate].
-  destruct (map_option_out (map2i _ _ _)) as [sources|]; cbn [obind]; [|discriminate].
-  destruct (make_context_subst _ _ _) as [values|]; cbn [obind]; [|discriminate].
-  destruct (encode_methods _ _ _ _ _ _) as [methods|]; cbn [obind]; [|discriminate].
-  destruct (gen_elim_components_prepared _ _ _ _ _) as [components|];
-    cbn [obind]; [|discriminate].
-  destruct (nth_error (map (close_component #|mib.(ind_bodies)| s) components) focus)
-    as [selected_component|]; cbn [obind]; [|discriminate].
-  destruct (apply_arguments_from_type _ _ _ _) as [out|] eqn:applied;
-    cbn [obind]; [|discriminate].
-  destruct (nth_error defs focus) as [source|]; cbn [bind]; [|discriminate].
-  destruct (strip_prods_s _ _ _) as [[[ctx result] rs]|] eqn:strip; cbn [bind]; [|discriminate].
-  intros done. injection done as <-.
+  intros success. destruct (encode_fix_inv _ _ _ _ success) as
+    [kn mib u fixed uniform s params open_methods sources values methods components
+     block selected out source ctx result rs common recovered prepared collected substituted
+     generated_methods generated selected_at applied member strip ->].
   apply close_encoded_head; [now eapply strip_prods_s_assumptions|].
   eapply apply_arguments_from_type_head; [|exact applied]. reflexivity.
 Qed.
-
-(* Deferred work for preservation of outer recursive calls. This proof
-   still uses the former recursive application normalization.
-
-Local Lemma encoded_head_preserves_recursive_spine t :
-  encoded_application_head t ->
-  (forall depth, PCUICFixPremGuard.raw_field_head depth t = None) /\
-  (forall rargs depth, PCUICFixPremGuard.recursive_call_arguments_needed rargs depth t = None).
-Proof.
-  induction t; cbn [encoded_application_head]; try discriminate;
-    intros head; try (split; reflexivity).
-  destruct (IHt3 head) as [fields calls]. split; [exact fields|].
-  intros rargs depth. cbn [PCUICFixPremGuard.recursive_call_arguments_needed].
-  now rw calls.
-Qed.
-
-(** Translating nested fixpoints preserves the local head inspected by the
-    structural-argument check and the number of pending recursive arguments. *)
-Section TranslateRecursiveSpine.
-Context (Σ : global_env_ext).
-Local Abbreviation translate := (translate_term encode_fix Σ).
-
-Lemma translate_recursive_spine t translated :
-  translate t = Some translated ->
-  (forall depth, PCUICFixPremGuard.raw_field_head depth translated =
-                 PCUICFixPremGuard.raw_field_head depth t) /\
-  (forall rargs depth, PCUICFixPremGuard.recursive_call_arguments_needed rargs depth translated =
-                       PCUICFixPremGuard.recursive_call_arguments_needed rargs depth t).
-Proof.
-  induction t in translated |- *; cbn [translate_term];
-    try (intros success; injection success as <-; split; reflexivity).
-  all: repeat
-    match goal with
-    | |- context [translate ?arg] => destruct (translate arg) as [?|] eqn:?; cbn [bind option_map]; try discriminate
-    | |- context [translate_list translate ?args] => destruct (translate_list translate args); cbn [bind option_map]; try discriminate
-    | |- context [translate_predicate translate ?p] => destruct (translate_predicate translate p); cbn [bind option_map]; try discriminate
-    | |- context [translate_branches translate ?brs] => destruct (translate_branches translate brs); cbn [bind option_map]; try discriminate
-    | |- context [translate_mfixpoint translate ?defs] => destruct (translate_mfixpoint translate defs); cbn [bind option_map]; try discriminate
-    | |- context [prim_mapo translate ?p] => destruct (prim_mapo translate p); cbn [bind option_map]; try discriminate
-    end.
-  all: try solve [intros success; injection success as <-; split; reflexivity].
-  - intros success. injection success as <-.
-    edestruct IHt3 as [fields calls]; [reflexivity|].
-    split.
-    + exact fields.
-    + intros rargs depth. cbn [PCUICFixPremGuard.recursive_call_arguments_needed].
-      now rw calls.
-  - intros success.
-    apply encoded_head_preserves_recursive_spine.
-    now eapply encode_fix_application_head.
-  - intros success. injection success as <-.
-    split; [reflexivity|].
-    intros rargs depth. cbn [PCUICFixPremGuard.recursive_call_arguments_needed].
-    exact (proj2 (IHt2 _ eq_refl) rargs depth).
-Qed.
-
-
-(** The encoder cannot create or remove a product on the spine of a stored
-    arity. This check is independent of its domain annotations. *)
-Lemma translate_check_arity_prefix t translated :
-  translate_term encode_fix Σ t = Some translated ->
-  forall needed,
-    PCUICFixPremGuard.check_arity_prefix needed translated =
-    PCUICFixPremGuard.check_arity_prefix needed t.
-Proof.
-  induction t in translated |- *; cbn [translate_term];
-    try (intros success; injection success as <-; reflexivity).
-  all: repeat
-    match goal with
-    | |- context [translate ?arg] => destruct (translate arg) as [?|] eqn:?; cbn [bind option_map]; try discriminate
-    | |- context [translate_list translate ?args] => destruct (translate_list translate args); cbn [bind option_map]; try discriminate
-    | |- context [translate_predicate translate ?p] => destruct (translate_predicate translate p); cbn [bind option_map]; try discriminate
-    | |- context [translate_branches translate ?brs] => destruct (translate_branches translate brs); cbn [bind option_map]; try discriminate
-    | |- context [translate_mfixpoint translate ?defs] => destruct (translate_mfixpoint translate defs); cbn [bind option_map]; try discriminate
-    | |- context [prim_mapo translate ?p] => destruct (prim_mapo translate p); cbn [bind option_map]; try discriminate
-    end.
-  all: try solve [intros success; injection success as <-; reflexivity].
-  - intros success needed. injection success as <-. cbn [PCUICFixPremGuard.check_arity_prefix].
-    now apply IHt2.
-  - intros success needed.
-    pose proof (encode_fix_application_head _ _ _ _ success) as head.
-    now destruct translated.
-Qed.
-
-End TranslateRecursiveSpine.
-
-*)
 
 (** Specializing branch binders preserves the head of an application of a
     constructor field when the substitution relocates that field to a variable. *)
@@ -2443,33 +2452,6 @@ Proof.
     now rw (proj2 (Nat.ltb_lt _ _) bounded).
   - exact IHt3.
 Qed.
-
-(* Deferred work for preservation of outer recursive calls.
-
-(** The pending application count of a recursive head is preserved when a
-    substitution relocates the recursive block without reordering it. *)
-Lemma inst_recursive_call_arguments_needed rargs depth new_depth t σ needed :
-  (forall index rarg,
-    PCUICFixPremGuard.recursive_argument_position rargs depth index = Some rarg ->
-    exists relocated,
-      σ index = tRel relocated /\
-      PCUICFixPremGuard.recursive_argument_position rargs new_depth relocated = Some rarg) ->
-  PCUICFixPremGuard.recursive_call_arguments_needed rargs depth t = Some needed ->
-  PCUICFixPremGuard.recursive_call_arguments_needed rargs new_depth (inst σ t) = Some needed.
-Proof.
-  intros relocate. induction t in needed |- *;
-    cbn [PCUICFixPremGuard.recursive_call_arguments_needed inst]; try discriminate.
-  - destruct (PCUICFixPremGuard.recursive_argument_position rargs depth n) as [rarg|] eqn:head;
-      cbn [option_map]; [|discriminate].
-    intros count. destruct (relocate n rarg head) as (index & replaced & position).
-    now rw replaced /= position.
-  - destruct (PCUICFixPremGuard.recursive_call_arguments_needed rargs depth t3) as [pending|] eqn:head;
-      cbn [option_map]; [|discriminate].
-    intros count. now rw (IHt3 pending eq_refl).
-  - exact (IHt2 needed).
-Qed.
-
-*)
 
 Lemma recursive_argument_position_offset rargs depth offset :
   PCUICFixPremGuard.recursive_argument_position rargs depth (depth + offset) =
@@ -2730,8 +2712,6 @@ Proof.
 Qed.
 
 End TranslateStructuralArguments.
-
-
 
 Local Lemma apply_arguments_from_type_uniform kn ninds npars refs ty f values args t :
   parameter_reference refs f = None ->
@@ -3031,7 +3011,6 @@ Proof.
       [now exists propositional|discriminate].
 Qed.
 
-
 Local Lemma guarded_prefix_member_layout Σ defs kn mib u prefix j source component :
   recover_fixpoint_block Σ (map skeleton_def defs) = Some (kn, mib, u, prefix) ->
   check_annotated_block Σ defs ->
@@ -3224,7 +3203,6 @@ Proof.
     as (ci & p & branches & identity & entry).
   do 4 eexists. split; eassumption.
 Qed.
-
 
 Section ConstructorLayout.
 Context {pc : PositivityCriterion} {pc_stable : PositivityStable}
@@ -3844,6 +3822,7 @@ End StructuralArgumentTyping.
 
 End EncodingSourceLayout.
 
+(** * Recursive calls and induction hypotheses *)
 Module RecursiveCallScope.
 
 Import PCUICFixPremGuard.
@@ -3853,7 +3832,6 @@ Import PCUICFixPremGuardLemmas.AnnotationScopes.
 #[local] Instance annotation_vars_respects_scope mode :
   Morphisms.Proper (`≐1` ==> Logic.eq ==> Logic.eq) (annotation_free_vars mode).
 Proof. intros P Q same t _ <-. now apply annotation_vars_ext. Qed.
-
 
 Local Definition annotation_vars_annot P (arg : app_annot) : bool :=
   [&& annotation_free_vars true P arg.(aa_dom),
@@ -4360,7 +4338,6 @@ Proof.
     now destruct index.
 Qed.
 
-
 Lemma guarded_source_branch_context Σ defs kn mib u prefix i source component
     ci p c brs lifts k br :
   recover_fixpoint_block Σ (map skeleton_def defs) = Some (kn,mib,u,prefix) ->
@@ -4405,8 +4382,6 @@ Proof.
       now rewrite (nth_error_app2 field_tags prefix_tags after) in tagged.
     + exact (proj1 (forallb_forall _ _) branches _ (nth_error_In _ _ chosen)).
 Qed.
-
-
 
 (** A method body retains the mutual block and relocates its original strict
     constructor fields. Other substitutions leave the mutual block unused. *)
@@ -4487,1512 +4462,6 @@ Proof.
     (substitute_reccall rargs (lift_context count 0 ctx) depth arg [])]).
   now apply recursive_calls_exposed_append.
 Qed.
-
-(* Earlier work on preserving outer recursive calls across nested fixpoint compilation.
-   This proof still uses the former treatment of universe lifts.
-
-Lemma lookup_recarg_absent i rargs :
-  (forall j rarg, In (j, rarg) rargs -> j <> i) ->
-  lookup_recarg i rargs = None.
-Proof.
-  induction rargs as [|[found rarg] rargs ih]; cbn [lookup_recarg]; intros absent.
-  - reflexivity.
-  - destruct (i == found) eqn:test.
-    + apply eqb_eq in test. subst found.
-      exfalso. apply (absent i rarg); [left|]; reflexivity.
-    + apply ih. intros j key hk. apply (absent j key). now right.
-Qed.
-
-Lemma lookup_recarg_at i rargs position rarg :
-  nth_error rargs position = Some (i, rarg) ->
-  (forall earlier rarg', earlier < position ->
-    nth_error rargs earlier <> Some (i, rarg')) ->
-  lookup_recarg i rargs = Some rarg.
-Proof.
-  induction rargs as [|[found arg] rest ih] in position |- *.
-  - destruct position; discriminate.
-  - destruct position as [|position]; cbn [lookup_recarg nth_error].
-    + intros pair _. inversion pair; subst. now rw eqb_refl.
-    + intros success unique.
-      destruct (i == found) eqn:test.
-      * apply eqb_eq in test. subst found.
-        exfalso. apply (unique 0 arg); [lia|reflexivity].
-      * apply (ih position); [exact success|].
-        intros earlier arg' lt. apply (unique (S earlier) arg'). lia.
-Qed.
-
-Lemma lookup_method_recursive_arguments (defs : list nat) depth index :
-  lookup_recarg index
-    (method_recursive_arguments defs depth) =
-  recursive_argument_position defs depth index.
-Proof.
-  unfold recursive_argument_position, method_recursive_arguments.
-  destruct ((depth <=? index) && (index <? depth + #|defs|)) eqn:window.
-  - move/andP: window => [/Nat.leb_le above /Nat.ltb_lt below].
-    set (position := #|defs| - 1 - (index - depth)).
-    assert (hposition : position < #|defs|) by (unfold position; lia).
-    destruct (nth_error defs position) eqn:found; [|apply nth_error_None in found; lia].
-    cbn [option_map]. eapply lookup_recarg_at with (position := position).
-    + rw nth_error_mapi found. cbn [option_map]. f_equal. f_equal.
-      unfold position. lia.
-    + intros earlier arg' lt. rw nth_error_mapi.
-      destruct (nth_error defs earlier) eqn:earlier_at; [|discriminate].
-      intros pair. injection pair as same _. unfold position in *. lia.
-  - apply lookup_recarg_absent. intros j rarg' hin same; subst j.
-    destruct (In_nth_error _ _ hin) as [position found].
-    rw nth_error_mapi in found.
-    destruct (nth_error defs position) eqn:pos_at; [|discriminate].
-    cbn [option_map] in found.
-    injection found as hj _.
-    have pos := nth_error_Some_length pos_at.
-    assert ((depth <=? index) && (index <? depth + #|defs|) = true) as inside.
-    2: congruence.
-    apply/andP. split; [apply Nat.leb_le; lia|].
-    apply/Nat.ltb_lt. lia.
-Qed.
-
-
-Lemma substitute_reccall_nonrecursive_head rargs ctx depth t spine index :
-  lookup_recarg index rargs = None ->
-  (decompose_app t).1 = tRel index ->
-  (decompose_app (substitute_reccall rargs ctx depth t spine)).1 = tRel index.
-Proof.
-  induction t in spine |- *; intros nonrecursive head;
-    try discriminate head.
-  - cbn [decompose_app decompose_app_rec fst] in head.
-    inversion head; subst n.
-    cbn [substitute_reccall]. rw nonrecursive. cbn [bind].
-    now rw decompose_app_mkApps.
-  - eapply IHt3; [exact nonrecursive|].
-    unfold decompose_app in head |- *.
-    cbn [decompose_app_rec] in head.
-    now rw fst_decompose_app_rec in head.
-Qed.
-
-
-Lemma lift_method_recursive_arguments rargs depth n :
-  lift_rargs n (method_recursive_arguments rargs depth) =
-  method_recursive_arguments rargs (n + depth).
-Proof.
-  unfold lift_rargs, method_recursive_arguments.
-  rw map_mapi. apply mapi_ext. cbn. intros i rarg. f_equal. lia.
-Qed.
-
-Lemma recursive_arguments_needed_method_arguments rargs depth t :
-  recursive_arguments_needed (method_recursive_arguments rargs depth) t =
-  recursive_call_arguments_needed rargs depth t.
-Proof.
-  induction t; cbn [recursive_arguments_needed recursive_call_arguments_needed];
-    try reflexivity.
-  - now rw lookup_method_recursive_arguments.
-  - now rw IHt3.
-  - exact IHt2.
-Qed.
-
-Lemma raw_field_head_decompose d t i :
-  raw_field_head d t = Some i ->
-  (decompose_app t).1 = tRel i /\ i < d.
-Proof.
-  induction t; cbn [raw_field_head]; intros head; try discriminate.
-  - destruct (n <? d) eqn:below; [|discriminate].
-    injection head as <-. split; [reflexivity|now apply Nat.ltb_lt].
-  - unfold decompose_app. cbn [decompose_app_rec].
-    rw fst_decompose_app_rec. now apply IHt3.
-Qed.
-
-Lemma raw_field_head_replace rargs ctx depth d t i :
-  raw_field_head d t = Some i ->
-  lookup_recarg i rargs = None ->
-  exists args,
-    decompose_app (substitute_reccall rargs ctx depth t []) = (tRel i, args).
-Proof.
-  intros field local.
-  destruct (raw_field_head_decompose _ _ _ field) as [head _].
-  have preserved := substitute_reccall_nonrecursive_head rargs ctx depth t [] i local head.
-  destruct (decompose_app (substitute_reccall rargs ctx depth t [])) as [f args].
-  cbn in preserved. subst f. now exists args.
-Qed.
-
-Lemma check_arity_prefix_replace rargs ctx depth needed arity :
-  check_arity_prefix needed (substitute_reccall rargs ctx depth arity []) =
-  check_arity_prefix needed arity
-  \/ check_arity_prefix needed arity = false.
-Proof.
-  induction arity in rargs, depth, needed |- *; cbn [check_arity_prefix]; try (right; reflexivity).
-  - left. reflexivity.
-  - cbn [substitute_reccall mkApps check_arity_prefix].
-    apply IHarity2.
-Qed.
-
-Lemma raw_field_head_tag d (Δ : subterm_context) t i :
-  raw_field_head d t = Some i ->
-  direct_subterm_spec Δ (annotation_skeleton t) =
-  match nth_error Δ i with
-  | Some (_, tag) => tag
-  | None => NotSubterm
-  end.
-Proof.
-  induction t; cbn [raw_field_head]; intros head; try discriminate.
-  - destruct (n <? d); [|discriminate]. injection head as <-. reflexivity.
-  - cbn [annotation_skeleton direct_subterm_spec]. now apply IHt3.
-Qed.
-
-Lemma recursive_argument_position_none_below rargs depth i :
-  i < depth ->
-  recursive_argument_position rargs depth i = None.
-Proof.
-  intro below. unfold recursive_argument_position.
-  now rw (proj2 (Nat.leb_gt _ _) below).
-Qed.
-
-Lemma recursive_argument_position_some_inside rargs depth i :
-  outside_recursive_block #|rargs| depth i = false ->
-  exists position, recursive_argument_position rargs depth i = Some position.
-Proof.
-  unfold outside_recursive_block, recursive_argument_position.
-  intros outside.
-  apply orb_false_iff in outside as [lower upper].
-  apply Nat.ltb_ge in lower.
-  apply Nat.leb_gt in upper.
-  rw (proj2 (Nat.leb_le _ _) lower) (proj2 (Nat.ltb_lt _ _) upper).
-  cbn [andb].
-  destruct (nth_error rargs (#|rargs| - 1 - (i - depth))) eqn:at_arg.
-  - now eexists.
-  - apply nth_error_None in at_arg. lia.
-Qed.
-
-(** Connect the original arguments seen by the guard to the processed
-    arguments from which the encoder selects induction hypotheses. *)
-Definition recursive_spine_agreement depth (original : list term) (transformed : list app_annot) : Prop :=
-  #|original| = #|transformed| /\
-  forall slot source index,
-    nth_error original slot = Some source ->
-    raw_field_head depth source = Some index ->
-    exists annotation arguments,
-      nth_error transformed slot = Some annotation /\
-      decompose_app annotation.(aa_arg) = (tRel index, arguments).
-
-Lemma recursive_spine_agreement_empty depth : recursive_spine_agreement depth [] [].
-Proof. split; [reflexivity|]. intros slot; now destruct slot. Qed.
-
-Local Lemma nth_error_firstn_below {A} (xs : list A) n i :
-  i < n -> nth_error (firstn n xs) i = nth_error xs i.
-Proof.
-  induction n in xs, i |- *; [lia|].
-  destruct xs, i; cbn [firstn nth_error]; intros bound; try reflexivity.
-  apply IHn. lia.
-Qed.
-
-Lemma recursive_spine_agreement_firstn depth original transformed n :
-  recursive_spine_agreement depth original transformed ->
-  recursive_spine_agreement depth (firstn n original) (firstn n transformed).
-Proof.
-  intros [same agree]. split; [now rw !length_firstn same|].
-  intros slot source index found field.
-  have below := nth_error_Some_length found.
-  rw length_firstn in below.
-  have before : slot < n by lia.
-  rw (nth_error_firstn_below _ _ _ before) in found.
-  destruct (agree _ _ _ found field) as (annotation & args & found' & head).
-  exists annotation, args. split; [|exact head].
-  now rw (nth_error_firstn_below _ _ _ before).
-Qed.
-
-Lemma recursive_spine_agreement_push rargs ctx count depth source original transformed annotation :
-  recursive_spine_agreement (depth + #|ctx|) original transformed ->
-  annotation.(aa_arg) =
-    substitute_reccall (method_recursive_arguments rargs (depth + #|ctx|)) (lift_context count 0 ctx) depth source [] ->
-  recursive_spine_agreement (depth + #|ctx|) (source :: original) (annotation :: transformed).
-Proof.
-  intros [len previous] processed. split; [cbn; now rw len|].
-  intros [|slot] source' index found field.
-  - cbn [nth_error] in found. injection found as <-.
-    have above := proj2 (raw_field_head_decompose _ _ _ field).
-    have not_recursive : lookup_recarg index (method_recursive_arguments rargs (depth + #|ctx|)) = None.
-    { rw lookup_method_recursive_arguments. now apply recursive_argument_position_none_below. }
-    destruct (raw_field_head_replace _ (lift_context count 0 ctx) depth _ _ _ field not_recursive) as [args head].
-    exists annotation, args. split; [reflexivity|]. now rw processed.
-  - cbn [nth_error] in found.
-    destruct (previous _ _ _ found field) as (other & args & other_at & head).
-    now exists other, args.
-Qed.
-
-Lemma recursive_call_exposed_at_rel (defs : mfixpoint) Δ ctx depth index
-    original trailing transformed :
-  #|Δ| = depth + #|ctx| ->
-  (forall j decl, nth_error Δ j = Some (decl, StrictSubterm) -> depth <= j) ->
-  guard_fix_body_spine #|defs| defs 0 Δ (tRel index)
-    (map annotation_skeleton (original ++ trailing)) ->
-  check_recursive_app_syntax_spine (map rarg defs) (depth + #|ctx|) (tRel index)
-    (map (raw_field_head (depth + #|ctx|)) original) ->
-  recursive_spine_agreement (depth + #|ctx|) original transformed ->
-  recursive_calls_exposed ctx #|defs| (method_recursive_arguments (map rarg defs) (depth + #|ctx|))
-    depth (tRel index) transformed.
-Proof.
-  intros len strict shape raw [same agrees].
-  cbn [recursive_calls_exposed].
-  destruct (outside_recursive_block _ _ _) eqn:outside; [exact I|].
-  have inside : outside_recursive_block #|map rarg defs| (depth + #|ctx|) index = false
-    by now rw length_map.
-  destruct (recursive_argument_position_some_inside _ _ _ inside) as [selected selected_at].
-  cbn [check_recursive_app_syntax_spine check_recursive_app_syntax_spine_with_fixed] in raw.
-  rw selected_at in raw.
-  cbn [seq forallb andb] in raw.
-  cbn [guard_fix_body_spine] in shape.
-  assert (same_selected : is_fix_struct #|defs| defs Δ index = Some selected).
-  { unfold is_fix_struct, recursive_argument_position in *. rw !length_map in selected_at. rw len.
-    destruct (((depth + #|ctx|) <=? index) && (index <? depth + #|ctx| + #|defs|)); [|discriminate selected_at].
-    now rw nth_error_map in selected_at; destruct (nth_error defs _). }
-  rw same_selected in shape. cbn [check_fixed_prefix seq andb] in shape.
-  rw nth_error_map in raw. rw nth_error_map in shape.
-  destruct (nth_error original selected) as [source|] eqn:at_source; [|discriminate].
-  have source_prefix := nth_error_Some_length at_source.
-  rw (nth_error_app1 _ trailing source_prefix) at_source in shape.
-  cbn [option_map] in raw, shape.
-  destruct (raw_field_head (depth + #|ctx|) source) as [field_index|] eqn:field; [|discriminate].
-  rw (raw_field_head_tag _ _ _ _ field) in shape.
-  destruct (nth_error Δ field_index) as [[d tag]|] eqn:field_tag; [|discriminate].
-  destruct tag; try discriminate.
-  have behind := strict _ _ field_tag.
-  have bound := proj2 (raw_field_head_decompose _ _ _ field).
-  have [selected_annotation [arguments [found head]]] := agrees _ _ _ at_source field.
-  exists selected, selected_annotation, (field_index - depth), arguments.
-  repeat split.
-  - now rw lookup_method_recursive_arguments.
-  - exact found.
-  - replace (depth + (field_index - depth)) with field_index by lia. exact head.
-  - lia.
-Qed.
-
-Fixpoint recursive_application_subterms ctx count rargs depth (t : term) : Type :=
-  let check := recursive_calls_exposed ctx count rargs depth in
-  match t with
-  | tRel _ => True
-  | tApp _ _ _ dom cod head arg =>
-    check dom [] × recursive_calls_exposed ctx count (lift_rargs 1 rargs) (1 + depth) cod [] ×
-    check arg [] × recursive_application_subterms ctx count rargs depth head
-  | tUp _ _ t => recursive_application_subterms ctx count rargs depth t
-  | tUpA arity _ t => check arity [] × recursive_application_subterms ctx count rargs depth t
-  | _ => check t []
-  end.
-
-(** The guard supplies the application shape along the function spine.
-    Subterm certificates account for the arguments and annotations visited
-    during recursive-call replacement. *)
-Lemma recursive_application_exposed (defs : mfixpoint) Δ ctx depth t
-    original trailing transformed :
-  #|Δ| = depth + #|ctx| ->
-  (forall j decl, nth_error Δ j = Some (decl, StrictSubterm) -> depth <= j) ->
-  guard_fix_body_spine #|defs| defs 0 Δ (annotation_skeleton t)
-    (map annotation_skeleton (original ++ trailing)) ->
-  check_recursive_app_syntax_spine (map rarg defs) (depth + #|ctx|) t
-    (map (raw_field_head (depth + #|ctx|)) original) ->
-  recursive_spine_agreement (depth + #|ctx|) original transformed ->
-  recursive_application_subterms ctx #|defs|
-    (method_recursive_arguments (map rarg defs) (depth + #|ctx|)) depth t ->
-  recursive_calls_exposed ctx #|defs| (method_recursive_arguments (map rarg defs) (depth + #|ctx|))
-    depth t transformed.
-Proof.
-  intros len strict.
-  induction t in original, trailing, transformed |- *;
-    intros shaped raw agrees subterms;
-    try solve [exact subterms].
-  { eapply recursive_call_exposed_at_rel; eassumption. }
-  { cbn [recursive_calls_exposed].
-    apply (IHt [] (original ++ trailing) []); try eassumption.
-    apply recursive_spine_agreement_empty. }
-  { cbn [recursive_application_subterms] in subterms.
-    destruct subterms as [dom [cod [arg head]]].
-    cbn [recursive_calls_exposed]. split; [exact dom|].
-    split; [exact cod|]. split; [exact arg|].
-    cbn [annotation_skeleton guard_fix_body_spine] in shaped.
-    cbn [check_recursive_app_syntax_spine check_recursive_app_syntax_spine_with_fixed] in raw.
-    move/andP: shaped => [_ f_shape]. move/andP: raw => [_ f_raw].
-    apply (IHt3 (t4 :: original) trailing); try eassumption.
-    eapply recursive_spine_agreement_push; [|reflexivity].
-    exact agrees. }
-  { cbn [recursive_application_subterms] in subterms.
-    destruct subterms as [arity fn].
-    cbn [check_recursive_app_syntax_spine check_recursive_app_syntax_spine_with_fixed] in raw.
-    destruct (recursive_call_arguments_needed (map rarg defs) (depth + #|ctx|) t2)
-      as [[|needed]|] eqn:pending.
-    1,3: cbn [recursive_calls_exposed]; rw recursive_arguments_needed_method_arguments pending;
-      split; [exact arity|]; eapply (IHt2 [] (original ++ trailing) []);
-      [exact shaped|exact raw|apply recursive_spine_agreement_empty|exact fn].
-    move/andP: raw => [/andP [shape_arity enough] f_raw].
-    rw length_map in enough. apply Nat.leb_le in enough.
-    have enough_args : S needed <= #|transformed| by
-      (destruct agrees as [size _]; lia).
-    pose (rargs := method_recursive_arguments (map rarg defs) (depth + #|ctx|)).
-    have normalize : recursive_arguments_needed rargs t2 = Some (S needed)
-      by (unfold rargs; now rw recursive_arguments_needed_method_arguments).
-    set replaced := substitute_reccall rargs (lift_context #|defs| 0 ctx) depth t1 [].
-    have shape_replaced : check_arity_prefix (S needed) replaced.
-    { destruct (check_arity_prefix_replace rargs (lift_context #|defs| 0 ctx) depth (S needed) t1)
-        as [same|invalid]; [unfold replaced; now rw same|congruence]. }
-    destruct (PCUICFixPremGuardLemmas.RecursiveApplicationSyntax.check_arity_prefix_spec _ _ shape_replaced) as [conclusion [arity_concl enough_products]].
-    eapply recursively_applied_arity_lift_exposes_calls;
-      [exact arity|exact normalize|exact arity_concl|exact enough_products|exact enough_args|].
-    apply (IHt2 (firstn (S needed) original) (skipn (S needed) original ++ trailing)).
-    - rw List.app_assoc firstn_skipn. exact shaped.
-    - now rw firstn_map in f_raw.
-    - now apply recursive_spine_agreement_firstn.
-    - exact fn. }
-Qed.
-
-Lemma pending_arguments_of_scoped rargs depth t :
-  annotation_free_vars true (outside_recursive_block #|rargs| depth) t ->
-  recursive_call_arguments_needed rargs depth t = None.
-Proof.
-  induction t; cbn [annotation_free_vars recursive_call_arguments_needed];
-    try reflexivity.
-  - intros outside. unfold outside_recursive_block in outside.
-    move/orP: outside => [before|after].
-    + now rw (recursive_argument_position_none_below _ _ _ (proj1 (Nat.ltb_lt _ _) before)).
-    + unfold recursive_argument_position.
-      rw (proj2 (Nat.ltb_ge _ _) (proj1 (Nat.leb_le _ _) after)) andb_false_r.
-      reflexivity.
-  - move/and4P => [_ _ scoped _]. now rw (IHt3 scoped).
-  - move/andP => [_ scoped]. exact (IHt2 scoped).
-Qed.
-
-Lemma recursive_argument_position_outside_iff rargs depth i :
-  recursive_argument_position rargs depth i = None <->
-  outside_recursive_block #|rargs| depth i.
-Proof.
-  split.
-  - intros not_recursive.
-    destruct (outside_recursive_block #|rargs| depth i) eqn:outside; [reflexivity|].
-    destruct (recursive_argument_position_some_inside _ _ _ outside) as [? position].
-    congruence.
-  - unfold recursive_argument_position, outside_recursive_block.
-    move/orP => [before|after].
-    + now rw (proj2 (Nat.leb_gt _ _) (proj1 (Nat.ltb_lt _ _) before)).
-    + now rw (proj2 (Nat.ltb_ge _ _) (proj1 (Nat.leb_le _ _) after)) andb_false_r.
-Qed.
-
-Lemma relocated_pending_arguments rargs old_depth new_depth t σ :
-  recursive_binder_relocation #|rargs| old_depth new_depth σ ->
-  recursive_call_arguments_needed rargs new_depth (inst σ t) =
-  recursive_call_arguments_needed rargs old_depth t.
-Proof.
-  intros moved. induction t; cbn [recursive_call_arguments_needed inst]; try reflexivity.
-  - destruct (recursive_argument_position rargs old_depth n) as [rarg|] eqn:position.
-    + have inside : old_depth <= n < old_depth + #|rargs|.
-      { unfold recursive_argument_position in position.
-        destruct (_ && _) eqn:window; [|discriminate].
-        move/andP: window => [lo hi].
-        split; [now apply Nat.leb_le|now apply Nat.ltb_lt]. }
-      rw (relocate_recursion _ _ _ _ moved n inside) /=.
-      have offset := recursive_argument_position_offset rargs old_depth (n - old_depth).
-      replace (old_depth + (n - old_depth)) with n in offset by lia.
-      now rw recursive_argument_position_offset -offset position.
-    + cbn [option_map]. apply pending_arguments_of_scoped.
-      eapply no_extra_recursion; [exact moved|].
-      now apply recursive_argument_position_outside_iff.
-  - now rw IHt3.
-  - exact IHt2.
-Qed.
-
-Lemma check_arity_prefix_instantiated needed σ arity :
-  check_arity_prefix needed arity ->
-  check_arity_prefix needed (inst σ arity).
-Proof.
-  induction arity in needed, σ |- *; cbn [inst check_arity_prefix]; try discriminate; auto.
-Qed.
-
-(** A processed argument retains its relocated constructor field at the head.
-    Forming the certificate only requires that for fields tagged strict. *)
-Definition relocated_spine_agreement (Δ : subterm_context) (ctx : context) depth σ (original : list term)
-    (transformed : list app_annot) : Prop :=
-  #|original| = #|transformed| /\
-  forall slot source index decl,
-    nth_error original slot = Some source ->
-    raw_field_head #|Δ| source = Some index ->
-    nth_error Δ index = Some (decl, StrictSubterm) ->
-    exists annotation arguments relocated,
-      nth_error transformed slot = Some annotation /\
-      σ index = tRel relocated /\
-      depth <= relocated < depth + #|ctx| /\
-      decompose_app annotation.(aa_arg) = (tRel relocated, arguments).
-
-Lemma relocated_spine_empty Δ ctx depth σ :
-  relocated_spine_agreement Δ ctx depth σ [] [].
-Proof. split; [reflexivity|]. intros slot; now destruct slot. Qed.
-
-Lemma relocated_spine_firstn Δ ctx depth σ original transformed n :
-  relocated_spine_agreement Δ ctx depth σ original transformed ->
-  relocated_spine_agreement Δ ctx depth σ (firstn n original) (firstn n transformed).
-Proof.
-  intros [same agree]. split; [now rw !length_firstn same|].
-  intros slot source index decl found field strict.
-  have below := nth_error_Some_length found.
-  rw length_firstn in below.
-  have before : slot < n by lia.
-  rw (nth_error_firstn_below _ _ _ before) in found.
-  destruct (agree _ _ _ _ found field strict) as (annotation & args & relocated & found' & rel & bound & head).
-  exists annotation, args, relocated. split; [|exact (conj rel (conj bound head))].
-  now rw (nth_error_firstn_below _ _ _ before).
-Qed.
-
-Lemma relocated_spine_push Δ ctx count (rargs : list nat) depth σ source translated_source original transformed annotation :
-  constructor_field_relocation Δ ctx depth σ ->
-  relocated_spine_agreement Δ ctx depth σ original transformed ->
-  raw_field_head #|Δ| translated_source = raw_field_head #|Δ| source ->
-  annotation.(aa_arg) =
-    substitute_reccall (method_recursive_arguments rargs (depth + #|ctx|))
-      (lift_context count 0 ctx) depth (inst σ translated_source) [] ->
-  relocated_spine_agreement Δ ctx depth σ (source :: original) (annotation :: transformed).
-Proof.
-  intros fields [len previous] same_field processed. split; [cbn; now rw len|].
-  intros [|slot] source' index decl found field strict;
-    cbn [nth_error] in found.
-  - injection found as <-.
-    destruct (relocate_field _ _ _ _ fields _ _ strict) as (relocated & idx & within).
-    have relocated_head := inst_raw_field_head #|Δ| (depth + #|ctx|) translated_source index relocated σ
-      ltac:(now rw same_field) idx (proj2 within).
-    have not_recursive : lookup_recarg relocated (method_recursive_arguments rargs (depth + #|ctx|)) = None.
-    { rw lookup_method_recursive_arguments. now apply recursive_argument_position_none_below. }
-    destruct (raw_field_head_replace _ (lift_context count 0 ctx) depth _ _ _ relocated_head not_recursive) as [args head].
-    exists annotation, args, relocated. repeat split; try lia; try assumption.
-    now rw processed.
-  - destruct (previous _ _ _ _ found field strict) as (other & args & relocated & other_at & rel & within & head).
-    now exists other, args, relocated.
-Qed.
-
-Lemma relocated_recursive_call_exposed_at_rel (defs : mfixpoint) Δ ctx depth index
-    σ original trailing transformed :
-  recursive_binder_relocation #|defs| #|Δ| (depth + #|ctx|) σ ->
-  guard_fix_body_spine #|defs| defs 0 Δ (tRel index)
-    (map annotation_skeleton (original ++ trailing)) ->
-  check_recursive_app_syntax_spine (map rarg defs) #|Δ| (tRel index)
-    (map (raw_field_head #|Δ|) original) ->
-  relocated_spine_agreement Δ ctx depth σ original transformed ->
-  recursive_calls_exposed ctx #|defs| (method_recursive_arguments (map rarg defs) (depth + #|ctx|))
-    depth (σ index) transformed.
-Proof.
-  intros move_binders shape raw [same agrees].
-  destruct (outside_recursive_block #|defs| #|Δ| index) eqn:outside.
-  { apply recursive_calls_exposed_of_scoped.
-    exact (no_extra_recursion _ _ _ _ move_binders _ outside). }
-  have outside_count := outside. unfold outside_recursive_block in outside_count.
-  apply orb_false_iff in outside_count as [lower upper].
-  apply Nat.ltb_ge in lower. apply Nat.leb_gt in upper.
-  have rec := relocate_recursion _ _ _ _ move_binders index (conj lower upper).
-  rw rec. cbn [recursive_calls_exposed].
-  unfold outside_recursive_block.
-  set cutoff := depth + #|ctx|.
-  rw (proj2 (Nat.ltb_ge (cutoff + (index - #|Δ|)) cutoff) ltac:(lia))
-    (proj2 (Nat.leb_gt (cutoff + #|defs|) (cutoff + (index - #|Δ|))) ltac:(lia)) /=.
-  have inside : outside_recursive_block #|map rarg defs| #|Δ| index = false by now rw length_map.
-  destruct (recursive_argument_position_some_inside _ _ _ inside) as [selected selected_at].
-  cbn [check_recursive_app_syntax_spine check_recursive_app_syntax_spine_with_fixed] in raw.
-  rw selected_at in raw.
-  cbn [seq forallb andb] in raw.
-  cbn [guard_fix_body_spine] in shape.
-  assert (same_selected : is_fix_struct #|defs| defs Δ index = Some selected).
-  { unfold is_fix_struct, recursive_argument_position in *. rw !length_map in selected_at.
-    destruct ((#|Δ| <=? index) && (index <? #|Δ| + #|defs|)); [|discriminate selected_at].
-    now rw nth_error_map in selected_at; destruct (nth_error defs _). }
-  rw same_selected in shape. cbn [check_fixed_prefix seq andb] in shape.
-  rw nth_error_map in raw. rw nth_error_map in shape.
-  destruct (nth_error original selected) as [source|] eqn:at_source; [|discriminate].
-  have source_prefix := nth_error_Some_length at_source.
-  rw (nth_error_app1 _ trailing source_prefix) at_source in shape.
-  cbn [option_map] in raw, shape.
-  destruct (raw_field_head #|Δ| source) as [field_index|] eqn:field; [|discriminate].
-  rw (raw_field_head_tag _ _ _ _ field) in shape.
-  destruct (nth_error Δ field_index) as [[d tag]|] eqn:field_tag; [|discriminate].
-  destruct tag; try discriminate.
-  have [selected_annotation [arguments [relocated [found [_ [[behind bound] head]]]]]] :=
-    agrees _ _ _ _ at_source field field_tag.
-  exists selected, selected_annotation, (relocated - depth), arguments.
-  repeat split.
-  - rw lookup_method_recursive_arguments recursive_argument_position_offset.
-    have old := recursive_argument_position_offset (map rarg defs) #|Δ| (index - #|Δ|).
-    replace (#|Δ| + (index - #|Δ|)) with index in old by lia.
-    now rw -old selected_at.
-  - exact found.
-  - replace (depth + (relocated - depth)) with relocated by lia. exact head.
-  - lia.
-Qed.
-
-Fixpoint relocated_application_subterms (defs : mfixpoint) (ctx : context) depth σ (t : term) : Type :=
-  match t with
-  | tRel _ => True
-  | tApp _ _ _ dom cod head arg =>
-    certificate defs ctx depth (inst σ dom) [] ×
-    recursive_calls_exposed ctx #|defs| (lift_rargs 1 (method_args defs ctx depth))
-      (1 + depth) (inst (up 1 σ) cod) [] ×
-    certificate defs ctx depth (inst σ arg) [] ×
-    relocated_application_subterms defs ctx depth σ head
-  | tUp _ _ t => relocated_application_subterms defs ctx depth σ t
-  | tUpA arity _ t =>
-    certificate defs ctx depth (inst σ arity) [] ×
-    relocated_application_subterms defs ctx depth σ t
-  | _ => certificate defs ctx depth (inst σ t) []
-  end.
-
-(** Specialization and IH relocation preserve the recursive-call certificate
-    when both source guards agree on the structural argument. *)
-Lemma recursive_application_exposed_inst (defs : mfixpoint) Δ ctx depth σ t
-    original trailing transformed :
-  recursive_binder_relocation #|defs| #|Δ| (depth + #|ctx|) σ ->
-  constructor_field_relocation Δ ctx depth σ ->
-  guard_fix_body_spine #|defs| defs 0 Δ (annotation_skeleton t)
-    (map annotation_skeleton (original ++ trailing)) ->
-  check_recursive_app_syntax_spine (map rarg defs) #|Δ| t
-    (map (raw_field_head #|Δ|) original) ->
-  relocated_spine_agreement Δ ctx depth σ original transformed ->
-  relocated_application_subterms defs ctx depth σ t ->
-  certificate defs ctx depth (inst σ t) transformed.
-Proof.
-  intros move_binders move_fields.
-  induction t in original, trailing, transformed |- *;
-    intros shaped raw agrees subterms;
-    try solve [exact subterms].
-  { eapply relocated_recursive_call_exposed_at_rel; eassumption. }
-  { cbn [inst recursive_calls_exposed].
-    apply (IHt [] (original ++ trailing) []); try eassumption.
-    apply relocated_spine_empty. }
-  { cbn [relocated_application_subterms] in subterms.
-    destruct subterms as [dom [cod [arg head]]].
-    cbn [inst recursive_calls_exposed]. split; [exact dom|].
-    split; [exact cod|]. split; [exact arg|].
-    cbn [annotation_skeleton guard_fix_body_spine] in shaped.
-    cbn [check_recursive_app_syntax_spine check_recursive_app_syntax_spine_with_fixed] in raw.
-    move/andP: shaped => [_ f_shape]. move/andP: raw => [_ f_raw].
-    apply (IHt3 (t4 :: original) trailing); try eassumption.
-    eapply relocated_spine_push; [exact move_fields|exact agrees|reflexivity|reflexivity]. }
-  { cbn [relocated_application_subterms] in subterms.
-    destruct subterms as [arity fn].
-    cbn [check_recursive_app_syntax_spine check_recursive_app_syntax_spine_with_fixed] in raw.
-    have pending_same := relocated_pending_arguments (map rarg defs) #|Δ| (depth + #|ctx|) t2 σ
-      ltac:(now rw length_map).
-    destruct (recursive_call_arguments_needed (map rarg defs) #|Δ| t2)
-      as [[|needed]|] eqn:pending.
-    1,3: cbn [inst recursive_calls_exposed]; rw recursive_arguments_needed_method_arguments pending_same;
-      split; [exact arity|]; eapply (IHt2 [] (original ++ trailing) []);
-      [exact shaped|exact raw|apply relocated_spine_empty|exact fn].
-    move/andP: raw => [/andP [shape_arity enough] f_raw].
-    rw length_map in enough. apply Nat.leb_le in enough.
-    have enough_args : S needed <= #|transformed| by
-      (destruct agrees as [size _]; lia).
-    pose (rargs := method_args defs ctx depth).
-    have normalize : recursive_arguments_needed rargs (inst σ t2) = Some (S needed)
-      by (unfold rargs; now rw recursive_arguments_needed_method_arguments pending_same).
-    set replaced := substitute_reccall rargs (lift_context #|defs| 0 ctx) depth (inst σ t1) [].
-    have instantiated_arity := check_arity_prefix_instantiated _ σ _ shape_arity.
-    have shape_replaced : check_arity_prefix (S needed) replaced.
-    { destruct (check_arity_prefix_replace rargs (lift_context #|defs| 0 ctx) depth (S needed) (inst σ t1))
-        as [same|invalid]; [unfold replaced; now rw same|congruence]. }
-    destruct (PCUICFixPremGuardLemmas.RecursiveApplicationSyntax.check_arity_prefix_spec _ _ shape_replaced)
-      as [conclusion [arity_concl enough_products]].
-    eapply (recursively_applied_arity_lift_exposes_calls _ _ _ _ (inst σ t1) _ (inst σ t2));
-      [exact arity|exact normalize|exact arity_concl|exact enough_products|exact enough_args|].
-    apply (IHt2 (firstn (S needed) original) (skipn (S needed) original ++ trailing)).
-    - rw List.app_assoc firstn_skipn. exact shaped.
-    - now rw firstn_map in f_raw.
-    - now apply relocated_spine_firstn.
-    - exact fn. }
-Qed.
-
-(** Evars have no typing rule. Inspect the ambient term fields and leave cached
-    case contexts to their declaration schemas. *)
-Fixpoint evar_free (t : term) : bool :=
-  match t with
-  | tEvar _ _ => false
-  | tUp _ _ t | tStr _ _ t => evar_free t
-  | tProd _ _ _ a b | tUpA a _ b => evar_free a && evar_free b
-  | tLambda _ _ _ a b t => evar_free a && evar_free b && evar_free t
-  | tApp _ _ _ a b f v | tLetIn _ _ a b f v =>
-      evar_free a && evar_free b && evar_free f && evar_free v
-  | tCase _ p c brs =>
-      forallb evar_free p.(pparams) && forallb evar_free p.(pindices) &&
-      evar_free p.(preturn) && evar_free c && forallb (fun br => evar_free br.(bbody)) brs
-  | tProj _ _ pars _ c => forallb evar_free pars && evar_free c
-  | tInd _ _ args | tConstruct _ _ _ args => forallb evar_free args
-  | tFix defs _ | tCoFix defs _ => forallb (test_def evar_free evar_free) defs
-  | tPrim p => test_prim evar_free p
-  | _ => true
-  end.
-
-Section EvarFreeTyping.
-Context {pc : PositivityCriterion} {cf : checker_flags} {gc : GuardChecker}.
-
-Local Lemma ctx_inst_evar_free Σ Γ args Δ :
-  ctx_inst (Prop_conj typing (fun _ _ t _ => is_true (evar_free t)) Σ) Γ args Δ ->
-  All (fun t => is_true (evar_free t)) args.
-Proof.
-  intro h; induction h as [|na s t i args Δ [typed ih] inst tail|na s b t args Δ inst tail].
-  - constructor.
-  - now constructor.
-  - exact tail.
-Qed.
-
-Lemma typed_evar_free : forall Σ, wf Σ.1 ->
-  forall Γ t T, @typing cf gc Σ Γ t T -> evar_free t.
-Proof.
-  apply (typing_ind_env
-    (fun Σ _ t _ => is_true (evar_free t))
-    (fun Σ _ => lift_wf_term (fun t => is_true (evar_free t)))
-    (fun _ _ => unit)).
-  1: { intros Σ wfΣ Γ [tm ty su rel] [tm_ih [s [[ty_ty ty_ih] _]]].
-    cbn [lift_wf_term j_term j_typ]. split; [|exact ty_ih].
-    destruct tm as [tm|]; [exact tm_ih.2|exact tt]. }
-  1: intros; exact tt.
-  all: repeat lazymatch goal with |- is_true (evar_free _) => idtac | |- forall _, _ => intro | |- let _ := _ in _ => intro end.
-  all: repeat match goal with
-    | h : lift_wf_term _ _ |- _ => destruct h as [term_ih type_ih]; cbn [j_term j_typ option_default] in term_ih, type_ih
-    | h : PCUICTyping.ctx_inst _ _ _ _ |- _ => apply ctx_inst_evar_free in h
-    end.
-  all: try solve [assumption | reflexivity | cbn [evar_free]; repeat (apply/andP; split); assumption].
-  all: try solve [cbn [evar_free]; apply All_forallb; assumption].
-  all: try solve [cbn [evar_free]; apply/andP; split; [apply All_forallb|]; assumption].
-  - rw -H11 in X2.
-    destruct (All_app X2) as [params indices_ih].
-    have branches : All (fun br => is_true (evar_free br.(bbody))) brs.
-    { eapply All2i_All_right; [exact X4|]. intros i ctor br [_ [_ [[_ ih] _]]]. exact ih. }
-    cbn [evar_free].
-    repeat (apply/andP; split); try (apply All_forallb); assumption.
-  - cbn [evar_free]. apply All_forallb. apply In_All. intros d member.
-    destruct (In_nth_error _ _ member) as [i at_i].
-    destruct (nth_error_all at_i X0) as [_ hty].
-    destruct (nth_error_all at_i X2) as [hb _].
-    change (is_true (evar_free d.(dtype) && evar_free d.(dbody))).
-    apply/andP. split; assumption.
-  - cbn [evar_free]. apply All_forallb. apply In_All. intros d member.
-    destruct (In_nth_error _ _ member) as [i at_i].
-    destruct (nth_error_all at_i X0) as [_ hty].
-    destruct (nth_error_all at_i X2) as [hb _].
-    change (is_true (evar_free d.(dtype) && evar_free d.(dbody))).
-    apply/andP. split; assumption.
-  - destruct p as [tag []]; try reflexivity.
-    destruct a as [level default ty values].
-    match goal with
-    | hyp : primitive_typing_hyps _ _ _ _ |- _ => inversion hyp; subst; clear hyp
-    end.
-    cbn [array_type array_default array_value] in *.
-    cbn [evar_free test_prim]. repeat (apply/andP; split); try assumption.
-    now apply All_forallb.
-  - change (is_true (evar_free (tProd na sA sB A B) && evar_free f)).
-    now rw H1 H0.
-Qed.
-End EvarFreeTyping.
-
-Lemma evar_free_rename f t : evar_free (rename f t) = evar_free t.
-Proof.
-  induction t in f |- * using term_forall_list_ind; cbn; try reflexivity.
-  all: try solve [now rw ?IHt ?IHt1 ?IHt2 ?IHt3 ?IHt4].
-  all: try solve [rw forallb_map; eapply All_forallb_eq_forallb; [exact X|]; intros x ih; apply ih].
-  - destruct X as [params [indices [_ ret]]].
-    rw IHt ret !forallb_map.
-    have hp : forallb (fun t => evar_free (rename f t)) p.(pparams) = forallb evar_free p.(pparams).
-    { eapply All_forallb_eq_forallb; [exact params|]. intros x ih. apply ih. }
-    have hi : forallb (fun t => evar_free (rename f t)) p.(pindices) = forallb evar_free p.(pindices).
-    { eapply All_forallb_eq_forallb; [exact indices|]. intros x ih. apply ih. }
-    rw hp hi. f_equal. eapply All_forallb_eq_forallb; [exact X0|].
-    intros br [_ ih]. apply ih.
-  - rw IHt forallb_map. f_equal. eapply All_forallb_eq_forallb; [exact X|].
-    intros x ih. apply ih.
-  - rw forallb_map. eapply All_forallb_eq_forallb; [exact X|].
-    intros d [ty body]. unfold test_def. cbn. now rw ty body.
-  - rw forallb_map. eapply All_forallb_eq_forallb; [exact X|].
-    intros d [ty body]. unfold test_def. cbn. now rw ty body.
-  - solve_all.
-Qed.
-
-Local Lemma evar_free_up depth σ :
-  (forall i, evar_free (σ i)) -> forall i, evar_free (up depth σ i).
-Proof.
-  intros scoped i. unfold up. destruct (depth <=? i); [|reflexivity].
-  change (is_true (evar_free (rename (rshiftk depth) (σ (i - depth))))).
-  now rw evar_free_rename.
-Qed.
-
-Lemma evar_free_inst σ t :
-  (forall i, evar_free (σ i)) -> evar_free t -> evar_free (inst σ t).
-Proof.
-  intros scoped. induction t in σ, scoped |- * using term_forall_list_ind;
-    intros original; cbn in *; try easy.
-  all: unfold test_def in original |- *.
-  all: solve [apply scoped | solve_all; eauto using evar_free_up].
-Qed.
-
-Lemma recursive_binder_relocation_under count old_depth new_depth σ extra :
-  recursive_binder_relocation count old_depth new_depth σ ->
-  recursive_binder_relocation count (extra + old_depth) (extra + new_depth) (up extra σ).
-Proof.
-  intros moved. constructor.
-  - intros i inside. unfold up.
-    rw (proj2 (Nat.leb_le extra i) ltac:(lia))
-      (relocate_recursion _ _ _ _ moved (i - extra) ltac:(lia)).
-    cbn [rename]. f_equal. lia.
-  - intros i outside. unfold up.
-    destruct (Nat.leb_spec extra i) as [above|below].
-    + rw PCUICFixPremGuardLemmas.AnnotationScopes.annotation_vars_rename.
-      have previous : outside_recursive_block count old_depth (i - extra).
-      { rw -(outside_recursive_block_under count old_depth extra) in outside.
-        unfold shiftnP in outside. now rw (proj2 (Nat.ltb_ge _ _) above) /= in outside. }
-      have agreement : outside_recursive_block count (extra + new_depth) ∘ Nat.add extra ≐1
-          outside_recursive_block count new_depth.
-      { intros j. unfold Basics.compose.
-        rw -(outside_recursive_block_under count new_depth extra).
-        unfold shiftnP. rw (proj2 (Nat.ltb_ge (extra + j) extra) ltac:(lia)).
-        now rw Nat.add_comm Nat.add_sub. }
-      rw (PCUICFixPremGuardLemmas.AnnotationScopes.annotation_vars_ext _ _ _ _ agreement).
-      exact (no_extra_recursion _ _ _ _ moved _ previous).
-    + cbn [annotation_free_vars]. unfold outside_recursive_block.
-      now rw (proj2 (Nat.ltb_lt i (extra + new_depth)) ltac:(lia)).
-Qed.
-
-Lemma constructor_field_relocation_under Δ ctx depth σ extra_ctx :
-  constructor_field_relocation Δ ctx depth σ ->
-  constructor_field_relocation (tag_context NotSubterm extra_ctx ++ Δ) ctx
-    (#|extra_ctx| + depth) (up #|extra_ctx| σ).
-Proof.
-  intros fields. constructor. intros i d strict.
-  have tag_len := PCUICFixPremGuardLemmas.Descent.tag_context_length NotSubterm extra_ctx.
-  destruct (lt_dec i #|extra_ctx|) as [below|above].
-  - assert (before : i < #|tag_context NotSubterm extra_ctx|) by lia.
-    rw (nth_error_app1 _ _ before) in strict.
-    unfold tag_context in strict. rw nth_error_map in strict.
-    destruct (nth_error extra_ctx i) as [[? [value|] ? ?]|];
-      discriminate strict.
-  - have after : #|tag_context NotSubterm extra_ctx| <= i by lia.
-    rw (nth_error_app2 _ _ after) tag_len in strict.
-    destruct (relocate_field _ _ _ _ fields _ _ strict) as (relocated & mapped & in_ctx).
-    exists (#|extra_ctx| + relocated). split; [|lia].
-    unfold up. rw (proj2 (Nat.leb_le _ _) (proj1 (Nat.nlt_ge _ _) above)) mapped. reflexivity.
-Qed.
-
-Lemma recursive_binder_relocation_under_context count Δ (ctx : context) depth σ extra_ctx :
-  recursive_binder_relocation count #|Δ| (depth + #|ctx|) σ ->
-  recursive_binder_relocation count #|tag_context NotSubterm extra_ctx ++ Δ|
-    ((#|extra_ctx| + depth) + #|ctx|) (up #|extra_ctx| σ).
-Proof.
-  rw length_app PCUICFixPremGuardLemmas.Descent.tag_context_length -Nat.add_assoc.
-  apply recursive_binder_relocation_under.
-Qed.
-
-Lemma relocated_under_annotation_certificate (defs : mfixpoint) (Δ : subterm_context) (ctx : context) depth σ extra t :
-  recursive_binder_relocation #|defs| #|Δ| (depth + #|ctx|) σ ->
-  annotation_free_vars true (shiftnP extra (outside_recursive_block #|defs| #|Δ|)) t ->
-  recursive_calls_exposed ctx #|defs| (lift_rargs extra (method_args defs ctx depth))
-    (extra + depth) (inst (up extra σ) t) [].
-Proof.
-  intros moved scoped. apply recursive_calls_exposed_of_scoped.
-  rw (PCUICFixPremGuardLemmas.AnnotationScopes.annotation_vars_ext _ _ _ _ (outside_recursive_block_under _ _ _)) in scoped.
-  replace (extra + depth + #|ctx|) with (extra + (depth + #|ctx|)) by lia.
-  apply (relocated_annotation_scoped _ (extra + #|Δ|)).
-  - now apply recursive_binder_relocation_under.
-  - exact scoped.
-Qed.
-
-Lemma scope_map_checks {A B} (f : A -> B) (IH : A -> Type)
-    (Q : B -> Type) (p1 p2 p3 p4 : A -> bool) xs :
-  All IH xs ->
-  forallb p1 xs -> forallb p2 xs -> forallb p3 xs -> forallb p4 xs ->
-  (forall x, IH x -> p1 x -> p2 x -> p3 x -> p4 x -> Q (f x)) ->
-  list_scope Q (map f xs).
-Proof.
-  induction 1 as [|x xs hx hxs ih]; cbn [map list_scope forallb]; [exact (fun _ _ _ _ _ => tt)|].
-  move/andP=> [h1 l1] /andP [h2 l2] /andP [h3 l3] /andP [h4 l4] check.
-  split; [now apply check|now apply ih].
-Qed.
-
-Local Ltac certify_list ih shape raw scopes no_evars :=
-  let shape' := fresh "term_shapes" in
-  pose proof shape as shape';
-  try rw forallb_map in shape';
-  eapply scope_map_checks;
-  [exact ih|exact shape'|exact raw|exact scopes|exact no_evars|].
-
-Local Ltac solve_certificate ih :=
-  eapply recursive_application_exposed_inst with (original := []) (trailing := []) ;
-  [ eassumption | eassumption | cbn; eassumption | cbn; eassumption | apply relocated_spine_empty
-  | eapply ih with (original := []) (trailing := []); eassumption ].
-
-(** The syntax traversals check the same computational positions. Stored
-    annotations instead use the source annotation scope check. *)
-Lemma relocated_subterm_certificates (defs : mfixpoint) ctx t :
-  forall Δ depth σ original trailing,
-  recursive_binder_relocation #|defs| #|Δ| (depth + #|ctx|) σ ->
-  constructor_field_relocation Δ ctx depth σ ->
-  guard_fix_body_spine #|defs| defs 0 Δ (annotation_skeleton t)
-    (map annotation_skeleton (original ++ trailing)) ->
-  check_recursive_app_syntax_spine (map rarg defs) #|Δ| t
-    (map (raw_field_head #|Δ|) original) ->
-  annotation_free_vars false (outside_recursive_block #|defs| #|Δ|) t ->
-  evar_free t ->
-  relocated_application_subterms defs ctx depth σ t.
-Proof.
-  induction t using term_forall_list_ind;
-    intros Δ depth σ original trailing moved fields shaped raw scopes no_evars;
-    cbn [relocated_application_subterms inst recursive_calls_exposed]; try exact I;
-    cbn [annotation_skeleton guard_fix_body_spine check_recursive_app_syntax_spine
-      check_recursive_app_syntax_spine_with_fixed
-      annotation_free_vars evar_free] in shaped, raw, scopes, no_evars; try discriminate.
-  { move/andP: shaped => [hA hB]. move/andP: raw => [hA' hB'].
-    move/andP: scopes => [scA scB]. move/andP: no_evars => [noA noB].
-    split; [solve_certificate IHt1|].
-    rw lift_method_recursive_arguments Nat.add_assoc.
-    set extra := [vass n Sort.type0 (annotation_skeleton t1)].
-    have moved' := recursive_binder_relocation_under_context #|defs| Δ ctx depth σ extra moved.
-    have fields' := constructor_field_relocation_under Δ ctx depth σ extra fields.
-    rw (PCUICFixPremGuardLemmas.AnnotationScopes.annotation_vars_ext _ _ _ _ (outside_recursive_block_under _ _ _)) in scB.
-    solve_certificate IHt2. }
-  { move/andP: shaped => [hA hb]. move/andP: raw => [hA' hb'].
-    move/and3P: scopes => [scA scB scb]. move/andP: no_evars => [/andP [noA noB] nob].
-    split; [solve_certificate IHt1|]. split.
-    { eapply relocated_under_annotation_certificate; eassumption. }
-    rw lift_method_recursive_arguments Nat.add_assoc.
-    set extra := [vass n Sort.type0 (annotation_skeleton t1)].
-    have moved' := recursive_binder_relocation_under_context #|defs| Δ ctx depth σ extra moved.
-    have fields' := constructor_field_relocation_under Δ ctx depth σ extra fields.
-    rw (PCUICFixPremGuardLemmas.AnnotationScopes.annotation_vars_ext _ _ _ _ (outside_recursive_block_under _ _ _)) in scb.
-    solve_certificate IHt3. }
-  { move/andP: shaped => [/andP [hv hA] hb].
-    move/andP: raw => [/andP [hv' hA'] hb'].
-    move/and4P: scopes => [scv scA scb scB]. move/andP: no_evars => [/andP [/andP [nov noA] nob] noB].
-    split; [solve_certificate IHt1|]. split; [solve_certificate IHt2|]. split.
-    - rw lift_method_recursive_arguments Nat.add_assoc.
-      set extra := [vdef n Sort.type0 (annotation_skeleton t1) (annotation_skeleton t2)].
-      have moved' := recursive_binder_relocation_under_context #|defs| Δ ctx depth σ extra moved.
-      have fields' := constructor_field_relocation_under Δ ctx depth σ extra fields.
-      rw (PCUICFixPremGuardLemmas.AnnotationScopes.annotation_vars_ext _ _ _ _ (outside_recursive_block_under _ _ _)) in scb.
-      solve_certificate IHt3.
-    - eapply relocated_under_annotation_certificate; eassumption. }
-  { move/andP: shaped => [ha hf]. move/andP: raw => [ha' hf'].
-    move/and4P: scopes => [scA scB scf sca]. move/andP: no_evars => [/andP [/andP [noA noB] nof] noa].
-    split; [eapply relocated_annotation_certificate; eassumption|].
-    split; [eapply relocated_under_annotation_certificate; eassumption|].
-    split; [solve_certificate IHt4|].
-    eapply (IHt3 Δ depth σ (t4 :: original) trailing); eassumption. }
-  1,2: certify_list X shaped raw scopes no_evars;
-    intros x ih hs hr ha he; solve_certificate ih.
-  { destruct X as [pars [indices [_ ret]]].
-    cbn [pparams pindices pcontext preturn] in shaped.
-    move/andP: shaped => [/andP [/andP [/andP [hspars hsidx] hsd] hsret] hsbrs].
-    move/andP: raw => [/andP [/andP [/andP [hrpars hridx] hrret] hrd] hrbrs].
-    move/and4P: scopes => [/andP [hapars haidx] haret had habrs].
-    move/andP: no_evars => [/andP [/andP [/andP [hepars heidx] heret] hed] hebrs].
-    cbn [map_predicate_shift pparams pindices preturn pcontext].
-    split.
-    { certify_list pars hspars hrpars hapars hepars.
-      intros node ih hs hr ha he. solve_certificate ih. }
-    split.
-    { certify_list indices hsidx hridx haidx heidx.
-      intros node ih hs hr ha he. solve_certificate ih. }
-    split.
-    { set extra := erased_context p.(pcontext) in hsret.
-      have extra_len : #|extra| = #|p.(pcontext)| by apply length_map.
-      have blocks := recursive_binder_relocation_under_context #|defs| Δ ctx depth σ extra moved.
-      have strict := constructor_field_relocation_under Δ ctx depth σ extra fields.
-      rw extra_len in blocks, strict.
-      rw lift_method_recursive_arguments Nat.add_assoc.
-      have raw_ret : check_recursive_app_syntax_spine (map rarg defs)
-        #|tag_context NotSubterm extra ++ Δ| p.(preturn) [].
-      { now rw length_app PCUICFixPremGuardLemmas.Descent.tag_context_length extra_len Nat.add_comm. }
-      have ret_scope : annotation_free_vars false (outside_recursive_block #|defs|
-          #|tag_context NotSubterm extra ++ Δ|) p.(preturn).
-      { rw length_app PCUICFixPremGuardLemmas.Descent.tag_context_length extra_len.
-        now rw (PCUICFixPremGuardLemmas.AnnotationScopes.annotation_vars_ext false _ _ _
-          (outside_recursive_block_under _ _ _)) in haret. }
-      solve_certificate ret. }
-    split; [solve_certificate IHt|].
-    certify_list X0 hsbrs hrbrs habrs hebrs.
-    intros br [_ ih] hs hr ha he.
-    destruct br as [bctx branch_term].
-    cbn [map_branch_shift bcontext bbody] in hs, hr, ha, he |- *.
-    set extra := erased_context bctx in hs.
-    have extra_len : #|extra| = #|bctx| by apply length_map.
-    have blocks := recursive_binder_relocation_under_context #|defs| Δ ctx depth σ extra moved.
-    have strict := constructor_field_relocation_under Δ ctx depth σ extra fields.
-    rw extra_len in blocks, strict.
-    rw lift_method_recursive_arguments Nat.add_assoc.
-    have raw_branch : check_recursive_app_syntax_spine (map rarg defs)
-      #|tag_context NotSubterm extra ++ Δ| branch_term [].
-    { now rw length_app PCUICFixPremGuardLemmas.Descent.tag_context_length extra_len Nat.add_comm. }
-    have branch_scope : annotation_free_vars false (outside_recursive_block #|defs|
-        #|tag_context NotSubterm extra ++ Δ|) branch_term.
-    { rw length_app PCUICFixPremGuardLemmas.Descent.tag_context_length extra_len.
-      now rw (PCUICFixPremGuardLemmas.AnnotationScopes.annotation_vars_ext false _ _ _
-        (outside_recursive_block_under _ _ _)) in ha. }
-    solve_certificate ih. }
-  { move/andP: scopes => [hapars had].
-    move/andP: no_evars => [_ hed].
-    split; [|solve_certificate IHt].
-    apply list_scope_of_All. apply All_map. apply forallb_All in hapars.
-    eapply All_impl; [exact hapars|].
-    intros node scoped. eapply relocated_annotation_certificate; eassumption. }
-  1,2: (
-    rw length_map;
-    certify_list X shaped raw scopes no_evars;
-    intros [na ty body recursion_position result_sort] [ihty ihbody] hs hr ha he;
-    cbn [map_def map_def_su dtype dbody test_def] in hs, hr, ha, he |- *;
-    move/andP: hs => [hs_ty hs_body];
-    move/andP: hr => [hr_ty hr_body];
-    move/andP: ha => [ha_ty ha_body];
-    move/andP: he => [he_ty he_body];
-    split; [solve_certificate ihty|];
-    set extra := fix_context (map (map_def_su (fun _ : sort => Sort.type0)
-      annotation_skeleton annotation_skeleton) m) in hs_body;
-    assert (#|extra| = #|m|) as extra_len by (now rw /extra fix_context_length length_map);
-    pose proof (recursive_binder_relocation_under_context #|defs| Δ ctx depth σ extra moved) as blocks;
-    pose proof (constructor_field_relocation_under Δ ctx depth σ extra fields) as strict;
-    rw extra_len in blocks, strict;
-    rw lift_method_recursive_arguments Nat.add_assoc;
-    assert (check_recursive_app_syntax_spine (map rarg defs)
-      #|tag_context NotSubterm extra ++ Δ| body []) as raw_body
-      by (now rw length_app PCUICFixPremGuardLemmas.Descent.tag_context_length extra_len Nat.add_comm);
-    assert (annotation_free_vars false (outside_recursive_block #|defs|
-        #|tag_context NotSubterm extra ++ Δ|) body) as body_scope
-      by (rw length_app PCUICFixPremGuardLemmas.Descent.tag_context_length extra_len;
-          now rw (PCUICFixPremGuardLemmas.AnnotationScopes.annotation_vars_ext false _ _ _
-            (outside_recursive_block_under _ _ _)) in ha_body);
-    solve_certificate ihbody).
-  { destruct p as [tag model]; destruct model; try exact tt.
-    destruct a; cbn in X, shaped, raw, scopes, no_evars |- *.
-    destruct X as [ihty [ihdefault ihentries]].
-    move/andP: shaped => [/andP [hs_entries hs_default] hs_ty].
-    move/andP: raw => [/andP [hr_entries hr_default] hr_ty].
-    move/andP: scopes => [/andP [ha_entries ha_default] ha_ty].
-    move/andP: no_evars => [/andP [he_entries he_default] he_ty].
-    split; [solve_certificate ihty|].
-    split; [solve_certificate ihdefault|].
-    certify_list ihentries hs_entries hr_entries ha_entries he_entries.
-    intros node ih hs hr ha he. solve_certificate ih. }
-  { eapply (IHt Δ depth σ [] (original ++ trailing)); eassumption. }
-  { move/andP: scopes => [haT haf].
-    move/andP: no_evars => [_ hef].
-    split; [eapply relocated_annotation_certificate; eassumption|].
-    destruct (recursive_call_arguments_needed (map rarg defs) #|Δ| t2)
-      as [[|needed]|]; try (eapply (IHt2 Δ depth σ [] (original ++ trailing)); eassumption).
-    move/andP: raw => [_ raw].
-    eapply (IHt2 Δ depth σ (firstn (S needed) original) (skipn (S needed) original ++ trailing));
-      try eassumption.
-    - now rw List.app_assoc firstn_skipn.
-    - now rw firstn_map in raw. }
-  solve_certificate IHt.
-Qed.
-
-Lemma recursive_calls_exposed_after_relocation defs Δ ctx depth σ t :
-  recursive_binder_relocation #|defs| #|Δ| (depth + #|ctx|) σ ->
-  constructor_field_relocation Δ ctx depth σ ->
-  guard_fix_body_spine #|defs| defs 0 Δ (annotation_skeleton t) [] ->
-  check_recursive_app_syntax_spine (map rarg defs) #|Δ| t [] ->
-  annotation_free_vars false (outside_recursive_block #|defs| #|Δ|) t ->
-  evar_free t ->
-  certificate defs ctx depth (inst σ t) [].
-Proof.
-  intros moved fields shape syntax annots no_evars.
-  solve_certificate (relocated_subterm_certificates defs ctx t).
-Qed.
-
-(** Payloads and annotations can themselves contain translated fixpoints.
-    The outer application spine still carries the original source checks. *)
-Fixpoint relocated_translated_spine_subterms (defs : mfixpoint) (ctx : context)
-    depth σ (t translated : term) : Type :=
-  match t, translated with
-  | tRel _, tRel _ => True
-  | tApp _ _ _ _ _ fn _, tApp _ _ _ dom cod compiled arg =>
-    certificate defs ctx depth (inst σ dom) [] ×
-    recursive_calls_exposed ctx #|defs| (lift_rargs 1 (method_args defs ctx depth))
-      (1 + depth) (inst (up 1 σ) cod) [] ×
-    certificate defs ctx depth (inst σ arg) [] ×
-    relocated_translated_spine_subterms defs ctx depth σ fn compiled
-  | tUp _ _ fn, tUp _ _ compiled => relocated_translated_spine_subterms defs ctx depth σ fn compiled
-  | tUpA _ _ fn, tUpA arity _ compiled =>
-    certificate defs ctx depth (inst σ arity) [] ×
-    relocated_translated_spine_subterms defs ctx depth σ fn compiled
-  | _, _ => certificate defs ctx depth (inst σ translated) []
-  end.
-
-Lemma recursive_application_exposed_after_translation Σ (defs : mfixpoint) Δ ctx depth σ t translated
-    original trailing transformed :
-  translate_term encode_fix Σ t = Some translated ->
-  recursive_binder_relocation #|defs| #|Δ| (depth + #|ctx|) σ ->
-  constructor_field_relocation Δ ctx depth σ ->
-  guard_fix_body_spine #|defs| defs 0 Δ (annotation_skeleton t)
-    (map annotation_skeleton (original ++ trailing)) ->
-  check_recursive_app_syntax_spine (map rarg defs) #|Δ| t
-    (map (raw_field_head #|Δ|) original) ->
-  relocated_spine_agreement Δ ctx depth σ original transformed ->
-  relocated_translated_spine_subterms defs ctx depth σ t translated ->
-  certificate defs ctx depth (inst σ translated) transformed.
-Proof.
-  intros translated_term moved fields shaped raw agrees parts.
-  revert translated original trailing transformed translated_term shaped raw agrees parts.
-  induction t; intros translated original trailing transformed translated_term shaped raw agrees parts;
-    try solve [apply (recursive_calls_exposed_append _ _ _ _ _ [] transformed); exact parts].
-  { cbn [translate_term] in translated_term. injection translated_term as <-.
-    eapply relocated_recursive_call_exposed_at_rel; eassumption. }
-  { cbn [translate_term] in translated_term.
-    destruct (translate_term encode_fix Σ t) as [compiled|] eqn:compiled_at;
-      cbn [option_map obind] in translated_term; [|discriminate].
-    injection translated_term as <-. cbn [inst recursive_calls_exposed].
-    apply (IHt compiled [] (original ++ trailing) []); try eassumption; try reflexivity.
-    apply relocated_spine_empty. }
-  { cbn [translate_term] in translated_term.
-    destruct (translate_term encode_fix Σ t1) as [dom|] eqn:dom_at; [|discriminate].
-    destruct (translate_term encode_fix Σ t2) as [cod|] eqn:cod_at; [|discriminate].
-    destruct (translate_term encode_fix Σ t3) as [compiled|] eqn:fn_at; [|discriminate].
-    destruct (translate_term encode_fix Σ t4) as [arg|] eqn:arg_at; [|discriminate].
-    injection translated_term as <-. cbn [relocated_translated_spine_subterms] in parts.
-    destruct parts as [dom_exposed [cod_exposed [arg_exposed fn_exposed]]].
-    cbn [inst recursive_calls_exposed]. split; [exact dom_exposed|].
-    split; [exact cod_exposed|]. split; [exact arg_exposed|].
-    cbn [annotation_skeleton guard_fix_body_spine] in shaped.
-    cbn [check_recursive_app_syntax_spine check_recursive_app_syntax_spine_with_fixed] in raw.
-    move/andP: shaped => [_ fn_shape]. move/andP: raw => [_ fn_raw].
-    apply (IHt3 compiled (t4 :: original) trailing); try eassumption; try reflexivity.
-    eapply relocated_spine_push; [exact fields|exact agrees| |reflexivity].
-    exact (proj1 (translate_recursive_spine _ _ _ arg_at) _). }
-  { cbn [translate_term] in translated_term.
-    destruct (translate_term encode_fix Σ t1) as [compiled_arity|] eqn:arity_at; [|discriminate].
-    destruct (translate_term encode_fix Σ t2) as [compiled|] eqn:fn_at; [|discriminate].
-    injection translated_term as <-. cbn [relocated_translated_spine_subterms] in parts.
-    destruct parts as [arity_exposed fn_exposed].
-    cbn [check_recursive_app_syntax_spine check_recursive_app_syntax_spine_with_fixed] in raw.
-    have pending_same := relocated_pending_arguments (map rarg defs) #|Δ| (depth + #|ctx|) compiled σ
-      ltac:(now rw length_map).
-    rw (proj2 (translate_recursive_spine _ _ _ fn_at)) in pending_same.
-    destruct (recursive_call_arguments_needed (map rarg defs) #|Δ| t2)
-      as [[|needed]|] eqn:pending.
-    1,3: cbn [inst recursive_calls_exposed]; rw recursive_arguments_needed_method_arguments pending_same;
-      split; [exact arity_exposed|]; eapply (IHt2 compiled [] (original ++ trailing) []);
-      [first [exact fn_at|reflexivity]|exact shaped|exact raw|apply relocated_spine_empty|exact fn_exposed].
-    move/andP: raw => [/andP [shape_arity enough] fn_raw].
-    rw length_map in enough. apply Nat.leb_le in enough.
-    have enough_args : S needed <= #|transformed| by
-      (destruct agrees as [size _]; lia).
-    pose (rargs := method_args defs ctx depth).
-    have normalize : recursive_arguments_needed rargs (inst σ compiled) = Some (S needed)
-      by (unfold rargs; now rw recursive_arguments_needed_method_arguments pending_same).
-    set replaced := substitute_reccall rargs (lift_context #|defs| 0 ctx) depth (inst σ compiled_arity) [].
-    have compiled_arity_shape : check_arity_prefix (S needed) compiled_arity by
-      now rw (translate_check_arity_prefix _ _ _ arity_at).
-    have instantiated_arity := check_arity_prefix_instantiated _ σ _ compiled_arity_shape.
-    have shape_replaced : check_arity_prefix (S needed) replaced.
-    { destruct (check_arity_prefix_replace rargs (lift_context #|defs| 0 ctx) depth (S needed) (inst σ compiled_arity))
-        as [same|invalid]; [unfold replaced; now rw same|congruence]. }
-    destruct (PCUICFixPremGuardLemmas.RecursiveApplicationSyntax.check_arity_prefix_spec _ _ shape_replaced)
-      as [conclusion [arity_concl enough_products]].
-    eapply (recursively_applied_arity_lift_exposes_calls _ _ _ _ (inst σ compiled_arity) _ (inst σ compiled));
-      [exact arity_exposed|exact normalize|exact arity_concl|exact enough_products|exact enough_args|].
-    apply (IHt2 compiled (firstn (S needed) original) (skipn (S needed) original ++ trailing)).
-    - first [exact fn_at|reflexivity].
-    - rw List.app_assoc firstn_skipn. exact shaped.
-    - now rw firstn_map in fn_raw.
-    - now apply relocated_spine_firstn.
-    - exact fn_exposed. }
-Qed.
-
-(** Raw structural field provenance for applications of the recursive block.
-    While pushing an arity lift, only the argument values and their order
-    matter for this check. Cached case contexts do not contain ambient terms. *)
-Fixpoint recursive_calls_use_fields (fields count : nat) (rargs : list (nat * nat))
-    (depth : nat) (t : term) (spine : list term) {struct t} : Type :=
-  let check := recursive_calls_use_fields fields count rargs depth in
-  let under k := recursive_calls_use_fields fields count (lift_rargs k rargs) (k + depth) in
-  match t with
-  | tRel index =>
-      if outside_recursive_block count (depth + fields) index then True else
-        exists rarg structural field,
-          lookup_recarg index rargs = Some rarg /\
-          nth_error spine rarg = Some structural /\
-          raw_field_head (depth + fields) structural = Some field /\ depth <= field
-  | tApp _ _ _ a b f x => check a [] × under 1 b [] × check x [] × check f (x :: spine)
-  | tUp _ _ a => check a []
-  | tUpA arity _ f =>
-      check arity [] ×
-      match recursive_arguments_needed rargs f with
-      | Some (S _ as needed) =>
-          is_true (check_arity_prefix needed arity) ×
-          (needed <= #|spine|) × check f (firstn needed spine)
-      | _ => check f []
-      end
-  | tProd _ _ _ a b => check a [] × under 1 b []
-  | tLambda _ _ _ a b f => check a [] × under 1 b [] × under 1 f []
-  | tLetIn _ _ v a f b => check v [] × check a [] × under 1 f [] × under 1 b []
-  | tCase _ p c branches =>
-      list_scope (fun t => check t []) p.(pparams) ×
-      list_scope (fun t => check t []) p.(pindices) ×
-      under #|p.(pcontext)| p.(preturn) [] × check c [] ×
-      list_scope (fun br =>
-        match br with {| bcontext := ctx; bbody := body |} => under #|ctx| body [] end) branches
-  | tProj _ _ pars _ c => list_scope (fun t => check t []) pars × check c []
-  | tInd _ _ args | tConstruct _ _ _ args | tEvar _ args => list_scope (fun t => check t []) args
-  | tFix defs _ | tCoFix defs _ =>
-      list_scope (fun d =>
-        match d with {| dtype := ty; dbody := body |} => check ty [] × under #|defs| body [] end) defs
-  | tPrim p =>
-      match p.π2 return Type with
-      | primArrayModel a =>
-          match a with {| array_type := ty; array_default := d; array_value := entries |} =>
-            check ty [] × check d [] × list_scope (fun t => check t []) entries
-          end
-      | _ => unit
-      end
-  | tStr _ _ t => check t []
-  | tNat _ _ | tVar _ | tSort _ | tConst _ _ => True
-  end.
-
-Lemma raw_recursive_leaf_relocated (defs : mfixpoint) Δ ctx depth index new_index
-    σ original trailing translated :
-  recursive_binder_relocation #|defs| #|Δ| (depth + #|ctx|) σ ->
-  constructor_field_relocation Δ ctx depth σ ->
-  σ index = tRel new_index ->
-  guard_fix_body_spine #|defs| defs 0 Δ (tRel index)
-    (map annotation_skeleton (original ++ trailing)) ->
-  check_recursive_app_syntax_spine (map rarg defs) #|Δ| (tRel index)
-    (map (raw_field_head #|Δ|) original) ->
-  map (raw_field_head #|Δ|) original = map (raw_field_head #|Δ|) translated ->
-  recursive_calls_use_fields #|ctx| #|defs| (method_recursive_arguments (map rarg defs) (depth + #|ctx|))
-    depth (tRel new_index) (map (inst σ) translated).
-Proof.
-  intros relocation fields new_at shape raw heads.
-  cbn [recursive_calls_use_fields].
-  destruct (outside_recursive_block _ _ _) eqn:new_inside; [exact I|].
-  destruct relocation as [inside_image outside_image].
-  have old_inside : outside_recursive_block #|defs| #|Δ| index = false.
-  { destruct (outside_recursive_block #|defs| #|Δ| index) eqn:old; [|reflexivity].
-    have impossible := outside_image _ old.
-    rw new_at in impossible. cbn [annotation_free_vars] in impossible.
-    now rw new_inside in impossible. }
-  have old_in_map : outside_recursive_block #|map rarg defs| #|Δ| index = false by now rw length_map.
-  destruct (recursive_argument_position_some_inside _ _ _ old_in_map) as [selected selected_at].
-  cbn [check_recursive_app_syntax_spine check_recursive_app_syntax_spine_with_fixed] in raw.
-  rw selected_at in raw.
-  cbn [seq forallb andb] in raw. rw nth_error_map in raw.
-  destruct (nth_error original selected) as [source|] eqn:source_at; [|discriminate].
-  cbn [option_map] in raw.
-  destruct (raw_field_head #|Δ| source) as [field_index|] eqn:field; [|discriminate raw].
-  have selected_struct : is_fix_struct #|defs| defs Δ index = Some selected.
-  { unfold is_fix_struct, recursive_argument_position in *. rw length_map in selected_at.
-    destruct ((_ <=? index) && (index <? _)); [|discriminate selected_at].
-    now rw nth_error_map in selected_at; destruct (nth_error defs _). }
-  cbn [guard_fix_body_spine] in shape. rw selected_struct in shape.
-  cbn [check_fixed_prefix seq andb] in shape.
-  rw nth_error_map (nth_error_app1 _ trailing (nth_error_Some_length source_at)) source_at /= in shape.
-  rw (raw_field_head_tag _ _ _ _ field) in shape.
-  destruct (nth_error Δ field_index) as [[d tag]|] eqn:field_at; [|discriminate shape].
-  destruct tag; try discriminate shape.
-  destruct (relocate_field _ _ _ _ fields _ _ field_at) as (field' & moved_field & bound).
-  have mapped := f_equal (fun l => nth_error l selected) heads.
-  cbn beta in mapped. rw !nth_error_map source_at /= field in mapped.
-  destruct (nth_error translated selected) as [target|] eqn:target_at; [|discriminate].
-  cbn [option_map] in mapped.
-  have target_head : raw_field_head #|Δ| target = Some field_index by congruence.
-  exists selected, (inst σ target), field'. repeat split; try lia.
-  - rw lookup_method_recursive_arguments.
-    have bounds : #|Δ| <= index < #|Δ| + #|defs|.
-    { unfold outside_recursive_block in old_inside.
-      destruct (Nat.ltb_spec index #|Δ|); [discriminate|].
-      destruct (Nat.leb_spec (#|Δ| + #|defs|) index); [discriminate|lia]. }
-    have located := inside_image _ bounds. rw new_at in located. injection located as ->.
-    replace index with (#|Δ| + (index - #|Δ|)) in selected_at at 1 by lia.
-    now rw !recursive_argument_position_offset in selected_at |- *.
-  - now rw nth_error_map target_at.
-  - exact (inst_raw_field_head _ _ _ _ _ _ target_head moved_field (proj2 bound)).
-Qed.
-
-*)
-
-(* Earlier proof fragments for preserving outer calls during nested fixpoint
-   encoding. These cover binder removal, field relocation, and construction of
-   the recursive-call certificate. The arity-lift cases still use the former
-   encoder and need to be adapted.
-
-(** Lowering past an inner block preserves references into the ambient
-    recursive block. A surviving reference to the removed block can only
-    reach the tracked window if there are no intervening binders. *)
-Lemma lower_recursive_binders_outer_position inner local between offset :
-  shiftn local (fun i => i - inner) (local + inner + between + offset) =
-  local + between + offset.
-Proof.
-  unfold shiftn. rw (proj2 (Nat.ltb_ge (local + inner + between + offset) local) ltac:(lia)). lia.
-Qed.
-
-Lemma lower_recursive_binders_preserves_outer_scope inner local between outer i :
-  (0 < between \/ outside_recursive_block inner local i) ->
-  outside_recursive_block outer (local + inner + between) i ->
-  outside_recursive_block outer (local + between) (shiftn local (fun j => j - inner) i).
-Proof.
-  unfold outside_recursive_block, shiftn.
-  destruct (Nat.ltb_spec i local) as [below|above].
-  - intros _ _. apply/orP; left; apply Nat.ltb_lt; lia.
-  - move=> safe /orP [before|after]; apply/orP.
-    + left. apply Nat.ltb_lt in before. apply Nat.ltb_lt.
-      move: safe => [positive|/orP [impossible|over]].
-      * lia.
-      * discriminate impossible.
-      * apply Nat.leb_le in over. lia.
-    + right. apply Nat.leb_le in after. apply Nat.leb_le. lia.
-Qed.
-
-Definition raw_field_renaming count fields depth fields' depth' f : Prop :=
-  recursive_binder_relocation count (depth + fields) (depth' + fields') (ren f) /\
-  forall i, depth <= i < depth + fields -> depth' <= f i < depth' + fields'.
-
-Local Lemma raw_field_renaming_under count fields depth fields' depth' f extra :
-  raw_field_renaming count fields depth fields' depth' f ->
-  raw_field_renaming count fields (extra + depth) fields' (extra + depth') (shiftn extra f).
-Proof.
-  intros [recursion fields_preserved]. split.
-  - rw -!Nat.add_assoc.
-    destruct (recursive_binder_relocation_under _ _ _ _ extra recursion) as [relocate outside].
-    constructor; intros i condition; rw -(ren_shiftn extra f i); eauto.
-  - intros i field. unfold shiftn.
-    rw (proj2 (Nat.ltb_ge i extra) ltac:(lia)).
-    pose proof (fields_preserved (i - extra) ltac:(lia)). lia.
-Qed.
-
-Local Lemma raw_field_head_rename_at fields depth fields' depth' t index f :
-  (forall i, depth <= i < depth + fields -> depth' <= f i < depth' + fields') ->
-  raw_field_head (depth + fields) t = Some index -> depth <= index ->
-  raw_field_head (depth' + fields') (rename f t) = Some (f index) /\ depth' <= f index.
-Proof.
-  intros preserves. induction t; cbn [rename raw_field_head]; try discriminate.
-  - destruct (Nat.ltb_spec n (depth + fields)) as [inside|outside]; [|discriminate].
-    intros [= <-] field.
-    destruct (preserves _ (conj field inside)) as [below above].
-    now rw (proj2 (Nat.ltb_lt _ _) above).
-  - exact IHt3.
-Qed.
-
-Lemma recursive_calls_use_fields_rename rargs fields depth fields' depth' f t spine :
-  raw_field_renaming #|rargs| fields depth fields' depth' f ->
-  recursive_calls_use_fields fields #|rargs| (method_recursive_arguments rargs (depth + fields)) depth t spine ->
-  recursive_calls_use_fields fields' #|rargs| (method_recursive_arguments rargs (depth' + fields')) depth'
-    (rename f t) (map (rename f) spine).
-Proof.
-  induction t in fields, depth, fields', depth', f, spine |- * using term_forall_list_ind;
-    intros moves cert; cbn [rename recursive_calls_use_fields] in cert |- *.
-  all: try solve [exact cert | eapply IHt; eassumption].
-  all: try solve [exact (IHt _ _ _ _ f [] moves cert)].
-  all: rw ?lift_method_recursive_arguments ?Nat.add_assoc in cert |- *.
-  all: try solve [
-    repeat match goal with h : _ × _ |- _ => destruct h end;
-    repeat split;
-    first [eapply IHt1 | eapply IHt2 | eapply IHt3 | eapply IHt4];
-    first [exact moves | eapply raw_field_renaming_under; exact moves | assumption]].
-  all: try solve [apply list_scope_of_All; apply All_map;
-    eapply All_impl; [eapply All_prod; [exact X|exact (list_scope_All _ _ cert)]|];
-    intros a [ih ha]; exact (ih _ _ _ _ _ [] moves ha)].
-  - destruct moves as [moves field_moves].
-    destruct (outside_recursive_block #|rargs| (depth + fields) n) eqn:outside.
-    + pose proof (no_extra_recursion _ _ _ _ moves n outside) as moved_scope.
-      cbn [ren annotation_free_vars] in moved_scope. now rw moved_scope.
-    + destruct cert as (rarg & structural & field & lookup & at_arg & raw & field_bound).
-      destruct (raw_field_head_rename_at _ _ _ _ _ _ _ field_moves raw field_bound) as [new_field lower].
-      rw lookup_method_recursive_arguments in lookup.
-      have same_position : recursive_argument_position rargs (depth' + fields') (f n) =
-          recursive_argument_position rargs (depth + fields) n.
-      { have same := relocated_pending_arguments _ _ _ (tRel n) _ moves.
-        cbn [inst recursive_call_arguments_needed ren] in same.
-        rw lookup in same. destruct (recursive_argument_position rargs (depth' + fields') (f n)) as [r|] eqn:pos.
-        all: cbn [option_map] in same; congruence. }
-      have inside : outside_recursive_block #|rargs| (depth' + fields') (f n) = false.
-      { destruct (outside_recursive_block #|rargs| (depth' + fields') (f n)) eqn:new_scope; [|reflexivity].
-        apply recursive_argument_position_outside_iff in new_scope.
-        now rw same_position lookup in new_scope. }
-      rw inside. exists rarg, (rename f structural), (f field).
-      rw lookup_method_recursive_arguments same_position lookup nth_error_map at_arg.
-      now repeat split.
-  - destruct cert as [a b]. split.
-    + exact (IHt1 _ _ _ _ f [] moves a).
-    + exact (IHt2 _ _ _ _ _ [] (raw_field_renaming_under _ _ _ _ _ _ 1 moves) b).
-  - destruct cert as [a [b body]]. split.
-    + exact (IHt1 _ _ _ _ f [] moves a).
-    + have moved := raw_field_renaming_under _ _ _ _ _ _ 1 moves.
-      split; [exact (IHt2 _ _ _ _ _ [] moved b)|exact (IHt3 _ _ _ _ _ [] moved body)].
-  - destruct cert as [v [a [b ty]]].
-    have moved := raw_field_renaming_under _ _ _ _ _ _ 1 moves.
-    split; [exact (IHt1 _ _ _ _ f [] moves v)|]. split; [exact (IHt2 _ _ _ _ f [] moves a)|].
-    split; [exact (IHt3 _ _ _ _ _ [] moved b)|exact (IHt4 _ _ _ _ _ [] moved ty)].
-  - destruct cert as [a [b [x h]]]. split; [exact (IHt1 _ _ _ _ f [] moves a)|].
-    split; [exact (IHt2 _ _ _ _ _ [] (raw_field_renaming_under _ _ _ _ _ _ 1 moves) b)|].
-    split; [exact (IHt4 _ _ _ _ f [] moves x)|]. exact (IHt3 _ _ _ _ _ (_ :: spine) moves h).
-  - destruct X as [params [indices [_ ret]]].
-    destruct cert as [params_cert [indices_cert [ret_cert [discr_cert branches_cert]]]].
-    cbn [map_predicate_shift pparams pindices pcontext preturn].
-    split.
-    { apply list_scope_of_All. apply All_map.
-      eapply All_impl; [eapply All_prod; [exact params|exact (list_scope_All _ _ params_cert)]|].
-      intros node [ih cert]. exact (ih _ _ _ _ f [] moves cert). }
-    split.
-    { apply list_scope_of_All. apply All_map.
-      eapply All_impl; [eapply All_prod; [exact indices|exact (list_scope_All _ _ indices_cert)]|].
-      intros node [ih cert]. exact (ih _ _ _ _ f [] moves cert). }
-    split; [exact (ret _ _ _ _ _ [] (raw_field_renaming_under _ _ _ _ _ _ _ moves) ret_cert)|].
-    split; [exact (IHt _ _ _ _ f [] moves discr_cert)|].
-    apply list_scope_of_All. apply All_map.
-    eapply All_impl; [eapply All_prod; [exact X0|exact (list_scope_All _ _ branches_cert)]|].
-    intros [ctx body] [[_ ih] body_cert].
-    cbn [map_branch_shift bcontext bbody] in *.
-    rw !lift_method_recursive_arguments !Nat.add_assoc in body_cert |- *.
-    exact (ih _ _ _ _ _ [] (raw_field_renaming_under _ _ _ _ _ _ _ moves) body_cert).
-  - destruct cert as [params_cert discr]. split; [|exact (IHt _ _ _ _ f [] moves discr)].
-    apply list_scope_of_All. apply All_map.
-    eapply All_impl; [eapply All_prod; [exact X|exact (list_scope_All _ _ params_cert)]|].
-    intros node [ih cert]. exact (ih _ _ _ _ f [] moves cert).
-  - rw length_map; apply list_scope_of_All; apply All_map;
-    eapply All_impl; [eapply All_prod; [exact X|exact (list_scope_All _ _ cert)]|];
-    intros [name ty sort body rarg] [[ihty ihbody] [ct cb]];
-    cbn [map_def dtype dbody] in *;
-    rw ?lift_method_recursive_arguments ?Nat.add_assoc in cb |- *;
-    split; [exact (ihty _ _ _ _ f [] moves ct)|
-      exact (ihbody _ _ _ _ _ [] (raw_field_renaming_under _ _ _ _ _ _ _ moves) cb)].
-  - rw length_map; apply list_scope_of_All; apply All_map;
-    eapply All_impl; [eapply All_prod; [exact X|exact (list_scope_All _ _ cert)]|];
-    intros [name ty sort body rarg] [[ihty ihbody] [ct cb]];
-    cbn [map_def dtype dbody] in *;
-    rw ?lift_method_recursive_arguments ?Nat.add_assoc in cb |- *;
-    split; [exact (ihty _ _ _ _ f [] moves ct)|
-      exact (ihbody _ _ _ _ _ [] (raw_field_renaming_under _ _ _ _ _ _ _ moves) cb)].
-  - destruct p as [tag model]; destruct model; try exact tt.
-    destruct a; cbn in X, cert |- *.
-    destruct X as [ihty [ihdefault ihentries]].
-    destruct cert as [ct [cd ce]].
-    split; [exact (ihty _ _ _ _ f [] moves ct)|].
-    split; [exact (ihdefault _ _ _ _ f [] moves cd)|].
-    apply list_scope_of_All. apply All_map.
-    eapply All_impl; [eapply All_prod; [exact ihentries|exact (list_scope_All _ _ ce)]|].
-    intros node [ih cert]. exact (ih _ _ _ _ f [] moves cert).
-  - destruct cert as [arity fn].
-    split; [exact (IHt1 _ _ _ _ f [] moves arity)|].
-    have [recursion _] := moves.
-    have pending := relocated_pending_arguments _ _ _ t2 _ recursion.
-    rw -rename_inst in pending.
-    rw !recursive_arguments_needed_method_arguments in fn |- *.
-    rw pending. destruct (recursive_call_arguments_needed rargs (depth + fields) t2)
-      as [[|needed]|]; try exact (IHt2 _ _ _ _ f [] moves fn).
-    destruct fn as [shape [length enough]].
-    split.
-    + rw rename_inst. now apply check_arity_prefix_instantiated.
-    + split; [now rw length_map|].
-      rw firstn_map. exact (IHt2 _ _ _ _ f _ moves enough).
-Qed.
-
-Lemma lower_recursive_binders_raw_fields outer fields inner local between :
-  0 < between + fields ->
-  raw_field_renaming outer fields (local + inner + between) fields (local + between)
-    (shiftn local (fun i => i - inner)).
-Proof.
-  intro intervening. split.
-  - constructor.
-    + intros i within.
-      unfold ren, shiftn.
-      rw (proj2 (Nat.ltb_ge i local) ltac:(lia)).
-      f_equal. lia.
-    + intros i outside. cbn [ren annotation_free_vars].
-      replace (local + between + fields) with (local + (between + fields)) by lia.
-      apply lower_recursive_binders_preserves_outer_scope; [now left|].
-      now replace (local + inner + (between + fields)) with (local + inner + between + fields) by lia.
-  - intros i field. unfold shiftn.
-    rw (proj2 (Nat.ltb_ge i local) ltac:(lia)). lia.
-Qed.
-
-Lemma recursive_calls_use_fields_expose (ctx : context) rargs depth t values spine :
-  let keys := method_recursive_arguments rargs (depth + #|ctx|) in
-  map aa_arg spine =
-    map (fun t => substitute_reccall keys (lift_context #|rargs| 0 ctx) depth t []) values ->
-  recursive_calls_use_fields #|ctx| #|rargs| keys depth t values ->
-  recursive_calls_exposed ctx #|rargs| keys depth t spine.
-Proof.
-  cbn zeta.
-  induction t in depth, values, spine |- * using term_forall_list_ind;
-    intros aligned cert; cbn [recursive_calls_use_fields recursive_calls_exposed] in cert |- *;
-    try solve [exact cert | exact (IHt _ [] [] eq_refl cert)].
-  all: rw ?lift_method_recursive_arguments ?Nat.add_assoc in cert |- *.
-  all: try solve [apply list_scope_of_All;
-    eapply All_impl; [eapply All_prod; [exact X|exact (list_scope_All _ _ cert)]|];
-    intros node [ih cert_node]; exact (ih _ [] [] eq_refl cert_node)].
-  - destruct (outside_recursive_block _ _ _); [exact I|].
-    destruct cert as (rarg & field_arg & field & lookup & arg_at & raw & lower).
-    have upper : field < depth + #|ctx| by exact (proj2 (raw_field_head_decompose _ _ _ raw)).
-    have not_recursive : lookup_recarg field (method_recursive_arguments rargs (depth + #|ctx|)) = None.
-    { rw lookup_method_recursive_arguments. now apply recursive_argument_position_none_below. }
-    destruct (raw_field_head_replace _ (lift_context #|rargs| 0 ctx) depth _ _ _ raw not_recursive)
-      as [args rebuilt].
-    have spine_args := f_equal (fun l => nth_error l rarg) aligned.
-    cbn beta in spine_args. rw !nth_error_map arg_at in spine_args.
-    destruct (nth_error spine rarg) as [arg|] eqn:processed; [|discriminate].
-    cbn [option_map] in spine_args.
-    exists rarg, arg, (field - depth), args. repeat split; try lia; try assumption.
-    replace (depth + (field - depth)) with field by lia.
-    injection spine_args as arg_eq. now rw arg_eq.
-  - destruct cert as [a b]. split; [exact (IHt1 _ [] [] eq_refl a)|exact (IHt2 _ [] [] eq_refl b)].
-  - destruct cert as [a [b body]]. split; [exact (IHt1 _ [] [] eq_refl a)|].
-    split; [exact (IHt2 _ [] [] eq_refl b)|exact (IHt3 _ [] [] eq_refl body)].
-  - destruct cert as [v [a [b ty]]]. split; [exact (IHt1 _ [] [] eq_refl v)|].
-    split; [exact (IHt2 _ [] [] eq_refl a)|].
-    split; [exact (IHt3 _ [] [] eq_refl b)|exact (IHt4 _ [] [] eq_refl ty)].
-  - destruct cert as [a [b [x h]]]. split; [exact (IHt1 _ [] [] eq_refl a)|].
-    split; [exact (IHt2 _ [] [] eq_refl b)|]. split; [exact (IHt4 _ [] [] eq_refl x)|].
-    apply (IHt3 _ (t4 :: values)); [cbn [map aa_arg]; now rw aligned|exact h].
-  - destruct X as [params [indices [_ ret]]].
-    destruct cert as [params_cert [indices_cert [ret_cert [discr_cert branches_cert]]]].
-    split.
-    { apply list_scope_of_All.
-      eapply All_impl; [eapply All_prod; [exact params|exact (list_scope_All _ _ params_cert)]|].
-      intros node [ih cert_node]. exact (ih _ [] [] eq_refl cert_node). }
-    split.
-    { apply list_scope_of_All.
-      eapply All_impl; [eapply All_prod; [exact indices|exact (list_scope_All _ _ indices_cert)]|].
-      intros node [ih cert_node]. exact (ih _ [] [] eq_refl cert_node). }
-    split; [exact (ret _ [] [] eq_refl ret_cert)|].
-    split; [exact (IHt _ [] [] eq_refl discr_cert)|].
-    apply list_scope_of_All.
-    eapply All_impl; [eapply All_prod; [exact X0|exact (list_scope_All _ _ branches_cert)]|].
-    intros [ctx' body] [[_ ih] body_cert].
-    cbn beta. rw !lift_method_recursive_arguments !Nat.add_assoc in body_cert |- *.
-    exact (ih _ [] [] eq_refl body_cert).
-  - destruct cert as [params discr]. split; [|exact (IHt _ [] [] eq_refl discr)].
-    apply list_scope_of_All.
-    eapply All_impl; [eapply All_prod; [exact X|exact (list_scope_All _ _ params)]|].
-    intros node [ih cert_node]. exact (ih _ [] [] eq_refl cert_node).
-  - apply list_scope_of_All.
-    eapply All_impl; [eapply All_prod; [exact X|exact (list_scope_All _ _ cert)]|].
-    intros [name ty sort body rarg] [[ihty ihbody] [ct cb]].
-    cbn beta. rw ?lift_method_recursive_arguments ?Nat.add_assoc in cb |- *.
-    split; [exact (ihty _ [] [] eq_refl ct)|exact (ihbody _ [] [] eq_refl cb)].
-  - apply list_scope_of_All.
-    eapply All_impl; [eapply All_prod; [exact X|exact (list_scope_All _ _ cert)]|].
-    intros [name ty sort body rarg] [[ihty ihbody] [ct cb]].
-    cbn beta. rw ?lift_method_recursive_arguments ?Nat.add_assoc in cb |- *.
-    split; [exact (ihty _ [] [] eq_refl ct)|exact (ihbody _ [] [] eq_refl cb)].
-  - destruct p as [tag model]; destruct model; try exact tt.
-    destruct a; cbn in X, cert |- *.
-    destruct X as [ihty [ihdefault ihentries]].
-    destruct cert as [ct [cd ce]].
-    split; [exact (ihty _ [] [] eq_refl ct)|]. split; [exact (ihdefault _ [] [] eq_refl cd)|].
-    apply list_scope_of_All.
-    eapply All_impl; [eapply All_prod; [exact ihentries|exact (list_scope_All _ _ ce)]|].
-    intros node [ih cert_node]. exact (ih _ [] [] eq_refl cert_node).
-  - destruct cert as [arity fn].
-    split; [exact (IHt1 _ [] [] eq_refl arity)|].
-    destruct (recursive_arguments_needed _ t2) as [[|needed]|];
-      try exact (IHt2 _ [] [] eq_refl fn).
-    destruct fn as [shape [arity_length f]].
-    have enough : S needed <= #|spine|.
-    { have length_eq := f_equal (@length term) aligned. now rw !length_map in length_eq; lia. }
-    set (arity' := substitute_reccall _ _ _ t1 []).
-    have shape' : check_arity_prefix (S needed) arity'.
-    { destruct (check_arity_prefix_replace (method_recursive_arguments rargs (depth + #|ctx|))
-        (lift_context #|rargs| 0 ctx) depth (S needed) t1) as [same|invalid].
-      - unfold arity'. now rw same.
-      - congruence. }
-    destruct (PCUICFixPremGuardLemmas.RecursiveApplicationSyntax.check_arity_prefix_spec _ _ shape')
-      as [conclusion [arity_concl products]].
-    destruct (consume_arity_arguments_exposes_prefix _ _ _ _ arity_concl products enough)
-      as (prefix & residual & trailing & normalized & prefix_values & _).
-    rewrite normalized. apply (IHt2 _ (firstn (S needed) values) prefix); [|exact f].
-    now rw prefix_values -firstn_map aligned firstn_map.
-Qed.
-*)
 
 (** Lift a map of recursive variables or structural fields under binders. *)
 Definition under_call_binders {A : Type} (k : nat) (missing : A) (m : nat -> A)
@@ -6111,7 +4580,6 @@ Proof.
     apply/Nat.ltb_lt. lia.
 Qed.
 
-
 Lemma substitute_reccall_nonrecursive_head rargs ctx depth t spine index :
   lookup_recarg index rargs = None ->
   (decompose_app t).1 = tRel index ->
@@ -6128,7 +4596,6 @@ Proof.
     cbn [decompose_app_rec] in head.
     now rw fst_decompose_app_rec in head.
 Qed.
-
 
 Lemma lift_method_recursive_arguments rargs depth n :
   lift_rargs n (method_recursive_arguments rargs depth) =
@@ -6198,7 +4665,6 @@ Proof.
   - now eexists.
   - apply nth_error_None in at_arg. lia.
 Qed.
-
 
 Lemma recursive_field_head_bounded depth t i :
   raw_field_head depth t = Some i -> recursive_field_head t = Some i.
@@ -6318,8 +4784,6 @@ Proof.
     split; [now apply IHt1|now apply IHt2]. }
 Qed.
 
-
-
 (** Evars have no typing rule. Inspect the ambient term fields and leave cached
     case contexts to their declaration schemas. *)
 Fixpoint evar_free (t : term) : bool :=
@@ -6441,7 +4905,6 @@ Proof.
   all: unfold test_def in original |- *.
   all: solve [apply scoped | solve_all; eauto using evar_free_up].
 Qed.
-
 
 Lemma is_fix_struct_recursive_argument_position defs (tags : subterm_context) i :
   is_fix_struct #|defs| defs tags i =
@@ -6727,7 +5190,6 @@ Proof.
     exact (IHt2 _ [] [] _ _ keys_agree field_bound eq_refl fn).
 Qed.
 
-
 (** A renaming preserves recursive argument positions and the identity of
     tracked fields. Ordinary variables must stay outside the recursive keys. *)
 Definition transports_recursive_fields
@@ -6832,7 +5294,6 @@ Proof.
   - destruct cert as [arity fn].
     split; [exact (IHt1 _ _ _ _ f [] moves arity)|exact (IHt2 _ _ _ _ f [] moves fn)].
 Qed.
-
 
 (** Recursive and field variables remain variables after instantiation.
     Inserted terms must already expose all calls to the tracked block. *)
@@ -6978,7 +5439,6 @@ Proof.
     split; [exact (IHt1 _ _ _ _ σ [] moves arity)|exact (IHt2 _ _ _ _ σ [] moves fn)].
 Qed.
 
-
 Lemma recursive_calls_transport_lower r field local removed t :
   r 0 = None ->
   recursive_calls_use_fields (under_call_binders (local + removed) None r)
@@ -7003,7 +5463,6 @@ Proof.
       rw (proj2 (Nat.ltb_ge (local + (i - local - removed)) local) ltac:(lia)).
       now replace (local + (i - local - removed) - local) with (i - (local + removed)) by lia.
 Qed.
-
 
 Lemma recursive_field_head_spine t spine :
   recursive_field_head (mkApps t spine) = recursive_field_head t.
@@ -7073,7 +5532,6 @@ Proof.
   - exact fn.
   - constructor; [repeat split; assumption|exact ann].
 Qed.
-
 
 Lemma recursive_calls_map_impl r r' (field field' : nat -> bool) t spine :
   r ≐1 r' -> (forall i, field i -> field' i) ->
@@ -7194,7 +5652,6 @@ Proof.
     + exact spine.
 Qed.
 
-
 Lemma apply_hypothesis_preserves_fields r field rarg ctx depth spine term :
   (forall i, i < depth + #|ctx| -> r i = None) ->
   (forall j decl, nth_error ctx j = Some decl ->
@@ -7272,7 +5729,6 @@ Proof.
     rw -(simpl_lift decl.(decl_type) (depth + S j) 0 k 0 ltac:(lia) ltac:(lia)).
     apply recursive_calls_below_weakening. now apply ih_types.
 Qed.
-
 
 Lemma recursive_calls_replace_inner r field inner ctx depth t spine values :
   ambient_replacement r field inner ctx depth ->
@@ -7394,7 +5850,6 @@ Proof.
     exact (IHt _ _ _ _ [] [] ambient scoped All_nil All2_nil).
 Qed.
 
-
 Lemma recursive_fields_shift_prefix r field cutoff cutoff' f :
   (forall i, i < cutoff -> f i < cutoff') ->
   (forall i, f (cutoff + i) = cutoff' + i) ->
@@ -7472,7 +5927,6 @@ Proof.
       rw (proj2 (Nat.ltb_ge (cutoff' + (i-cutoff)) cutoff') ltac:(lia)).
       now replace (cutoff'+(i-cutoff)-cutoff') with (i-cutoff) by lia; rewrite absent.
 Qed.
-
 
 Lemma recursive_calls_lift_prefix r field k amount t :
   recursive_calls_use_fields (under_call_binders k None r)
@@ -7643,8 +6097,6 @@ Proof.
       |exact (IHbody2 _ _ _ _ no_strict checked_body free_body found)].
 Qed.
 
-
-
 Lemma strip_prods_s_to_strip_prods count ty s ctx residual result_sort :
   strip_prods_s count ty s = Some (ctx, residual, result_sort) ->
   strip_prods count ty = Some (ctx, residual).
@@ -7742,8 +6194,6 @@ Proof.
     rw (proj2 (Nat.ltb_ge (i - nvarying) (source.(rarg) - nvarying)) ltac:(lia)).
     now replace (i - nvarying - (source.(rarg) - nvarying)) with (i - source.(rarg)) by lia.
 Qed.
-
-
 
 Definition strict_constructor_field (tags : subterm_context) (i : nat) : bool :=
   match nth_error tags i with
@@ -8091,7 +6541,6 @@ Qed.
 
 End AmbientTranslation.
 
-
 Lemma ambient_fixpoint_nodes_map (P Q : mfixpoint -> nat -> Type) t :
   (forall defs focus, P defs focus -> Q defs focus) ->
   ambient_fixpoint_nodes P t -> ambient_fixpoint_nodes Q t.
@@ -8127,7 +6576,6 @@ Proof.
     split; [exact (ct nt)|]. split; [exact (cd nd)|].
     map_ambient_list cv nv.
 Qed.
-
 
 Section TypedAmbientNodes.
 Context {pc : PositivityCriterion} {cf : checker_flags} {gc : GuardChecker}.
@@ -8259,8 +6707,6 @@ Proof.
 Qed.
 
 End TypedEntryNodes.
-
-
 
 (** Combine certificates for successful entries of a paired traversal. *)
 Local Lemma map_option_out_map2i_rec_All {A B C}
@@ -8458,7 +6904,6 @@ Qed.
 
 End EncoderMotives.
 
-
 (** Both the entry case and the residual operand types of its lifts live
     below the leading lambdas. *)
 Lemma recursive_calls_decompose_entry r field count t core lifts :
@@ -8547,9 +6992,9 @@ Proof.
     rewrite !recursive_call_binders_add; reflexivity.
 Qed.
 
-
 End RecursiveCallScope.
 
+(** * Lifting the construction *)
 Section EncodingLift.
 
 Local Lemma strip_up_lift n k t :
@@ -8573,10 +7018,6 @@ Proof.
     + reflexivity.
     + unfold app_context. rw length_app. cbn. lia.
 Qed.
-
-
-
-
 
 Lemma apply_arguments_from_type_lift ty f values args n k :
   apply_arguments_from_type (lift n (#|values| + k) ty) (lift n k f)
@@ -8606,7 +7047,6 @@ Proof.
     intros [= <- _ _]. rw length_app (IHcount _ _ _ _ _ strip). cbn. lia.
 Qed.
 
-
 Local Lemma lift_context_firstn_at count n k (ctx : context) :
   firstn count (lift_context n k ctx) =
   lift_context n (#|ctx| - count + k) (firstn count ctx).
@@ -8627,8 +7067,6 @@ Proof.
   apply rename_ext. intro i. unfold Basics.compose, shiftn, lift_renaming.
   repeat nat_compare_specs; lia.
 Qed.
-
-
 
 Local Lemma instantiate_branch_binders_lift n k depth nfix replacements body :
   let assign (replacements : list term) i :=
@@ -8746,7 +7184,6 @@ Proof.
   destruct br as [branch_context branch_body]. unfold map_branch, map_branch_k. cbn.
   f_equal. symmetry. apply apply_entry_lifts_lift.
 Qed.
-
 
 Local Lemma view_appplied_tInd_lift n k t :
   PCUICFixPremGuard.view_appplied_tInd (lift n k t) =
@@ -8973,7 +7410,6 @@ Proof.
       eapply preserve_scope; [exact source_view|apply members; now left|exact arg_at].
     + apply ih; [exact tail_scope|]. intros x member. apply members. now right.
 Qed.
-
 
 Local Lemma lift_map_rels n cutoff len :
   len <= cutoff ->
@@ -9270,7 +7706,6 @@ Proof.
 Qed.
 
 Import RecursiveCallScope.
-
 
 (** The input to raw lowering fits in the structural telescope of the
     translated definition, by the source guard's layout check. *)
@@ -9775,7 +8210,7 @@ Proof.
   now exists component, ctor.
 Qed.
 
-
+(** * Correspondence between branches and generated methods *)
 Section GuardedMethodBranchScope.
 Import PCUICFixPremGuard RecursiveCallScope EncodingSourceLayout.
 Local Existing Instance syntactic_positivity_criterion.
@@ -10070,7 +8505,6 @@ Proof.
   exact (relocated_branch_calls_use_fields _ _ _ _ _ _ moved_recursion moved_fields raw).
 Qed.
 
-
 End GuardedMethodBranchScope.
 
 (** The source of a prepared method, in the constructor order chosen by
@@ -10275,7 +8709,6 @@ Proof.
   exact (RecursiveCallScope.substitute_reccall_avoids_block _ _ _ 0 _ [] eq_refl scoped).
 Qed.
 
-
 (** The facts used to lift one method under the fixed prefix. The substitution
     contains the eliminator's shared inputs and the preceding methods. *)
 Definition method_lift_inputs (defs : mfixpoint) (nfixed base previous : nat)
@@ -10375,6 +8808,7 @@ Proof.
     right. exact (method_replacement_avoids_block _ _ _ _ calls method_values).
 Qed.
 
+(** * Outer calls in nested encodings *)
 Section AmbientEncoder.
 Import RecursiveCallScope EncodingSourceLayout.
 
@@ -10980,6 +9414,61 @@ Context {cf : checker_flags} {gc_source gc_target : GuardChecker}
   (Σ Σ' : global_env_ext) (wf_source : @wf syntactic_positivity_criterion cf gc_source Σ.1)
   (wf_target : @wf syntactic_positivity_criterion cf gc_target Σ'.1).
 
+(** The same constructor correspondence and scope evidence serve both
+    lifting and substitution. They require no typing of encoded terms. *)
+Lemma prepared_method_inputs Γ source source_tail target target_tail
+    kn mib_source mib u prefix fixed uniform s :
+  check_fix Σ Γ (source :: source_tail) ->
+  @typed_fixpoint_block cf gc_source Σ Γ (source :: source_tail) ->
+  translate_mfixpoint (translate_term encode_fix Σ') (source :: source_tail) =
+    Some (target :: target_tail) ->
+  recover_encoding_inputs Σ'.1 (target :: target_tail) = Some (kn,mib,u,fixed,uniform,s) ->
+  recover_fixpoint_block Σ.1 (map skeleton_def (source :: source_tail)) =
+    Some (kn,mib_source,u,prefix) ->
+  translate_mutual_inductive_body (translate_term encode_fix Σ') mib_source = Some mib ->
+  #|fixed| = prefix.(prefix_nfixed) ->
+  (forall Δ block i, @typed_fixpoint_block cf gc_source Σ Δ block ->
+    ambient_fixpoint_translation Σ' block i) ->
+  forall params open_methods sources,
+    prepare_eliminator (fun ms m => m :: ms) [] kn u mib s = Some (params, open_methods) ->
+    map_option_out (map2i (fun _ idecl source =>
+      let* (ctx, result, rs) := read_source_type source in
+      prepare_source #|fixed| idecl source (firstn (S source.(rarg) - #|fixed|) ctx) result rs)
+      mib.(ind_bodies) (target :: target_tail)) = Some sources ->
+    All2i (method_lift_inputs (target :: target_tail) #|fixed| (#|params.(elim_uniform)| + #|params.(elim_motives)|))
+      0 (List.rev open_methods) (concat (map source_branches sources)).
+Proof.
+  intros guarded typed translated recovered source_recovered block fixed_count nested
+    params open_methods sources generated prepared.
+  have shape : check_annotated_block Σ.1 (source :: source_tail) by exact guarded.
+  have declared := recovered_inductive_declared _ _ _ _ _ _ _ _ recovered.
+  have members_count : #|mib.(ind_bodies)| = #|target :: target_tail|.
+  { have original_count : #|source :: source_tail| = #|mib_source.(ind_bodies)|.
+    { unfold check_annotated_block in shape.
+      have recovery :
+        recover_fixpoint_block Σ.1 (map (map_def annotation_skeleton id) (source :: source_tail)) =
+        recover_fixpoint_block Σ.1 (map skeleton_def (source :: source_tail)) by reflexivity.
+      rw recovery source_recovered in shape. move/andP: shape => [_ shape].
+      pose proof (forallb2_length _ _ _ shape) as len. now rw mapi_length in len. }
+    destruct (translate_inductive_layout _ _ _ block) as [_ [_ components]].
+    unfold translate_mfixpoint in translated.
+    rw -(translate_list_length _ _ _ translated) original_count.
+    symmetry. exact (All2_length components). }
+  have origins := prepare_sources_method_branch_origins _ _ #|fixed| sources members_count
+    (fun i component member ci p branches lifts component_at source_at stripped =>
+      translated_guarded_branch_count wf_source Σ' Γ _ _ kn mib_source mib u prefix
+        i member component ci p (tRel 0) branches lifts source_recovered shape typed translated block
+        source_at component_at stripped) prepared.
+  have scopes := prepare_eliminator_methods_closed kn mib u s params open_methods
+    (declared_minductive_closed (wfΣ := wf_target) declared) generated.
+  have nonuniform := prepared_nonuniform_assumptions kn u mib s open_methods params
+    (eq_sym (declared_minductive_ind_npars (wfΣ := wf_target) declared)) generated.
+  exact (guarded_method_lift_inputs (source_correct := source_correct) Σ Σ' wf_source Γ _ _
+    kn mib_source mib u prefix #|fixed| _ _ 0 _ _ _
+    source_recovered guarded typed translated block (eq_sym fixed_count) nonuniform
+    nested scopes (origins syntactic_positivity_stable source_correct)).
+Qed.
+
 Local Lemma encode_fix_lift_with_scope Γ defs defs' focus compiled n k :
   translated_declarations (translate_term encode_fix) Σ Σ' ->
   check_fix Σ Γ defs ->
@@ -11001,14 +9490,7 @@ Local Lemma encode_fix_lift_with_scope Γ defs defs' focus compiled n k :
 Proof.
   intros env guarded typed translated encoded uniform_scope nested.
   have shape : check_annotated_block Σ.1 defs by exact guarded.
-  have recovered : exists kn mib u fixed uniform s,
-    recover_encoding_inputs Σ'.1 defs' = Some (kn, mib, u, fixed, uniform, s).
-  { unfold encode_fix in encoded.
-    destruct (PCUICFixPremGuard.check_common_result_sort defs'); [|discriminate].
-    destruct (recover_encoding_inputs Σ'.1 defs')
-      as [[[[[[kn mib] u] fixed] uniform] s]|] eqn:recovery;
-      [eauto 8|discriminate]. }
-  destruct recovered as (kn & mib & u & fixed & uniform & s & recovered).
+  destruct (encode_fix_recovery _ _ _ _ encoded) as (kn & mib & u & fixed & uniform & s & recovered).
   destruct defs as [|source source_tail].
   { cbn [translate_mfixpoint translate_list map map_option_out] in translated.
     injection translated as <-. discriminate recovered. }
@@ -11044,36 +9526,13 @@ Proof.
   have arities : Forall (fun (member : def sort term) => #|fixed| <= S member.(rarg)) (target :: target_tail).
   { rw fixed_count.
     exact (guarded_target_arities _ _ _ _ _ _ _ _ _ source_recovered shape translated block). }
-  have declared := recovered_inductive_declared _ _ _ _ _ _ _ _ recovered.
   have result := encode_fix_lift_from_methods _ _ focus n k _ _ _ _ _ _
     recovered lifted arities wf_target.
   rw encoded in result. apply result.
   intros params open_methods sources generated prepared.
-  have members_count : #|mib.(ind_bodies)| = #|target :: target_tail|.
-  { have original_count : #|source :: source_tail| = #|mib_source.(ind_bodies)|.
-    { unfold check_annotated_block in shape.
-      have recovery :
-        recover_fixpoint_block Σ.1 (map (map_def annotation_skeleton id) (source :: source_tail)) =
-        recover_fixpoint_block Σ.1 (map skeleton_def (source :: source_tail)) by reflexivity.
-      rw recovery source_recovered in shape. move/andP: shape => [_ shape].
-      pose proof (forallb2_length _ _ _ shape) as len. now rw mapi_length in len. }
-    destruct (translate_inductive_layout _ _ _ block) as [_ [_ components]].
-    unfold translate_mfixpoint in translated.
-    rw -(translate_list_length _ _ _ translated) original_count.
-    symmetry. exact (All2_length components). }
-  have origins := prepare_sources_method_branch_origins _ _ #|fixed| sources members_count
-    (fun i component member ci p branches lifts component_at source_at stripped =>
-      translated_guarded_branch_count wf_source Σ' Γ _ _ kn mib_source mib u prefix
-        i member component ci p (tRel 0) branches lifts source_recovered shape typed translated block
-        source_at component_at stripped) prepared.
-  have scopes := prepare_eliminator_methods_closed kn mib u s params open_methods
-    (declared_minductive_closed (wfΣ := wf_target) declared) generated.
-  have nonuniform := prepared_nonuniform_assumptions kn u mib s open_methods params
-    (eq_sym (declared_minductive_ind_npars (wfΣ := wf_target) declared)) generated.
-  exact (guarded_method_lift_inputs (source_correct := source_correct) Σ Σ' wf_source Γ _ _
-    kn mib_source mib u prefix #|fixed| _ _ 0 _ _ _
-    source_recovered guarded typed translated block (eq_sym fixed_count) nonuniform
-    nested scopes (origins syntactic_positivity_stable source_correct)).
+  exact (prepared_method_inputs Γ _ _ _ _ kn mib_source mib u prefix fixed uniform s
+    guarded typed translated recovered source_recovered block fixed_count
+    nested params open_methods sources generated prepared).
 Qed.
 
 (** Encoding commutes with debruijn lifting of a translated, typed block. *)
@@ -11122,6 +9581,7 @@ Proof.
   intros Γ defs guarded. exact guarded.
 Qed.
 
+(** * Term substitution *)
 Section EncodingSubstitutionSyntax.
 
 Local Lemma strip_up_subst_success σ k t :
@@ -11644,6 +10104,7 @@ Proof.
 Qed.
 
 End EncodingSubstitutionEntryTyping.
+(** * Substitution in recursive calls *)
 Section RecursiveCallSubstitution.
 
 Import EliminatorClosure RecursiveCallScope.
@@ -12063,6 +10524,7 @@ Proof.
 Qed.
 
 End RecursiveCallSubstitution.
+(** * Substitution in the generated application *)
 Section SubstitutionAssembly.
 Local Lemma subst_method_up_lt n s i : i < n -> up n s i = tRel i.
 Proof. intro h; unfold up; now rw (proj2 (Nat.leb_gt _ _) h). Qed.
@@ -12482,14 +10944,7 @@ Proof.
   intros env source_guard typed translated encoded.
   have guarded := source_guard _ _ (@typed_fixpoint_block_guard cf gc_source Σ Γ defs typed).
   have shape : check_annotated_block Σ.1 defs by exact guarded.
-  have recovered : exists kn mib u fixed uniform s,
-    recover_encoding_inputs Σ'.1 defs' = Some (kn, mib, u, fixed, uniform, s).
-  { unfold encode_fix in encoded.
-    destruct (PCUICFixPremGuard.check_common_result_sort defs'); [|discriminate].
-    destruct (recover_encoding_inputs Σ'.1 defs')
-      as [[[[[[kn mib] u] fixed] uniform] s]|] eqn:recovery;
-      [eauto 8|discriminate]. }
-  destruct recovered as (kn & mib & u & fixed & uniform & s & recovered).
+  destruct (encode_fix_recovery _ _ _ _ encoded) as (kn & mib & u & fixed & uniform & s & recovered).
   destruct defs as [|source source_tail].
   { cbn [translate_mfixpoint translate_list map map_option_out] in translated.
     injection translated as <-. discriminate recovered. }
@@ -12539,7 +10994,6 @@ Proof.
   have arities : Forall (fun (member : def sort term) => #|fixed| <= S member.(rarg)) (target :: target_tail).
   { rw fixed_count.
     exact (guarded_target_arities _ _ _ _ _ _ _ _ _ source_recovered shape translated block). }
-  have declared := recovered_inductive_declared _ _ _ _ _ _ _ _ recovered.
   have entry_arities : Forall source_entry_arities (target :: target_tail).
   { eapply guarded_translated_entry_arities; eassumption. }
   have combined : Forall (fun (member : def sort term) =>
@@ -12548,31 +11002,11 @@ Proof.
   refine (encode_fix_subst_from_methods Σ' _ focus σ k _ _ _ _ _ _ compiled
     recovered substituted combined wf_target _ encoded).
   intros params open_methods sources generated prepared.
-  have members_count : #|mib.(ind_bodies)| = #|target :: target_tail|.
-  { have original_count : #|source :: source_tail| = #|mib_source.(ind_bodies)|.
-    { unfold check_annotated_block in shape.
-      have recovery :
-        recover_fixpoint_block Σ.1 (map (map_def annotation_skeleton id) (source :: source_tail)) =
-        recover_fixpoint_block Σ.1 (map skeleton_def (source :: source_tail)) by reflexivity.
-      rw recovery source_recovered in shape. move/andP: shape => [_ shape].
-      pose proof (forallb2_length _ _ _ shape) as len. now rw mapi_length in len. }
-    destruct (translate_inductive_layout _ _ _ block) as [_ [_ components]].
-    unfold translate_mfixpoint in translated.
-    rw -(translate_list_length _ _ _ translated) original_count.
-    symmetry. exact (All2_length components). }
-  have origins := prepare_sources_method_branch_origins _ _ #|fixed| sources members_count
-    (fun i component member ci p branches lifts component_at source_at stripped =>
-      translated_guarded_branch_count wf_source Σ' Γ _ _ kn mib_source mib u prefix
-        i member component ci p (tRel 0) branches lifts source_recovered shape typed translated block
-        source_at component_at stripped) prepared.
-  have scopes := prepare_eliminator_methods_closed kn mib u s params open_methods
-    (declared_minductive_closed (wfΣ := wf_target) declared) generated.
-  have nonuniform := prepared_nonuniform_assumptions kn u mib s open_methods params
-    (eq_sym (declared_minductive_ind_npars (wfΣ := wf_target) declared)) generated.
-  exact (guarded_method_lift_inputs (source_correct := source_correct) Σ Σ' wf_source Γ _ _
-    kn mib_source mib u prefix #|fixed| _ _ 0 _ _ _
-    source_recovered guarded typed translated block (eq_sym fixed_count) nonuniform
-    (guarded_encoding_ambient Σ Σ' wf_source wf_target env source_guard) scopes (origins syntactic_positivity_stable source_correct)).
+  exact (prepared_method_inputs (source_correct := source_correct) Σ Σ' wf_source wf_target
+    Γ _ _ _ _ kn mib_source mib u prefix fixed uniform s
+    guarded typed translated recovered source_recovered block fixed_count
+    (guarded_encoding_ambient Σ Σ' wf_source wf_target env source_guard)
+    params open_methods sources generated prepared).
 Qed.
 
 End GuardedMethodSubstitution.
@@ -12596,3 +11030,150 @@ Proof.
     Σ Σ' wf_source wf_target Γ defs defs' focus compiled translated_substitution k
     env (fun _ _ guarded => guarded) typed translated encoded).
 Qed.
+
+(** * Sort selection
+
+    Within a mutual block the encoder tests syntactic equality. Across two
+    successful encodings we ask for equality in the target universe graph.
+    Neither condition is assumed for arbitrary PremGuard inputs. *)
+Definition common_encoding_sort (translated_mfix : mfixpoint) : Prop :=
+  PCUICFixPremGuard.check_common_result_sort translated_mfix = true.
+
+Lemma encode_fix_common_sort Σ' translated_mfix focus t :
+  encode_fix Σ' translated_mfix focus = Some t ->
+  common_encoding_sort translated_mfix.
+Proof.
+  intros encoded. exact (layout_common _ _ _ _ (encode_fix_inv _ _ _ _ encoded)).
+Qed.
+
+Definition compatible_encoding_sorts {Σ' left right focus t t'}
+    (l : encoding_layout Σ' left focus t) (r : encoding_layout Σ' right focus t') :=
+  eq_sort Σ' (layout_sort _ _ _ _ l) (layout_sort _ _ _ _ r).
+
+Section LocalCorrectness.
+Context {cf : checker_flags} (Σ Σ' : global_env_ext).
+Local Abbreviation prem := PCUICFixPremGuard.prem_guard_checker.
+Local Abbreviation elim := PCUICFixElimGuard.elim_guard_checker.
+Local Abbreviation translate := (translate_term encode_fix Σ').
+Local Abbreviation target_typing := (@typing cf elim Σ').
+Local Abbreviation target_conv := (@convSpec0 cf elim (@typing cf elim) Σ').
+
+(** * Typing
+
+    Keep the source guard, both typings and both translation equations
+    available even for generation. Only generation needs an additional
+    sort premise. The successful result determines its own layout. *)
+Section Block.
+Context (Γ Γ' : context) (mfix translated_mfix : mfixpoint).
+
+Definition encoding_block_inputs (P : Type) : Type :=
+  translate_context translate Γ = Some Γ' ->
+  translate_mfixpoint translate mfix = Some translated_mfix ->
+  @typed_fixpoint_block cf prem Σ Γ mfix ->
+  @translated_fixpoint_block cf elim Σ' Γ' translated_mfix ->
+  P.
+
+End Block.
+
+Lemma prem_to_elim_typing_of_generation
+    (sorts : forall Γ Γ' mfix translated_mfix,
+      encoding_block_inputs Γ Γ' mfix translated_mfix (common_encoding_sort translated_mfix))
+    (generate : forall Γ Γ' mfix translated_mfix,
+      encoding_block_inputs Γ Γ' mfix translated_mfix
+        (common_encoding_sort translated_mfix ->
+         forall focus member, nth_error translated_mfix focus = Some member ->
+         ∑ t, encode_fix Σ' translated_mfix focus = Some t))
+    (check : forall Γ Γ' mfix translated_mfix,
+      encoding_block_inputs Γ Γ' mfix translated_mfix
+        (forall focus member t, nth_error translated_mfix focus = Some member ->
+         encode_fix Σ' translated_mfix focus = Some t ->
+         encoding_layout Σ' translated_mfix focus t ->
+         target_typing Γ' t member.(dtype))) :
+  @FixpointCompilationPreservesTyping cf prem elim encode_fix Σ Σ'.
+Proof.
+  intros Γ Γ' mfix translated_mfix ctx translated source target.
+  apply forall_nth_error_Alli. intros focus member at_focus.
+  have common := sorts _ _ _ _ ctx translated source target.
+  destruct (generate _ _ _ _ ctx translated source target common focus member at_focus)
+    as [t encoded].
+  exists t. split; [exact encoded|].
+  exact (check _ _ _ _ ctx translated source target focus member t at_focus encoded
+    (encode_fix_inv _ _ _ _ encoded)).
+Qed.
+
+(** * Congruence
+
+    Specialize [P] to sort compatibility, then to conversion assuming
+    compatibility. Both proofs get the two typed outputs directly. *)
+Definition on_comparable_encodings
+    (P : forall (Γ' : context) (left right : mfixpoint) (focus : nat) (t t' T : term),
+       encoding_layout Σ' left focus t -> encoding_layout Σ' right focus t' -> Type) :=
+  forall Γ Γ' mfix mfix' left right focus member t t',
+    encoding_block_inputs Γ Γ' mfix left
+    (encoding_block_inputs Γ Γ' mfix' right
+      (conv_mfixpoint target_conv (eq_sort Σ') Γ' left right ->
+       nth_error left focus = Some member ->
+       encode_fix Σ' left focus = Some t ->
+       encode_fix Σ' right focus = Some t' ->
+       target_typing Γ' t member.(dtype) ->
+       target_typing Γ' t' member.(dtype) ->
+       forall l r, P Γ' left right focus t t' member.(dtype) l r)).
+
+Lemma prem_to_elim_congruence_of_compatible_sorts
+    (sorts : on_comparable_encodings
+      (fun _ _ _ _ _ _ _ l r => compatible_encoding_sorts l r))
+    (compare : on_comparable_encodings
+      (fun Γ' _ _ _ t t' T l r => compatible_encoding_sorts l r -> target_conv Γ' t t' T)) :
+  @FixpointCompilationPreservesCongruence cf prem elim encode_fix Σ Σ'.
+Proof.
+  intros Γ Γ' mfix mfix' left right focus member t t'
+    ctx tr tr' src src' tgt tgt' conv at_focus encoded encoded' typed typed'.
+  pose proof (encode_fix_inv _ _ _ _ encoded) as l.
+  pose proof (encode_fix_inv _ _ _ _ encoded') as r.
+  exact (compare Γ Γ' mfix mfix' left right focus member t t'
+    ctx tr src tgt ctx tr' src' tgt' conv at_focus encoded encoded' typed typed' l r
+    (sorts Γ Γ' mfix mfix' left right focus member t t'
+      ctx tr src tgt ctx tr' src' tgt' conv at_focus encoded encoded' typed typed' l r)).
+Qed.
+
+(** * Unfolding
+
+    At a constructor, compute the eliminator, instantiate its method,
+    then compare the induction hypotheses with the recursive calls in
+    the substituted branch. Recover the actual encoding of any recursive
+    member from the unfolding premises alone. *)
+Lemma unfolding_member_layout Γ' translated_mfix focus member :
+  @typed_translated_members cf elim encode_fix Σ' Γ' translated_mfix ->
+  nth_error translated_mfix focus = Some member ->
+  ∑ t, (encode_fix Σ' translated_mfix focus = Some t) ×
+    encoding_layout Σ' translated_mfix focus t × target_typing Γ' t member.(dtype).
+Proof.
+  intros members at_focus.
+  destruct (Alli_nth_error _ _ _ _ _ _ members at_focus) as [t [encoded typed]].
+  exists t. exact (encoded, (encode_fix_inv _ _ _ _ encoded, typed)).
+Qed.
+
+(** * Local specification
+
+    Only the three outstanding laws are parameters. None of their proofs
+    needs to assume this specification or either of the other laws. *)
+Definition prem_to_elim_fixpoint_specification
+    (wf_source : @wf syntactic_positivity_criterion cf prem Σ.1)
+    (wf_target : @wf syntactic_positivity_criterion cf elim Σ'.1)
+    (env : translated_declarations (translate_term encode_fix) Σ Σ')
+    (type_members : @FixpointCompilationPreservesTyping cf prem elim encode_fix Σ Σ')
+    (congruence : @FixpointCompilationPreservesCongruence cf prem elim encode_fix Σ Σ')
+    (unfolding : @FixpointCompilationPreservesUnfolding cf prem elim encode_fix Σ Σ') :
+    FixpointCompilationSpecification cf prem elim encode_fix Σ Σ'.
+Proof.
+  constructor.
+  - exact (prem_to_elim_compile_tFix_lift Σ Σ' wf_source wf_target env).
+  - exact (prem_to_elim_compile_tFix_subst Σ Σ' wf_source wf_target env).
+  - exact (encode_fix_compile_tFix_instance Σ').
+  - exact type_members.
+  - exact congruence.
+  - exact (prem_to_elim_compile_tFix_raising Σ').
+  - exact unfolding.
+Defined.
+
+End LocalCorrectness.
