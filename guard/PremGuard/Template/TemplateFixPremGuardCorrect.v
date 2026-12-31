@@ -1,10 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
-(** Template PremGuard supplies the shape of the recursive block.
-    Typing determines the result classes used by the PCUIC checks.
-    The lift pass replays the original Template source with normalized
-    recursive application spines. The annotation proof then checks
-    recursive occurrences in the resulting block using its reconstruction
-    derivation. The final theorem combines these facts with [type_Fix]. *)
+(** Restricted Template PremGuard correspondence on the original
+    reconstruction. The source cast check supplies hypotheses for the
+    placement of lifts and the guardedness of stored annotations. *)
 From Equations.Prop Require Import DepElim.
 From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp.
 From MetaRocq.PCUIC Require Import PCUICSubstCongr.
@@ -3556,11 +3553,11 @@ Local Definition fixed_literal_goal (j : elaboration_judgment) : Type :=
   | ej_infer Γ raw t T =>
       forall n D, annotation_skeleton t = tRel n -> Σ ⨾ Γ ⊢ tRel n : D ->
       (Σ ⨾ Γ ⊢ t : T) × Raise Σ Γ D T ×
-      (Chain Σ Γ D T -> trace (ej_infer Γ raw (tRel n) T))
+      (Chain Σ Γ D T -> (t = tRel n) × trace (ej_infer Γ raw (tRel n) T))
   | ej_check Γ raw t A =>
       forall n D, annotation_skeleton t = tRel n -> Σ ⨾ Γ ⊢ tRel n : D ->
       (Σ ⨾ Γ ⊢ t : A) × Raise Σ Γ D A ×
-      (Chain Σ Γ D A -> trace (ej_check Γ raw (tRel n) D))
+      (Chain Σ Γ D A -> (t = tRel n) × trace (ej_check Γ raw (tRel n) D))
   | _ => unit
   end.
 
@@ -3579,27 +3576,31 @@ Proof.
     have typed := type_Rel Σ Γ n d (typing_wf_local literal) e.
     split; [exact typed|]. split.
     + apply raise_chain. exact (typing_unique wfΣ _ _ _ _ literal typed).
-    + intro aligned. now eapply R.relative.
+    + intro aligned. split; [reflexivity|now eapply R.relative].
   - destruct (IHderivation2 index domain visible literal) as [typed [raised replay]].
     split; [exact typed|]. split; [exact raised|]. intro aligned.
+    destruct (replay aligned) as [same _]. split; [exact same|].
     eapply R.cast; [exact derivation1|].
     have at_cast := chain_retype (positivity_stable := pst) (gcc := gcc) wfΣ aligned literal.
-    exact ((IHderivation2 index A visible at_cast).2.2 (chain_nil Σ Γ A)).
+    exact ((IHderivation2 index A visible at_cast).2.2 (chain_nil Σ Γ A)).2.
   - have same := application_lift_step_skeleton _ _ a.
     cbn [annotation_skeleton] in visible. rw -same in visible.
-    destruct (IHderivation index domain visible literal) as [_ result].
-    split; [exact (conv_typing wfΣ _ _ _ _ c).2|exact result].
+    destruct (IHderivation index domain visible literal) as [_ [raised replay]].
+    split; [exact (conv_typing wfΣ _ _ _ _ c).2|]. split; [exact raised|].
+    intro aligned. destruct (replay aligned) as [impossible _]. discriminate.
   - have same := application_lift_step_skeleton _ _ a.
     cbn [annotation_skeleton] in visible. rw -same in visible.
-    destruct (IHderivation index domain visible literal) as [_ result].
-    split; [exact (conv_typing wfΣ _ _ _ _ c).2|exact result].
+    destruct (IHderivation index domain visible literal) as [_ [raised replay]].
+    split; [exact (conv_typing wfΣ _ _ _ _ c).2|]. split; [exact raised|].
+    intro aligned. destruct (replay aligned) as [impossible _]. discriminate.
   - inversion d; subst; discriminate.
   - split; [assumption|].
-    destruct s as [->|[factor [_ ->]]].
+    destruct s as [->|[factor [[_ strict] ->]]].
     + destruct (IHderivation index domain visible literal) as [typed [raised replay]].
       have same := typing_unique wfΣ _ _ _ _ typed t0.
       split; [exact (raise_chain_right Σ raised same)|]. intro aligned.
-      eapply R.checking; [exact (replay (chain_trans aligned (chain_sym same)))|now left|exact literal].
+      destruct (replay (chain_trans aligned (chain_sym same))) as [eq reconstructed].
+      split; [exact eq|]. eapply R.checking; [exact reconstructed|now left|exact literal].
     + destruct factor as [cache [from [into [cache_sort facts]]]].
       destruct facts as [cumulative [conclusion [valid [leq [typed_cache [typed_up [before after]]]]]]].
       cbn [projT1 projT2] in visible.
@@ -3615,7 +3616,7 @@ Proof.
       split; [exact (lift domain sD sorted_D raised)|]. intro aligned.
       have through := interpolate_chain (pst := pst) (gcc := gcc) wfΣ hNorm hInj hComparison
         sorted_D sorted_T raised (lift T sT sorted_T (raise_refl Σ Γ T)) aligned.
-      eapply R.checking; [exact (replay through)|now left|exact literal].
+      exfalso. apply strict. exact (chain_trans (chain_sym through) aligned).
   - destruct co; discriminate.
 Qed.
 
@@ -3627,7 +3628,19 @@ Lemma fixed_argument_literal_check Γ raw t A n D :
   trace (ej_check Γ raw (tRel n) D).
 Proof.
   intros checked visible aligned literal.
-  exact ((fixed_literal_trace _ checked n D visible literal).2.2 (chain_sym aligned)).
+  exact ((fixed_literal_trace _ checked n D visible literal).2.2 (chain_sym aligned)).2.
+Qed.
+
+(** Even when the source has casts, re-annotation of a variable whose
+    type converts to the final domain keeps the original term literal. *)
+Local Lemma checked_literal_from_skeleton Γ raw t A n :
+  trace (ej_check Γ raw t A) ->
+  annotation_skeleton t = tRel n ->
+  Σ ⨾ Γ ⊢ tRel n : A ->
+  t = tRel n.
+Proof.
+  intros checked skeletal typed.
+  exact ((fixed_literal_trace _ checked n A skeletal typed).2.2 (chain_nil Σ Γ A)).1.
 Qed.
 
 (** A typed exact Template erasure identifies the dropped PCUIC
@@ -7080,6 +7093,23 @@ Lemma reconstructed_variable Γ n t T :
   derives (ej_infer Γ (Ast.tRel n) t T) -> t = tRel n.
 Proof. exact (reconstruct_literal_source_shape _). Qed.
 
+(** A variable that already inhabits the application domain needs no lift. *)
+Local Lemma reconstructed_checked_variable Γ n subject A :
+  derives (ej_check Γ (Ast.tRel n) subject A) ->
+  Σ ⨾ Γ ⊢ tRel n : A ->
+  subject = tRel n.
+Proof.
+  intros checked literal. inversion checked; subst.
+  have same := reconstructed_variable _ _ _ _ X. subst t.
+  match goal with
+  | origin : (_ = _) + _ |- _ =>
+      destruct origin as [->|[factor [[exposure strict] raised]]]; [reflexivity|];
+      exfalso; apply strict;
+      have typed := direct_inference_trace_typing _ _ _ _ X _ literal;
+      exact (typing_unique wfΣ _ _ _ _ typed literal)
+  end.
+Qed.
+
 (** A variable checked against an inductive type is still literal in
     the reconstructed term, even if checking tried a universe raise. *)
 Lemma reconstructed_inductive_variable Γ n subject ind u args :
@@ -7188,8 +7218,8 @@ Proof.
   unfold FixShape.skeleton_lookup_ind, FixShape.lookup_ind in declaration.
   destruct (lookup_env Σ.1 kn) as [[constant|mib]|] eqn:declared; try discriminate.
   injection declaration as <-.
-  have checked := @check_shape_singleton cf pc pst P.prem_guard_checker
-    (@PCUICFixPremGuardCorrect.prem_guard_checker_correct cf)
+  have checked := @check_shape_singleton
+    cf pc pst P.prem_guard_checker (@PCUICFixPremGuardCorrect.prem_guard_checker_correct cf)
     Σ assumptions kn mib (d :: rest) wfΣ declared accepted.
   rw -skeleton in checked.
   rw -(PCUICFixPremGuardCorrect.check_fix_shape_skeleton Σ.1 defs).
@@ -7249,66 +7279,6 @@ Qed.
 
 (** Member prefixes use the nameless signature, so the declared inductive
     and the prefix of a typed member also survive re-annotation. *)
-Local Lemma reannotated_member_prefix Γ Γ' original chosen mib component kn u prefix index :
-  on_def_type (lift_typing1 (typing Σ)) Γ original ->
-  on_def_type (lift_typing1 (typing Σ)) Γ' chosen ->
-  trans chosen.(dtype) = trans original.(dtype) ->
-  chosen.(rarg) = original.(rarg) ->
-  P.structural_view (skeleton_def chosen) = P.structural_view (skeleton_def original) /\
-  P.check_fixpoint_prefix mib component kn u prefix index (skeleton_def chosen) =
-    P.check_fixpoint_prefix mib component kn u prefix index (skeleton_def original).
-Proof.
-  intros original_typed chosen_typed erased argument.
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [comparison].
-  have heads := comparison_neutral_injectivity comparison.
-  have shape_chosen := template_guard_skeleton_of_typed injectivity heads normalization
-    _ _ _ wfΣ (unlift_TypUniv chosen_typed).
-  have shape_original := template_guard_skeleton_of_typed injectivity heads normalization
-    _ _ _ wfΣ (unlift_TypUniv original_typed).
-  have shape : nl (annotation_skeleton chosen.(dtype)) =
-    nl (annotation_skeleton original.(dtype)).
-  { now rw -shape_chosen -shape_original erased. }
-  split.
-  - unfold P.structural_view. cbn [skeleton_def map_def_su dtype rarg].
-    now rw shape argument.
-  - unfold P.check_fixpoint_prefix, P.read_prefix, P.structural_view.
-    cbn [skeleton_def map_def_su dtype rarg]. now rw shape argument.
-Qed.
-
-(** Prefix recovery reads the first nameless signature and its structural
-    position. Both are determined by typed erasure. *)
-Local Lemma recover_prefix_of_reannotated_block Γ Γ' original chosen :
-  All (on_def_type (lift_typing1 (typing Σ)) Γ) original ->
-  All (on_def_type (lift_typing1 (typing Σ)) Γ') chosen ->
-  map template_erased_definition chosen = map template_erased_definition original ->
-  P.recover_fixpoint_block Σ.1 (map skeleton_def chosen) =
-  P.recover_fixpoint_block Σ.1 (map skeleton_def original).
-Proof.
-  intros original_types chosen_types erased.
-  destruct original as [|first_original original], chosen as [|first_chosen chosen];
-    try discriminate erased; [reflexivity|].
-  inversion original_types as [|? ? original_typed _]; subst.
-  inversion chosen_types as [|? ? chosen_typed _]; subst.
-  injection erased as _ erased_type _ erased_rarg _.
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [comparison].
-  have heads := comparison_neutral_injectivity comparison.
-  have shape_chosen := template_guard_skeleton_of_typed injectivity heads normalization
-    _ _ _ wfΣ (unlift_TypUniv chosen_typed).
-  have shape_original := template_guard_skeleton_of_typed injectivity heads normalization
-    _ _ _ wfΣ (unlift_TypUniv original_typed).
-  have shape : nl (annotation_skeleton first_chosen.(dtype)) =
-    nl (annotation_skeleton first_original.(dtype)).
-  { now rw -shape_chosen -shape_original erased_type. }
-  cbn [map P.recover_fixpoint_block].
-  unfold P.read_prefix, P.structural_view.
-  cbn [skeleton_def map_def_su dtype rarg].
-  now rw erased_rarg shape.
-Qed.
-
 (** Assemble the guard for the selected reconstruction. Its types and
     erased shape determine the result class and the mutual signature
     checks. The reconstruction proof has to supply the member checks. *)
@@ -7331,42 +7301,157 @@ Local Abbreviation reconstruct_member :=
     (staged_split_backend ds (template_universes Σ))
     (direct_sortb use_sprop (global_ext_levels Σ))
     (direct_instanceb (global_ext_levels Σ) Σ) oracle).
-(** * Normalize universe lifts on recursive applications *)
-
-(** Lift placement on the annotated syntax. The pending arguments are
-    cleared by a lift, so the call below it must already reach its
-    structural argument. The fixed prefix must consist of literal
-    variables. Descent and sort checks are handled separately. *)
-Local Fixpoint recursive_spines_plain (rargs : list nat)
-    (fixed depth : nat) (t : term) (spine : list term) {struct t} : bool :=
-  let check depth t := recursive_spines_plain rargs fixed depth t [] in
-  match t with
-  | tRel index =>
-      match P.recursive_argument_position rargs depth index with
-      | Some rarg => (rarg <? #|spine|) && P.check_fixed_prefix depth fixed spine
-      | None => true
-      end
-  | tApp _ _ _ A B f a =>
-      check depth A && check (S depth) B && check depth a &&
-      recursive_spines_plain rargs fixed depth f (a :: spine)
-  | tLambda _ _ _ A B body => check depth A && check (S depth) B && check (S depth) body
-  | tProd _ _ _ A B => check depth A && check (S depth) B
-  | tLetIn _ _ v A body B =>
-      check depth v && check depth A && check (S depth) body && check (S depth) B
-  | tUp _ _ t | tStr _ _ t => check depth t
-  | tUpA A _ t => check depth A && check depth t
-  | tCase _ p c brs =>
-      forallb (check depth) p.(pparams) && forallb (check depth) p.(pindices) &&
-      check (depth + #|p.(pcontext)|) p.(preturn) && check depth c &&
-      forallb (fun b => check (depth + #|b.(bcontext)|) b.(bbody)) brs
-  | tProj _ _ pars _ c => forallb (check depth) pars && check depth c
-  | tFix nested _ | tCoFix nested _ =>
-      forallb (fun d => check depth d.(dtype) &&
-        check (depth + #|nested|) d.(dbody)) nested
-  | tInd _ _ args | tConstruct _ _ _ args => forallb (check depth) args
-  | tPrim p => test_prim (check depth) p
-  | tVar _ | tEvar _ _ | tSort _ | tConst _ _ | tNat _ _ => true
+(** Casts can change the head reconstructed for a recursive argument.
+    Applications themselves leave its head exposed. *)
+Local Fixpoint cast_free_head (raw : Ast.term) : bool :=
+  match raw with
+  | Ast.tCast _ _ _ => false
+  | Ast.tApp head _ => cast_free_head head
+  | _ => true
   end.
+
+(** Remember the arguments below the nearest cast on the function spine.
+    Descend into nested signatures at the current depth, and into nested
+    bodies below all the inner recursive binders. *)
+Local Fixpoint recursive_casts_placed (rargs : list nat) (fixed depth : nat)
+    (raw : Ast.term) (under_cast : bool) (pending : list Ast.term) {struct raw} : bool :=
+  let check depth t := recursive_casts_placed rargs fixed depth t false [] in
+  match raw with
+  | Ast.tRel index =>
+      match P.recursive_argument_position rargs depth index with
+      | None => true
+      | Some rarg =>
+          (negb under_cast || (rarg <? #|pending|)) &&
+          forallb (fun position =>
+            option_default cast_free_head (nth_error pending position) true)
+            (rarg :: seq 0 fixed)
+      end
+  | Ast.tCast body _ _ => recursive_casts_placed rargs fixed depth body true []
+  | Ast.tApp head args =>
+      forallb (check depth) args &&
+      recursive_casts_placed rargs fixed depth head under_cast (args ++ pending)
+  | Ast.tProd _ A B | Ast.tLambda _ A B => check depth A && check (S depth) B
+  | Ast.tLetIn _ value A body => check depth value && check depth A && check (S depth) body
+  | Ast.tCase _ p scrutinee branches =>
+      Ast.test_predicate (fun _ => true) (check depth) (check (depth + #|Ast.pcontext p|)) p &&
+      check depth scrutinee &&
+      forallb (fun br => check (depth + #|Ast.bcontext br|) br.(Ast.bbody)) branches
+  | Ast.tFix nested _ | Ast.tCoFix nested _ =>
+      forallb (TemplateBasicAst.test_def (check depth) (check (depth + #|nested|))) nested
+  | Ast.tProj _ t | Ast.tStr _ _ t => check depth t
+  | Ast.tEvar _ args => forallb (check depth) args
+  | Ast.tArray _ items default A =>
+      forallb (check depth) items && check depth default && check depth A
+  | _ => true
+  end.
+
+Local Lemma recursive_casts_placed_mkApps rargs fixed depth head args under_cast pending :
+  recursive_casts_placed rargs fixed depth (Ast.mkApps head args) under_cast pending =
+  (forallb (fun arg => recursive_casts_placed rargs fixed depth arg false []) args &&
+   recursive_casts_placed rargs fixed depth head under_cast (args ++ pending)).
+Proof.
+  destruct args as [|arg args]; [reflexivity|].
+  destruct head; try reflexivity.
+  cbn [Ast.mkApps recursive_casts_placed].
+  rw forallb_app -app_assoc.
+  now rw (andb_comm (forallb _ _)) -andb_assoc.
+Qed.
+
+Local Lemma template_abstract_not_rel ctx t n :
+  t <> Ast.tRel n -> template_abstract ctx t <> Ast.tRel n.
+Proof.
+  induction ctx as [|[name [value|] ty] ctx ih] in t |- *; cbn [template_abstract]; auto;
+    intros _; apply ih; discriminate.
+Qed.
+
+Local Lemma cast_view_literal_argument raw n :
+  direct_cast_view (staged_completed_view ds)
+    (direct_instanceb (global_ext_levels Σ) Σ) raw = Ast.tRel n ->
+  cast_free_head raw = true ->
+  raw = Ast.tRel n.
+Proof.
+  destruct raw; cbn [direct_cast_view cast_free_head]; try discriminate; auto.
+  - destruct (Ast.isApp raw); [discriminate|].
+    destruct args as [|arg args]; [discriminate|].
+    intros same _. apply mkApps_rel_inv in same as [impossible _]. discriminate.
+  - unfold direct_global_checked_view, direct_global_view.
+    destruct direct_saturated; [discriminate|].
+    cbn [direct_global_head].
+    destruct direct_signature_lookup as [[mib component]|]; [|discriminate].
+    destruct direct_instanceb; [|discriminate].
+    cbn [fst direct_signature_head].
+    intros same _. exfalso. revert same. apply template_abstract_not_rel.
+    intros same. apply mkApps_rel_inv in same as [_ impossible]. discriminate.
+  - unfold direct_global_checked_view, direct_global_view.
+    destruct direct_saturated; [discriminate|].
+    cbn [direct_global_head].
+    destruct template_constructor as [[mib ctor]|]; [|discriminate].
+    destruct direct_instanceb; [|discriminate].
+    cbn [fst direct_constructor_head].
+    intros same _. exfalso. revert same. apply template_abstract_not_rel.
+    intros same. apply mkApps_rel_inv in same as [_ impossible]. discriminate.
+Qed.
+
+Local Definition recover_source_prefix raw :=
+  P.recover_fixpoint_block Σ.1 (map template_guard_definition (view raw)).
+
+Definition check_casts (raw : TemplateBasicAst.mfixpoint Ast.term) : bool :=
+  match recover_source_prefix raw with
+  | Some (_, _, _, prefix) =>
+      let fixed := prefix.(P.prefix_nfixed) in
+      let nuniform := #|prefix.(P.prefix_uniform)| in
+      let rargs := map TemplateBasicAst.rarg raw in
+      forallb (fun member =>
+        cast_targets_avoid 0 #|raw| member.(TemplateBasicAst.dbody) &&
+        uniform_cast_targets_avoid nuniform fixed member &&
+        recursive_casts_placed rargs fixed 0 member.(TemplateBasicAst.dbody) false []) raw
+  | None => false
+  end.
+
+Definition check_raw_fix raw := check_casts raw && check_fix ds (view raw).
+
+Local Lemma recover_source_prefix_correct Γ raw defs :
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) defs ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context defs) Γ) defs ->
+  view raw = map template_erased_definition defs ->
+  recover_source_prefix raw = P.recover_fixpoint_block Σ.1 (map skeleton_def defs).
+Proof.
+  intros types bodies erased.
+  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
+  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
+  destruct (kernel_comparison assumptions Σ wfΣ) as [comparison].
+  unfold recover_source_prefix. rw erased.
+  rw (template_guard_definitions_of_typed injectivity
+    (comparison_neutral_injectivity comparison) normalization Γ defs wfΣ
+    (All_def_type_c_of types) (All_def_body_c_of bodies)).
+  destruct defs as [|d defs]; [reflexivity|].
+  unfold P.recover_fixpoint_block, P.read_prefix, P.structural_view.
+  cbn [map FixShape.guard_skeleton_def map_def_anon skeleton_def map_def_su dtype rarg].
+  have names := PCUICFixElimGuardCorrect.nl_upto_names_gen _ 0 _
+    (nl_skeleton_names d.(dtype) 0).
+  now rw -names.
+Qed.
+
+Local Lemma check_casts_scope Γ raw defs :
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) defs ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context defs) Γ) defs ->
+  view raw = map template_erased_definition defs ->
+  check_casts raw = true ->
+  cast_targets_well_scoped Σ raw defs.
+Proof.
+  intros types bodies erased accepted.
+  unfold check_casts in accepted.
+  rw (recover_source_prefix_correct Γ raw defs types bodies erased) in accepted.
+  unfold cast_targets_well_scoped.
+  destruct (P.recover_fixpoint_block Σ.1 (map skeleton_def defs))
+    as [[[[kn mib] u] prefix]|]; [|discriminate].
+  split; apply forallb_forall; intros member found;
+    have checked := proj1 (forallb_forall _ _) accepted member found;
+    move/andP: checked => [/andP [scope uniform] _];
+    assumption.
+Qed.
+
+(** * Placement of universe lifts on recursive applications *)
 
 Section ReconstructedSpines.
 
@@ -7439,8 +7524,6 @@ Proof.
   - apply sq. exact ((((conv_typing wfΣ _ _ _ _ converted).2, converted), normal), reduced).
 Qed.
 
-Section LiftPass.
-
 Local Definition member_lifts_placed (defs : mfixpoint) prefix (d : def sort term) :=
   visible_spines_placed_rargs (map rarg defs) prefix.(P.prefix_nfixed) false 0 d.(dbody) [] = true.
 
@@ -7449,490 +7532,6 @@ Local Definition lifts_placed (defs : mfixpoint) :=
     P.recover_fixpoint_block Σ.1 (map skeleton_def defs) = Some (kn, mib, u, prefix) ->
     All (member_lifts_placed defs prefix) defs.
 
-(** On a spine whose head carries no lift, the provisional check and the
-    strict check pass the same pending arguments to the head. *)
-Local Lemma visible_spines_unlifted_head rargs fixed t :
-  (match UntypedSpineNormal.app_head t with
-   | tUp _ _ _ | tUpA _ _ _ => False
-   | _ => True
-   end) ->
-  forall depth pending,
-    visible_spines_placed_rargs rargs fixed false depth t pending =
-    visible_spines_placed_rargs rargs fixed true depth t pending.
-Proof.
-  induction t; cbn [UntypedSpineNormal.app_head]; intros head depth pending;
-    cbn [visible_spines_placed_rargs]; try contradiction; try reflexivity.
-  now rw IHt3.
-Qed.
-
-(** Root lifts may remain. At the root, they are checked with no pending
-    arguments, so they cannot conceal an incomplete recursive call. *)
-Local Lemma visible_spines_plain_root rargs fixed t :
-  (match UntypedSpineNormal.app_head (strip_lifts t) with
-   | tUp _ _ _ | tUpA _ _ _ => False
-   | _ => True
-   end) ->
-  forall depth,
-    visible_spines_placed_rargs rargs fixed false depth t [] =
-    visible_spines_placed_rargs rargs fixed true depth t [].
-Proof.
-  induction t; intros head depth;
-    try solve [apply visible_spines_unlifted_head; exact head].
-  - exact (IHt head depth).
-  - exact (IHt2 head depth).
-Qed.
-
-(** In every application frame the function has a product type. The
-    innermost application therefore cannot have a sort lift as its head. *)
-Local Lemma typed_product_spine_has_no_sort_lift
-    (normalization : TypingCertificates.DeepNormalizationIn Σ)
-    (injectivity : DeepTypeCtorInjStatement Σ) Γ t :
-  forall na sa sb A B, Σ ⨾ Γ ⊢ t : tProd na sa sb A B ->
-  match UntypedSpineNormal.app_head t with
-  | tUp _ _ _ => False
-  | _ => True
-  end.
-Proof.
-  induction t; cbn [UntypedSpineNormal.app_head];
-    intros na' sa' sb' A B typed; try exact I.
-  - exact (UntypedSpineNormal.up_not_prod wfΣ normalization injectivity typed).
-  - destruct (inversion_tApp typed) as [_ [_ [function_typed _]]].
-    exact (IHt3 _ _ _ _ _ function_typed).
-Qed.
-
-Local Abbreviation spine_core := TemplateConversionSplitNeutrals.TemplateConversionPartialSoundness.strip_lifts.
-
-Local Lemma typed_plain_spine_has_unlifted_head
-    (normalization : TypingCertificates.DeepNormalizationIn Σ)
-    (injectivity : DeepTypeCtorInjStatement Σ) Γ t T :
-  Σ ⨾ Γ ⊢ t : T ->
-  UntypedSpineNormal.plain (spine_core t) ->
-  match UntypedSpineNormal.app_head (spine_core t) with
-  | tUp _ _ _ | tUpA _ _ _ => False
-  | _ => True
-  end.
-Proof.
-  intros typed plain.
-  have unlifted := TemplateConversionSplitNeutrals.TemplateConversionPartialSoundness.strip_lifts_unlifted t.
-  destruct (UntypedSpineNormal.strip_lifts_typing typed) as [core_type typed_core].
-  remember (spine_core t) as subject in *.
-  destruct subject;
-    cbn [UntypedSpineNormal.plain UntypedSpineNormal.app_head] in *;
-    try contradiction; try exact unlifted; try exact plain; try exact I.
-  destruct (inversion_tApp typed_core) as [_ [_ [function_typed _]]].
-  have not_sort := typed_product_spine_has_no_sort_lift normalization injectivity _ _
-    _ _ _ _ _ function_typed.
-  change (match UntypedSpineNormal.app_head subject3 with
-    | tUpA _ _ _ => False | _ => True end) in plain.
-  destruct (UntypedSpineNormal.app_head subject3); try exact I;
-    [exact not_sort|exact plain].
-Qed.
-
-Local Lemma visible_spines_placement_lift_step rargs fixed t moved :
-  R.application_lift_step t moved ->
-  forall depth pending,
-    visible_spines_placed_rargs rargs fixed true depth moved pending =
-    visible_spines_placed_rargs rargs fixed true depth t pending.
-Proof.
-  induction 1; intros depth pending; cbn [visible_spines_placed_rargs].
-  - unfold up_at. destruct (subst0 [a] B'); reflexivity.
-  - now apply IHX.
-  - now apply IHX.
-Qed.
-
-Local Lemma visible_spines_placement_lift_steps rargs fixed t moved :
-  R.application_lift_steps t moved ->
-  forall depth pending,
-    visible_spines_placed_rargs rargs fixed true depth moved pending =
-    visible_spines_placed_rargs rargs fixed true depth t pending.
-Proof.
-  induction 1 as [t|t u moved step steps ih]; intros depth pending; [reflexivity|].
-  rw ih. now apply visible_spines_placement_lift_step.
-Qed.
-
-Local Lemma application_lift_steps_skeleton t moved :
-  R.application_lift_steps t moved ->
-  annotation_skeleton moved = annotation_skeleton t.
-Proof.
-  induction 1 as [t|t u moved step steps ih]; [reflexivity|].
-  rw ih. symmetry. exact (application_lift_step_skeleton _ _ step).
-Qed.
-
-(** Keep the directed replay evidence. Partial recursive heads retain
-    their pending arguments in provisional mode. Closing this spine yields
-    strict placement only when the empty pending list is accepted. *)
-Local Lemma normalize_application_with_placement Γ raw na sa sb A B f a T rargs fixed depth :
-  UntypedSpineNormal.plain (strip_lifts f) ->
-  derives (ej_infer Γ raw (tApp na sa sb A B f a) T) ->
-  Σ ⨾ Γ ⊢ tApp na sa sb A B f a : T ->
-  ∥ ∑ moved,
-    R.application_lift_steps (tApp na sa sb A B f a) moved *
-    derives (ej_infer Γ raw moved T) *
-    (Σ ⨾ Γ ⊢ moved : T) *
-    (trans moved = trans (tApp na sa sb A B f a)) *
-    (annotation_skeleton moved = annotation_skeleton (tApp na sa sb A B f a)) *
-    UntypedSpineNormal.plain (strip_lifts moved) *
-    (forall pending,
-      visible_spines_placed_rargs rargs fixed true depth moved pending =
-      visible_spines_placed_rargs rargs fixed true depth (tApp na sa sb A B f a) pending) *
-    (visible_spines_placed_rargs rargs fixed false depth moved [] =
-      visible_spines_placed_rargs rargs fixed true depth (tApp na sa sb A B f a) []) ∥.
-Proof.
-  intros plain trace typed.
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
-  destruct (@R.application_head_lift_steps cf P.prem_guard_checker pc pst Σ wfΣ
-    PCUICFixPremGuardCorrect.prem_guard_checker_correct injectivity normalization
-    f plain Γ na sa sb A B a T typed) as [moved [steps plain_moved]].
-  destruct (@R.reconstruct_application_lift_steps cf P.prem_guard_checker pc pst Σ
-    (staged_completed_view ds) (staged_direct_signatures ds)
-    (staged_split_backend ds (template_universes Σ))
-    (direct_sortb use_sprop (global_ext_levels Σ))
-    (direct_instanceb (global_ext_levels Σ) Σ) oracle wfΣ
-    PCUICFixPremGuardCorrect.prem_guard_checker_correct injectivity normalization
-    Γ raw _ moved T steps trace typed) as [[moved_trace moved_typed] erased].
-  have provisional := visible_spines_placement_lift_steps rargs fixed _ _ steps depth.
-  have head := typed_plain_spine_has_unlifted_head normalization injectivity _ _ _
-    moved_typed plain_moved.
-  have strict := eq_trans (visible_spines_plain_root rargs fixed moved head depth) (provisional []).
-  apply sq. exists moved.
-  exact (((((((steps, moved_trace), moved_typed), erased),
-    application_lift_steps_skeleton _ _ steps), plain_moved), provisional), strict).
-Qed.
-
-(** The original checking witness determines a raise that can be reused
-    after replacing its inferred type by one related by [Chain]. *)
-Local Lemma raise_of_checking_witness
-    (injectivity : DeepTypeCtorInjStatement Σ) (normalization : TypingCertificates.DeepNormalizationIn Σ)
-    Γ t inferred checked expected :
-  Σ ⨾ Γ ⊢ t : inferred ->
-  Σ ⨾ Γ ⊢ checked : expected ->
-  ((checked = t) + (∑ factor : PCUICRaiseLift.raise_factor (Σ := Σ) Γ inferred expected,
-    (TemplateDirectReconstruction.arity_exposure (Σ := Σ) Γ inferred factor.π1 ×
-      (Chain Σ Γ inferred expected -> False)) ×
-    checked = up_at factor.π1 factor.π2.π2.π1 t)) ->
-  Raise Σ Γ inferred expected.
-Proof.
-  intros typed checked_typed [same|[factor [_ same]]].
-  - subst checked. apply raise_chain. exact (typing_unique wfΣ _ _ _ _ typed checked_typed).
-  - destruct factor as (arity & source_sort & target_sort & arity_sort & cumulative & conclusion &
-      target_wf & leq & sorted & lifted_sorted & source_chain & target_chain).
-    eapply raise_chain_left; [exact source_chain|].
-    eapply raise_chain_right; [|exact target_chain].
-    exact (PCUICRaiseLift.raise_arity_up (pst := pst)
-      (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct)
-      wfΣ normalization injectivity arity Γ arity source_sort target_sort arity_sort arity_sort
-      sorted sorted conclusion target_wf cumulative leq (raise_refl Σ Γ arity)).
-Qed.
-
-
-(** A cast or checking boundary can wrap the repaired function in a root
-    lift. The spine below the root lifts stays the same. *)
-Local Lemma replay_application_check_with_raise Γ raw t T A s rargs fixed depth :
-  derives (ej_infer Γ raw t T) ->
-  Σ ⨾ Γ ⊢ t : T ->
-  Σ ⨾ Γ ⊢ A : tSort s ->
-  Raise Σ Γ T A ->
-  ∥ ∑ chosen, derives (ej_check Γ raw chosen A) *
-    (Σ ⨾ Γ ⊢ chosen : A) * (trans chosen = trans t) *
-    (strip_lifts chosen = strip_lifts t) *
-    (forall pending,
-      visible_spines_placed_rargs rargs fixed true depth chosen pending =
-      visible_spines_placed_rargs rargs fixed true depth t pending) *
-    (Chain Σ Γ T A + PCUICRaiseLift.raise_factor (Σ := Σ) Γ T A)%type ∥.
-Proof.
-  intros trace typed sorted raised.
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [comparison].
-  destruct (TemplateDirectReconstruction.raise_lift_with_exposure
-    (pst := pst) (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct)
-    wfΣ normalization injectivity comparison typed sorted raised)
-    as [chosen [chosen_typed shape]].
-  have checking : derives (ej_check Γ raw chosen A)
-    by eapply R.checking; eassumption.
-  apply sq. exists chosen. split; [|].
-  2: { destruct shape as [->|[factor _]]; [left|now right].
-       exact (typing_unique wfΣ _ _ _ _ typed chosen_typed). }
-  split; [split; [split; [split; assumption|]|]|].
-  all: destruct shape as [->|[factor [_ ->]]]; try reflexivity.
-  - now rw TemplateConversionSimulations.TemplateConversionReduction.trans_up_at.
-  - apply UntypedSpineNormal.strip_lifts_up_at.
-  - destruct factor as [arity rest]. cbn. intro pending.
-    destruct arity; reflexivity.
-Qed.
-
-
-Record normalized_body Γ defs prefix (raw : TemplateBasicAst.def Ast.term)
-    (d : def sort term) := {
-  normalized_term : term;
-  normalized_trace : derives (ej_check (Γ ,,, fix_context defs)
-    raw.(TemplateBasicAst.dbody) normalized_term (lift0 #|fix_context defs| d.(dtype)));
-  normalized_typing : on_def_body (lift_typing1 (typing Σ)) (fix_context defs) Γ
-    (map_def id (fun _ => normalized_term) d);
-  normalized_erasure : trans normalized_term = trans d.(dbody);
-  normalized_placement : member_lifts_placed defs prefix (map_def id (fun _ => normalized_term) d)
-}.
-
-(** Assemble a list of rebuilt bodies under the original recursive
-    context. Keeping that context fixed also handles the induction on
-    tails of a mutual block. *)
-Local Lemma assemble_normalized_bodies Γ defs prefix raw members :
-  All2 (reconstruct_member Γ (fix_context defs)) raw members ->
-  All (on_def_type (lift_typing1 (typing Σ)) Γ) members ->
-  All (on_def_body (lift_typing1 (typing Σ)) (fix_context defs) Γ) members ->
-  (forall i r d, nth_error raw i = Some r -> nth_error members i = Some d ->
-    reconstruct_member Γ (fix_context defs) r d ->
-    on_def_body (lift_typing1 (typing Σ)) (fix_context defs) Γ d ->
-    ∥ normalized_body Γ defs prefix r d ∥) ->
-  ∥ ∑ chosen,
-    derives (ej_mfix Γ (fix_context defs) raw chosen) *
-    All2 reconstructed_signature members chosen *
-    (map template_erased_definition chosen = map template_erased_definition members) *
-    All (on_def_type (lift_typing1 (typing Σ)) Γ) chosen *
-    All (on_def_body (lift_typing1 (typing Σ)) (fix_context defs) Γ) chosen *
-    All (member_lifts_placed defs prefix) chosen ∥.
-Proof.
-  intros members_reconstructed types bodies select.
-  induction members_reconstructed as [|r d raw members evidence rest ih] in types, bodies, select |- *.
-  - apply sq. exists []. repeat constructor.
-  - depelim types. depelim bodies.
-    destruct (select 0 r d eq_refl eq_refl evidence ltac:(eassumption))
-      as [[body traced body_typed body_erased body_placement]].
-    assert (select_tail : forall i r' d', nth_error raw i = Some r' ->
-      nth_error members i = Some d' ->
-      reconstruct_member Γ (fix_context defs) r' d' ->
-      on_def_body (lift_typing1 (typing Σ)) (fix_context defs) Γ d' ->
-      ∥ normalized_body Γ defs prefix r' d' ∥).
-    { intros i r' d' raw_at def_at. exact (select (S i) r' d' raw_at def_at). }
-    destruct (ih ltac:(eassumption) ltac:(eassumption) select_tail)
-      as [[chosen [[[[[trace signatures] erased] chosen_types] chosen_bodies] placements]]].
-    apply sq. exists (map_def id (fun _ => body) d :: chosen).
-    split; [split; [split; [split; [split|]|]|]|].
-    + apply R.block_cons; destruct evidence; assumption.
-    + constructor; [|exact signatures]. repeat constructor.
-    + cbn [map]. f_equal; [|exact erased].
-      unfold template_erased_definition. cbn [map_def dname dtype rarg dbody]. now rw body_erased.
-    + now constructor.
-    + now constructor.
-    + now constructor.
-Qed.
-
-Local Lemma same_member_positions defs chosen :
-  All2 reconstructed_signature defs chosen -> map rarg defs = map rarg chosen.
-Proof.
-  induction 1 as [|d d' defs chosen [_ [position]] rest ih]; cbn.
-  - reflexivity.
-  - now rw position ih.
-Qed.
-
-End LiftPass.
-
-(** The fully annotated guard already checks the literal fixed arguments and
-    the structural argument of every application, including those in caches.
-    Forget the sorts on the pending spine to recover lift placement. *)
-Section GuardedPlacement.
-
-Context (defs : mfixpoint) (fixed : nat) (class : bool).
-
-Local Lemma guarded_body_spines_plain t :
-  forall tags spine,
-    P.check_annotated_body #|defs| defs fixed class tags t spine = true ->
-    recursive_spines_plain (map rarg defs) fixed #|tags| t (map fst spine) = true.
-Proof.
-  induction t using term_forall_list_ind; intros tags spine checked;
-    cbn [P.check_annotated_body recursive_spines_plain] in checked |- *; try reflexivity.
-  - rw recursive_argument_position_for_tags.
-    destruct (P.is_fix_struct #|defs| defs tags n) as [position|]; [|reflexivity].
-    unfold P.check_recursive_call in checked.
-    destruct (nth_error spine position) as [[arg s]|] eqn:found; [|discriminate].
-    move/andP: checked => [/andP [prefix _] _].
-    apply/andP. split; [|exact prefix].
-    apply Nat.ltb_lt. rw length_map. now apply nth_error_Some; rw found.
-  - move/andP: checked => [domain body]. apply/andP. split.
-    + exact (IHt1 _ [] domain).
-    + exact (IHt2 _ [] body).
-  - move/andP: checked => [/andP [domain codomain] body].
-    apply/andP. split; [apply/andP; split|].
-    + exact (IHt1 _ [] domain).
-    + exact (IHt2 _ [] codomain).
-    + exact (IHt3 _ [] body).
-  - move/andP: checked => [/andP [/andP [value dtype] codomain] body].
-    apply/andP. split; [apply/andP; split; [apply/andP; split|]|].
-    + exact (IHt1 _ [] value).
-    + exact (IHt2 _ [] dtype).
-    + exact (IHt3 _ [] body).
-    + exact (IHt4 _ [] codomain).
-  - move/andP: checked => [/andP [/andP [domain codomain] arg] head].
-    apply/andP. split; [apply/andP; split; [apply/andP; split|]|].
-    + exact (IHt1 _ [] domain).
-    + exact (IHt2 _ [] codomain).
-    + exact (IHt4 _ [] arg).
-    + exact (IHt3 _ _ head).
-  Local Ltac guarded_list_spines children accepted :=
-    eapply forallb_impl; [|exact accepted];
-    intros arg member ok;
-    destruct (All_In _ _ _ member children) as [ih];
-    exact (ih _ [] ok).
-  - guarded_list_spines X checked.
-  - guarded_list_spines X checked.
-  - destruct X as [params [indices [_ ret]]].
-    move/andP: checked => [/andP [/andP [/andP [pars_ok indices_ok] subject] motive] branches].
-    apply/andP. split.
-    + apply/andP. split; [|exact (IHt _ [] subject)].
-      apply/andP. split; [apply/andP; split|].
-      * guarded_list_spines params pars_ok.
-      * guarded_list_spines indices indices_ok.
-      * have placed := ret _ [] motive.
-        now rw length_app Descent.tag_context_length Nat.add_comm in placed.
-    + eapply forallb_impl; [|exact branches]. intros br member ok.
-      destruct (All_In _ _ _ member X0) as [[_ ih]].
-      have placed := ih _ [] ok.
-      now rw length_app Descent.tag_context_length Nat.add_comm in placed.
-  - move/andP: checked => [params subject].
-    apply/andP. split; [guarded_list_spines X params|exact (IHt _ [] subject)].
-  - eapply forallb_impl; [|exact checked]. intros d member ok.
-    destruct (All_In _ _ _ member X) as [[ih_type ih_body]].
-    move/andP: ok => [signature body].
-    apply/andP. split; [exact (ih_type _ [] signature)|].
-    have placed := ih_body _ [] body.
-    now rw length_app Descent.tag_context_length fix_context_length Nat.add_comm in placed.
-  - eapply forallb_impl; [|exact checked]. intros d member ok.
-    destruct (All_In _ _ _ member X) as [[ih_type ih_body]].
-    move/andP: ok => [signature body].
-    apply/andP. split; [exact (ih_type _ [] signature)|].
-    have placed := ih_body _ [] body.
-    now rw length_app Descent.tag_context_length fix_context_length Nat.add_comm in placed.
-  - destruct p as [? []]; cbn in *; try reflexivity.
-    destruct X as [type_ih [default_ih values_ih]].
-    move/andP: checked => [/andP [values_ok default_ok] type_ok].
-    apply/andP. split; [apply/andP; split|].
-    + guarded_list_spines values_ih values_ok.
-    + exact (default_ih _ [] default_ok).
-    + exact (type_ih _ [] type_ok).
-  - exact (IHt _ [] checked).
-  - move/andP: checked => [arity body]. apply/andP. split.
-    + exact (IHt1 _ [] arity).
-    + exact (IHt2 _ [] body).
-  - exact (IHt _ [] checked).
-Qed.
-
-(** Unlike [on_free_vars], the entry-domain test omits the declaration
-    schemas on cases. Renaming also leaves these schemas alone. *)
-Local Lemma entry_domain_rename (scope : nat -> bool) f g t :
-  (forall i, scope i -> f i = g i) ->
-  P.annotation_free_vars true scope t ->
-  rename f t = rename g t.
-Proof.
-  induction t in scope, f, g |- * using term_forall_list_ind;
-    cbn [rename P.annotation_free_vars] in *; intros agree scoped; try reflexivity.
-  all: try solve [f_equal; solve_all; eauto using shiftn_ext_cond].
-  - f_equal; solve_all.
-    + eapply map_predicate_shift_eq_spec; solve_all; eauto using shiftn_ext_cond.
-    + apply map_branch_shift_eq_spec; solve_all; eauto using shiftn_ext_cond.
-  - f_equal. unfold test_def in scoped. solve_all; eauto using shiftn_ext_cond.
-  - f_equal. unfold test_def in scoped. solve_all; eauto using shiftn_ext_cond.
-Qed.
-
-Local Lemma entry_domain_spines_plain (tags : P.subterm_context) A :
-  P.annotation_free_vars true (entry_prefix_scope #|tags| #|defs|) A = true ->
-  recursive_spines_plain (map rarg defs) fixed #|tags| A [] = true.
-Proof.
-  intros scoped.
-  pose outside := entry_prefix_scope #|tags| #|defs|.
-  pose rename_away i := if outside i then i else #|tags| + #|defs|.
-  have avoids : Descent.guard_outside_window #|tags| #|defs| rename_away.
-  { intros i. unfold rename_away, outside, entry_prefix_scope.
-    case e: (_ || _); [|right; reflexivity].
-    move/orP: e => [/Nat.ltb_lt below | /Nat.leb_le above]; tauto. }
-  have same : rename rename_away A = A.
-  { transitivity (rename ren_id A); [|exact (rename_ren_id A)].
-    eapply (entry_domain_rename outside); [|exact scoped].
-    intros i outside_i. unfold rename_away. now rw outside_i. }
-  apply (guarded_body_spines_plain A tags []).
-  rw -same. now eapply PCUICFixPremGuardLemmas.Body.check_annotated_body_outside.
-Qed.
-
-Local Lemma guarded_entry_spines_plain expected tags ci p brs :
-  0 < #|tags| ->
-  P.check_entry_case #|defs| defs fixed class Σ.1 expected tags (tCase ci p (tRel 0) brs) = true ->
-  recursive_spines_plain (map rarg defs) fixed #|tags| (tCase ci p (tRel 0) brs) [] = true.
-Proof.
-  intros positive checked.
-  cbn [P.check_entry_case] in checked.
-  move/andP: checked => [/andP [/andP [/andP [_ params] indices] motive] branches].
-  cbn [recursive_spines_plain]. apply/andP. split.
-  - apply/andP. split.
-    + apply/andP. split; [apply/andP; split|].
-      * eapply forallb_impl; [|exact params].
-        intros arg _ ok. exact (guarded_body_spines_plain arg tags [] ok).
-      * eapply forallb_impl; [|exact indices].
-        intros arg _ ok. exact (guarded_body_spines_plain arg tags [] ok).
-      * have placed := guarded_body_spines_plain _ _ [] motive.
-        now rw length_app Descent.tag_context_length Nat.add_comm in placed.
-    + unfold P.recursive_argument_position.
-      now rw (proj2 (Nat.leb_gt _ _) positive).
-  - apply forallb_forall. intros br member.
-    destruct (In_nth_error _ _ member) as [k selected].
-    have ok := forallb_nth_error _ _ k branches.
-    rw nth_error_mapi selected in ok. cbn [option_map id P.check_branch] in ok.
-    have placed := guarded_body_spines_plain _ _ [] ok.
-    now rw length_app Descent.tag_branch_context_length Nat.add_comm in placed.
-Qed.
-
-Local Lemma guarded_definition_spines_plain expected t :
-  forall tags remaining,
-    (remaining = 0 -> 0 < #|tags|) ->
-    P.check_annotated_definition #|defs| defs fixed class Σ.1 expected tags remaining t = true ->
-    recursive_spines_plain (map rarg defs) fixed #|tags| t [] = true.
-Proof.
-  induction t using term_forall_list_ind; intros tags remaining positive checked;
-    cbn [P.check_annotated_definition] in checked; try discriminate.
-  - destruct remaining as [|k]; [discriminate|].
-    move/andP: checked => [/andP [domain codomain] body].
-    cbn [recursive_spines_plain]. apply/andP. split; [apply/andP; split|].
-    + exact (entry_domain_spines_plain tags _ domain).
-    + exact (guarded_body_spines_plain _ _ [] codomain).
-    + refine (IHt3 _ k _ body). intros. cbn. lia.
-  - destruct remaining; [|discriminate]. destruct t; try discriminate.
-    destruct n; [|discriminate]. exact (guarded_entry_spines_plain _ _ _ _ _ (positive eq_refl) checked).
-  - exact (IHt tags remaining positive checked).
-  - move/andP: checked => [arity body]. cbn [recursive_spines_plain].
-    apply/andP. split; [exact (guarded_body_spines_plain _ _ [] arity)|exact (IHt2 tags remaining positive body)].
-Qed.
-
-End GuardedPlacement.
-
-Local Lemma checked_fix_spines_plain Γ defs :
-  P.check_fix Σ Γ defs = true ->
-  match P.recover_fixpoint_block Σ.1 (map skeleton_def defs) with
-  | Some (_, _, _, prefix) =>
-      forallb (fun d => recursive_spines_plain (map rarg defs)
-        prefix.(P.prefix_nfixed) 0 d.(dbody) []) defs
-  | None => false
-  end = true.
-Proof.
-  unfold P.check_fix, P.check_annotated_block.
-  have recovery :
-    P.recover_fixpoint_block Σ.1 (map (map_def annotation_skeleton id) defs) =
-    P.recover_fixpoint_block Σ.1 (map skeleton_def defs).
-  { destruct defs as [|[na ty s body rarg] defs]; reflexivity. }
-  rw recovery.
-  destruct (P.recover_fixpoint_block Σ.1 (map skeleton_def defs))
-    as [[[[kn mib] u] prefix]|]; [|discriminate].
-  move/andP => [_ members].
-  apply forallb_forall. intros d member.
-  destruct (In_nth_error _ _ member) as [i selected].
-  have at_member : nth_error (mapi (fun n d => (n,d)) defs) i = Some (i, d)
-    by now rw nth_error_mapi selected.
-  destruct (All2_nth_error_Some _ _ (forallb2_All2 members) at_member)
-    as [component [_ [checked]]].
-  move/andP: checked => [_ accepted].
-  destruct (P.fix_telescope_propositional (S d.(rarg)) d.(dtype)) as [class|]; [|discriminate].
-  move/andP: accepted => [_ accepted].
-  exact (guarded_definition_spines_plain defs prefix.(P.prefix_nfixed) class
-    (mkInd kn i) d.(dbody) [] (S d.(rarg)) ltac:(discriminate) accepted).
-Qed.
 
 (** * Guarded occurrences in annotations *)
 
@@ -8195,6 +7794,21 @@ Proof.
   - exact (IHt2 mode depth [] (if mode then pending ++ suffix else []) placed).
 Qed.
 
+Local Lemma strict_placement_moves_outward depth t moved :
+  R.application_lift_step t moved ->
+  forall pending,
+    visible_spines_placed_rargs (map rarg defs) fixed false depth t pending = true ->
+    visible_spines_placed_rargs (map rarg defs) fixed false depth moved pending = true.
+Proof.
+  induction 1; intros pending placed; cbn [visible_spines_placed_rargs] in placed |- *.
+  - move/andP: placed => [arg_ok head_ok].
+    have applied := visible_spines_placed_promote f false depth [] [a] head_ok.
+    unfold up_at. destruct (subst0 [a] B'); cbn [visible_spines_placed_rargs];
+      now rw arg_ok applied.
+  - exact (IHX [] placed).
+  - exact (IHX [] placed).
+Qed.
+
 Context (class : bool).
 
 Local Lemma visible_placed_application_head_checked (t : term) :
@@ -8297,109 +7911,6 @@ Local Definition pending_fixed_arguments_for (tags : P.subterm_context)
     nth_error pending offset = Some arg ->
     position + offset < fixed ->
     arg = tRel (#|tags| - S (position + offset)).
-
-Local Lemma pending_fixed_arguments_cons tags na sa sb A B source old_arg arg pending :
-  (forall position, recursive_application_position tags source = Some position ->
-     position < fixed -> arg = tRel (#|tags| - S position)) ->
-  pending_fixed_arguments_for tags (tApp na sa sb A B source old_arg) pending ->
-  pending_fixed_arguments_for tags source (arg :: pending).
-Proof.
-  intros first rest position [|offset] selected head found bound.
-  - cbn [nth_error] in found. injection found as <-.
-    rw Nat.add_0_r in bound |- *. exact (first position head bound).
-  - cbn [nth_error] in found.
-    have shift : position + S offset = S position + offset by lia.
-    rw shift in bound |- *.
-    have next : recursive_application_position tags (tApp na sa sb A B source old_arg) =
-      Some (S position) by cbn; now rw head.
-    exact (rest (S position) offset selected next found bound).
-Qed.
-
-(** A partial application is checked against an explicit erased suffix.
-    The actual arguments can be chosen later, as long as their skeletons
-    agree and the pending fixed slots contain the literal variables. *)
-Local Definition repaired_head_placement tags source repaired erased_spine : Prop :=
-  forall pending,
-    map annotation_skeleton pending = erased_spine ->
-    pending_fixed_arguments_for tags source pending ->
-    visible_spines_placed_rargs (map rarg defs) fixed true #|tags| repaired pending = true.
-
-Local Lemma repaired_head_placement_relative tags index erased_spine :
-  P.guard_fix_body_spine #|defs| defs fixed tags (tRel index) erased_spine = true ->
-  repaired_head_placement tags (tRel index) (tRel index) erased_spine.
-Proof.
-  intros guarded pending <- literals.
-  cbn [P.guard_fix_body_spine] in guarded.
-  cbn [visible_spines_placed_rargs]. rw recursive_argument_position_for_tags.
-  destruct (P.is_fix_struct #|defs| defs tags index) as [position|] eqn:recursive; [|reflexivity].
-  move/andP: guarded => [prefix structural].
-  apply/andP. split.
-  - rw nth_error_map in structural.
-    destruct (nth_error pending position) eqn:found; [|discriminate].
-    apply Nat.ltb_lt. now apply nth_error_Some; rw found.
-  - unfold P.check_fixed_prefix in prefix |- *.
-    apply forallb_forall. intros slot member.
-    have supplied := proj1 (forallb_forall _ _) prefix slot member.
-    rw nth_error_map in supplied.
-    destruct (nth_error pending slot) as [arg|] eqn:found; [|discriminate].
-    have start : recursive_application_position tags (tRel index) = Some 0
-      by cbn; now rw recursive.
-    apply in_seq in member.
-    have literal := literals 0 slot arg start found ltac:(lia).
-    cbn [Nat.add] in literal. now rw literal eqb_refl.
-Qed.
-
-Local Lemma repaired_head_placement_application tags na sa sb A B f arg
-    na' sa' sb' A' B' f' arg' erased_spine :
-  P.guard_fix_body_spine #|defs| defs fixed tags
-    (annotation_skeleton (tApp na sa sb A B f arg)) erased_spine = true ->
-  (P.guard_fix_body_spine #|defs| defs fixed tags
-      (annotation_skeleton f) (annotation_skeleton arg :: erased_spine) = true ->
-    repaired_head_placement tags f f' (annotation_skeleton arg :: erased_spine)) ->
-  (P.guard_fix_body_spine #|defs| defs fixed tags (annotation_skeleton arg) [] = true ->
-    visible_spines_placed_rargs (map rarg defs) fixed false #|tags| arg' [] = true) ->
-  annotation_skeleton arg' = annotation_skeleton arg ->
-  (forall position, recursive_application_position tags f = Some position ->
-    position < fixed ->
-    annotation_skeleton arg = tRel (#|tags| - S position) ->
-    arg' = tRel (#|tags| - S position)) ->
-  repaired_head_placement tags (tApp na sa sb A B f arg)
-    (tApp na' sa' sb' A' B' f' arg') erased_spine.
-Proof.
-  intros shape head child same literal pending matching slots.
-  cbn [P.guard_fix_body_spine annotation_skeleton] in shape.
-  move/andP: shape => [arg_shape fun_shape].
-  cbn [visible_spines_placed_rargs]. apply/andP. split; [exact (child arg_shape)|].
-  apply (head fun_shape (arg' :: pending)); [now cbn; rw same matching|].
-  eapply pending_fixed_arguments_cons; [|exact slots].
-  intros position active within. apply (literal position active within).
-  have first := guarded_pending_fixed_argument tags f _ position 0 active fun_shape ltac:(lia).
-  cbn [nth_error] in first. now rw Nat.add_0_r in first; injection first.
-Qed.
-
-(** The erased source determines the fixed slots. Moving a lift in the
-    repaired term preserves provisional placement with the same suffix. *)
-Local Lemma repaired_head_placement_source tags source other repaired erased_spine :
-  annotation_skeleton source = annotation_skeleton other ->
-  repaired_head_placement tags source repaired erased_spine ->
-  repaired_head_placement tags other repaired erased_spine.
-Proof.
-  intros same placed pending matching slots. apply (placed pending matching).
-  unfold pending_fixed_arguments_for in *.
-  now rw -(recursive_application_position_skeleton tags source) same
-    recursive_application_position_skeleton.
-Qed.
-
-Local Lemma repaired_head_placement_moved tags source repaired moved erased_spine :
-  R.application_lift_steps repaired moved ->
-  repaired_head_placement tags source repaired erased_spine ->
-  repaired_head_placement tags source moved erased_spine.
-Proof.
-  induction 1 as [t|t u v step rest ih]; [easy|].
-  intros placed. apply ih. intros pending matching slots.
-  rw (visible_fixed_arguments_moved defs fixed _ _ _ step).
-  exact (placed pending matching slots).
-Qed.
 
 End PendingFixedArguments.
 
@@ -8596,2470 +8107,6 @@ Proof.
 Qed.
 
 End ScopedVisibleSpines.
-
-Section RepairWitnesses.
-Import TypingCertificates TemplateConversionErasureCoherence.
-Context (defs : mfixpoint) (fixed : nat).
-
-Local Definition repair_context Γ Γ_old :=
-  normal_ctx_move Σ Γ Γ_old × (trans_local Γ = trans_local Γ_old).
-
-Local Definition repair_shape tags source chosen erased_spine :=
-  (trans chosen = trans source) ×
-  (annotation_skeleton chosen = annotation_skeleton source) ×
-  UntypedSpineNormal.plain (strip_lifts chosen) ×
-  (P.guard_fix_body_spine #|defs| defs fixed tags (annotation_skeleton source) erased_spine = true ->
-    repaired_head_placement defs fixed tags source chosen erased_spine).
-
-Local Definition repair_inferred Γ tags raw source signature erased_spine :=
-  ∑ chosen T,
-    derives (ej_infer Γ raw chosen T) ×
-    (Σ ⨾ Γ ⊢ chosen : T) ×
-    Chain Σ Γ signature T ×
-    repair_shape tags source chosen erased_spine.
-
-Local Definition repair_checked Γ tags raw source expected erased_spine :=
-  ∑ chosen,
-    derives (ej_check Γ raw chosen expected) ×
-    (Σ ⨾ Γ ⊢ chosen : expected) ×
-    repair_shape tags source chosen erased_spine.
-
-Local Definition repair_sorted Γ tags raw source s :=
-  ∑ chosen,
-    derives (ej_sort Γ raw chosen s) ×
-    (Σ ⨾ Γ ⊢ chosen : tSort s) ×
-    (Σ ⨾ Γ ⊢ chosen ≡ source : tSort s) ×
-    repair_shape tags source chosen [].
-
-Local Lemma repair_shape_strict Γ tags source chosen T :
-  repair_shape tags source chosen [] ->
-  Σ ⨾ Γ ⊢ chosen : T ->
-  P.guard_fix_body_spine #|defs| defs fixed tags (annotation_skeleton source) [] = true ->
-  visible_spines_placed_rargs (map rarg defs) fixed false #|tags| chosen [] = true.
-Proof.
-  intros [_ [_ [plain placement]]] typed shape.
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
-  have head := typed_plain_spine_has_unlifted_head normalization injectivity _ _ _ typed plain.
-  rw (visible_spines_plain_root _ _ _ head).
-  apply (placement shape [] eq_refl).
-  intros position [|offset] selected active impossible; discriminate impossible.
-Qed.
-
-Local Lemma repair_sorting Γ_old Γ tags raw source signature s :
-  repair_context Γ Γ_old ->
-  derives (ej_infer Γ_old raw source signature) ->
-  Σ ⨾ Γ_old ⊢ source : tSort s ->
-  (Σ ⨾ Γ_old ⊢ source : signature -> ∥ repair_inferred Γ tags raw source signature [] ∥) ->
-  ∥ repair_sorted Γ tags raw source s ∥.
-Proof.
-  intros [moved _] trace sorted choose.
-  have inferred := direct_inference_trace_typing _ _ _ _ trace _ sorted.
-  destruct (choose inferred) as [[chosen [T [traced [typed [chain shape]]]]]].
-  have old_sorted := normal_ctx_move_typing (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ moved sorted.
-  have old_inferred := normal_ctx_move_typing (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ moved inferred.
-  have to_sort := typing_unique wfΣ _ _ _ _ old_inferred old_sorted.
-  have typed_chosen : Σ ⨾ Γ ⊢ chosen : tSort s.
-  { exact (chain_retype wfΣ (chain_trans (chain_sym chain) to_sort) typed). }
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [hComparison].
-  destruct (template_erasure_structural_coherence wfΣ hInj
-    (comparison_neutral_injectivity hComparison) hNorm hComparison
-    shape.1 typed_chosen old_sorted (chain_nil _ _ _)) as [converted].
-  apply sq. exists chosen. split.
-  - eapply R.sorting; [exact traced|exact typed_chosen].
-  - exact (typed_chosen, (converted, shape)).
-Qed.
-
-Local Lemma repair_skeleton_strip_lifts t :
-  annotation_skeleton (strip_lifts t) = annotation_skeleton t.
-Proof. induction t; cbn [strip_lifts annotation_skeleton]; auto. Qed.
-
-(** A check may insert a root lift. The function can still be waiting
-    for arguments supplied outside a surrounding Template cast. *)
-Local Lemma repair_assumption Γ_old Γ name s old_domain domain :
-  repair_context Γ Γ_old ->
-  wf_local Σ (Γ_old ,, vass name s old_domain) ->
-  Σ ⨾ Γ ⊢ domain : tSort s ->
-  Σ ⨾ Γ ⊢ domain ≡ old_domain : tSort s ->
-  trans domain = trans old_domain ->
-  repair_context (Γ ,, vass name s domain) (Γ_old ,, vass name s old_domain).
-Proof.
-  intros [moved same] old_wf sorted converted erased.
-  have new_wf : wf_local Σ (Γ ,, vass name s domain).
-  { apply All_local_env_snoc; [exact (typing_wf_local sorted)|].
-    destruct (All_local_env_tip old_wf).2 as [_ [stored [typed [[same_sort relevant]]]]].
-    cbn in same_sort, relevant. subst stored.
-    split; [exact tt|]. exists s. split; [exact sorted|constructor; now split]. }
-  split.
-  - exact (normal_ctx_move_vass_chain wfΣ moved new_wf old_wf
-      (chain_cons (@existT _ _ s converted) (chain_nil _ _ _))).
-  - now rw !trans_local_assumption erased same.
-Qed.
-
-Local Lemma repair_definition Γ_old Γ name s old_value value old_type dtype :
-  repair_context Γ Γ_old ->
-  wf_local Σ (Γ_old ,, vdef name s old_value old_type) ->
-  Σ ⨾ Γ ⊢ value ≡ old_value : dtype ->
-  Σ ⨾ Γ ⊢ dtype ≡ old_type : tSort s ->
-  trans value = trans old_value ->
-  trans dtype = trans old_type ->
-  repair_context (Γ ,, vdef name s value dtype) (Γ_old ,, vdef name s old_value old_type) ×
-  conv_ctx Σ (Γ ,, vdef name s old_value old_type) (Γ ,, vdef name s value dtype).
-Proof.
-  intros [moved same] old_wf value_conv type_conv value_erased type_erased.
-  destruct (conv_typing wfΣ _ _ _ _ value_conv) as [value_typed old_value_typed].
-  destruct (conv_typing wfΣ _ _ _ _ type_conv) as [type_sorted old_type_sorted].
-  have new_wf : wf_local Σ (Γ ,, vdef name s value dtype).
-  { apply All_local_env_snoc; [exact (typing_wf_local value_typed)|].
-    destruct (All_local_env_tip old_wf).2 as [_ [stored [typed [[same_sort relevant]]]]].
-    cbn in same_sort, relevant. subst stored.
-    split; [exact value_typed|]. exists s. split; [exact type_sorted|constructor; now split]. }
-  split; [split|].
-  - exact (normal_ctx_move_vdef wfΣ moved new_wf old_wf eq_refl value_conv type_conv old_type_sorted).
-  - now rw !trans_local_definition value_erased type_erased same.
-  - apply (conv_ctx_sym new_wf (moved.1.1 [vdef name s old_value old_type] old_wf)).
-    constructor; [exact (conv_ctx_refl (typing_wf_local value_typed))|].
-    eapply all_decls_alpha_vdef; [reflexivity|apply eq_sort_refl| |].
-    + exact (value_conv, old_value_typed).
-    + exact (type_conv, old_type_sorted).
-Qed.
-
-Local Lemma repair_product Γ_old Γ tags name raw_A raw_B old_A old_B sa sb erased_spine :
-  repair_context Γ Γ_old ->
-  Σ ⨾ Γ_old ⊢ tProd name sa sb old_A old_B : tSort (Sort.sort_of_product sa sb) ->
-  ∥ repair_sorted Γ tags raw_A old_A sa ∥ ->
-  (forall A, repair_context (Γ ,, vass name sa A) (Γ_old ,, vass name sa old_A) ->
-    ∥ repair_sorted (Γ ,, vass name sa A) (tags ,, (vass name sa A, P.NotSubterm)) raw_B old_B sb ∥) ->
-  ∥ repair_inferred Γ tags (Ast.tProd name raw_A raw_B)
-    (tProd name sa sb old_A old_B) (tSort (Sort.sort_of_product sa sb)) erased_spine ∥.
-Proof.
-  intros moved typed [[A [trace_A [sorted_A [conv_A shape_A]]]]] choose_B.
-  have old_wf := typing_wf_local (inversion_tProd typed).2.
-  have context_A := repair_assumption _ _ _ _ _ _ moved old_wf sorted_A conv_A shape_A.1.
-  destruct (choose_B A context_A) as [[B [trace_B [sorted_B [_ shape_B]]]]].
-  apply sq. exists (tProd name sa sb A B), (tSort (Sort.sort_of_product sa sb)).
-  split; [eapply R.product; [exact trace_A|exact trace_B]|].
-  split; [exact (type_Prod Σ Γ name A B sa sb (All_local_env_tip (typing_wf_local sorted_B)).2 sorted_B)|].
-  split; [apply chain_nil|]. split; [cbn [trans]; now rw shape_A.1 shape_B.1|].
-  split; [cbn [annotation_skeleton]; now rw shape_A.2.1 shape_B.2.1|]. split; [exact I|].
-  intros shape pending _ _.
-  cbn [annotation_skeleton P.guard_fix_body_spine] in shape.
-  move/andP: shape => [domain body].
-  cbn [visible_spines_placed_rargs]. apply/andP. split.
-  - exact (repair_shape_strict _ _ _ _ _ shape_A sorted_A domain).
-  - apply (repair_shape_strict _ _ _ _ _ shape_B sorted_B).
-    eapply eq_trans; [|exact body]. now apply PCUICFixPremGuardLemmas.Body.guard_fix_body_spine_context.
-Qed.
-
-Local Lemma repair_lambda Γ_old Γ tags name raw_A raw_body old_A old_body old_B sa sb erased_spine :
-  repair_context Γ Γ_old ->
-  Σ ⨾ Γ_old ⊢ tLambda name sa sb old_A old_B old_body : tProd name sa sb old_A old_B ->
-  ∥ repair_sorted Γ tags raw_A old_A sa ∥ ->
-  (forall A, repair_context (Γ ,, vass name sa A) (Γ_old ,, vass name sa old_A) ->
-    Σ ⨾ Γ_old ,, vass name sa old_A ⊢ old_body : old_B ->
-    ∥ repair_inferred (Γ ,, vass name sa A) (tags ,, (vass name sa A, P.NotSubterm))
-        raw_body old_body old_B [] ∥) ->
-  ∥ repair_inferred Γ tags (Ast.tLambda name raw_A raw_body)
-    (tLambda name sa sb old_A old_B old_body) (tProd name sa sb old_A old_B) erased_spine ∥.
-Proof.
-  intros moved typed [[A [trace_A [sorted_A [conv_A shape_A]]]]] choose_body.
-  destruct (inversion_tLambda typed) as [_ [old_sorted old_typed]].
-  have context_A := repair_assumption _ _ _ _ _ _ moved (typing_wf_local old_sorted) sorted_A conv_A shape_A.1.
-  destruct (choose_body A context_A old_typed)
-    as [[body [B [trace_body [typed_body [chain shape_body]]]]]].
-  destruct (annotated_typing_boundary (wfΣ := wfΣ) typed_body) as [sB sorted_B].
-  have domain := (All_local_env_tip (typing_wf_local sorted_B)).2.
-  have typed_product := type_Prod Σ Γ name A B sa sB domain sorted_B.
-  have old_sorted_here : Σ ⨾ Γ ,, vass name sa old_A ⊢ old_B : tSort sb.
-  { exact (fst (snd moved.1.1) [vass name sa old_A] old_B (tSort sb) old_sorted). }
-  have old_product := type_Prod Σ Γ name old_A old_B sa sb
-    (All_local_env_tip (typing_wf_local old_sorted_here)).2 old_sorted_here.
-  have transported : Σ ⨾ Γ ,, vass name sa A ⊢ old_B : tSort sb.
-  { exact (normal_ctx_move_typing wfΣ context_A.1 old_sorted). }
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [hComparison].
-  apply sq. exists (tLambda name sa sB A B body), (tProd name sa sB A B).
-  split; [eapply R.abstraction; [exact trace_A|exact trace_body]|].
-  split; [exact (type_Lambda Σ Γ name A body B sa sB domain sorted_B typed_body)|].
-  split.
-  - apply chain_sym.
-    exact (product_chain_lifted wfΣ hNorm hInj hComparison typed_product old_product eq_refl
-      (chain_cons (@existT _ _ sa conv_A) (chain_nil _ _ _)) transported (chain_sym chain)).
-  - split; [cbn [trans]; now rw shape_A.1 shape_body.1|].
-    split; [cbn [annotation_skeleton]; now rw shape_A.2.1 shape_body.2.1|]. split; [exact I|].
-    intros shape pending _ _.
-    cbn [annotation_skeleton P.guard_fix_body_spine] in shape.
-    move/andP: shape => [domain_shape body_shape].
-    cbn [visible_spines_placed_rargs]. apply/andP. split.
-    + exact (repair_shape_strict _ _ _ _ _ shape_A sorted_A domain_shape).
-    + apply (repair_shape_strict _ _ _ _ _ shape_body typed_body).
-      eapply eq_trans; [|exact body_shape]. now apply PCUICFixPremGuardLemmas.Body.guard_fix_body_spine_context.
-Qed.
-
-Local Lemma repair_let Γ_old Γ tags name s raw_value raw_type raw_body
-    old_value old_type old_body old_codom erased_spine :
-  repair_context Γ Γ_old ->
-  Σ ⨾ Γ_old ⊢ tLetIn name s old_value old_type old_body old_codom : subst0 [old_value] old_codom ->
-  ∥ repair_sorted Γ tags raw_type old_type s ∥ ->
-  (forall dtype, Chain Σ Γ old_type dtype -> Σ ⨾ Γ ⊢ dtype : tSort s ->
-    ∥ repair_checked Γ tags raw_value old_value dtype [] ∥) ->
-  (forall value dtype, repair_context (Γ ,, vdef name s value dtype)
-      (Γ_old ,, vdef name s old_value old_type) ->
-    Σ ⨾ Γ_old ,, vdef name s old_value old_type ⊢ old_body : old_codom ->
-    ∥ repair_inferred (Γ ,, vdef name s value dtype) (tags ,, (vdef name s value dtype, P.NotSubterm))
-        raw_body old_body old_codom [] ∥) ->
-  ∥ repair_inferred Γ tags (Ast.tLetIn name raw_value raw_type raw_body)
-    (tLetIn name s old_value old_type old_body old_codom) (subst0 [old_value] old_codom) erased_spine ∥.
-Proof.
-  intros moved typed [[dtype [trace_type [sorted [type_conv type_shape]]]]] choose_value choose_body.
-  destruct (inversion_tLetIn typed) as [_ [decl [_ old_body_typed]]].
-  have domain_chain := chain_sym (chain_cons (@existT _ _ s type_conv) (chain_nil _ _ _)).
-  destruct (choose_value dtype domain_chain sorted) as [[value [trace_value [value_typed value_shape]]]].
-  have old_value_transported : Σ ⨾ Γ ⊢ old_value : old_type.
-  { exact (normal_ctx_move_typing wfΣ moved.1 decl.1). }
-  have old_value_retyped : Σ ⨾ Γ ⊢ old_value : dtype.
-  { exact (chain_retype wfΣ domain_chain old_value_transported). }
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [hComparison].
-  destruct (template_erasure_structural_coherence wfΣ hInj
-    (comparison_neutral_injectivity hComparison) hNorm hComparison
-    value_shape.1 value_typed old_value_retyped (chain_nil _ _ _)) as [value_conv].
-  have old_wf := typing_wf_local old_body_typed.
-  destruct (repair_definition _ _ _ _ _ _ _ _ moved old_wf value_conv type_conv value_shape.1 type_shape.1)
-    as [extended converted].
-  destruct (choose_body value dtype extended old_body_typed)
-    as [[body [B [trace_body [typed_body [chain body_shape]]]]]].
-  destruct (annotated_typing_boundary (wfΣ := wfΣ) typed_body) as [sB sorted_B].
-  have new_wf := typing_wf_local typed_body.
-  have old_wf_here := moved.1.1.1 [vdef name s old_value old_type] old_wf.
-  apply sq. exists (tLetIn name s value dtype body B), (subst0 [value] B).
-  split; [eapply R.binding; [exact trace_type|exact trace_value|exact trace_body]|].
-  split; [exact (type_LetIn Σ Γ name value dtype body B s sB (All_local_env_tip new_wf).2 sorted_B typed_body)|].
-  split.
-  - exact (reconstructed_let_type_chain wfΣ _ _ _ _ _ _ _ _ _ _ old_wf_here new_wf converted
-      old_value_transported value_typed value_conv sorted_B chain).
-  - split; [cbn [trans]; now rw type_shape.1 value_shape.1 body_shape.1|].
-    split; [cbn [annotation_skeleton]; now rw type_shape.2.1 value_shape.2.1 body_shape.2.1|].
-    split; [exact I|]. intros shape pending _ _.
-    cbn [annotation_skeleton P.guard_fix_body_spine] in shape.
-    move/andP: shape => [/andP [shape_value shape_type] shape_body].
-    cbn [visible_spines_placed_rargs]. apply/andP. split.
-    + apply/andP. split.
-      * exact (repair_shape_strict _ _ _ _ _ value_shape value_typed shape_value).
-      * exact (repair_shape_strict _ _ _ _ _ type_shape sorted shape_type).
-    + apply (repair_shape_strict _ _ _ _ _ body_shape typed_body).
-      eapply eq_trans; [|exact shape_body]. now apply PCUICFixPremGuardLemmas.Body.guard_fix_body_spine_context.
-Qed.
-
-(** Leaves are replayed unchanged. Relative variables read their new
-    declaration, so the inferred type may change with the context. *)
-Local Lemma repair_infer_universe Γ_old Γ tags s erased_spine :
-  repair_context Γ Γ_old ->
-  Σ ⨾ Γ_old ⊢ tSort s : tSort (Sort.super s) ->
-  ∥ repair_inferred Γ tags (Ast.tSort s) (tSort s) (tSort (Sort.super s)) erased_spine ∥.
-Proof.
-  intros [moved _] typed. apply sq. exists (tSort s), (tSort (Sort.super s)).
-  split; [apply R.universe|].
-  split; [exact (normal_ctx_move_typing wfΣ moved typed)|]. split; [apply chain_nil|].
-  split; [reflexivity|]. split; [reflexivity|]. split; [exact I|].
-  intros _ pending _ _. reflexivity.
-Qed.
-
-Local Lemma repair_infer_leaf Γ_old Γ tags raw subject signature erased_spine :
-  repair_context Γ Γ_old ->
-  Σ ⨾ Γ_old ⊢ subject : signature ->
-  direct_leaf_origin (Σ := Σ) raw subject signature ->
-  ∥ repair_inferred Γ tags raw subject signature erased_spine ∥.
-Proof.
-  intros [moved _] typed origin. apply sq. exists subject, signature.
-  split; [now apply R.leaf|].
-  split; [exact (normal_ctx_move_typing wfΣ moved typed)|]. split; [apply chain_nil|].
-  split; [reflexivity|]. split; [reflexivity|]. split; [now destruct origin|].
-  intros _ pending _ _. now destruct origin.
-Qed.
-
-Local Definition global_reconstruction_head (t : term) : Prop :=
-  match t with
-  | tLambda _ _ _ _ _ _ | tLetIn _ _ _ _ _ _
-  | tInd _ _ _ | tConstruct _ _ _ _ => True
-  | _ => False
-  end.
-
-Local Lemma global_eta_head telescope A s body :
-  global_reconstruction_head body ->
-  global_reconstruction_head (it_mkLambda_or_LetIn telescope A s body).
-Proof.
-  induction telescope as [|[na [value|] domain sort] older ih] in A, s, body |- *;
-    intros shape; [exact shape| |];
-    rw it_mkLambda_or_LetIn_cons;
-    apply ih; exact I.
-Qed.
-
-Local Lemma repair_infer_global Γ_old Γ tags raw subject signature erased_spine :
-  repair_context Γ Γ_old ->
-  Σ ⨾ Γ_old ⊢ subject : signature ->
-  @template_direct_infer_terms (staged_completed_view ds) (template_universes Σ)
-    (staged_direct_signatures ds) (staged_split_backend ds (template_universes Σ))
-    (direct_sortb use_sprop (global_ext_levels Σ))
-    (direct_instanceb (global_ext_levels Σ) Σ) oracle raw (trans_local Γ_old) ↦ Some (trans signature) ->
-  trans subject = @direct_cast_view (staged_completed_view ds) (staged_direct_signatures ds)
-    (direct_instanceb (global_ext_levels Σ) Σ) raw ->
-  (direct_global_eta_trace (Σ := Σ) raw subject signature +
-    direct_global_application_trace (Σ := Σ) (fun _ _ _ => unit) raw [] subject signature) ->
-  ∥ repair_inferred Γ tags raw subject signature erased_spine ∥.
-Proof.
-  intros [moved same_context] typed computed erased origin.
-  have scoped : closed subject.
-  { destruct origin as [eta|saturated].
-    - exact (direct_global_eta_closed _ _ _ eta).1.
-    - exact (direct_global_empty_closed _ _ _ _ typed saturated).1. }
-  have shape : global_reconstruction_head subject.
-  { destruct origin as [[|]|[|]]; try exact I; apply global_eta_head; exact I. }
-  have here : Σ ⨾ Γ ⊢ subject : signature by exact (normal_ctx_move_typing wfΣ moved typed).
-  apply sq. exists subject, signature. split.
-  - eapply R.global; [rw same_context; exact computed|exact erased|exact here|exact origin].
-  - split; [exact here|]. split; [apply chain_nil|].
-    split; [reflexivity|]. split; [reflexivity|]. split; [now destruct subject|].
-    intros _ pending _ _.
-    apply scoped_visible_spines_placed.
-    exact (closed_on_free_vars (closedn_annotation_skeleton _ _ scoped)).
-Qed.
-
-Local Lemma repair_infer_string Γ_old Γ tags names payload raw expansion inferred erased_spine :
-  repair_context Γ Γ_old ->
-  Σ ⨾ Γ_old ⊢ tStr names payload expansion : PCUICEraseAnnotations.string_type names ->
-  derives (ej_infer Γ_old (Ast.tCast raw Cast (Ast.tInd names.(sn_string) [])) expansion inferred) ->
-  (Σ ⨾ Γ_old ⊢ expansion : inferred ->
-    ∥ repair_inferred Γ tags (Ast.tCast raw Cast (Ast.tInd names.(sn_string) []))
-      expansion inferred [] ∥) ->
-  ∥ repair_inferred Γ tags (Ast.tStr names payload raw) (tStr names payload expansion)
-    (PCUICEraseAnnotations.string_type names) erased_spine ∥.
-Proof.
-  intros [moved _] typed old_trace choose.
-  destruct (inversion_tStr typed) as [old_expansion [registered expansion_shape]].
-  have old_inferred := direct_inference_trace_typing _ _ _ _ old_trace _ old_expansion.
-  destruct (choose old_inferred) as [[chosen [T [trace [chosen_typed [chain shape]]]]]].
-  have local_inferred := normal_ctx_move_typing
-    (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ moved old_inferred.
-  have local_string := normal_ctx_move_typing
-    (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ moved old_expansion.
-  have at_string := chain_retype
-    (positivity_stable := pst) (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ
-    (chain_trans (chain_sym chain) (typing_unique wfΣ _ _ _ _ local_inferred local_string)) chosen_typed.
-  have chosen_shape : PCUICEraseAnnotations.string_shape names payload chosen.
-  { apply trans_string_shape_inv. rw shape.1. now apply trans_string_shape. }
-  have chosen_string := type_Str Σ Γ names payload _ at_string registered chosen_shape.
-  apply sq. exists (tStr names payload chosen), (PCUICEraseAnnotations.string_type names).
-  split; [eapply R.string; [exact trace|exact chosen_string]|].
-  split; [exact chosen_string|]. split; [apply chain_nil|].
-  split; [cbn [trans]; now rw shape.1|].
-  split; [cbn [annotation_skeleton]; now rw shape.2.1|]. split; [exact I|].
-  intros guard pending _ _. exact (repair_shape_strict Γ tags expansion chosen T shape chosen_typed guard).
-Qed.
-
-(** The repaired subject exposes its own record parameters. Rebuild the
-    projection cache from that exposure and compare both projections at
-    the original record type. *)
-Local Lemma repair_infer_projection Γ_old Γ tags p raw orig orig_type u pars s T erased_spine :
-  repair_context Γ Γ_old ->
-  Σ ⨾ Γ_old ⊢ tProj p u pars s orig : T ->
-  derives (ej_infer Γ_old raw orig orig_type) ->
-  (Σ ⨾ Γ_old ⊢ orig : orig_type ->
-    ∥ repair_inferred Γ tags raw orig orig_type [] ∥) ->
-  ∥ repair_inferred Γ tags (Ast.tProj p raw) (tProj p u pars s orig) T erased_spine ∥.
-Proof.
-  intros [moved _] old_proj original_trace choose.
-  destruct (inversion_tProj old_proj) as (md0 & id0 & cd0 & pd0 & _ & _ & subject0 & _).
-  have old_subject := direct_inference_trace_typing _ _ _ _ original_trace _ subject0.
-  destruct (choose old_subject) as [[chosen [F [trace [chosen_typed [related shape]]]]]].
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [comparison].
-  have old_proj_here := normal_ctx_move_typing (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ moved old_proj.
-  have old_subject_here := normal_ctx_move_typing (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ moved old_subject.
-  destruct (inversion_tProj old_proj_here) as
-    (md & id & cd & pd & declared & instance_ok & subject & count & parameters & sorted & sort_eq).
-  pose proof (F_record := chain_trans (chain_sym related)
-    (typing_unique wfΣ Γ orig orig_type (tInd p.(proj_ind) u pars) old_subject_here subject)).
-  pose proof (chosen_at_record := chain_retype wfΣ F_record chosen_typed).
-  pose proof (old_canonical := type_Proj Σ Γ p orig u md id cd pd pars s
-      declared instance_ok subject count parameters sorted sort_eq).
-  destruct (annotated_typing_boundary chosen_typed) as [sF sorted_F].
-  destruct (staged_type_head_total_with_reduction wfΣ injectivity
-    (comparison_neutral_injectivity comparison) normalization comparison ds translated
-    Γ F sF sorted_F) as [head [[[converted normal] reduced] _]].
-  have typed_head := (conv_typing (positivity_stable := pst) (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ _ _ _ _ converted).2.
-  have at_head : Σ ⨾ Γ ⊢ chosen : head.
-  { exact (type_Conv _ _ _ _ _ _ chosen_typed typed_head converted). }
-  destruct (comparison_assigned_inductive_head wfΣ normalization injectivity
-    at_head chosen_at_record typed_head normal) as [v [args head_shape]].
-  have core_shape : source_surface_core head = tInd p.(proj_ind) v args.
-  { destruct head; cbn [lift_core source_surface_core] in *; try discriminate;
-      try exact head_shape.
-    now rw head_shape. }
-  have chosen_at_exposed : Σ ⨾ Γ ⊢ chosen : tInd p.(proj_ind) v args.
-  { rw -core_shape. exact (typing_source_surface_core wfΣ injectivity normalization at_head typed_head). }
-  have exposure : R.head_exposure (Σ := Σ) Γ F (tInd p.(proj_ind) v args).
-  { exists head. now split. }
-  destruct (source_surface_core_typing_sort wfΣ injectivity normalization typed_head)
-    as [sCore sorted_core].
-  rw core_shape in sorted_core.
-  pose proof (parameters' := PCUICProjectionRetyping.inductive_node_arguments wfΣ normalization injectivity (proj1 (proj1 declared)) sorted_core).
-  rw (projection_inductive_telescope (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) (positivity_stable := pst) wfΣ declared v) in parameters'.
-  destruct (template_erasure_structural_coherence wfΣ injectivity
-    (comparison_neutral_injectivity comparison) normalization comparison shape.1
-    chosen_at_record subject (chain_nil _ _ _)) as [same_subject].
-  have compare_cached : Σ ⨾ Γ ⊢ tProj p u pars s orig ≡ tProj p u pars s chosen :
-      subst0 (orig :: List.rev pars) pd.(proj_type)@[u].
-  { eapply conv_Proj;
-      [exact declared|apply eq_sort_refl|exact (typing_wf_sort wfΣ sorted)
-      |apply cmp_universe_instance_refl; intro level; reflexivity
-      |exact instance_ok|exact instance_ok|exact count|exact sorted
-      |exact (conv_ctx_inst_refl parameters)|now apply conv_Sym|exact sort_eq]. }
-  have chosen_old_cache := (conv_typing (positivity_stable := pst) (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ _ _ _ _ compare_cached).2.
-  destruct (projection_retyping (positivity_stable := pst) (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ normalization injectivity chosen_old_cache declared chosen_at_exposed)
-    as [count' chosen_new_type].
-  pose proof (new_proj := declared_projection_typing (wfΣ := wfΣ) declared
-    chosen_at_exposed count' parameters').
-  pose proof (result_relation := chain_trans
-    (typing_unique wfΣ _ _ _ _ old_proj_here old_canonical)
-    (typing_unique wfΣ _ _ _ _ chosen_old_cache chosen_new_type)).
-  apply sq. exists (tProj p v args (subst_instance_sort v pd.(proj_sort)) chosen),
-    (subst0 (chosen :: List.rev args) pd.(proj_type)@[v]).
-  split.
-  - eapply R.projection; [exact trace|exact exposure|exact new_proj|].
-    have found := declared_projection_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared.
-    apply declared_projection_lookup_gen in found.
-    change (lookup_projection Σ p = Some (md, id, cd, pd)) in found.
-    cbn [TemplateAnnotationSearch.principal_type]. now rw found.
-  - split; [exact new_proj|]. split; [exact result_relation|].
-    split; [cbn [trans]; now rw shape.1|].
-    split; [cbn [annotation_skeleton]; now rw shape.2.1|]. split; [exact I|].
-    intros guard pending _ _. exact (repair_shape_strict Γ tags orig chosen F shape chosen_typed guard).
-Qed.
-
-(** A repaired argument is checked at the type obtained by substituting
-    earlier repaired arguments. Only the complete argument is used here. *)
-Local Definition repair_argument Γ tags raw source expected : Prop :=
-  forall T s, Chain Σ Γ expected T -> Σ ⨾ Γ ⊢ T : tSort s ->
-    ∥ repair_checked Γ tags raw source T [] ∥.
-
-Local Definition repair_arguments_shape tags args chosen :=
-  (map trans chosen = map trans args) ×
-  (map annotation_skeleton chosen = map annotation_skeleton args) ×
-  (forallb (fun a =>
-    P.guard_fix_body_spine #|defs| defs fixed tags (annotation_skeleton a) []) args = true ->
-   forallb (fun a =>
-    visible_spines_placed_rargs (map rarg defs) fixed false #|tags| a []) chosen = true).
-
-Local Lemma repair_arguments_cons Γ tags a arg T args chosen :
-  Σ ⨾ Γ ⊢ arg : T ->
-  repair_shape tags a arg [] ->
-  repair_arguments_shape tags args chosen ->
-  repair_arguments_shape tags (a :: args) (arg :: chosen).
-Proof.
-  intros typed shape [erased [skeleton placed]].
-  unfold repair_arguments_shape. cbn [map forallb].
-  split; [now rw shape.1 erased|]. split; [now rw shape.2.1 skeleton|].
-  move/andP => [head tail]. apply/andP. split; [|exact (placed tail)].
-  exact (repair_shape_strict Γ tags a arg T shape typed head).
-Qed.
-
-Local Definition telescope_erasure_agreement (old chosen : context) : Type :=
-  All2 (fun (decl selected : context_decl) =>
-    (decl.(decl_sort) = selected.(decl_sort)) × (trans_decl decl = trans_decl selected)) old chosen.
-
-Local Lemma telescope_agreement_subst old chosen value selected k :
-  trans value = trans selected ->
-  telescope_erasure_agreement old chosen ->
-  telescope_erasure_agreement (subst_telescope [value] k old) (subst_telescope [selected] k chosen).
-Proof.
-  intros erased aligned. induction aligned as [|decl select old chosen [sort dec] aligned ih] in k |- *.
-  - constructor.
-  - rw !subst_telescope_cons. constructor; [|exact (ih (S k))].
-    split; [exact sort|]. now rw !trans_decl_subst /= erased dec.
-Qed.
-
-Local Lemma repair_telescope_arguments Γ_old Γ tags raw args old_telescope
-    (trace : direct_argument_trace (fun r arg expected =>
-      derives (ej_check Γ_old r arg expected) × Box (repair_argument Γ tags r arg expected))
-      raw args old_telescope) :
-  repair_context Γ Γ_old ->
-  forall chosen_telescope,
-    telescope_erasure_agreement old_telescope chosen_telescope ->
-    wf_local Σ (Γ ,,, List.rev old_telescope) ->
-    wf_local Σ (Γ ,,, List.rev chosen_telescope) ->
-    ∥ ∑ chosen,
-      direct_argument_trace (fun r arg expected => derives (ej_check Γ r arg expected))
-        raw chosen chosen_telescope ×
-      PCUICTyping.ctx_inst (typing Σ) Γ chosen chosen_telescope ×
-      repair_arguments_shape tags args chosen ∥.
-Proof.
-  intros [moved _].
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [hComparison].
-  induction trace as [|name s old_type r raw a args telescope [checked_old [choose]] rest ih
-      |name s old_type old_value raw args telescope rest ih].
-  - intros chosen aligned _ _. depelim aligned. apply sq. exists []. repeat constructor.
-  - intros chosen aligned wf_old wf_chosen.
-    depelim aligned.
-    match goal with decl : context_decl |- _ => destruct decl as [selected_name [value|] selected_type selected_sort] end.
-    all: match goal with pair : (_ = _) × (_ = _) |- _ => destruct pair as [sort_eq erase_eq] end.
-    { discriminate erase_eq. }
-    cbn [decl_sort] in sort_eq. subst selected_sort.
-    cbn [trans_decl] in erase_eq. injection erase_eq as _ erased_type.
-    have sorted_old : Σ ⨾ Γ ⊢ old_type : tSort s.
-    { exact (unlift_TypUniv (All_local_env_tip (TemplateAnnotationSearch.telescope_head wf_old)).2). }
-    have sorted_selected : Σ ⨾ Γ ⊢ selected_type : tSort s.
-    { exact (unlift_TypUniv (All_local_env_tip (TemplateAnnotationSearch.telescope_head wf_chosen)).2). }
-    destruct (template_erasure_structural_coherence wfΣ hInj
-      (comparison_neutral_injectivity hComparison) hNorm hComparison erased_type sorted_old sorted_selected
-      (chain_nil _ _ _)) as [converted].
-    have domain_chain : Chain Σ Γ old_type selected_type.
-    { exact (chain_cons (@existT _ _ s converted) (chain_nil _ _ _)). }
-    destruct (choose selected_type s domain_chain sorted_selected)
-      as [[arg [trace [typed shape]]]].
-    have old_arg_typed : Σ ⨾ Γ ⊢ a : old_type.
-    { exact (normal_ctx_move_typing wfΣ moved
-        (direct_trace_typing (ej_check Γ_old r a old_type) checked_old)). }
-    destruct (ih _ (telescope_agreement_subst _ _ _ _ _ (eq_sym shape.1) aligned)
-      (TemplateAnnotationSearch.telescope_argument_context wfΣ wf_old old_arg_typed)
-      (TemplateAnnotationSearch.telescope_argument_context wfΣ wf_chosen typed))
-      as [[tail [tail_trace [tail_typed tail_shape]]]].
-    apply sq. exists (arg :: tail). split; [now constructor|]. split; [now constructor|].
-    exact (repair_arguments_cons Γ tags a arg selected_type args tail typed shape tail_shape).
-  - intros chosen aligned wf_old wf_chosen.
-    depelim aligned.
-    match goal with decl : context_decl |- _ => destruct decl as [selected_name [value|] selected_type selected_sort] end.
-    all: match goal with pair : (_ = _) × (_ = _) |- _ => destruct pair as [sort_eq erase_eq] end.
-    2:{ discriminate erase_eq. }
-    cbn [trans_decl] in erase_eq. injection erase_eq as _ erased_value _.
-    destruct (ih _ (telescope_agreement_subst _ _ _ _ _ erased_value aligned)
-      (TemplateAnnotationSearch.telescope_definition_context wfΣ wf_old)
-      (TemplateAnnotationSearch.telescope_definition_context wfΣ wf_chosen))
-      as [[tail [tail_trace [tail_typed tail_shape]]]].
-    apply sq. exists tail. split; [now constructor|]. split; [now constructor|].
-    exact tail_shape.
-Qed.
-
-Local Lemma repair_telescope_same telescope : telescope_erasure_agreement telescope telescope.
-Proof. apply All2_refl. intros decl. split; reflexivity. Qed.
-
-Local Lemma repair_infer_inductive_application Γ_old Γ tags ind u md id raw args erased_spine :
-  repair_context Γ Γ_old ->
-  Σ ⨾ Γ_old ⊢ (tInd ind u args) : (tSort (subst_instance_sort u id.(ind_sort))) ->
-  declared_inductive Σ ind md id ->
-  @direct_saturated (staged_completed_view ds) (staged_direct_signatures ds) (Ast.tInd ind u) #|raw| = true ->
-  direct_argument_trace (fun r arg expected =>
-    derives (ej_check Γ_old r arg expected) × Box (repair_argument Γ tags r arg expected))
-    raw args (List.rev (ind_telescope md id u)) ->
-  ∥ repair_inferred Γ tags (Ast.tApp (Ast.tInd ind u) raw) (tInd ind u args)
-    (tSort (subst_instance_sort u id.(ind_sort))) erased_spine ∥.
-Proof.
-  intros moved typed declared saturated arguments.
-  destruct (inversion_tInd typed) as (actual_md & actual_id & local & actual_declared & consistent & old_inst).
-  pose proof (old_gen := declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared).
-  pose proof (actual_gen := declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) actual_declared).
-  destruct (declared_inductive_inj old_gen actual_gen) as [-> ->].
-  pose proof (transport := moved.1).
-  have wfΓ := transport.2.2.1.
-  have telescope_wf : wf_local Σ (Γ ,,, List.rev (List.rev (ind_telescope md id u))).
-  { rw List.rev_involutive. exact (conv_boundary_ind_telescope (wfΣ := wfΣ) wfΓ declared consistent).1. }
-  destruct (repair_telescope_arguments Γ_old Γ tags _ _ _ arguments moved _
-    (repair_telescope_same _) telescope_wf telescope_wf)
-    as [[chosen [trace [typed_args [erased_args [skeleton_args placed]]]]]].
-  pose proof (chosen_typed := type_Ind Σ Γ ind u chosen md id wfΓ declared consistent typed_args).
-  apply sq. exists (tInd ind u chosen), (tSort (subst_instance_sort u id.(ind_sort))).
-  split; [eapply R.saturated; [exact saturated|now eapply direct_global_trace_ind]|].
-  split; [exact chosen_typed|]. split.
-  - apply chain_nil.
-  - split; [cbn [trans]; now rw erased_args|].
-    split; [cbn [annotation_skeleton]; now rw skeleton_args|]. split; [exact I|].
-    intros shape pending _ _.
-    cbn [annotation_skeleton P.guard_fix_body_spine] in shape. rw forallb_map in shape.
-    exact (placed shape).
-Qed.
-
-Local Lemma repair_infer_constructor_application Γ_old Γ tags ind k u md id cd raw args erased_spine :
-  repair_context Γ Γ_old ->
-  Σ ⨾ Γ_old ⊢ (tConstruct ind k u args) : (cstr_node_type ind md cd u args) ->
-  declared_constructor Σ (ind, k) md id cd ->
-  @direct_saturated (staged_completed_view ds) (staged_direct_signatures ds) (Ast.tConstruct ind k u) #|raw| = true ->
-  direct_argument_trace (fun r arg expected =>
-    derives (ej_check Γ_old r arg expected) × Box (repair_argument Γ tags r arg expected))
-    raw args (List.rev (cstr_telescope ind md cd u)) ->
-  ∥ repair_inferred Γ tags (Ast.tApp (Ast.tConstruct ind k u) raw) (tConstruct ind k u args)
-    (cstr_node_type ind md cd u args) erased_spine ∥.
-Proof.
-  intros moved typed declared saturated arguments.
-  destruct (inversion_tConstruct typed) as (actual_md & actual_id & actual_cd & local & actual_declared & consistent & old_inst).
-  pose proof (old_gen := declared_constructor_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared).
-  pose proof (actual_gen := declared_constructor_to_gen (P := lift_typing typing) (wfΣ := wfΣ) actual_declared).
-  destruct (declared_constructor_inj old_gen actual_gen) as [same_md [same_id same_cd]].
-  subst actual_md actual_id actual_cd.
-  pose proof (transport := moved.1).
-  have wfΓ := transport.2.2.1.
-  have telescope_wf : wf_local Σ (Γ ,,, List.rev (List.rev (cstr_telescope ind md cd u))).
-  { rw List.rev_involutive. exact (conv_boundary_cstr_telescope (wfΣ := wfΣ) wfΓ declared consistent). }
-  destruct (repair_telescope_arguments Γ_old Γ tags _ _ _ arguments moved _
-    (repair_telescope_same _) telescope_wf telescope_wf)
-    as [[chosen [trace [typed_args [erased_args [skeleton_args placed]]]]]].
-  pose proof (chosen_typed := type_Construct Σ Γ ind k u chosen md id cd wfΓ declared consistent typed_args).
-  have old_sorted : Σ ⨾ Γ ⊢ cstr_node_type ind md cd u args : tSort id.(ind_sort)@[u].
-  { exact (normal_ctx_move_typing wfΣ transport (conv_boundary_cstr_type_sorting (wfΣ := wfΣ) local declared consistent old_inst)). }
-  pose proof (chosen_sorted := conv_boundary_cstr_type_sorting (wfΣ := wfΣ) wfΓ declared consistent typed_args).
-  have erased_result : trans (cstr_node_type ind md cd u args) = trans (cstr_node_type ind md cd u chosen).
-  { unfold cstr_node_type, cstr_node_indices. cbn [trans]. rw !map_app -!firstn_map -erased_args.
-    f_equal. f_equal. rw !map_map. apply map_ext. intro ty. now rw !trans_subst !map_rev erased_args. }
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [hComparison].
-  destruct (template_erasure_structural_coherence wfΣ hInj
-    (comparison_neutral_injectivity hComparison) hNorm hComparison erased_result old_sorted chosen_sorted
-    (chain_nil _ _ _)) as [converted].
-  apply sq. exists (tConstruct ind k u chosen), (cstr_node_type ind md cd u chosen).
-  split; [eapply R.saturated; [exact saturated|now eapply direct_global_trace_cstr]|].
-  split; [exact chosen_typed|]. split.
-  - exact (chain_cons (@existT _ _ (subst_instance_sort u id.(ind_sort)) converted) (chain_nil _ _ _)).
-  - split; [cbn [trans]; now rw erased_args|].
-    split; [cbn [annotation_skeleton]; now rw skeleton_args|]. split; [exact I|].
-    intros shape pending _ _.
-    cbn [annotation_skeleton P.guard_fix_body_spine] in shape. rw forallb_map in shape.
-    exact (placed shape).
-Qed.
-
-Local Lemma repair_array_arguments Γ_old Γ tags old_type dtype s raw_values values :
-  Chain Σ Γ old_type dtype ->
-  Σ ⨾ Γ ⊢ dtype : tSort s ->
-  All2 (fun r x => derives (ej_check Γ_old r x old_type) ×
-    Box (repair_argument Γ tags r x old_type)) raw_values values ->
-  ∥ ∑ chosen,
-    All2 (fun r x => derives (ej_check Γ r x dtype)) raw_values chosen ×
-    All (fun x => Σ ⨾ Γ ⊢ x : dtype) chosen ×
-    repair_arguments_shape tags values chosen ∥.
-Proof.
-  intros chain sorted traces.
-  induction traces as [|raw value raws values [_ [choose]] remaining ih].
-  - apply sq. exists []. repeat constructor.
-  - destruct (choose dtype s chain sorted) as [[chosen [trace [typed shape]]]].
-    destruct ih as [[tail [tail_trace [tail_typed tail_shape]]]].
-    apply sq. exists (chosen :: tail). split; [now constructor|]. split; [now constructor|].
-    exact (repair_arguments_cons Γ tags value chosen dtype values tail typed shape tail_shape).
-Qed.
-
-Local Lemma repair_infer_array Γ_old Γ tags u raw_values raw_default raw_type
-    values default old_type old_result erased_spine :
-  repair_context Γ Γ_old ->
-  Σ ⨾ Γ_old ⊢ array_node u old_type default values : old_result ->
-  repair_argument Γ tags raw_type old_type (tSort (sType u)) ->
-  repair_argument Γ tags raw_default default old_type ->
-  All2 (fun r x => derives (ej_check Γ_old r x old_type) ×
-    Box (repair_argument Γ tags r x old_type)) raw_values values ->
-  ∥ repair_inferred Γ tags (Ast.tArray u raw_values raw_default raw_type)
-    (array_node u old_type default values) old_result erased_spine ∥.
-Proof.
-  intros [transport _] typed choose_type choose_default choose_values.
-  destruct (inversion_tPrim typed) as (name & declaration & wf_old & primitive & declared & invariant & contents).
-  have wfu : wf_universe Σ u.
-  { clear -contents. depelim contents. exact wfl. }
-  have old_sorted : Σ ⨾ Γ_old ⊢ old_type : tSort (sType u).
-  { clear -contents. depelim contents. exact hty. }
-  have local_wf := transport.2.2.1.
-  pose proof (universe_sorted := type_Sort Σ Γ (sType u) local_wf wfu).
-  destruct (choose_type (tSort (sType u)) _ (chain_nil _ _ _) universe_sorted)
-    as [[dtype [trace_type [dtype_sorted dtype_shape]]]].
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [hComparison].
-  have sorted_old : Σ ⨾ Γ ⊢ old_type : tSort (sType u).
-  { exact (normal_ctx_move_typing wfΣ transport old_sorted). }
-  destruct (template_erasure_structural_coherence wfΣ hInj
-    (comparison_neutral_injectivity hComparison) hNorm hComparison
-    (eq_sym dtype_shape.1) sorted_old dtype_sorted (chain_nil _ _ _)) as [dtype_conv].
-  have domain_chain : Chain Σ Γ old_type dtype.
-  { exact (chain_cons (@existT _ _ (sType u) dtype_conv) (chain_nil _ _ _)). }
-  destruct (choose_default dtype _ domain_chain dtype_sorted)
-    as [[chosen_default [trace_default [typed_default default_shape]]]].
-  destruct (repair_array_arguments Γ_old Γ tags old_type dtype (sType u) raw_values values
-    domain_chain dtype_sorted choose_values)
-    as [[chosen_values [values_trace [values_typed [values_erased [skeletons placed]]]]]].
-  set (old_array := {| array_universe := u; array_type := old_type; array_default := default; array_value := values |}).
-  set (chosen_array := {| array_universe := u; array_type := dtype; array_default := chosen_default; array_value := chosen_values |}).
-  have chosen_contents : primitive_typing_hyps typing Σ Γ (primArray; primArrayModel chosen_array).
-  { exact (prim_array_hyps _ _ _ chosen_array wfu dtype_sorted typed_default values_typed). }
-  pose proof (chosen_typed := type_Prim Σ Γ (primArray; primArrayModel chosen_array) _ _
-    local_wf primitive declared invariant chosen_contents).
-  have old_principal : Σ ⨾ Γ_old ⊢ array_node u old_type default values : prim_type (primArray; primArrayModel old_array) name.
-  { exact (type_Prim Σ Γ_old _ _ _ wf_old primitive declared invariant contents). }
-  have before_chain : Chain Σ Γ old_result (prim_type (primArray; primArrayModel old_array) name).
-  { exact (chain_transport transport.1 [] (typing_unique wfΣ _ _ _ _ typed old_principal)). }
-  have sorted_before : Σ ⨾ Γ ⊢ prim_type (primArray; primArrayModel old_array) name : tSort (sType u).
-  { exact (normal_ctx_move_typing wfΣ transport (prim_type_array_sorting wf_old declared invariant contents)). }
-  pose proof (sorted_after := prim_type_array_sorting (wfΣ := wfΣ) local_wf declared invariant chosen_contents).
-  have erased_type : trans (prim_type (primArray; primArrayModel old_array) name) =
-      trans (prim_type (primArray; primArrayModel chosen_array) name).
-  { rw !prim_type_equation_4. cbn [trans old_array chosen_array array_universe array_type]. now rw dtype_shape.1. }
-  destruct (template_erasure_structural_coherence wfΣ hInj
-    (comparison_neutral_injectivity hComparison) hNorm hComparison erased_type sorted_before sorted_after
-    (chain_nil _ _ _)) as [principal_conv].
-  apply sq. exists (array_node u dtype chosen_default chosen_values),
-    (prim_type (primArray; primArrayModel chosen_array) name).
-  split.
-  - eapply R.array; [exact trace_type|exact trace_default|exact values_trace|exact chosen_typed|].
-    cbn [TemplateAnnotationSearch.principal_type array_node]. now rw primitive.
-  - split; [exact chosen_typed|].
-    split; [exact (chain_snoc before_chain (@existT _ _ (sType u) principal_conv))|].
-    split.
-    + change (Ast.tArray u (map trans chosen_values) (trans chosen_default) (trans dtype) =
-        Ast.tArray u (map trans values) (trans default) (trans old_type)).
-      now rw values_erased default_shape.1 dtype_shape.1.
-    + split.
-      * change (array_node u (annotation_skeleton dtype) (annotation_skeleton chosen_default)
-          (map annotation_skeleton chosen_values) =
-          array_node u (annotation_skeleton old_type) (annotation_skeleton default)
-          (map annotation_skeleton values)).
-        now rw skeletons default_shape.2.1 dtype_shape.2.1.
-      * split; [exact I|]. intros guard pending _ _.
-        cbn [array_node annotation_skeleton P.guard_fix_body_spine] in guard.
-        rw mapu_prim_equation_4 test_prim_equation_4 in guard.
-        cbn [map_array_model mapu_array_model array_value array_default array_type] in guard.
-        rw forallb_map in guard.
-        move/andP: guard => [/andP [values_ok default_ok] type_ok].
-        cbn [visible_spines_placed_rargs array_node]. rw test_prim_equation_4.
-        apply/andP. split; [apply/andP; split|].
-        -- exact (placed values_ok).
-        -- exact (repair_shape_strict Γ tags default chosen_default dtype default_shape typed_default default_ok).
-        -- exact (repair_shape_strict Γ tags old_type dtype _ dtype_shape dtype_sorted type_ok).
-Qed.
-
-(** Assemble one application with the chosen function and argument. *)
-Local Lemma repair_infer_application Γ tags raw_fun raw_arg
-    f a na sa sb A B f' F' a' na' sa' sb' A' B' s s' erased_spine :
-  derives (ej_infer Γ raw_fun f' F') ->
-  derives (ej_check Γ raw_arg a' A') ->
-  R.head_exposure (Σ := Σ) Γ F' (tProd na' sa' sb' A' B') ->
-  @direct_product_view (staged_completed_view ds) (template_universes Σ)
-    (staged_split_backend ds (template_universes Σ)) (trans_local Γ) (trans F')
-    ↦ Some (trans (tProd na' sa' sb' A' B')) ->
-  Σ ⨾ Γ ⊢ f' : tProd na' sa' sb' A' B' ->
-  Σ ⨾ Γ ⊢ tProd na sa sb A B : tSort s ->
-  Σ ⨾ Γ ⊢ tProd na' sa' sb' A' B' : tSort s' ->
-  Chain Σ Γ (tProd na sa sb A B) (tProd na' sa' sb' A' B') ->
-  Σ ⨾ Γ ⊢ a : A ->
-  Σ ⨾ Γ ⊢ a' : A' ->
-  repair_shape tags f f' (annotation_skeleton a :: erased_spine) ->
-  repair_shape tags a a' [] ->
-  (P.guard_fix_body_spine #|defs| defs fixed tags
-    (annotation_skeleton (tApp na sa sb A B f a)) erased_spine = true ->
-  forall position, recursive_application_position defs tags f = Some position ->
-    position < fixed ->
-    annotation_skeleton a = tRel (#|tags| - S position) ->
-    a' = tRel (#|tags| - S position)) ->
-  ∥ ∑ chosen,
-    derives (ej_infer Γ (Ast.mkApps raw_fun [raw_arg]) chosen (subst0 [a'] B')) ×
-    (Σ ⨾ Γ ⊢ chosen : subst0 [a'] B') ×
-    Chain Σ Γ (subst0 [a] B) (subst0 [a'] B') ×
-    repair_shape tags (tApp na sa sb A B f a) chosen erased_spine ∥.
-Proof.
-  intros f_trace a_trace exposed computed typed_f old_prod new_prod prod_chain
-    old_arg new_arg [f_trans [f_skeleton [f_plain f_place]]]
-    [a_trans [a_skeleton [a_plain a_place]]] literal.
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [comparison].
-  have [domain codomain] := inversion_tProd new_prod.
-  have app_typed := type_App Σ Γ f' na' A' B' sa' sb' a' domain codomain typed_f new_arg.
-  have app_trace : derives (ej_infer Γ (Ast.mkApps raw_fun [raw_arg])
-      (tApp na' sa' sb' A' B' f' a') (subst0 [a'] B')).
-  { eapply R.application; eassumption. }
-  destruct (reconstructed_application_type_chain (pst := pst)
-    (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct)
-    wfΣ normalization injectivity comparison Γ na na' sa sa' sb sb' A A' B B' a a' s s'
-    old_prod new_prod prod_chain old_arg new_arg (eq_sym a_trans)) as [result_chain].
-  destruct (normalize_application_with_placement Γ _ _ _ _ _ _ _ _ _
-    (map rarg defs) fixed #|tags| f_plain app_trace app_typed)
-    as [[chosen [[[[[[[steps traced] typed] erased] skeleton] plain] preserves] strict]]].
-  apply sq. exists chosen. split; [exact traced|]. split; [exact typed|]. split; [exact result_chain|].
-  unfold repair_shape. split; [|split; [|split; [exact plain|]]].
-  - rw erased. cbn [trans]. now rw f_trans a_trans.
-  - rw skeleton. cbn [annotation_skeleton]. now rw f_skeleton a_skeleton.
-  - intro guarded.
-    eapply repaired_head_placement_moved; [exact steps|].
-    eapply repaired_head_placement_application; try eassumption; [|exact (literal guarded)].
-    intros child_guard.
-    have unlifted := typed_plain_spine_has_unlifted_head normalization injectivity _ _ _
-      new_arg a_plain.
-    rw (visible_spines_plain_root _ _ _ unlifted).
-    apply (a_place child_guard [] eq_refl).
-    intros position offset arg active impossible within. destruct offset; discriminate.
-Qed.
-
-
-(** The caller's fixed binders stay at the start of the body context.
-    Every callee has an aligned prefix and a starting residual type. *)
-Local Definition repair_fixed_context (Γ : context) (tags : P.subterm_context) : Type :=
-  ∑ base body newer,
-    (Γ = (base ,,, body) ,,, newer) ×
-    (#|body| = fixed) × ((#|newer| + fixed)%nat = #|tags|) ×
-    (forall index structural_position decl,
-      P.is_fix_struct #|defs| defs tags index = Some structural_position ->
-      nth_error Γ index = Some decl ->
-      ∑ callee, aligned_fixed_domains (Σ := Σ) base body callee ×
-        fixed_call_residual (Σ := Σ) base body callee newer fixed
-          (lift0 (S index) decl.(decl_type))).
-
-(** Only partial recursive applications within the fixed prefix need a
-    residual. The chosen callee prefix is carried through applications
-    and casts until every fixed variable has been consumed. *)
-Local Definition repaired_fixed_spine (Γ : context) (tags : P.subterm_context) source T : Type :=
-  forall position,
-    recursive_application_position defs tags source = Some position ->
-    position < fixed ->
-    ∑ base body newer callee,
-      (Γ = (base ,,, body) ,,, newer) ×
-      (#|body| = fixed) × ((#|newer| + fixed)%nat = #|tags|) ×
-      aligned_fixed_domains (Σ := Σ) base body callee ×
-      fixed_call_residual (Σ := Σ) base body callee newer (fixed - position) T.
-
-Local Lemma repaired_fixed_spine_relative Γ tags index decl :
-  repair_fixed_context Γ tags ->
-  nth_error Γ index = Some decl ->
-  repaired_fixed_spine Γ tags (tRel index) (lift0 (S index) decl.(decl_type)).
-Proof.
-  intros [base [body [newer [context_eq [body_size [depth initial]]]]]] selected.
-  intros position.
-  cbn [recursive_application_position].
-  destruct (P.is_fix_struct #|defs| defs tags index) as [rarg|] eqn:head;
-    [|discriminate].
-  intros [= <-] _. rw Nat.sub_0_r.
-  destruct (initial index rarg decl head selected) as [callee [aligned residual]].
-  now exists base, body, newer, callee.
-Qed.
-
-Local Lemma repaired_fixed_spine_chain Γ tags source T T' :
-  repaired_fixed_spine Γ tags source T -> Chain Σ Γ T T' ->
-  repaired_fixed_spine Γ tags source T'.
-Proof.
-  intros old chain position active within.
-  destruct (old position active within)
-    as [base [body [newer [callee [context_eq [size [depth [aligned residual]]]]]]]].
-  subst Γ. exists base, body, newer, callee.
-  split; [exact eq_refl|]. split; [exact size|]. split; [exact depth|].
-  split; [exact aligned|]. now apply (fixed_call_residual_chain base body callee newer _ T).
-Qed.
-
-Local Lemma repaired_fixed_spine_source Γ tags source other T :
-  annotation_skeleton source = annotation_skeleton other ->
-  repaired_fixed_spine Γ tags source T -> repaired_fixed_spine Γ tags other T.
-Proof.
-  intros same repaired position active within. apply repaired; [|exact within].
-  now rw -(recursive_application_position_skeleton defs tags source) same
-    recursive_application_position_skeleton.
-Qed.
-
-Local Lemma repaired_fixed_spine_cast Γ tags source T A :
-  repaired_fixed_spine Γ tags source T ->
-  (Chain Σ Γ T A + PCUICRaiseLift.raise_factor (Σ := Σ) Γ T A)%type ->
-  ∥ repaired_fixed_spine Γ tags source A ∥.
-Proof.
-  intros old [same|factor]; [exact (sq (repaired_fixed_spine_chain _ _ _ _ _ old same))|].
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
-  apply sq. intros position active within.
-  destruct (old position active within)
-    as [base [body [newer [callee [context_eq [size [depth [aligned residual]]]]]]]].
-  subst Γ. exists base, body, newer, callee.
-  split; [exact eq_refl|]. split; [exact size|]. split; [exact depth|].
-  split; [exact aligned|].
-  exact (fixed_call_residual_raise wfΣ injectivity normalization base body callee newer _ T A residual factor).
-Qed.
-
-(** Replay the raw argument at the literal selected by the guard and
-    advance the remaining callee type. *)
-Local Lemma repair_fixed_slot Γ tags raw f a na sa sb A B s position :
-  let n := (#|tags| - S position)%nat in
-  recursive_application_position defs tags f = Some position ->
-  position < fixed ->
-  annotation_skeleton a = tRel n ->
-  repaired_fixed_spine Γ tags f (tProd na sa sb A B) ->
-  Σ ⨾ Γ ⊢ tProd na sa sb A B : tSort s ->
-  repair_checked Γ tags raw a A [] ->
-  ∥ derives (ej_check Γ raw (tRel n) A) ×
-    (Σ ⨾ Γ ⊢ tRel n : A) ×
-    repaired_fixed_spine Γ tags (tApp na sa sb A B f a) (subst0 [tRel n] B) ∥.
-Proof.
-  intros n active within skeleton head sorted [arg [checked [typed [erased [visible _]]]]].
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [comparison].
-  destruct (head position active within) as
-    [base [body [newer [callee [context_eq [size [depth [aligned residual]]]]]]]].
-  subst Γ.
-  have n_eq : n = (#|newer| + (fixed - S position))%nat by unfold n; lia.
-  replace (fixed - position)%nat with (S (fixed - S position)) in residual by lia.
-  destruct (fixed_call_residual_step
-    (declarations := staged_completed_view ds)
-    (signature_backend := staged_direct_signatures ds)
-    (backend := staged_split_backend ds (template_universes Σ))
-    wfΣ injectivity normalization
-    (direct_sortb use_sprop (global_ext_levels Σ))
-    (direct_instanceb (global_ext_levels Σ) Σ) oracle base body callee newer
-    (fixed - S position) na sa sb A B s aligned residual sorted) as [literal next].
-  rw -n_eq in literal, next.
-  apply sq. split.
-  - exact (fixed_argument_literal_check (pst := pst)
-      (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct)
-      (direct_sortb use_sprop (global_ext_levels Σ))
-      (direct_instanceb (global_ext_levels Σ) Σ) oracle wfΣ normalization injectivity
-      comparison _ raw arg A n A checked ltac:(now rw visible) (chain_nil _ _ _) literal).
-  - split; [exact literal|].
-    intros slot successor remaining. cbn [recursive_application_position] in successor.
-    rw active in successor. injection successor as <-.
-    exists base, body, newer, callee.
-    exact (eq_refl, (size, (depth, (aligned, next)))).
-Qed.
-
-Local Lemma repair_literal_shape tags a n :
-  n < #|tags| ->
-  annotation_skeleton a = tRel n ->
-  repair_shape tags a (tRel n) [].
-Proof.
-  intros bound same. split; [|split; [|split]].
-  - now rw -(TemplateFixElimGuardCorrect.Completeness.trans_annotation_skeleton a) same.
-  - exact (eq_sym same).
-  - exact I.
-  - intros _ pending _ _.
-    cbn [visible_spines_placed_rargs].
-    unfold P.recursive_argument_position.
-    have outside : (#|tags| <=? n) = false by now apply Nat.leb_gt.
-    now rw outside.
-Qed.
-
-Local Lemma repair_application_argument Γ tags raw f a na sa sb A B
-    na' sa' sb' A' B' s' erased_spine :
-  let before := tApp na sa sb A B f a in
-  let exposed := tProd na' sa' sb' A' B' in
-  let guarded := P.guard_fix_body_spine #|defs| defs fixed tags
-    (annotation_skeleton before) erased_spine = true in
-  (guarded -> ∥ repaired_fixed_spine Γ tags f exposed ∥) ->
-  Σ ⨾ Γ ⊢ exposed : tSort s' ->
-  repair_checked Γ tags raw a A' [] ->
-  ∥ ∑ chosen,
-    derives (ej_check Γ raw chosen A') × (Σ ⨾ Γ ⊢ chosen : A') ×
-    repair_shape tags a chosen [] ×
-    (guarded -> forall position,
-      recursive_application_position defs tags f = Some position ->
-      position < fixed ->
-      annotation_skeleton a = tRel (#|tags| - S position) ->
-      chosen = tRel (#|tags| - S position)) ×
-    (guarded -> ∥ repaired_fixed_spine Γ tags before (subst0 [chosen] B') ∥) ∥.
-Proof.
-  intros before exposed guarded head sorted ordinary.
-  have fallback (arg : repair_checked Γ tags raw a A' []) :
-    (guarded -> forall position,
-      recursive_application_position defs tags f = Some position ->
-      position < fixed -> False) ->
-    ∥ ∑ chosen,
-    derives (ej_check Γ raw chosen A') × (Σ ⨾ Γ ⊢ chosen : A') ×
-    repair_shape tags a chosen [] ×
-    (guarded -> forall position,
-      recursive_application_position defs tags f = Some position ->
-      position < fixed ->
-      annotation_skeleton a = tRel (#|tags| - S position) ->
-      chosen = tRel (#|tags| - S position)) ×
-    (guarded -> ∥ repaired_fixed_spine Γ tags before (subst0 [chosen] B') ∥) ∥.
-  { intros impossible. destruct arg as [chosen [trace [typed shape]]].
-    apply sq. exists chosen. split; [exact trace|]. split; [exact typed|].
-    split; [exact shape|]. split.
-    - intros guard position active within _. exact (False_rect _ (impossible guard position active within)).
-    - intros guard. apply sq. intros position active within.
-      cbn [before recursive_application_position] in active.
-      destruct (recursive_application_position defs tags f) as [slot|] eqn:head_slot;
-        [|discriminate].
-      injection active as <-. exact (False_rect _ (impossible guard slot eq_refl ltac:(lia))). }
-  destruct (P.guard_fix_body_spine #|defs| defs fixed tags
-    (annotation_skeleton before) erased_spine) eqn:accepted; last first.
-  { apply (fallback ordinary).
-    intros guarded_head _ _ _. unfold guarded in guarded_head. discriminate. }
-  destruct (recursive_application_position defs tags f) as [position|] eqn:active; last first.
-  { apply (fallback ordinary). intros _ slot impossible _. discriminate. }
-  destruct (lt_dec position fixed) as [within|outside]; last first.
-  { apply (fallback ordinary). intros _ index [= <-]. exact outside. }
-  have input_guarded : guarded by reflexivity.
-  destruct (head input_guarded) as [residual].
-  cbn [before annotation_skeleton P.guard_fix_body_spine] in accepted.
-  move/andP: accepted => [_ fun_guard].
-  have argument := guarded_pending_fixed_argument defs fixed tags f _ position 0
-    active fun_guard ltac:(lia).
-  cbn [nth_error] in argument. rw Nat.add_0_r in argument. injection argument as argument.
-  destruct (repair_fixed_slot _ _ _ _ _ _ _ _ _ _ _ _ active within argument residual sorted ordinary)
-    as [[trace [typed next]]].
-  apply sq. exists (tRel (#|tags| - S position)).
-  split; [exact trace|]. split; [exact typed|]. split.
-  - apply repair_literal_shape; [|exact argument].
-    have bounds : fixed <= #|tags|.
-    { destruct (residual position active within) as [base [body [newer [callee [_ [_ [depth _]]]]]]].
-      lia. }
-    lia.
-  - split; [now intros _ _ [= <-]|]. now intros _; apply sq.
-Qed.
-
-Local Lemma repair_application_with_fixed Γ_old Γ tags raw_fun raw_arg f a F
-    na sa sb A B erased_spine :
-  repair_context Γ Γ_old ->
-  derives (ej_infer Γ_old raw_fun f F) ->
-  Σ ⨾ Γ_old ⊢ tApp na sa sb A B f a : subst0 [a] B ->
-  (Σ ⨾ Γ_old ⊢ f : F ->
-    ∥ ∑ witness : repair_inferred Γ tags raw_fun f F (annotation_skeleton a :: erased_spine),
-      (P.guard_fix_body_spine #|defs| defs fixed tags
-         (annotation_skeleton f) (annotation_skeleton a :: erased_spine) = true ->
-       ∥ repaired_fixed_spine Γ tags f witness.π2.π1 ∥) ∥) ->
-  (forall domain s, Chain Σ Γ A domain -> Σ ⨾ Γ ⊢ domain : tSort s ->
-    ∥ repair_checked Γ tags raw_arg a domain [] ∥) ->
-  ∥ ∑ witness : repair_inferred Γ tags (Ast.mkApps raw_fun [raw_arg])
-    (tApp na sa sb A B f a) (subst0 [a] B) erased_spine,
-    (P.guard_fix_body_spine #|defs| defs fixed tags
-       (annotation_skeleton (tApp na sa sb A B f a)) erased_spine = true ->
-     ∥ repaired_fixed_spine Γ tags (tApp na sa sb A B f a) witness.π2.π1 ∥) ∥.
-Proof.
-  intros [moved _] trace typed choose_fun choose_arg.
-  destruct (inversion_tApp typed) as [domain [codomain [typed_f typed_a]]].
-  have inferred_f := direct_inference_trace_typing _ _ _ _ trace _ typed_f.
-  destruct (choose_fun inferred_f) as [[[f' [F' [traced [inferred [related shape]]]]] residual]].
-  pose move := normal_ctx_move_typing
-    (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ moved.
-  have old_product := move _ _ (type_Prod Σ Γ_old na A B sa sb domain codomain).
-  have old_arg := move _ _ typed_a.
-  have old_inferred := move _ _ inferred_f.
-  have old_function := move _ _ typed_f.
-  have previous := typing_unique wfΣ _ _ _ _ old_inferred old_function.
-  have product := chain_trans (chain_sym related) previous.
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [comparison].
-  destruct (annotated_typing_boundary (wfΣ := wfΣ) inferred) as [s inferred_sort].
-  destruct (expose_repaired_application_type wfΣ normalization injectivity
-    staged_premguard_head_complete Γ _ _ s na sa sb A B inferred inferred_sort product)
-    as [[na' [sa' [sb' [A' [B' [exposed [computed [typed_new new_product]]]]]]]]].
-  have target := typing_unique wfΣ _ _ _ _ inferred typed_new.
-  have product_chain := chain_trans (chain_sym product) target.
-  have domains := (chain_product_collapse (positivity_stable := pst)
-    (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct)
-    wfΣ normalization injectivity old_product product_chain).1.
-  destruct (choose_arg A' sa' domains (unlift_TypUniv (inversion_tProd new_product).1)) as [argument].
-  have residual_at_product
-    (guarded : P.guard_fix_body_spine #|defs| defs fixed tags
-      (annotation_skeleton (tApp na sa sb A B f a)) erased_spine = true) :
-    ∥ repaired_fixed_spine Γ tags f (tProd na' sa' sb' A' B') ∥.
-  { cbn [annotation_skeleton P.guard_fix_body_spine] in guarded.
-    move/andP: guarded => [_ head_ok].
-    destruct (residual head_ok) as [next]. apply sq.
-    exact (repaired_fixed_spine_chain _ _ _ _ _ next target). }
-  destruct (repair_application_argument Γ tags raw_arg f a na sa sb A B na' sa' sb'
-      A' B' _ erased_spine residual_at_product new_product argument)
-    as [[a' [checked [argtyped [argshape [literal next]]]]]].
-  destruct (repair_infer_application Γ tags raw_fun raw_arg f a na sa sb A B f' F'
-    a' na' sa' sb' A' B' _ _ erased_spine traced checked exposed computed typed_new
-    old_product new_product product_chain old_arg argtyped shape argshape literal)
-    as [[chosen [chosen_trace [chosen_typed [chain chosen_shape]]]]].
-  apply sq. exists (existT chosen (existT (subst0 [a'] B')
-    (chosen_trace, (chosen_typed, (chain, chosen_shape))))).
-  exact next.
-Qed.
-
-Local Lemma repair_fixed_context_extend Γ tags decl :
-  repair_fixed_context Γ tags ->
-  wf_local Σ (Γ ,, decl) ->
-  repair_fixed_context (Γ ,, decl) ((decl, P.NotSubterm) :: tags).
-Proof.
-  intros [base [body [newer [context_eq [size [depth initial]]]]]] local.
-  subst Γ.
-  exists base, body, (decl :: newer).
-  split; [reflexivity|]. split; [exact size|]. split; [cbn; lia|].
-  intros [|index] structural old_decl registered selected.
-  - discriminate.
-  - change (nth_error ((base ,,, body) ,,, newer) index = Some old_decl) in selected.
-    have previous : P.is_fix_struct #|defs| defs tags index = Some structural.
-    { have remove := is_fix_struct_remove_binder #|defs| defs [] [] tags decl (S index)
-        eq_refl (Nat.lt_0_succ index).
-      cbn in remove. now rw registered in remove. }
-    destruct (initial index structural old_decl previous selected) as [callee [aligned residual]].
-    exists callee. split; [exact aligned|].
-    destruct residual as [signature [s [pending [consumed [tail [prefix [read [sorted raised]]]]]]]].
-    exists signature, s, pending, consumed, tail. split; [exact prefix|]. split; [exact read|].
-    have sorted' := PCUICWeakeningTyp.weakening (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) Σ ((base ,,, body) ,,, newer) [decl] _ _ wfΣ local sorted.
-    have raised' := raise_weakening (positivity_stable := pst)
-      (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct)
-      wfΣ (Γ' := []) (Γ'' := [decl]) local raised.
-    cbn [length lift_context app_context] in sorted', raised' |- *.
-    rw !simpl_lift in sorted', raised'; try lia.
-    split; [exact sorted'|exact raised'].
-Qed.
-
-End RepairWitnesses.
-
-Section RepairTraversal.
-Context (defs : mfixpoint) (fixed : nat).
-
-Local Definition fixed_spine_witness Γ tags subject signature erased_spine : Prop :=
-  P.guard_fix_body_spine #|defs| defs fixed tags (annotation_skeleton subject) erased_spine = true ->
-  ∥ repaired_fixed_spine defs fixed Γ tags subject signature ∥.
-
-Local Definition repair_inferred_with_fixed Γ tags raw subject signature erased_spine : Type :=
-  ∑ witness : repair_inferred defs fixed Γ tags raw subject signature erased_spine,
-    fixed_spine_witness Γ tags subject witness.π2.π1 erased_spine.
-
-Local Definition repair_checked_with_fixed Γ tags raw subject expected erased_spine : Type :=
-  ∑ witness : repair_checked defs fixed Γ tags raw subject expected erased_spine,
-    fixed_spine_witness Γ tags subject expected erased_spine.
-
-Local Lemma repair_inferred_forget_fixed Γ tags raw subject signature erased_spine :
-  ∥ repair_inferred_with_fixed Γ tags raw subject signature erased_spine ∥ ->
-  ∥ repair_inferred defs fixed Γ tags raw subject signature erased_spine ∥.
-Proof. intros [[witness _]]. exact (sq witness). Qed.
-
-Local Lemma repair_checked_forget_fixed Γ tags raw subject expected erased_spine :
-  ∥ repair_checked_with_fixed Γ tags raw subject expected erased_spine ∥ ->
-  ∥ repair_checked defs fixed Γ tags raw subject expected erased_spine ∥.
-Proof. intros [[witness _]]. exact (sq witness). Qed.
-
-Local Lemma repair_inferred_no_recursive_head Γ tags raw subject signature erased_spine :
-  recursive_application_position defs tags subject = None ->
-  ∥ repair_inferred defs fixed Γ tags raw subject signature erased_spine ∥ ->
-  ∥ repair_inferred_with_fixed Γ tags raw subject signature erased_spine ∥.
-Proof.
-  intros outside [witness]. apply sq. exists witness.
-  intros _. apply sq.
-  unfold repaired_fixed_spine. intros position registered. now rw outside in registered.
-Qed.
-
-Local Lemma repair_infer_relative_with_fixed Γ_old Γ tags index old_decl erased_spine :
-  repair_context Γ Γ_old ->
-  repair_fixed_context defs fixed Γ tags ->
-  Σ ⨾ Γ_old ⊢ tRel index : lift0 (S index) old_decl.(decl_type) ->
-  nth_error Γ_old index = Some old_decl ->
-  ∥ repair_inferred_with_fixed Γ tags (Ast.tRel index) (tRel index)
-    (lift0 (S index) old_decl.(decl_type)) erased_spine ∥.
-Proof.
-  intros [moved _] fixed_layout typed lookup.
-  have here := normal_ctx_move_typing (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct)
-    wfΣ moved typed.
-  destruct (All2_nth_error_Some_r _ _ moved.2.2.2 lookup) as [decl [found _]].
-  have updated := type_Rel Σ Γ index decl moved.2.2.1 found.
-  apply sq.
-  unshelve eexists.
-  { exists (tRel index), (lift0 (S index) decl.(decl_type)).
-    split; [now apply R.relative|].
-    split; [exact updated|]. split; [exact (typing_unique wfΣ _ _ _ _ here updated)|].
-    exact (eq_refl, (eq_refl, (I, repaired_head_placement_relative defs fixed tags index erased_spine))). }
-  intros _. apply sq. exact (repaired_fixed_spine_relative defs fixed Γ tags index decl fixed_layout found).
-Qed.
-
-Local Lemma repair_checking_with_fixed Γ_old Γ tags raw source signature original A expected s erased_spine :
-  repair_context Γ Γ_old ->
-  derives (ej_infer Γ_old raw source signature) ->
-  Σ ⨾ Γ_old ⊢ original : A ->
-  ((original = source) +
-    (∑ factor : PCUICRaiseLift.raise_factor (Σ := Σ) Γ_old signature A,
-      (TemplateDirectReconstruction.arity_exposure (Σ := Σ) Γ_old signature factor.π1 ×
-      (Chain Σ Γ_old signature A -> False)) ×
-      original = up_at factor.π1 factor.π2.π2.π1 source)) ->
-  Chain Σ Γ A expected ->
-  Σ ⨾ Γ ⊢ expected : tSort s ->
-  (Σ ⨾ Γ_old ⊢ source : signature ->
-    ∥ repair_inferred_with_fixed Γ tags raw source signature erased_spine ∥) ->
-  ∥ repair_checked_with_fixed Γ tags raw original expected erased_spine ∥.
-Proof.
-  intros [moved _] trace typed origin aligned sorted choose.
-  have inner : Σ ⨾ Γ_old ⊢ source : signature.
-  { destruct origin as [->|[factor [_ ->]]].
-    - exact (direct_inference_trace_typing _ _ _ _ trace _ typed).
-    - destruct (UntypedSpineNormal.up_at_inner_typed typed) as [T inferred].
-      exact (direct_inference_trace_typing _ _ _ _ trace _ inferred). }
-  destruct (choose inner) as [[[chosen [T [traced [chosen_typed [chain [erase [same [plain placed]]]]]]]] residual]].
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-  have old_raise := raise_of_checking_witness hInj hNorm _ _ _ _ _ inner typed origin.
-  have raised := raise_chain_right Σ
-    (raise_chain_left Σ (chain_sym chain) (raise_transport moved.1 [] old_raise)) aligned.
-  destruct (replay_application_check_with_raise Γ raw chosen T expected s (map rarg defs) fixed #|tags|
-    traced chosen_typed sorted raised)
-    as [[result [[[[[checked result_typed] erased] stripped] placement] new_raise]]].
-  have same_source : annotation_skeleton source = annotation_skeleton original.
-  { destruct origin as [->|[factor [_ ->]]]; [reflexivity|].
-    destruct factor as [cache rest]. now destruct cache. }
-  apply sq. unshelve eexists.
-  { exists result. split; [exact checked|]. split; [exact result_typed|].
-    split.
-    - rw erased erase. destruct origin as [->|[factor [_ ->]]]; [reflexivity|].
-      now rw TemplateConversionReduction.trans_up_at.
-    - split; [now rw -repair_skeleton_strip_lifts stripped repair_skeleton_strip_lifts same same_source|].
-      split; [now rw stripped|].
-      intros shape. eapply repaired_head_placement_source; [exact same_source|].
-      intros pending matching slots. rw placement.
-      rw -same_source in shape. exact (placed shape pending matching slots). }
-  cbn. intros guarded. rw -same_source in guarded.
-  destruct (residual guarded) as [previous].
-  destruct (repaired_fixed_spine_cast defs fixed Γ tags source T expected previous new_raise) as [next].
-  apply sq. exact (repaired_fixed_spine_source defs fixed Γ tags source original expected same_source next).
-Qed.
-
-Local Lemma repair_cast_with_fixed Γ tags raw cast_kind raw_target source old_target s erased_spine :
-  ∥ repair_sorted defs fixed Γ tags raw_target old_target s ∥ ->
-  (forall target, Chain Σ Γ old_target target -> Σ ⨾ Γ ⊢ target : tSort s ->
-    ∥ repair_checked_with_fixed Γ tags raw source target erased_spine ∥) ->
-  ∥ repair_inferred_with_fixed Γ tags (Ast.tCast raw cast_kind raw_target) source old_target erased_spine ∥.
-Proof.
-  intros [[target [traced_target [sorted [converted _]]]]] choose.
-  have chain := chain_sym (chain_cons (@existT _ _ s converted) (chain_nil _ _ _)).
-  destruct (choose target chain sorted) as [[[chosen [checked [typed shape]]] residual]].
-  apply sq. unshelve eexists.
-  { exists chosen, target. split.
-    - eapply R.cast; [exact traced_target|exact checked].
-    - exact (typed, (chain, shape)). }
-  exact residual.
-Qed.
-
-Local Definition repair_inference_case Γ_old raw source signature : Prop :=
-  forall Γ tags erased_spine,
-    repair_context Γ Γ_old ->
-    repair_fixed_context defs fixed Γ tags ->
-    Σ ⨾ Γ_old ⊢ source : signature ->
-    ∥ repair_inferred_with_fixed Γ tags raw source signature erased_spine ∥.
-
-Local Definition repair_checking_case Γ_old raw source original_expected : Prop :=
-  forall Γ tags expected s erased_spine,
-    repair_context Γ Γ_old ->
-    repair_fixed_context defs fixed Γ tags ->
-    Chain Σ Γ original_expected expected ->
-    Σ ⨾ Γ ⊢ expected : tSort s ->
-    ∥ repair_checked_with_fixed Γ tags raw source expected erased_spine ∥.
-
-Local Definition repair_sorting_case Γ_old raw source s : Prop :=
-  forall Γ tags,
-    repair_context Γ Γ_old ->
-    repair_fixed_context defs fixed Γ tags ->
-    ∥ repair_sorted defs fixed Γ tags raw source s ∥.
-
-(** Supply the recursive proofs for the original branch contexts.
-    Rebuilding their dependent contexts belongs to the elimination case. *)
-Local Definition repair_branches_case Γ ci p md id motive offset
-    (constructors : list constructor_body) (raw : list (Ast.branch Ast.term))
-    (branches : list (branch term)) : Prop :=
-  forall k br, nth_error branches k = Some br ->
-  exists r cd, nth_error raw k = Some r /\ nth_error constructors k = Some cd /\
-  Ast.bcontext r = forget_types br.(bcontext) /\
-  let cbty := case_branch_type ci.(ci_ind) md id p br motive (offset + k) cd in
-  repair_checking_case (Γ ,,, cbty.1) r.(Ast.bbody) br.(bbody) cbty.2.
-
-(** Each child typing is read under the original recursive context.
-    Retargeting the entire block belongs to the nested fixpoint case. *)
-Local Definition repair_block_case Γ Ξ
-    (raw : TemplateBasicAst.mfixpoint Ast.term) (nested : mfixpoint) : Prop :=
-  forall k d, nth_error nested k = Some d ->
-  exists r, nth_error raw k = Some r /\
-    TemplateBasicAst.dname r = d.(dname) /\
-    TemplateBasicAst.rarg r = d.(rarg) /\
-    repair_sorting_case Γ r.(TemplateBasicAst.dtype) d.(dtype) d.(dsort) /\
-    repair_checking_case (Γ ,,, Ξ) r.(TemplateBasicAst.dbody) d.(dbody)
-      (lift0 #|Ξ| d.(dtype)).
-
-Local Definition repair_judgment (j : elaboration_judgment) : Prop :=
-  match j with
-  | ej_infer Γ raw t T => repair_inference_case Γ raw t T
-  | ej_check Γ raw t T => repair_checking_case Γ raw t T
-  | ej_sort Γ raw t s => repair_sorting_case Γ raw t s
-  | ej_branches Γ ci p _ md id motive offset cds raw branches =>
-      repair_branches_case Γ ci p md id motive offset cds raw branches
-  | ej_mfix Γ Ξ raw nested => repair_block_case Γ Ξ raw nested
-  | _ => True
-  end.
-
-Local Definition repair_argument_cases Γ raw values telescope (P : Ast.term -> term -> term -> Prop)
-    (recurse : forall r v A, derives (ej_check Γ r v A) -> P r v A)
-    (trace : direct_argument_trace (fun r v A => derives (ej_check Γ r v A)) raw values telescope) :
-  direct_argument_trace
-    (fun r v A => derives (ej_check Γ r v A) * Box (P r v A))
-    raw values telescope.
-Proof.
-  induction trace as [|na s A r rs v values Ξ child tail ih|na s A b rs values Ξ tail ih];
-    constructor; [exact (child,box (recurse r v A child))|exact ih|exact ih].
-Defined.
-
-Local Definition repair_array_cases Γ A raw values (P : Ast.term -> term -> Prop)
-    (recurse : forall r v, derives (ej_check Γ r v A) -> P r v)
-    (trace : All2 (fun r v => derives (ej_check Γ r v A)) raw values) :
-  All2 (fun r v => derives (ej_check Γ r v A) * Box (P r v))
-    raw values.
-Proof.
-  induction trace as [|r v raw values child tail ih]; constructor.
-  - exact (child,box (recurse r v child)).
-  - exact ih.
-Defined.
-
-Local Abbreviation product_view :=
-  (@direct_product_view (staged_completed_view ds) (template_universes Σ)
-    (staged_split_backend ds (template_universes Σ))).
-
-(** Each rule supplies its constructor premises and proofs for the
-    immediate subderivations. *)
-Local Lemma repair_application_case Γ x y f a F na sa sb A B :
-  derives (ej_infer Γ x f F) -> repair_inference_case Γ x f F ->
-  derives (ej_check Γ y a A) -> repair_checking_case Γ y a A ->
-  product_view (trans_local Γ) (trans F) ↦ Some (trans (tProd na sa sb A B)) ->
-  R.head_exposure (Σ := Σ) Γ F (tProd na sa sb A B) ->
-  repair_inference_case Γ (Ast.mkApps x [y]) (tApp na sa sb A B f a) (subst0 [a] B).
-Proof.
-  intros traced_f choose_f traced_a choose_a _ _ Γ' tags erased_spine contexts layout typed.
-  eapply repair_application_with_fixed; [exact contexts|exact traced_f|exact typed| |].
-  - exact (choose_f Γ' tags (annotation_skeleton a :: erased_spine) contexts layout).
-  - intros domain sort domains sorted.
-    apply repair_checked_forget_fixed. exact (choose_a Γ' tags domain sort []
-      contexts layout domains sorted).
-Qed.
-
-Local Lemma repair_moved_case Γ raw source moved T :
-  R.application_lift_step source moved ->
-  Σ ⨾ Γ ⊢ source ≡ moved : T ->
-  repair_inference_case Γ raw source T ->
-  repair_inference_case Γ raw moved T.
-Proof.
-  intros step converted choose Γ' tags erased_spine contexts layout _.
-  have erased : trans source = trans moved.
-  { clear -step. induction step; cbn [trans].
-    - now rw TemplateConversionSimulations.TemplateConversionReduction.trans_up_at.
-    - assumption.
-    - assumption. }
-  have same := application_lift_step_skeleton _ _ step.
-  destruct (choose Γ' tags erased_spine contexts layout (conv_typing wfΣ _ _ _ _ converted).1)
-    as [[[chosen [U [trace [typed [chain [trans_chosen [skeleton_chosen [plain placed]]]]]]]] residual]].
-  apply sq. unshelve eexists.
-  { exists chosen, U. split; [exact trace|]. split; [exact typed|].
-    split; [exact chain|]. split; [now rw -erased|]. split; [now rw -same|].
-    split; [exact plain|].
-    intros guarded. apply (repaired_head_placement_source defs fixed tags source moved chosen _ same).
-    apply placed. now rw same. }
-  cbn. intros guarded. rw -same in guarded.
-  destruct (residual guarded) as [previous].
-  apply sq. exact (repaired_fixed_spine_source defs fixed Γ' tags source moved U same previous).
-Qed.
-
-(** The two remaining dependent reconstruction rules, reserved for the
-    match and nested fixpoint pass. *)
-Record repair_dependent_rules : Prop := {
-  repair_rule_elimination : forall Γ ci rawp rawc rawbrs p c brs md id,
-    declared_inductive Σ ci.(ci_ind) md id ->
-    rawp.(Ast.pcontext) = forget_types p.(pcontext) ->
-    let Δ := case_predicate_context ci.(ci_ind) md id p in
-    derives (ej_sort (Γ ,,, Δ) rawp.(Ast.preturn) p.(preturn) p.(psort)) ->
-    repair_sorting_case (Γ ,,, Δ) rawp.(Ast.preturn) p.(preturn) p.(psort) ->
-    derives (ej_check Γ rawc c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))) ->
-    repair_checking_case Γ rawc c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ->
-    derives (ej_branches Γ ci p p.(psort) md id (case_motive Δ p) 0 id.(ind_ctors) rawbrs brs) ->
-    repair_branches_case Γ ci p md id (case_motive Δ p) 0 id.(ind_ctors) rawbrs brs ->
-    direct_argument_trace
-      (fun r v A => derives (ej_check Γ r v A) * Box (repair_checking_case Γ r v A))
-      (rawp.(Ast.pparams) ++ option_default (fun xs => xs) rawp.(Ast.pinvert) [])
-      (p.(pparams) ++ p.(pindices)) (List.rev (ind_telescope md id p.(puinst))) ->
-    repair_inference_case Γ (Ast.tCase ci rawp rawc rawbrs) (tCase ci p c brs)
-      (case_type Δ p p.(pindices) c);
-  repair_rule_recursive : forall Γ (co : bool) rs nested n d,
-    derives (ej_mfix Γ (fix_context nested) rs nested) ->
-    repair_block_case Γ (fix_context nested) rs nested ->
-    nth_error nested n = Some d ->
-    Σ ⨾ Γ ⊢ (if co then tCoFix nested n else tFix nested n) : d.(dtype) ->
-    repair_inference_case Γ (if co then Ast.tCoFix rs n else Ast.tFix rs n)
-      (if co then tCoFix nested n else tFix nested n) d.(dtype)
-}.
-
-Context (dependent : repair_dependent_rules).
-
-Local Lemma repair_reconstruction_trace j : derives j -> repair_judgment j.
-Proof.
-  revert j. fix descend 2. intros j trace. destruct trace; cbn [repair_judgment] in *.
-  - intros Γ' tags erased_spine moved layout typed.
-    apply repair_inferred_no_recursive_head.
-    + have head : global_reconstruction_head t.
-      { match goal with
-        | H : (_ + direct_global_application_trace _ _ _ _ _)%type |- _ =>
-          destruct H as [[|]|[|]]; try exact I; apply global_eta_head; exact I
-        end. }
-      destruct t; try reflexivity; contradiction.
-    + eapply repair_infer_global; eassumption.
-  - intros Γ' tags erased_spine moved layout typed.
-    apply repair_inferred_no_recursive_head.
-    + match goal with H : direct_leaf_origin _ _ _ |- _ => destruct H; reflexivity end.
-    + eapply repair_infer_leaf; eassumption.
-  - intros Γ' tags erased_spine moved layout typed.
-    eapply repair_infer_relative_with_fixed; eassumption.
-  - intros Γ' tags erased_spine moved layout typed.
-    apply repair_inferred_no_recursive_head; [reflexivity|].
-    eapply repair_infer_universe; eassumption.
-  - intros Γ' tags erased_spine moved layout typed.
-    apply repair_inferred_no_recursive_head; [reflexivity|].
-    eapply repair_infer_projection; [exact moved|exact typed|exact trace|].
-    intros subject_typed. apply repair_inferred_forget_fixed.
-    exact (descend _ trace Γ' tags [] moved layout subject_typed).
-  - intros Γ' tags erased_spine moved layout typed.
-    apply repair_inferred_no_recursive_head; [reflexivity|].
-    eapply repair_infer_array; [exact moved|exact typed| | |].
-    + intros target sort chain sorted. apply repair_checked_forget_fixed.
-      exact (descend _ trace1 Γ' tags target sort [] moved layout chain sorted).
-    + intros target sort chain sorted. apply repair_checked_forget_fixed.
-      exact (descend _ trace2 Γ' tags target sort [] moved layout chain sorted).
-    + eapply repair_array_cases; [|eassumption].
-      intros r v child target sort chain sorted. apply repair_checked_forget_fixed.
-      exact (descend _ child Γ' tags target sort [] moved layout chain sorted).
-  - intros Γ' tags erased_spine moved layout typed.
-    apply repair_inferred_no_recursive_head; [reflexivity|].
-    eapply repair_infer_string; [exact moved|exact typed|exact trace|].
-    intros subject_typed. apply repair_inferred_forget_fixed.
-    exact (descend _ trace Γ' tags [] moved layout subject_typed).
-  - intros Γ' tags erased_spine moved layout typed.
-    apply repair_inferred_no_recursive_head; [reflexivity|].
-    eapply repair_product; [exact moved|exact typed|exact (descend _ trace1 Γ' tags moved layout)|].
-    intros domain extended.
-    exact (descend _ trace2 _ _ extended
-      (repair_fixed_context_extend defs fixed _ _ _ layout extended.1.2.2.1)).
-  - intros Γ' tags erased_spine moved layout typed.
-    apply repair_inferred_no_recursive_head; [reflexivity|].
-    eapply repair_lambda; [exact moved|exact typed|exact (descend _ trace1 Γ' tags moved layout)|].
-    intros domain extended typed_body. apply repair_inferred_forget_fixed.
-    exact (descend _ trace2 _ _ [] extended
-      (repair_fixed_context_extend defs fixed _ _ _ layout extended.1.2.2.1) typed_body).
-  - intros Γ' tags erased_spine moved layout typed.
-    apply repair_inferred_no_recursive_head; [reflexivity|].
-    eapply repair_let; [exact moved|exact typed|exact (descend _ trace1 Γ' tags moved layout)| |].
-    + intros dtype chain sorted. apply repair_checked_forget_fixed.
-      exact (descend _ trace2 Γ' tags dtype _ [] moved layout chain sorted).
-    + intros value dtype extended typed_body. apply repair_inferred_forget_fixed.
-      exact (descend _ trace3 _ _ [] extended
-        (repair_fixed_context_extend defs fixed _ _ _ layout extended.1.2.2.1) typed_body).
-  - intros Γ' tags erased_spine moved layout typed.
-    eapply repair_cast_with_fixed; [exact (descend _ trace1 Γ' tags moved layout)|].
-    intros target chain sorted.
-    exact (descend _ trace2 Γ' tags target _ erased_spine moved layout chain sorted).
-  - eapply repair_application_case; [exact trace1|exact (descend _ trace1)
-      |exact trace2|exact (descend _ trace2)|eassumption|eassumption].
-  - eapply repair_moved_case; [ |eassumption|exact (descend _ trace)].
-    eapply R.move_lift_across_application. reflexivity.
-  - eapply repair_moved_case; [ |eassumption|exact (descend _ trace)].
-    eapply R.move_lift_across_application; eassumption.
-  - eapply repair_moved_case; [now apply R.move_lift_under_sort|eassumption|exact (descend _ trace)].
-  - eapply repair_moved_case; [now apply R.move_lift_under_arity|eassumption|exact (descend _ trace)].
-  - intros Γ' tags erased_spine moved layout typed.
-    match goal with
-    | H : direct_global_application_trace _ _ _ _ _ |- _ =>
-      destruct H as [ind u md id raw args declared children
-                    |ind i u md id cd raw args declared children]
-    end.
-    + apply repair_inferred_no_recursive_head; [reflexivity|].
-      eapply repair_infer_inductive_application;
-        [exact moved|exact typed|exact declared|eassumption|].
-      eapply repair_argument_cases; [|exact children].
-      intros r v A child target sort chain sorted. apply repair_checked_forget_fixed.
-      exact (descend _ child Γ' tags target sort [] moved layout chain sorted).
-    + apply repair_inferred_no_recursive_head; [reflexivity|].
-      eapply repair_infer_constructor_application;
-        [exact moved|exact typed|exact declared|eassumption|].
-      eapply repair_argument_cases; [|exact children].
-      intros r v A child target sort chain sorted. apply repair_checked_forget_fixed.
-      exact (descend _ child Γ' tags target sort [] moved layout chain sorted).
-  - intros [|k] br found; discriminate.
-  - intros [|k] selected found; cbn in found.
-    + injection found as <-. do 2 eexists. split; [reflexivity|]. split; [reflexivity|].
-      split; [assumption|]. now rewrite Nat.add_0_r; exact (descend _ trace1).
-    + destruct (descend _ trace2 k selected found) as [r [ctor [raw_at [ctor_at [binders child]]]]].
-      exists r, ctor. split; [exact raw_at|]. split; [exact ctor_at|]. split; [exact binders|].
-      now rewrite Nat.add_succ_r.
-  - eapply repair_rule_elimination; [exact dependent|eassumption|eassumption
-      |exact trace1|exact (descend _ trace1)|exact trace2|exact (descend _ trace2)
-      |exact trace3|exact (descend _ trace3)|].
-    eapply repair_argument_cases; [|eassumption]. intros r v A child. exact (descend _ child).
-  - intros Γ' tags moved layout.
-    eapply repair_sorting; [exact moved|exact trace|eassumption|].
-    intros typed. apply repair_inferred_forget_fixed.
-    exact (descend _ trace Γ' tags [] moved layout typed).
-  - intros Γ' tags expected expected_sort erased_spine moved layout chain sorted.
-    eapply repair_checking_with_fixed; [exact moved|exact trace|eassumption|eassumption|exact chain|exact sorted|].
-    intros typed. exact (descend _ trace Γ' tags erased_spine moved layout typed).
-  - intros [|k] d found; discriminate.
-  - intros [|k] selected found; cbn in found.
-    + injection found as <-. eexists. split; [reflexivity|].
-      split; [assumption|]. split; [assumption|].
-      split; [exact (descend _ trace1)|exact (descend _ trace2)].
-    + destruct (descend _ trace3 k selected found) as [raw_member [raw_at [name [position [domain body]]]]].
-      exists raw_member. split; [exact raw_at|]. split; [exact name|].
-      split; [exact position|]. split; [exact domain|exact body].
-  - eapply repair_rule_recursive; [exact dependent|exact trace|exact (descend _ trace)|eassumption|assumption].
-Qed.
-End RepairTraversal.
-
-Section RepairFixedTelescope.
-Context (defs : mfixpoint) (fixed : nat).
-
-Local Lemma repair_fixed_context_retag Γ tags tags' :
-  #|tags| = #|tags'| ->
-  repair_fixed_context defs fixed Γ tags ->
-  repair_fixed_context defs fixed Γ tags'.
-Proof.
-  intros size [base [body [newer [same [fixed_size [depth residual]]]]]].
-  exists base, body, newer. split; [exact same|]. split; [exact fixed_size|].
-  split; [now rw -size|].
-  intros index rarg decl registered selected.
-  apply (residual index rarg decl); [|exact selected].
-  unfold P.is_fix_struct in *. now rw size.
-Qed.
-
-Local Lemma repair_fixed_context_extend_telescope Γ tags Ξ tags' :
-  repair_fixed_context defs fixed Γ tags ->
-  #|tags'| = #|Ξ| ->
-  wf_local Σ (Γ ,,, Ξ) ->
-  repair_fixed_context defs fixed (Γ ,,, Ξ) (tags' ++ tags).
-Proof.
-  intros base. induction Ξ as [|decl Ξ ih] in tags' |- *;
-    destruct tags' as [|tag tags']; cbn [length]; try discriminate.
-  - intros _ _. exact base.
-  - intros size local. injection size as same.
-    have prev := ih tags' same (All_local_env_tip local).1.
-    have extended := repair_fixed_context_extend defs fixed _ _ decl prev local.
-    refine (repair_fixed_context_retag _ _ _ _ extended). reflexivity.
-Qed.
-End RepairFixedTelescope.
-
-Section RepairMatches.
-Import TypingCertificates TemplateConversionErasureCoherence TemplateConversionCase
-  TemplateCaseTyping PCUICConversionCongruence.
-Context (defs : mfixpoint) (fixed : nat).
-
-(** Predicate and branch caches retain their names and sorts. Rebuild the
-    context one declaration at a time after substituting the new parameters. *)
-Local Lemma repair_substituted_context Γ_old Γ params pars Δ :
-  repair_context Γ Γ_old ->
-  map trans pars = map trans params ->
-  wf_local Σ (Γ_old ,,, subst_context params 0 Δ) ->
-  wf_local Σ (Γ ,,, subst_context pars 0 Δ) ->
-  ∥ repair_context (Γ ,,, subst_context pars 0 Δ) (Γ_old ,,, subst_context params 0 Δ) ∥.
-Proof.
-  intros base erased.
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [hComparison].
-  induction Δ as [|[name body dtype s] Δ ih]; [intros; now apply sq|].
-  rw !subst_context_snoc0. intros old_wf new_wf.
-  destruct (ih (All_local_env_tip old_wf).1 (All_local_env_tip new_wf).1) as [prev].
-  have sorted : Σ ⨾ Γ ,,, subst_context pars 0 Δ ⊢ subst pars #|Δ| dtype : tSort s.
-  { exact (unlift_TypUniv (All_local_env_tip new_wf).2). }
-  have old_sorted : Σ ⨾ Γ ,,, subst_context pars 0 Δ ⊢ subst params #|Δ| dtype : tSort s.
-  { exact (normal_ctx_move_typing wfΣ prev.1 (unlift_TypUniv (All_local_env_tip old_wf).2)). }
-  have same_type : trans (subst pars #|Δ| dtype) = trans (subst params #|Δ| dtype).
-  { now rw !trans_subst erased. }
-  destruct (template_erasure_structural_coherence wfΣ hInj
-    (comparison_neutral_injectivity hComparison) hNorm hComparison
-    same_type sorted old_sorted (chain_nil _ _ _)) as [type_conv].
-  destruct body as [value|].
-  - have type_chain := chain_sym (chain_cons (@existT _ _ s type_conv) (chain_nil _ _ _)).
-    have typed : Σ ⨾ Γ ,,, subst_context pars 0 Δ ⊢ subst pars #|Δ| value : subst pars #|Δ| dtype.
-    { exact (All_local_env_tip new_wf).2.1. }
-    have old_typed : Σ ⨾ Γ ,,, subst_context pars 0 Δ ⊢ subst params #|Δ| value : subst pars #|Δ| dtype.
-    { exact (chain_retype wfΣ type_chain
-        (normal_ctx_move_typing wfΣ prev.1 (All_local_env_tip old_wf).2.1)). }
-    have same_value : trans (subst pars #|Δ| value) = trans (subst params #|Δ| value).
-    { now rw !trans_subst erased. }
-    destruct (template_erasure_structural_coherence wfΣ hInj
-      (comparison_neutral_injectivity hComparison) hNorm hComparison
-      same_value typed old_typed (chain_nil _ _ _)) as [value_conv].
-    apply sq. exact (repair_definition _ _ name s _ _ _ _ prev old_wf value_conv type_conv same_value same_type).1.
-  - apply sq. exact (repair_assumption _ _ name s _ _ prev old_wf sorted type_conv same_type).
-Qed.
-
-Local Lemma repair_case_context Γ_old Γ params pars u Δ :
-  repair_context Γ Γ_old ->
-  map trans pars = map trans params ->
-  wf_local Σ (Γ_old ,,, inst_case_context params u Δ) ->
-  wf_local Σ (Γ ,,, inst_case_context pars u Δ) ->
-  ∥ repair_context (Γ ,,, inst_case_context pars u Δ) (Γ_old ,,, inst_case_context params u Δ) ∥.
-Proof.
-  intros moved same. apply (repair_substituted_context _ _ _ _ _ moved).
-  now rw !map_rev same.
-Qed.
-
-Local Lemma repair_case_branch_erasure ci md id p q br motive motive' k cd :
-  declared_constructor Σ (ci.(ci_ind), k) md id cd ->
-  eq_context_upto_names p.(pcontext) (ind_predicate_context ci.(ci_ind) md id) ->
-  eq_context_upto_names q.(pcontext) (ind_predicate_context ci.(ci_ind) md id) ->
-  q.(puinst) = p.(puinst) ->
-  map trans q.(pparams) = map trans p.(pparams) ->
-  trans motive' = trans motive ->
-  trans (case_branch_type ci.(ci_ind) md id q br motive' k cd).2 =
-  trans (case_branch_type ci.(ci_ind) md id p br motive k cd).2.
-Proof.
-  intros declared old_cache cache instance params motives.
-  rw !case_branch_type_snd !trans_mkApps_app_spine.
-  - exact (branch_type_spine_arity wfΣ declared cache).
-  - exact (branch_type_spine_arity wfΣ declared old_cache).
-  - rw !trans_lift motives. f_equal.
-    unfold branch_type_spine_args. rw instance !map_app.
-    f_equal.
-    + rw !map_map. apply map_ext. intro a. now rw !trans_subst !map_rev params.
-    + cbn [map trans]. rw !map_app.
-      have lifted pars : map trans (map (lift0 #|cd.(cstr_args)|) pars) =
-          map (Ast.lift #|cd.(cstr_args)| 0) (map trans pars).
-      { rw !map_map. apply map_ext. intro t. apply trans_lift. }
-      now rw !lifted params.
-Qed.
-
-Local Definition replay_branch_typing Γ ci p md id motive n cd br :=
-  eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) md cd) ×
-  let cbty := case_branch_type ci.(ci_ind) md id p br motive n cd in
-  wf_local Σ (Γ ,,, cbty.1) ×
-  (Σ ⨾ Γ ,,, cbty.1 ⊢ br.(bbody) : cbty.2) ×
-  (Σ ⨾ Γ ,,, cbty.1 ⊢ cbty.2 : tSort p.(psort)).
-
-Local Definition replay_case_tags (tags : P.subterm_context) ctx :=
-  P.tag_context P.NotSubterm (erased_context ctx) ++ tags.
-
-Local Lemma replay_case_strict Γ tags ctx t chosen T :
-  repair_shape defs fixed (replay_case_tags tags ctx) t chosen [] ->
-  Σ ⨾ Γ ⊢ chosen : T ->
-  P.guard_fix_body_spine #|defs| defs fixed (replay_case_tags tags ctx)
-    (annotation_skeleton t) [] = true ->
-  visible_spines_placed_rargs (map rarg defs) fixed false (#|tags| + #|ctx|) chosen [] = true.
-Proof.
-  intros shape typed guarded.
-  have placed := repair_shape_strict defs fixed Γ _ t chosen T shape typed guarded.
-  now rw /replay_case_tags length_app Descent.tag_context_length /erased_context length_map Nat.add_comm in placed.
-Qed.
-
-Local Definition replay_branch_skeleton (br : branch term) : branch term :=
-  {| bcontext := erased_context br.(bcontext); bbody := annotation_skeleton br.(bbody) |}.
-
-Local Definition replay_branches_shape tags old chosen :=
-  (map template_erased_branch chosen = map template_erased_branch old) ×
-  (map replay_branch_skeleton chosen = map replay_branch_skeleton old) ×
-  (forallb (fun br =>
-      P.guard_fix_body_spine #|defs| defs fixed (replay_case_tags tags br.(bcontext))
-        (annotation_skeleton br.(bbody)) []) old = true ->
-    forallb (fun br =>
-      visible_spines_placed_rargs (map rarg defs) fixed false (#|tags| + #|br.(bcontext)|)
-        br.(bbody) []) chosen = true).
-
-Local Lemma repair_case_branches Γ_old Γ tags ci p q md id old_motive n cds raw brs :
-  let motive := case_motive (case_predicate_context ci.(ci_ind) md id q) q in
-  repair_context Γ Γ_old ->
-  repair_fixed_context defs fixed Γ tags ->
-  q.(puinst) = p.(puinst) ->
-  map trans q.(pparams) = map trans p.(pparams) ->
-  trans motive = trans old_motive ->
-  eq_context_upto_names p.(pcontext) (ind_predicate_context ci.(ci_ind) md id) ->
-  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci q q.(psort) md id q.(pindices)
-    (case_predicate_context ci.(ci_ind) md id q) ->
-  Σ ⨾ Γ ,,, case_predicate_context ci.(ci_ind) md id q ⊢ q.(preturn) : tSort q.(psort) ->
-  (forall k cd, nth_error cds k = Some cd -> declared_constructor Σ (ci.(ci_ind), n + k) md id cd) ->
-  Forall2 wf_branch cds brs ->
-  All2i (replay_branch_typing Γ_old ci p md id old_motive) n cds brs ->
-  derives (ej_branches Γ_old ci p p.(psort) md id old_motive n cds raw brs) ->
-  repair_branches_case defs fixed Γ_old ci p md id old_motive n cds raw brs ->
-  ∥ ∑ chosen,
-    derives (ej_branches Γ ci q q.(psort) md id motive n cds raw chosen) ×
-    Box (Forall2 wf_branch cds chosen) ×
-    All2i (replay_branch_typing Γ ci q md id motive) n cds chosen ×
-    replay_branches_shape tags brs chosen ∥.
-Proof.
-  intros motive moved fixed_layout instance params motives old_cache side returns constructors shapes typed.
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [hComparison].
-  induction typed as [n|n cd br cds brs [cached [old_wf [_ old_sorted]]] typed ih]
-    in raw, constructors, shapes |- *; intros trace repair.
-  - inversion trace; subst. apply sq. exists []. repeat constructor.
-  - inversion trace; subst. rename raw0 into raw. depelim shapes.
-    destruct (repair 0 br eq_refl) as [r [actual [found [selected [names check]]]]].
-    injection found as <-. injection selected as <-. rw Nat.add_0_r in check.
-    have declared := constructors 0 cd eq_refl. rw Nat.add_0_r in declared.
-    pose proof (pars := template_case_parameters wfΣ (proj1 declared) side).
-    destruct side as [_ shape valid _ cache _ _ _ _ _ _ _].
-    have wfΓ := moved.1.2.2.1.
-    pose proof (new_wf := recovered_constructor_context_wf wfΣ wfΓ declared valid pars (br := br) cached).
-    pose proof (sorted := direct_branch_type_sorting wfΣ Γ ci md id q n cd br wfΓ declared shape valid
-      cache pars returns cached new_wf).
-    have extended : ∥ repair_context
-      (Γ ,,, (case_branch_type ci.(ci_ind) md id q br motive n cd).1)
-      (Γ_old ,,, (case_branch_type ci.(ci_ind) md id p br old_motive n cd).1) ∥.
-    { rw !case_branch_type_fst !(case_branch_context_eq cached).
-      rw case_branch_type_fst (case_branch_context_eq cached) in old_wf.
-      rw (case_branch_context_eq cached) in new_wf.
-      unfold inst_case_branch_context in *. rw instance in new_wf |- *.
-      exact (repair_case_context _ _ _ _ _ _ moved params old_wf new_wf). }
-    destruct extended as [extended].
-    have same := repair_case_branch_erasure _ _ _ _ _ br _ _ _ _ declared old_cache cache instance params motives.
-    pose proof (chain := fixed_argument_domain_chain_from_erasure wfΣ hNorm hInj hComparison
-      (comparison_neutral_injectivity hComparison) _ _ _ _ _
-      (normal_ctx_move_typing wfΣ extended.1 old_sorted) sorted (eq_sym same)).
-    have branch_layout : repair_fixed_context defs fixed
-        (Γ ,,, (case_branch_type ci.(ci_ind) md id q br motive n cd).1)
-        (replay_case_tags tags br.(bcontext)).
-    { refine (repair_fixed_context_extend_telescope defs fixed _ _ _ _ fixed_layout _ new_wf).
-      unfold replay_case_tags.
-      rw Descent.tag_context_length /erased_context length_map
-        (case_branch_context_eq cached) inst_case_branch_context_length. reflexivity. }
-    destruct (check _ (replay_case_tags tags br.(bcontext)) _ _ [] extended branch_layout chain sorted)
-      as [[[chosen [checked [body_typed body_shape]]] _]].
-    have tail_constructors : forall k cd', nth_error cds k = Some cd' ->
-        declared_constructor Σ (ci.(ci_ind), S n + k) md id cd'.
-    { intros k cd' found. replace (S n + k) with (n + S k) by lia. exact (constructors (S k) cd' found). }
-    have tail_repairs : repair_branches_case defs fixed Γ_old ci p md id old_motive (S n) cds raw brs.
-    { intros k b found.
-      destruct (repair (S k) b found) as [r [cd' [a [b' [nm rec]]]]].
-      exists r, cd'. split; [exact a|]. split; [exact b'|]. split; [exact nm|].
-      now replace (S n + k) with (n + S k) by lia. }
-    destruct (ih raw tail_constructors ltac:(assumption) ltac:(assumption) tail_repairs)
-      as [[tail [tail_trace [[tail_shapes] [tail_typing [erased [skeleton placed]]]]]]].
-    apply sq. exists ({|bcontext := br.(bcontext); bbody := chosen|} :: tail).
-    split; [eapply R.branches_cons; [eassumption|exact checked|exact tail_trace]|].
-    split; [constructor; constructor; assumption|].
-    split; [constructor; [exact (cached, (new_wf, (body_typed, sorted)))|exact tail_typing]|].
-    unfold replay_branches_shape. cbn [map forallb bcontext bbody].
-    split; [unfold template_erased_branch; cbn [bcontext bbody]; now rw body_shape.1 erased|].
-    split; [unfold replay_branch_skeleton; cbn [bcontext bbody]; now rw body_shape.2.1 skeleton|].
-    move/andP => [head rest]. apply/andP. split; [|exact (placed rest)].
-    exact (replay_case_strict _ _ _ _ _ _ body_shape body_typed head).
-Qed.
-
-Local Lemma repair_case_arguments Γ_old Γ tags raw args telescope :
-  repair_context Γ Γ_old ->
-  repair_fixed_context defs fixed Γ tags ->
-  direct_argument_trace
-    (fun r v A => derives (ej_check Γ_old r v A) * Box (repair_checking_case defs fixed Γ_old r v A))
-    raw args telescope ->
-  direct_argument_trace
-    (fun r v A => derives (ej_check Γ_old r v A) * Box (repair_argument defs fixed Γ tags r v A))
-    raw args telescope.
-Proof.
-  intros moved fixed_layout trace.
-  induction trace as [|na s A r rs v values Ξ [child [choose]] tail ih|na s A b rs values Ξ tail ih];
-    constructor; [|exact ih|exact ih].
-  split; [exact child|]. constructor. intros target sort chain sorted.
-  apply repair_checked_forget_fixed.
-  exact (choose Γ tags target sort [] moved fixed_layout chain sorted).
-Qed.
-
-Local Lemma repair_case_result_erasure Γ ci p c md id :
-  declared_inductive Σ ci.(ci_ind) md id ->
-  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p p.(psort) md id p.(pindices)
-    (case_predicate_context ci.(ci_ind) md id p) ->
-  Σ ⨾ Γ ⊢ c : tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)) ->
-  trans (case_type (case_predicate_context ci.(ci_ind) md id p) p p.(pindices) c) =
-  Ast.mkApps (trans (case_motive (case_predicate_context ci.(ci_ind) md id p) p))
-    (map trans p.(pindices) ++ [trans c]).
-Proof.
-  intros declared side typed. unfold case_type. rw trans_mkApps_app_spine.
-  - pose proof (walk := PCUICCaseInstantiation.case_predicate_ctx_inst (wfΣ := wfΣ)
-      (typing_wf_local typed) declared side typed).
-    pose proof (bound := ctx_inst_length walk). now rw context_assumptions_rev in bound.
-  - now rw map_app.
-Qed.
-
-(** Repair the argument telescope before the return predicate. The two
-    erasure equalities for that predicate then suffice to compare both the
-    branch domains and the inferred result. *)
-Local Lemma repair_infer_case Γ_old ci rawp rawc rawbrs p c brs md id :
-  declared_inductive Σ ci.(ci_ind) md id ->
-  rawp.(Ast.pcontext) = forget_types p.(pcontext) ->
-  let Δ := case_predicate_context ci.(ci_ind) md id p in
-  derives (ej_sort (Γ_old ,,, Δ) rawp.(Ast.preturn) p.(preturn) p.(psort)) ->
-  repair_sorting_case defs fixed (Γ_old ,,, Δ) rawp.(Ast.preturn) p.(preturn) p.(psort) ->
-  derives (ej_check Γ_old rawc c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))) ->
-  repair_checking_case defs fixed Γ_old rawc c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ->
-  derives (ej_branches Γ_old ci p p.(psort) md id (case_motive Δ p) 0 id.(ind_ctors) rawbrs brs) ->
-  repair_branches_case defs fixed Γ_old ci p md id (case_motive Δ p) 0 id.(ind_ctors) rawbrs brs ->
-  direct_argument_trace
-    (fun r v A => derives (ej_check Γ_old r v A) * Box (repair_checking_case defs fixed Γ_old r v A))
-    (rawp.(Ast.pparams) ++ option_default (fun xs => xs) rawp.(Ast.pinvert) [])
-    (p.(pparams) ++ p.(pindices)) (List.rev (ind_telescope md id p.(puinst))) ->
-  repair_inference_case defs fixed Γ_old (Ast.tCase ci rawp rawc rawbrs) (tCase ci p c brs)
-    (case_type Δ p p.(pindices) c).
-Proof.
-  cbv zeta.
-  intros declared names _ choose_return _ choose_subject branch_trace choose_branches
-    arguments Γ tags erased_spine moved fixed_layout typed.
-  destruct (inversion_tCase (wfΣ := wfΣ) typed)
-    as (actual_md & actual_id & indices & ps & actual_declared &
-      _ & old_subject & old_side & [shapes typed_branches] & old_result).
-  pose proof (declared_inductive_to_gen (wfΣ := wfΣ) declared) as declared_gen.
-  pose proof (declared_inductive_to_gen (wfΣ := wfΣ) actual_declared) as actual_declared_gen.
-  destruct (declared_inductive_inj declared_gen actual_declared_gen) as [<- <-].
-  try rename actual_md into md. try rename actual_id into id.
-  pose proof old_side as side.
-  destruct side as [npars pred_wf instance old_pred_wf cache elimination
-    relevance old_inst finite eta indices_eq sort_eq].
-  subst indices ps.
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [hComparison].
-  have wfΓ := moved.1.2.2.1.
-  have telescope_wf : wf_local Σ (Γ ,,, List.rev (List.rev (ind_telescope md id p.(puinst)))).
-  { rw List.rev_involutive. exact (conv_boundary_ind_telescope (wfΣ := wfΣ) wfΓ declared instance).1. }
-  destruct (repair_telescope_arguments defs fixed Γ_old Γ tags _ _ _
-    (repair_case_arguments _ _ tags _ _ _ moved fixed_layout arguments) moved _
-    (repair_telescope_same _) telescope_wf telescope_wf)
-    as [[args [args_trace [args_typed [args_erased [args_skeleton args_placed]]]]]].
-  have count : #|map trans p.(pparams)| = md.(ind_npars).
-  { rw length_map. exact (proj1 pred_wf). }
-  rw map_app in args_erased.
-  destruct (direct_case_arguments wfΣ declared args_typed args_erased count)
-    as [pars [inds [[[split_args pars_erased] inds_erased] pars_typed]]].
-  subst args.
-  have pars_len := f_equal (@length Ast.term) pars_erased. rw !length_map in pars_len.
-  rw !map_app in args_skeleton.
-  destruct (app_inj_length_l _ _ _ _ args_skeleton ltac:(now rw !length_map))
-    as [pars_skeleton inds_skeleton].
-  pose (new_pred_ctx := case_predicate_context_gen ci.(ci_ind) md id pars p.(puinst) (forget_types p.(pcontext))).
-  have new_pred_wf : wf_local Σ (Γ ,,, new_pred_ctx).
-  { exact (recovered_cached_predicate_context_wf wfΣ
-      (direct_predicate_context_wf wfΣ Γ ci.(ci_ind) md id p.(puinst) pars wfΓ declared instance pars_typed) cache). }
-  pose (q0 := {| puinst := p.(puinst); psort := p.(psort); pcontext := p.(pcontext);
-       pparams := pars; pindices := inds; preturn := p.(preturn) |}).
-  have extended : ∥ repair_context (Γ ,,, new_pred_ctx)
-      (Γ_old ,,, case_predicate_context ci.(ci_ind) md id p) ∥.
-  { change new_pred_ctx with (case_predicate_context ci.(ci_ind) md id q0) in new_pred_wf |- *.
-    rw (case_predicate_context_eq (p := q0) cache) in new_pred_wf |- *.
-    rw (case_predicate_context_eq (p := p) cache) in old_pred_wf |- *.
-    exact (repair_case_context _ _ _ _ _ _ moved pars_erased old_pred_wf new_pred_wf). }
-  destruct extended as [extended].
-  have predicate_layout : repair_fixed_context defs fixed (Γ ,,, new_pred_ctx)
-      (replay_case_tags tags p.(pcontext)).
-  { refine (repair_fixed_context_extend_telescope defs fixed _ _ _ _ fixed_layout _ new_pred_wf).
-    unfold replay_case_tags.
-    rw Descent.tag_context_length /erased_context length_map.
-    change new_pred_ctx with (case_predicate_context ci.(ci_ind) md id q0).
-    now rw (case_predicate_context_eq (p := q0) cache) inst_case_predicate_context_length. }
-  destruct (choose_return _ (replay_case_tags tags p.(pcontext)) extended predicate_layout)
-    as [[ret [ret_trace [ret_typed [_ ret_shape]]]]].
-  pose (q := {| puinst := p.(puinst); psort := p.(psort); pcontext := p.(pcontext);
-       pparams := pars; pindices := inds; preturn := ret |}).
-  have new_side : case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci q q.(psort) md id q.(pindices)
-      (case_predicate_context ci.(ci_ind) md id q).
-  { constructor; try assumption; try reflexivity.
-    split; [cbn [q pparams]; rw pars_len; exact (proj1 pred_wf)|exact (proj2 pred_wf)]. }
-  have motives : trans (case_motive (case_predicate_context ci.(ci_ind) md id q) q) =
-      trans (case_motive (case_predicate_context ci.(ci_ind) md id p) p).
-  { unfold case_motive. rw !trans_it_mkLambda_or_LetIn. cbn [q preturn]. rw ret_shape.1.
-    f_equal. have same := extended.2. have base := moved.2.
-    unfold trans_local, app_context in same, base. rw !map_app base in same.
-    exact (List.app_inv_tail _ _ _ same). }
-  pose proof (new_domain := type_Ind Σ Γ ci.(ci_ind) p.(puinst) (pars ++ inds) md id
-    wfΓ declared instance args_typed).
-  pose proof (old_domain := type_Ind Σ Γ_old ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)) md id
-    (typing_wf_local typed) declared instance old_inst).
-  pose proof (domains := fixed_argument_domain_chain_from_erasure wfΣ hNorm hInj hComparison
-    (comparison_neutral_injectivity hComparison) _ _ _ _ _
-    (normal_ctx_move_typing wfΣ moved.1 old_domain) new_domain
-    ltac:(cbn [trans]; now rw !map_app pars_erased inds_erased)).
-  destruct (choose_subject Γ tags _ _ [] moved fixed_layout domains new_domain)
-    as [[[subject [subject_trace [subject_typed subject_shape]]] _]].
-  have constructors : forall k cd, nth_error id.(ind_ctors) k = Some cd ->
-      declared_constructor Σ (ci.(ci_ind), 0 + k) md id cd.
-  { intros k cd found. split; assumption. }
-  destruct (repair_case_branches Γ_old Γ tags ci p q md id _ _ _ _ _ moved fixed_layout eq_refl
-    pars_erased motives cache new_side ret_typed constructors shapes typed_branches branch_trace choose_branches)
-    as [[branches [branches_trace [[branches_wf] [branches_typed [branches_erased [branches_skeleton branches_placed]]]]]]].
-  pose proof (result := case_type_sorting (wfΣ := wfΣ) (p := q) declared ret_typed new_side subject_typed).
-  have same_result : trans (case_type (case_predicate_context ci.(ci_ind) md id p) p p.(pindices) c) =
-      trans (case_type (case_predicate_context ci.(ci_ind) md id q) q q.(pindices) subject).
-  { rw (repair_case_result_erasure _ _ _ _ _ _ declared old_side old_subject)
-      (repair_case_result_erasure _ _ _ _ _ _ declared new_side subject_typed)
-      motives subject_shape.1. cbn [q pindices]. now rw inds_erased. }
-  apply repair_inferred_no_recursive_head; [reflexivity|].
-  apply sq. exists (tCase ci q subject branches),
-    (case_type (case_predicate_context ci.(ci_ind) md id q) q q.(pindices) subject).
-  split.
-  - exact (R.elimination _ _ _ Γ ci rawp rawc rawbrs q subject branches md id declared names ret_trace subject_trace branches_trace args_trace).
-  - split.
-    + eapply (type_Case Σ Γ ci q subject branches q.(pindices) q.(psort) md id);
-        [exact declared|exact ret_typed|exact subject_typed|exact (case_side_conditions_c_of new_side)| |exact result].
-      apply case_branch_typing_c_of. constructor; [exact branches_wf|exact branches_typed].
-    + split.
-      * exact (fixed_argument_domain_chain_from_erasure wfΣ hNorm hInj hComparison
-          (comparison_neutral_injectivity hComparison) _ _ _ _ _
-          (normal_ctx_move_typing wfΣ moved.1 old_result) result same_result).
-      * split.
-        -- change (Ast.tCase ci (template_erased_predicate q) (trans subject) (map template_erased_branch branches) =
-             Ast.tCase ci (template_erased_predicate p) (trans c) (map template_erased_branch brs)).
-           unfold template_erased_predicate. cbn [q pparams pindices puinst pcontext preturn].
-           now rw pars_erased inds_erased ret_shape.1 subject_shape.1 branches_erased.
-        -- split.
-           ++ cbn [annotation_skeleton q pparams pindices puinst pcontext preturn].
-              unfold replay_branch_skeleton in branches_skeleton.
-              now rw pars_skeleton inds_skeleton ret_shape.2.1 subject_shape.2.1 branches_skeleton.
-           ++ split; [exact I|]. intros guard pending _ _.
-              cbn [annotation_skeleton P.guard_fix_body_spine pparams pindices pcontext preturn] in guard.
-              rw !forallb_map in guard.
-              move/andP: guard => [/andP [/andP [/andP [gp gi] gc] gr] gb].
-              rw !forallb_app in args_placed.
-              have placed := args_placed (andb_true_intro (conj gp gi)).
-              cbn [visible_spines_placed_rargs q pparams pindices pcontext preturn].
-              apply/andP. split; [|exact (branches_placed gb)].
-              apply/andP. split; [|exact (repair_shape_strict defs fixed _ _ _ _ _ subject_shape subject_typed gc)].
-              apply/andP. split; [exact placed|].
-              exact (replay_case_strict _ _ _ _ _ _ ret_shape ret_typed gr).
-Qed.
-
-End RepairMatches.
-
-Section RepairNestedMembers.
-Import TypingCertificates TemplateConversionErasureCoherence.
-Context (defs : mfixpoint) (fixed : nat).
-
-Local Definition nested_signature Γ tags (original chosen : def sort term) :=
-  chosen.(dname) = original.(dname) ×
-  chosen.(dsort) = original.(dsort) ×
-  chosen.(rarg) = original.(rarg) ×
-  chosen.(dbody) = original.(dbody) ×
-  on_def_type (lift_typing1 (typing Σ)) Γ chosen ×
-  repair_shape defs fixed tags original.(dtype) chosen.(dtype) [] ×
-  Chain Σ Γ original.(dtype) chosen.(dtype).
-
-(** Rebuild all signatures before selecting any body. The signature
-    choice keeps member relevance, order, and recursive argument. *)
-Local Lemma repair_nested_signatures Γ_old Γ tags Ξ raw nested :
-  repair_context Γ Γ_old ->
-  repair_fixed_context defs fixed Γ tags ->
-  derives (ej_mfix Γ_old Ξ raw nested) ->
-  repair_block_case defs fixed Γ_old Ξ raw nested ->
-  All (on_def_type (lift_typing1 (typing Σ)) Γ_old) nested ->
-  ∥ ∑ chosen, All2 (nested_signature Γ tags) nested chosen ×
-    All2 (fun r d => derives (ej_sort Γ (TemplateBasicAst.dtype r) d.(dtype) d.(dsort))) raw chosen ∥.
-Proof.
-  intros moved layout traces replay signatures.
-  have paired := split_block_derivation _ _ _ _ _ _ _ traces.
-  induction paired as [|r d raw_tail nested_tail reconstructed paired ih] in replay, signatures |- *.
-  - apply sq. exists []. now split.
-  - depelim signatures.
-    destruct (replay 0 d eq_refl) as [raw_def [found [_ [_ [choose _]]]]].
-    injection found as <-.
-    have tail_replay : repair_block_case defs fixed Γ_old Ξ raw_tail nested_tail.
-    { intros k member found. exact (replay (S k) member found). }
-    destruct (choose Γ tags moved layout) as [[chosen_type [trace [sorted [converted shape]]]]].
-    destruct (ih tail_replay ltac:(eassumption)) as [[chosen [pairs traces']]].
-    pose (member := map_def (fun _ => chosen_type) id d).
-    apply sq. exists (member :: chosen). split.
-    + constructor; [|exact pairs].
-      unfold nested_signature. cbn [member map_def dname dsort rarg dbody dtype].
-      split; [reflexivity|]. split; [reflexivity|]. split; [reflexivity|]. split; [reflexivity|].
-      split; [exact (recovered_assumption sorted (recursive_declaration_relevance ltac:(eassumption)))|].
-      split; [exact shape|]. exact (chain_sym (chain_cons (@existT _ _ d.(dsort) converted) (chain_nil _ _ _))).
-    + constructor; [exact trace|exact traces'].
-Qed.
-
-Local Lemma nested_signatures_types Γ tags nested chosen :
-  All2 (nested_signature Γ tags) nested chosen ->
-  All (on_def_type (lift_typing1 (typing Σ)) Γ) chosen.
-Proof. induction 1 as [|d d' original_rest chosen_rest [_ [_ [_ [_ [typed _]]]]] _ ih]; now constructor. Qed.
-
-Local Lemma nested_signatures_erasure Γ tags nested chosen :
-  All2 (nested_signature Γ tags) nested chosen ->
-  map template_erased_definition chosen = map template_erased_definition nested.
-Proof.
-  induction 1 as [|d d' original_rest chosen_rest [name [_ [argument [body [_ [shape _]]]]]] _ ih].
-  - reflexivity.
-  - cbn [map]. f_equal; [|exact ih].
-    unfold template_erased_definition. now rw name argument body shape.1.
-Qed.
-
-Local Lemma repair_nested_context Γ_old Γ tags nested chosen :
-  wf_local Σ Γ_old ->
-  repair_context Γ Γ_old ->
-  All (on_def_type (lift_typing1 (typing Σ)) Γ_old) nested ->
-  All2 (nested_signature Γ tags) nested chosen ->
-  repair_context (Γ ,,, fix_context chosen) (Γ_old ,,, fix_context nested).
-Proof.
-  intros old_local moved types signatures.
-  have chains : All2 (fun d' d : def sort term => Chain Σ Γ d'.(dtype) d.(dtype)) chosen nested.
-  { clear types. induction signatures as [|d d' original_rest chosen_rest [_ [_ [_ [_ [_ [_ chain]]]]]] _ ih].
-    - constructor.
-    - constructor; [now apply chain_sym|exact ih]. }
-  have typed_chosen := nested_signatures_types _ _ _ _ signatures.
-  have erased := nested_signatures_erasure _ _ _ _ signatures.
-  split.
-  - apply (reconstructed_fix_context_move wfΣ _ _ _ _ moved.1); [| |exact chains].
-    + exact (recursive_context_certificate wfΣ _ _ typed_chosen moved.1.2.2.1).
-    + exact (recursive_context_certificate wfΣ _ _ types old_local).
-  - unfold trans_local, app_context. rw !map_app.
-    change (trans_local (fix_context chosen) ++ trans_local Γ =
-      trans_local (fix_context nested) ++ trans_local Γ_old).
-    now rw !trans_fix_context erased moved.2.
-Qed.
-End RepairNestedMembers.
-
-Section RepairNestedGuard.
-Import TypingCertificates TemplateConversionErasureCoherence.
-
-Local Definition nested_signature_view (original chosen : def sort term) :=
-  chosen.(rarg) = original.(rarg) × chosen.(dsort) = original.(dsort) ×
-  annotation_skeleton chosen.(dtype) = annotation_skeleton original.(dtype).
-
-Local Definition nested_member_class (member : def sort term) :=
-  P.fix_telescope_propositional (S member.(rarg)) member.(dtype).
-
-Local Lemma nested_member_prefix mib component kn u prefix index original chosen :
-  nested_signature_view original chosen ->
-  P.check_fixpoint_prefix mib component kn u prefix index (map_def annotation_skeleton id chosen) =
-    P.check_fixpoint_prefix mib component kn u prefix index (map_def annotation_skeleton id original).
-Proof.
-  intros [position [_ same_type]].
-  unfold P.check_fixpoint_prefix, P.read_prefix, P.structural_view.
-  cbn [map_def rarg dtype]. now rw position same_type.
-Qed.
-
-Local Lemma nested_member_result_class Γ mib component kn u prefix index member :
-  on_def_type (lift_typing1 (typing Σ)) Γ member ->
-  P.check_fixpoint_prefix mib component kn u prefix index (map_def annotation_skeleton id member) = true ->
-  nested_member_class member = Some (Sort.is_propositional member.(dsort)).
-Proof.
-  intros typed prefix_checked.
-  have products : isSome (RecursionSyntax.strip_prods (S member.(rarg))
-      (nl (annotation_skeleton member.(dtype)))) = true.
-  { unfold P.check_fixpoint_prefix, P.read_prefix, P.structural_view, P.structural_type_view
-      in prefix_checked.
-    cbn [map_def rarg dtype] in prefix_checked.
-    destruct (RecursionSyntax.strip_prods member.(rarg) (nl (annotation_skeleton member.(dtype))))
-      as [[tele rest]|] eqn:peeled; [|discriminate].
-    destruct rest; try discriminate. exact (strip_prods_with_product _ _ _ _ _ _ _ _ peeled). }
-  have sorted := recursive_declaration_type typed.
-  destruct (typed_skeleton_result_sort _ _ _ _ sorted products) as [s result].
-  destruct (typed_telescope_propositional _ _ _ _ _ sorted result) as [class telescope].
-  unfold nested_member_class. now rw telescope -class.
-Qed.
-
-Local Lemma nested_result_classes_accepted original chosen :
-  map nested_member_class chosen = map nested_member_class original ->
-  P.check_common_result_class original = true ->
-  P.check_common_result_class chosen = true.
-Proof.
-  have read members class :
-    forallb (fun d => match nested_member_class d with
-      | Some result => Bool.eqb class result && true | None => false end) members =
-    forallb (fun s => match s with
-      | Some result => Bool.eqb class result && true | None => false end)
-      (map nested_member_class members) by now rw forallb_map.
-  destruct original as [|d original_rest], chosen as [|d' chosen_rest]; try discriminate.
-  unfold P.check_common_result_class, P.check_block_sorts.
-  intros classes. have heads := classes. cbn [map] in heads. injection heads as first _.
-  cbn -[forallb]. unfold nested_member_class in first. rw first.
-  destruct (P.fix_telescope_propositional (S d.(rarg)) d.(dtype)) as [class|]; [|discriminate].
-  rw !read. now rw classes.
-Qed.
-
-(** Corresponding uniform arguments preserve every permitted variable
-    scope. The filter selects the same prefix on both sides. *)
-Local Lemma nested_uniform_arguments_accepted original chosen nuniform fixed :
-  chosen.(rarg) = original.(rarg) ->
-  (forall args, P.structural_arguments original.(rarg) original.(dtype) = Some args ->
-    exists args', P.structural_arguments chosen.(rarg) chosen.(dtype) = Some args' /\
-      ∥ All2 (fun t t' =>
-        Box (forall p, P.annotation_free_vars true p t = true ->
-                              P.annotation_free_vars true p t' = true)) args args' ∥) ->
-  P.check_uniform_arguments nuniform fixed original = true ->
-  P.check_uniform_arguments nuniform fixed chosen = true.
-Proof.
-  intros position replay. unfold P.check_uniform_arguments.
-  destruct (P.structural_arguments original.(rarg) original.(dtype)) as [args|] eqn:loaded;
-    [|discriminate].
-  intros accepted. destruct (replay args ltac:(first [exact loaded|reflexivity])) as [args' [-> [pairs]]].
-  rw position. apply All_forallb.
-  pose proof (scoped := forallb_All _ _ accepted).
-  pose proof (prefix := @All2_firstn _ _ _ _ _ nuniform pairs).
-  induction prefix as [|arg arg' original_tail chosen_tail [preserves] tail ih] in scoped |- *.
-
-  - constructor.
-  - depelim scoped. constructor; [now apply preserves|now apply ih].
-Qed.
-
-Local Definition nested_member_guards original chosen kn prefix index (d d' : def sort term) : Prop :=
-  (P.check_uniform_arguments #|prefix.(P.prefix_uniform)| prefix.(P.prefix_nfixed) d = true ->
-    P.check_uniform_arguments #|prefix.(P.prefix_uniform)| prefix.(P.prefix_nfixed) d' = true) /\
-  (forall class,
-    P.check_annotated_definition #|original| original prefix.(P.prefix_nfixed) class Σ.1
-      (mkInd kn index) [] (S d.(rarg)) d.(dbody) = true ->
-    P.check_annotated_definition #|chosen| chosen prefix.(P.prefix_nfixed) class Σ.1
-      (mkInd kn index) [] (S d'.(rarg)) d'.(dbody) = true).
-
-(** Typed replay preserves the result class and prefix metadata. The
-    supplied member proofs concern the annotations and bodies. *)
-Local Lemma repair_nested_guard Γ_old Γ original chosen :
-  All (on_def_type (lift_typing1 (typing Σ)) Γ_old) original ->
-  All (on_def_type (lift_typing1 (typing Σ)) Γ) chosen ->
-  All (on_def_body (lift_typing1 (typing Σ)) (fix_context chosen) Γ) chosen ->
-  All2 nested_signature_view original chosen ->
-  map skeleton_def chosen = map skeleton_def original ->
-  (forall kn mib u prefix index d d',
-    P.recover_fixpoint_block Σ.1 (map skeleton_def original) = Some (kn, mib, u, prefix) ->
-    nth_error original index = Some d -> nth_error chosen index = Some d' ->
-    nested_member_guards original chosen kn prefix index d d') ->
-  P.check_fix Σ Γ_old original = true ->
-  P.check_fix Σ Γ chosen = true.
-Proof.
-  intros types types' bodies' signatures skeleton guards.
-  unfold P.check_fix, P.check_annotated_block.
-  have recovered_members (defs0 : mfixpoint) :
-    P.recover_fixpoint_block Σ.1 (map (map_def annotation_skeleton id) defs0) =
-    P.recover_fixpoint_block Σ.1 (map skeleton_def defs0).
-  { destruct defs0 as [|[name dtype sort body argument] rest]; reflexivity. }
-  rw !recovered_members skeleton.
-  destruct (P.recover_fixpoint_block Σ.1 (map skeleton_def original))
-    as [[[[kn mib] u] prefix]|] eqn:recovered; [|discriminate].
-  move/andP => [common members]. apply/andP. split.
-  - apply (nested_result_classes_accepted original chosen); [|exact common].
-    apply All2_eq. apply All2_map. apply All2_from_nth_error.
-    + symmetry. exact (All2_length signatures).
-    + intros index d' d _ chosen_at original_at.
-      have view : nested_signature_view d d' by eapply All2_nth_error; eassumption.
-      have indexed : nth_error (mapi (fun n d => (n,d)) original) index = Some (index,d)
-        by now rw nth_error_mapi original_at.
-      destruct (All2_nth_error_Some _ _ (forallb2_All2 members) indexed)
-        as [component [_ [accepted]]].
-      move/andP: accepted => [/andP [shape _] _].
-      have old_class := nested_member_result_class Γ_old _ _ _ _ _ _ _
-        (All_nth_error _ _ _ _ _ types original_at) shape.
-      have shape' : P.check_fixpoint_prefix mib component kn u prefix index
-        (map_def annotation_skeleton id d') = true.
-      { rw (nested_member_prefix _ _ _ _ _ _ _ _ view). exact shape. }
-      have new_class := nested_member_result_class Γ _ _ _ _ _ _ _
-        (All_nth_error _ _ _ _ _ types' chosen_at) shape'.
-      constructor. now rw old_class new_class view.2.1.
-  - apply All2_forallb2. apply All2_from_nth_error.
-    + rw !mapi_length -(All2_length signatures).
-      have sizes := forallb2_length _ _ _ members. now rw mapi_length in sizes.
-    + intros index [position d'] component _ indexed' component_at.
-      rw nth_error_mapi in indexed'.
-      destruct (nth_error chosen index) as [selected|] eqn:chosen_at; [|discriminate].
-      injection indexed' as position_eq member_eq. subst position selected.
-      destruct (All2_nth_error_Some_r _ _ signatures chosen_at) as [d [original_at view]].
-      have indexed : nth_error (mapi (fun n d => (n,d)) original) index = Some (index,d)
-        by now rw nth_error_mapi original_at.
-      have [accepted] := All2_nth_error index _ _
-        (forallb2_All2 members) indexed component_at.
-      move/andP: accepted => [/andP [shape uniform] old_body].
-      have shape' : P.check_fixpoint_prefix mib component kn u prefix index
-        (map_def annotation_skeleton id d') = true.
-      { rw (nested_member_prefix _ _ _ _ _ _ _ _ view). exact shape. }
-      have old_class := nested_member_result_class Γ_old _ _ _ _ _ _ _
-        (All_nth_error _ _ _ _ _ types original_at) shape.
-      have new_class := nested_member_result_class Γ _ _ _ _ _ _ _
-        (All_nth_error _ _ _ _ _ types' chosen_at) shape'.
-      destruct (guards kn mib u prefix index d d' eq_refl original_at chosen_at) as [scoped checked].
-      constructor. cbn -[P.check_uniform_arguments P.check_fixpoint_prefix].
-      unfold nested_member_class in old_class, new_class.
-      rw shape' (scoped uniform) new_class view.2.1.
-      rw old_class in old_body.
-      move/andP: old_body => [_ old_body].
-      have body_ok := checked _ old_body.
-      have body_typed := All_nth_error _ _ _ _ _ bodies' chosen_at.
-      cbn [andb]. apply/andP. split; [|exact body_ok].
-      eapply typed_checked_entry_lifts_from_kernel; [exact wfΣ|exact assumptions|exact body_typed.1|exact body_ok].
-Qed.
-End RepairNestedGuard.
-
-Section RepairNestedBodies.
-Import TypingCertificates TemplateConversionErasureCoherence.
-Context (defs : mfixpoint) (fixed : nat).
-
-Local Lemma repair_nested_body_goal Γ tags nested signatures original signature :
-  wf_local Σ (Γ ,,, fix_context signatures) ->
-  #|nested| = #|signatures| ->
-  nested_signature defs fixed Γ tags original signature ->
-  Chain Σ (Γ ,,, fix_context signatures)
-    (lift0 #|fix_context nested| original.(dtype))
-    (lift0 #|fix_context signatures| signature.(dtype)) ×
-  (Σ ⨾ Γ ,,, fix_context signatures ⊢
-    lift0 #|fix_context signatures| signature.(dtype) : tSort signature.(dsort)).
-Proof.
-  intros local size [_ [_ [_ [_ [typed [_ related]]]]]].
-  split.
-  - rw !fix_context_length size.
-    have weakened := chain_weakening_0 (positivity_stable := pst)
-      (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ (Γ' := fix_context signatures) local related.
-    rw !fix_context_length in weakened. exact weakened.
-  - exact (recursive_lifted_type wfΣ local typed).
-Qed.
-
-(** Finish the bodies in the context of all selected signatures. The
-    extra member predicate records the inner guard evidence supplied by
-    the replay. The body accumulator does not change that predicate. *)
-Local Lemma repair_nested_bodies Γ tags extra raw nested signatures
-    (selected_signatures : mfixpoint) (member_checked : def sort term -> def sort term -> Prop) :
-  All2 (nested_signature defs fixed Γ tags) nested signatures ->
-  All2 (fun r d => derives (ej_sort Γ (TemplateBasicAst.dtype r) d.(dtype) d.(dsort))) raw signatures ->
-  (forall i r d sig,
-    nth_error raw i = Some r ->
-    nth_error nested i = Some d ->
-    nth_error signatures i = Some sig ->
-    TemplateBasicAst.dname r = sig.(dname) ->
-    TemplateBasicAst.rarg r = sig.(rarg) ->
-    ∥ ∑ body,
-      derives (ej_check (Γ ,,, fix_context selected_signatures) (TemplateBasicAst.dbody r) body
-        (lift0 #|fix_context selected_signatures| sig.(dtype))) ×
-      on_def_body (lift_typing1 (typing Σ)) (fix_context selected_signatures) Γ
-        (map_def id (fun _ => body) sig) ×
-      repair_shape defs fixed (extra ++ tags) d.(dbody) body [] ×
-      Box (member_checked d (map_def id (fun _ => body) sig)) ∥) ->
-  All2 (fun r d =>
-    Box (TemplateBasicAst.dname r = d.(dname) /\ TemplateBasicAst.rarg r = d.(rarg))) raw signatures ->
-  ∥ ∑ chosen,
-    derives (ej_mfix Γ (fix_context selected_signatures) raw chosen) ×
-    All2 reconstructed_signature signatures chosen ×
-    All (on_def_type (lift_typing1 (typing Σ)) Γ) chosen ×
-    All (on_def_body (lift_typing1 (typing Σ)) (fix_context selected_signatures) Γ) chosen ×
-    All2 (fun d d' => nested_signature_view d d' ×
-      (d'.(dname) = d.(dname)) × Chain Σ Γ d.(dtype) d'.(dtype) ×
-      repair_shape defs fixed tags d.(dtype) d'.(dtype) [] ×
-      repair_shape defs fixed (extra ++ tags) d.(dbody) d'.(dbody) [] ×
-      Box (member_checked d d')) nested chosen ∥.
-Proof.
-  intros paired sorts choose names.
-  induction paired as [|d sig rest sigs [name [sort [argument [_ [typed [signature_shape related]]]]]] pairs ih]
-    in raw, sorts, choose, names |- *.
-  - depelim sorts. apply sq. exists []. repeat constructor.
-  - depelim sorts. depelim names.
-    match goal with
-    | H : Box (TemplateBasicAst.dname ?raw_def = _ /\ TemplateBasicAst.rarg ?raw_def = _) |- _ =>
-      destruct H as [[same_name same_argument]]
-    end.
-    destruct (choose 0 _ d sig eq_refl eq_refl eq_refl same_name same_argument)
-      as [[body [body_trace [body_typed [body_shape evidence]]]]].
-    have tail_choice i r original signature Hr Hd Hs Hname Harg :=
-      choose (S i) r original signature Hr Hd Hs Hname Harg.
-    destruct (ih _ ltac:(eassumption) tail_choice ltac:(eassumption)) as
-      [[chosen [trace [same [types [bodies relations]]]]]].
-    pose (member := map_def id (fun _ => body) sig).
-    apply sq. exists (member :: chosen). split.
-    + eapply R.block_cons; [exact same_name|exact same_argument|eassumption|exact body_trace|exact trace].
-    + split; [constructor; [repeat constructor|exact same]|].
-      split; [constructor; [exact typed|exact types]|].
-      split; [constructor; [exact body_typed|exact bodies]|].
-      constructor; [|exact relations].
-      split; [exact (argument, (sort, signature_shape.2.1))|].
-      exact (name, (related, (signature_shape, (body_shape, evidence)))).
-Qed.
-End RepairNestedBodies.
-
-Section RepairNestedRule.
-Import TypingCertificates TemplateConversionErasureCoherence.
-Context (defs : mfixpoint) (fixed : nat).
-
-Local Definition repaired_nested_member Γ tags extra (d d' : def sort term) :=
-  d'.(dname) = d.(dname) × d'.(rarg) = d.(rarg) ×
-  Chain Σ Γ d.(dtype) d'.(dtype) ×
-  repair_shape defs fixed tags d.(dtype) d'.(dtype) [] ×
-  repair_shape defs fixed (extra ++ tags) d.(dbody) d'.(dbody) [].
-
-Local Lemma repaired_nested_views Γ tags extra nested chosen :
-  All2 (repaired_nested_member Γ tags extra) nested chosen ->
-  map template_erased_definition chosen = map template_erased_definition nested /\
-  map skeleton_def chosen = map skeleton_def nested.
-Proof.
-  intros members.
-  induction members as [|d d' tail tail' [name [position [_ [domain body]]]] rest [erase skeleton]].
-  - now split.
-  - split; cbn [map]; f_equal.
-    + unfold template_erased_definition. now rw name position domain.1 body.1.
-    + exact erase.
-    + unfold skeleton_def, map_def_su. now rw name position domain.2.1 body.2.1.
-    + exact skeleton.
-Qed.
-
-Local Lemma repair_infer_nested_fix Γ_old Γ tags rs nested chosen n d erased_spine :
-  repair_context Γ Γ_old ->
-  Σ ⨾ Γ_old ⊢ tFix nested n : d.(dtype) ->
-  nth_error nested n = Some d ->
-  derives (ej_mfix Γ (fix_context chosen) rs chosen) ->
-  All (PCUICTyping.on_def_type (lift_typing1 (typing Σ)) Γ) chosen ->
-  All (PCUICTyping.on_def_body (lift_typing1 (typing Σ)) (fix_context chosen) Γ) chosen ->
-  All2 (repaired_nested_member Γ tags (P.tag_context P.NotSubterm (fix_context nested))) nested chosen ->
-  (P.check_fix Σ Γ_old nested = true -> P.check_fix Σ Γ chosen = true) ->
-  ∥ repair_inferred defs fixed Γ tags (Ast.tFix rs n) (tFix nested n) d.(dtype) erased_spine ∥.
-Proof.
-  intros [moved _] typed selected trace types' bodies' members guarded.
-  destruct (inversion_tFix typed) as [old [_ [guard [_ [types [_ [formed _]]]]]]].
-  destruct (repaired_nested_views Γ tags _ _ _ members) as [erased skeleton].
-  have direct : direct_wf_fixpoint ds (map template_erased_definition nested) = true by exact (direct_wf_fixpoint_complete wfΣ translated types formed).
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
-  have formed' : wf_fixpoint Σ chosen.
-  { eapply (direct_wf_fixpoint_sound wfΣ injectivity normalization translated types' bodies').
-    now rw erased. }
-  destruct (All2_nth_error_Some _ _ members selected) as [d' [selected' relation]].
-  have typed' : Σ ⨾ Γ ⊢ tFix chosen n : d'.(dtype).
-  { eapply type_Fix; [exact moved.2.2.1|exact (guarded guard)|exact selected'| | |exact formed'|constructor].
-    - now apply All_def_type_c_of.
-    - now apply All_def_body_c_of. }
-  apply sq. exists (tFix chosen n), d'.(dtype). split.
-  - eapply R.recursive with (co := false); [exact trace|exact selected'|exact typed'].
-  - split; [exact typed'|]. split; [exact relation.2.2.1|].
-    split; [cbn [trans]; f_equal; exact erased|].
-    split; [cbn [annotation_skeleton]; f_equal; exact skeleton|]. split; [exact I|].
-    intros shape pending _ _.
-    cbn [annotation_skeleton P.guard_fix_body_spine] in shape. rw forallb_map in shape.
-    cbn [visible_spines_placed_rargs].
-    apply forallb_forall. intros e' member.
-    destruct (In_nth_error _ _ member) as [k found].
-    destruct (All2_nth_error_Some_r _ _ members found) as [e [found_old [_ [_ [_ [domain body]]]]]].
-    move/andP: (nth_error_forallb found_old shape) => [signature_guard body_guard].
-    apply/andP. split.
-    + have sorted := All_nth_error _ _ _ _ _ types' found.
-      eapply (repair_shape_strict defs fixed); [exact domain|exact (unlift_TypUniv sorted)|exact signature_guard].
-    + have checked := All_nth_error _ _ _ _ _ bodies' found.
-      have body_guard' : P.guard_fix_body_spine #|defs| defs fixed
-        (P.tag_context P.NotSubterm (fix_context nested) ++ tags) (annotation_skeleton e.(dbody)) [] = true.
-      { eapply eq_trans; [|exact body_guard].
-        apply PCUICFixPremGuardLemmas.Body.guard_fix_body_spine_context.
-        now rw !map_app !Descent.tag_context_tags !fix_context_length length_map. }
-      have placed := repair_shape_strict defs fixed _ _ _ _ _ body checked.1 body_guard'.
-      now rw length_app Descent.tag_context_length fix_context_length Nat.add_comm (All2_length members) in placed.
-Qed.
-
-Local Definition nested_body_tags (nested : mfixpoint) :=
-  P.tag_context P.NotSubterm (fix_context nested).
-
-Local Definition nested_guard_evidence nested (original chosen : def sort term) : Prop :=
-  forall kn mib u prefix index,
-    P.recover_fixpoint_block Σ.1 (map skeleton_def nested) = Some (kn, mib, u, prefix) ->
-    nth_error nested index = Some original ->
-    nested_member_guards nested nested kn prefix index original chosen.
-
-(** First replay signatures with enough information to check their uniform
-    arguments. After all of them are selected, replay each body in their
-    shared recursive context and retain its original inner guard evidence. *)
-Local Definition guarded_nested_member_replay Γ_old Γ tags raw nested : Prop :=
-  ∥ ∑ signatures,
-    All2 (nested_signature defs fixed Γ tags) nested signatures ×
-    All2 (fun r d => derives (ej_sort Γ (TemplateBasicAst.dtype r) d.(dtype) d.(dsort))) raw signatures ×
-    All2 (fun r d => Box (TemplateBasicAst.dname r = d.(dname) /\
-                        TemplateBasicAst.rarg r = d.(rarg))) raw signatures ×
-    Box (forall index r original signature,
-      nth_error raw index = Some r ->
-      nth_error nested index = Some original ->
-      nth_error signatures index = Some signature ->
-      repair_context (Γ ,,, fix_context signatures) (Γ_old ,,, fix_context nested) ->
-      repair_fixed_context defs fixed (Γ ,,, fix_context signatures) (nested_body_tags nested ++ tags) ->
-      Chain Σ (Γ ,,, fix_context signatures) (lift0 #|fix_context nested| original.(dtype))
-        (lift0 #|fix_context signatures| signature.(dtype)) ->
-      Σ ⨾ Γ ,,, fix_context signatures ⊢ lift0 #|fix_context signatures| signature.(dtype) :
-        tSort signature.(dsort) ->
-      ∥ ∑ body,
-        derives (ej_check (Γ ,,, fix_context signatures) (TemplateBasicAst.dbody r) body
-          (lift0 #|fix_context signatures| signature.(dtype))) ×
-        on_def_body (lift_typing1 (typing Σ)) (fix_context signatures) Γ (map_def id (fun _ => body) signature) ×
-        repair_shape defs fixed (nested_body_tags nested ++ tags) original.(dbody) body [] ×
-        Box (nested_guard_evidence nested original (map_def id (fun _ => body) signature)) ∥) ∥.
-
-Local Lemma repair_nested_recursive_with_members
-    (replay_members : forall Γ_old Γ tags raw nested,
-      repair_context Γ Γ_old ->
-      repair_fixed_context defs fixed Γ tags ->
-      P.check_fix Σ Γ_old nested = true ->
-      All (on_def_type (lift_typing1 (typing Σ)) Γ_old) nested ->
-      All (on_def_body (lift_typing1 (typing Σ)) (fix_context nested) Γ_old) nested ->
-      derives (ej_mfix Γ_old (fix_context nested) raw nested) ->
-      repair_block_case defs fixed Γ_old (fix_context nested) raw nested ->
-      guarded_nested_member_replay Γ_old Γ tags raw nested)
-    Γ_old (co : bool) raw nested index member :
-  derives (ej_mfix Γ_old (fix_context nested) raw nested) ->
-  repair_block_case defs fixed Γ_old (fix_context nested) raw nested ->
-  nth_error nested index = Some member ->
-  Σ ⨾ Γ_old ⊢ (if co then tCoFix nested index else tFix nested index) : member.(dtype) ->
-  repair_inference_case defs fixed Γ_old
-    (if co then Ast.tCoFix raw index else Ast.tFix raw index)
-    (if co then tCoFix nested index else tFix nested index) member.(dtype).
-Proof.
-  intros trace select selected typed Γ tags erased_spine moved layout _.
-  destruct co.
-  { destruct (inversion_tCoFix (wfΣ := wfΣ) typed) as [_ [_ [impossible _]]].
-    exact (False_rect _ impossible). }
-  destruct (inversion_tFix typed) as [old [_ [guard [_ [types [_ [formed _]]]]]]].
-  pose proof (typing_fix_block typed) as [_ [_ [old_bodies _]]].
-  destruct (replay_members Γ_old Γ tags raw nested moved layout guard types old_bodies trace select)
-    as [[signatures [same [sorts [names [choose]]]]]].
-  have context := repair_nested_context defs fixed _ _ _ _ _
-    (typing_wf_local typed) moved types same.
-  have size := All2_length same.
-  have body_layout : repair_fixed_context defs fixed (Γ ,,, fix_context signatures)
-      (nested_body_tags nested ++ tags).
-  { refine (repair_fixed_context_extend_telescope defs fixed _ _ _ _ layout _ context.1.2.2.1).
-    unfold nested_body_tags. now rw Descent.tag_context_length !fix_context_length size. }
-  destruct (repair_nested_bodies defs fixed Γ tags (nested_body_tags nested) raw nested signatures
-    signatures (nested_guard_evidence nested) same sorts ltac:(
-      intros i r d sig raw_at original_at signature_at _ _;
-      let same_member := fresh "paired_signature" in
-      assert (same_member : nested_signature defs fixed Γ tags d sig)
-        by (eapply All2_nth_error; eassumption);
-      let goal := fresh "body_goal" in
-      pose proof (repair_nested_body_goal defs fixed _ _ _ _ _ _ context.1.2.2.1 size same_member) as goal;
-      exact (choose i r d sig raw_at original_at signature_at context body_layout goal.1 goal.2))
-    names) as [[chosen [replay [same_signatures [new_types [new_bodies members]]]]]].
-  have same_context : fix_context signatures = fix_context chosen.
-  { apply recursive_signature_context. eapply All2_impl; [exact same_signatures|].
-    intros s d [signature _]. exact signature. }
-  rw same_context in replay, new_bodies.
-  have paired : All2 (repaired_nested_member Γ tags (nested_body_tags nested)) nested chosen.
-  { eapply All2_impl; [exact members|].
-    intros d d' [[argument [_ _]] [name [chain [dtype [body _]]]]].
-    exact (name, (argument, (chain, (dtype, body)))). }
-  have view : All2 nested_signature_view nested chosen.
-  { eapply All2_impl; [exact members|]. now intros d d' [signature _]. }
-  have rargs : map rarg nested = map rarg chosen.
-  { clear -view. induction view as [|d d' original_rest chosen_rest [same_arg _] tail ih];
-      cbn; [reflexivity|now rw same_arg ih]. }
-  have [erased skeleton] := repaired_nested_views Γ tags _ _ _ paired.
-  have preserved : P.check_fix Σ Γ_old nested = true -> P.check_fix Σ Γ chosen = true.
-  { eapply repair_nested_guard; [exact types|exact new_types|exact new_bodies|exact view|exact skeleton|].
-    intros kn mib u prefix i d d' recovered old_at new_at.
-    have pair := All2_nth_error i d d' members old_at new_at.
-    destruct pair as [_ [_ [_ [_ [_ [post]]]]]].
-    destruct (post kn mib u prefix i recovered old_at) as [uniform guarded].
-    split; [exact uniform|].
-    intros class accepted. rw -(All2_length view).
-    rw -(PCUICFixPremGuardCorrect.check_annotated_definition_signature _ _ nested chosen _ _ _ _ _ _ rargs).
-    exact (guarded class accepted). }
-  apply repair_inferred_no_recursive_head; [reflexivity|].
-  eapply repair_infer_nested_fix; eassumption.
-Qed.
-End RepairNestedRule.
-
-Local Lemma replay_guarded_nested_members : forall defs fixed Γ_old Γ tags raw nested,
-      repair_context Γ Γ_old ->
-      repair_fixed_context defs fixed Γ tags ->
-      P.check_fix Σ Γ_old nested = true ->
-      All (on_def_type (lift_typing1 (typing Σ)) Γ_old) nested ->
-      All (on_def_body (lift_typing1 (typing Σ)) (fix_context nested) Γ_old) nested ->
-      derives (ej_mfix Γ_old (fix_context nested) raw nested) ->
-      repair_block_case defs fixed Γ_old (fix_context nested) raw nested ->
-      guarded_nested_member_replay defs fixed Γ_old Γ tags raw nested.
-Proof.
-Admitted.
-
-Local Lemma repair_infer_nested : forall defs fixed Γ (co : bool) rs nested n d,
-    derives (ej_mfix Γ (fix_context nested) rs nested) ->
-    repair_block_case defs fixed Γ (fix_context nested) rs nested ->
-    nth_error nested n = Some d ->
-    Σ ⨾ Γ ⊢ (if co then tCoFix nested n else tFix nested n) : d.(dtype) ->
-    repair_inference_case defs fixed Γ (if co then Ast.tCoFix rs n else Ast.tFix rs n)
-      (if co then tCoFix nested n else tFix nested n) d.(dtype).
-Proof.
-  intros defs fixed.
-  eapply repair_nested_recursive_with_members.
-  exact (replay_guarded_nested_members defs fixed).
-Qed.
-
-
-
-
 
 Section ReconstructedPending.
 Import UntypedSpineNormal TemplateConversionSimulation.
@@ -12947,525 +9994,6 @@ Proof.
 Qed.
 End ReconstructedEntryTelescope.
 
-Section RepairEntry.
-Import RecursionSyntax.
-
-(** Prefixes in the recursive context are the declared product prefixes,
-    lifted over all members of the block. *)
-Local Lemma repair_entry_lift_products count t n k :
-  strip_prods count (lift n k t) =
-  option_map (fun '(ctx, result) =>
-    (lift_context n k ctx, lift n (#|ctx| + k) result)) (strip_prods count t).
-Proof.
-  induction count in t, k |- *; [reflexivity|].
-  cbn [strip_prods]. rw fixed_strip_up_lift.
-  destruct (strip_up t); cbn [lift obind]; try reflexivity.
-  rw IHcount.
-  destruct (strip_prods count t0_2) as [[ctx result]|];
-    cbn [obind option_map]; [|reflexivity].
-  change (ctx ++ [vass na sA t0_1]) with ([vass na sA t0_1] ,,, ctx).
-  rw lift_context_app.
-  replace (#|[vass na sA t0_1] ,,, ctx| + k) with (#|ctx| + S k); [reflexivity|].
-  unfold app_context. rw length_app. cbn. lia.
-Qed.
-
-Local Lemma repair_entry_lift_domains n caller callee :
-  map (fun d => P.prefix_term d.(decl_type)) caller =
-    map (fun d => P.prefix_term d.(decl_type)) callee ->
-  map (fun d => P.prefix_term d.(decl_type)) (lift_context n 0 caller) =
-    map (fun d => P.prefix_term d.(decl_type)) (lift_context n 0 callee).
-Proof.
-  induction caller as [|d caller ih] in callee |- *; destruct callee as [|e callee];
-    cbn [map]; try discriminate; [reflexivity|].
-  intros [= head tail].
-  have size := f_equal (@length term) tail. rw !length_map in size.
-  change (map (fun d => P.prefix_term d.(decl_type)) (lift_context n 0 (caller ,, d)) = map (fun d => P.prefix_term d.(decl_type)) (lift_context n 0 (callee ,, e))).
-  rw !lift_context_snoc. cbn [snoc map]. f_equal; [|exact (ih _ tail)].
-  rw size. now apply fixed_domain_shape_after_lift.
-Qed.
-
-Local Lemma repair_entry_lookup Γ defs (tags : P.subterm_context) locals index structural decl :
-  #|locals| = #|tags| ->
-  P.is_fix_struct #|defs| defs tags index = Some structural ->
-  nth_error ((Γ ,,, fix_context defs) ,,, locals) index = Some decl ->
-  ∑ j d, nth_error defs j = Some d ×
-    (lift0 (S index) decl.(decl_type) = lift0 #|locals| (lift0 #|fix_context defs| d.(dtype))).
-Proof.
-  intros depth active selected.
-  unfold P.is_fix_struct in active.
-  destruct ((_ <=? _) && (_ <? _)) eqn:window; [|discriminate].
-  move/andP: window => [/Nat.leb_le lower /Nat.ltb_lt upper].
-  rw -depth in lower, upper, active.
-  destruct (nth_error defs (#|defs| - 1 - (index - #|locals|))) as [d|] eqn:found; [|discriminate].
-  have below : index - #|locals| < #|fix_context defs| by rw fix_context_length; lia.
-  unfold app_context in selected.
-  rw (nth_error_app_ge _ _ _ lower) (nth_error_app_lt _ _ _ below) in selected.
-  unfold fix_context in below, selected.
-  rw List.length_rev in below.
-  rw (nth_error_rev_inv _ _ below) mapi_length nth_error_mapi in selected.
-  replace (#|defs| - S (index - #|locals|)) with (#|defs| - 1 - (index - #|locals|)) in selected by lia.
-  rw found in selected. injection selected as <-.
-  eexists. exists d. split; [exact found|].
-  cbn [decl_type]. rw fix_context_length !simpl_lift; try lia.
-  f_equal. lia.
-Qed.
-
-(** At a branch of the distinguished match, the caller's actual fixed
-    binders are the outer part of the parsed lambda context. All remaining
-    lambdas and the branch declarations are newer than this prefix. *)
-Local Lemma repair_entry_fixed_context Γ defs kn mib u prefix i d Δ entry Ξ tags :
-  All (on_def_type (lift_typing1 (typing Σ)) Γ) defs ->
-  P.recover_fixpoint_block Σ.1 (map skeleton_def defs) = Some (kn, mib, u, prefix) ->
-  P.check_fix_shape Σ.1 defs = true ->
-  nth_error defs i = Some d ->
-  Σ ⨾ Γ ,,, fix_context defs ⊢ d.(dbody) : lift0 #|fix_context defs| d.(dtype) ->
-  annotated_entry_case (S d.(rarg)) d.(dbody) = Some (Δ, entry) ->
-  #|Δ| = S d.(rarg) ->
-  #|Ξ| + #|Δ| = #|tags| ->
-  wf_local Σ (((Γ ,,, fix_context defs) ,,, Δ) ,,, Ξ) ->
-  ∥ repair_fixed_context defs prefix.(P.prefix_nfixed)
-      (((Γ ,,, fix_context defs) ,,, Δ) ,,, Ξ) tags ∥.
-Proof.
-  intros types recovered shape at_caller body_typed read count depth local.
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [comparison].
-  destruct (accepted_member_shape Σ.1 defs kn mib u prefix i d recovered shape at_caller)
-    as [component [_ [caller_ok _]]].
-  have bound := checked_entry_fixed_depth _ _ _ _ _ _ _ caller_ok.
-  pose (fixed := prefix.(P.prefix_nfixed)).
-  pose (later := S d.(rarg) - fixed).
-  have total : later + fixed = S d.(rarg) by unfold later, fixed; lia.
-  pose (body := skipn later Δ).
-  pose (newer := Ξ ++ firstn later Δ).
-  have size : #|body| = fixed by unfold body; rw length_skipn; lia.
-  have ctx : (((Γ ,,, fix_context defs) ,,, Δ) ,,, Ξ) =
-      (((Γ ,,, fix_context defs) ,,, body) ,,, newer).
-  { unfold body, newer, app_context. now rw -app_assoc (app_assoc (firstn later Δ) (skipn later Δ)) firstn_skipn. }
-  have depth' : #|newer| + fixed = #|tags|.
-  { unfold newer. rw length_app firstn_length. lia. }
-  have body_local : wf_local Σ ((Γ ,,, fix_context defs) ,,, body).
-  { rw ctx in local. exact (All_local_env_app_inv local).1. }
-  have caller_type := All_nth_error _ _ _ _ _ types at_caller.
-  have base_wf := typing_wf_local body_typed.
-  apply sq. exists (Γ ,,, fix_context defs), body, newer.
-  split; [exact ctx|]. split; [exact size|]. split; [exact depth'|].
-  intros index structural decl active selected.
-  have lookup : nth_error ((Γ ,,, fix_context defs) ,,, (Ξ ++ Δ)) index = Some decl.
-  { unfold app_context in *. now rw -app_assoc. }
-  destruct (repair_entry_lookup Γ defs tags (Ξ ++ Δ) index structural decl
-    ltac:(now rw length_app) active lookup) as [j [e [at_callee head_type]]].
-  destruct (accepted_member_shape Σ.1 defs kn mib u prefix j e recovered shape at_callee)
-    as [component' [_ [callee_ok _]]].
-  have callee_type := All_nth_error _ _ _ _ _ types at_callee.
-  destruct (checked_members_fixed_domains wfΣ injectivity normalization Γ d e mib component component'
-    kn u prefix i j (unlift_TypUniv caller_type) (unlift_TypUniv callee_type) caller_ok callee_ok)
-    as [caller [callee [rest [tail [[caller_read callee_read] same]]]]].
-  pose (n := #|fix_context defs|).
-  have read_caller : strip_prods fixed (lift0 n d.(dtype)) =
-      Some (lift_context n 0 caller, lift n (#|caller| + 0) rest).
-  { unfold fixed. now rw repair_entry_lift_products caller_read. }
-  have read_callee : strip_prods fixed (lift0 n e.(dtype)) =
-      Some (lift_context n 0 callee, lift n (#|callee| + 0) tail).
-  { unfold fixed. now rw repair_entry_lift_products callee_read. }
-  pose proof (sorted := recursive_lifted_type wfΣ base_wf caller_type).
-  pose proof (sorted' := recursive_lifted_type wfΣ base_wf callee_type).
-  pose proof (aligned := selected_body_fixed_entry_domains wfΣ injectivity normalization _ _ _ _ fixed later
-    Δ entry _ _ body_typed sorted ltac:(now rw total) read_caller).
-  destruct (typed_fixed_context _ _ _ _ _ _ sorted read_caller) as [caller_local _].
-  destruct (typed_fixed_context _ _ _ _ _ _ sorted' read_callee) as [callee_local assumptions_only].
-  exists (lift_context n 0 callee). split.
-  - exact (aligned_fixed_domains_callee wfΣ injectivity normalization comparison _ _ _ _ aligned
-      (repair_entry_lift_domains n _ _ same) assumptions_only body_local caller_local callee_local).
-  - have typed := type_Rel Σ _ index decl local selected.
-    rw ctx in typed. fold fixed. rw -size in read_callee |- *.
-    eapply (fixed_call_residual_initial wfΣ _ _ _ _ _ _ _ (tRel index) read_callee); [|exact typed].
-    rw size depth' -depth -length_app -head_type. exact typed.
-Qed.
-
-Import TemplateConversionCase.
-Context (defs : mfixpoint) (fixed : nat).
-
-Local Definition entry_branch_context Γ depth :=
-  forall Ξ tags, #|Ξ| + depth = #|tags| ->
-  wf_local Σ (Γ ,,, Ξ) -> ∥ repair_fixed_context defs fixed (Γ ,,, Ξ) tags ∥.
-
-Context (traversal : forall j, derives j -> repair_judgment defs fixed j).
-
-Local Lemma choose_entry_branch :
-  forall Γ tags raw t T s,
-    derives (ej_check Γ raw t T) ->
-    Σ ⨾ Γ ⊢ T : tSort s ->
-    repair_fixed_context defs fixed Γ tags ->
-    P.guard_fix_body_spine #|defs| defs fixed tags (annotation_skeleton t) [] = true ->
-    ∥ ∑ chosen, derives (ej_check Γ raw chosen T) ×
-      (Σ ⨾ Γ ⊢ chosen : T) ×
-      (trans chosen = trans t) ×
-      (visible_spines_placed_rargs (map rarg defs) fixed false #|tags| chosen [] = true) ∥.
-
-Proof.
-  intros Γ tags raw t T s trace sorted layout guard.
-  have recurse : repair_checking_case defs fixed Γ raw t T := traversal _ trace.
-  have moved : repair_context Γ Γ := (normal_ctx_move_refl (typing_wf_local sorted), eq_refl).
-  destruct (recurse Γ tags T s [] moved layout (chain_nil _ _ _) sorted)
-    as [[[chosen [checked [typed shape]]] _]].
-  apply sq. exists chosen. split; [exact checked|]. split; [exact typed|]. split; [exact shape.1|].
-  exact (repair_shape_strict defs fixed _ _ _ _ _ shape typed guard).
-Qed.
-
-(** The distinguished match keeps its original motive, arguments and
-    scrutinee. Only the bodies under the constructor contexts need the
-    ordinary traversal with their structural descent tags. *)
-Local Lemma repair_entry_branches Γ tags ci p md id motive n cds raw brs :
-  entry_branch_context Γ #|tags| ->
-  Forall2 wf_branch cds brs ->
-  All2i (replay_branch_typing Γ ci p md id motive) n cds brs ->
-  derives (ej_branches Γ ci p p.(psort) md id motive n cds raw brs) ->
-  (forall k br, nth_error brs k = Some br ->
-    P.guard_fix_body_spine #|defs| defs fixed
-      (P.tag_branch_context Σ.1 ci (n + k) P.StrictSubterm br.(bcontext) ++ tags)
-      (annotation_skeleton br.(bbody)) [] = true) ->
-  ∥ ∑ chosen,
-    derives (ej_branches Γ ci p p.(psort) md id motive n cds raw chosen) ×
-    Box (Forall2 wf_branch cds chosen) ×
-    All2i (replay_branch_typing Γ ci p md id motive) n cds chosen ×
-    (map template_erased_branch chosen = map template_erased_branch brs) ×
-    (forallb (fun b => visible_spines_placed_rargs (map rarg defs) fixed false
-      (#|tags| + #|b.(bcontext)|) b.(bbody) []) chosen = true) ∥.
-Proof.
-  intros layout shapes typed.
-  induction typed as [n|n cd br cds brs [cached [local [_ sorted]]] typed ih]
-    in raw, shapes |- *; intros trace branch_checks.
-  - inversion trace; subst. apply sq. exists []. repeat constructor.
-  - inversion trace; subst. rename raw0 into raw. depelim shapes.
-    pose (branch_tags := P.tag_branch_context Σ.1 ci n P.StrictSubterm br.(bcontext) ++ tags).
-    have branch_guard := branch_checks 0 br eq_refl. rw Nat.add_0_r in branch_guard.
-    have size : #|branch_tags| = #|tags| + #|br.(bcontext)|.
-    { unfold branch_tags. now rw length_app Descent.tag_branch_context_length Nat.add_comm. }
-    have branch_depth : #|cbty.1| + #|tags| = #|branch_tags|.
-    { unfold cbty. rw size case_branch_type_fst (case_branch_context_eq cached) inst_case_branch_context_length.
-      now rw Nat.add_comm. }
-    destruct (layout _ branch_tags branch_depth local) as [branch_layout].
-    destruct (choose_entry_branch _ branch_tags rb.(Ast.bbody) br.(bbody) _ _ ltac:(eassumption) sorted
-      branch_layout branch_guard) as [[chosen [checked [body_typed [erased placed]]]]].
-    have tail_guard : forall k b, nth_error brs k = Some b ->
-        P.guard_fix_body_spine #|defs| defs fixed
-          (P.tag_branch_context Σ.1 ci (S n + k) P.StrictSubterm b.(bcontext) ++ tags)
-          (annotation_skeleton b.(bbody)) [] = true.
-    { intros k b found. replace (S n + k) with (n + S k) by lia. exact (branch_checks (S k) b found). }
-    destruct (ih raw ltac:(assumption) ltac:(assumption) tail_guard)
-      as [[tail [tail_trace [[tail_shapes] [tail_typing [tail_erased tail_placed]]]]]].
-    apply sq. exists ({|bcontext := br.(bcontext); bbody := chosen|} :: tail).
-    split; [eapply R.branches_cons; [eassumption|exact checked|exact tail_trace]|].
-    split; [constructor; constructor; assumption|].
-    split; [constructor; [exact (cached, (local, (body_typed, sorted)))|exact tail_typing]|].
-    split.
-    + cbn [map]. unfold template_erased_branch. cbn [bcontext bbody]. now rw erased tail_erased.
-    + cbn [forallb bcontext bbody]. now rw -size placed tail_placed.
-Qed.
-
-Local Definition repaired_entry (infer : bool) Γ raw t T depth :=
-  ∥ ∑ chosen,
-    derives (if infer then ej_infer Γ raw chosen T else ej_check Γ raw chosen T) ×
-    (Σ ⨾ Γ ⊢ chosen : T) × (trans chosen = trans t) ×
-    (visible_spines_placed_rargs (map rarg defs) fixed false depth chosen [] = true) ∥.
-
-Local Lemma repair_entry_case Γ tags ci rawp rawc rawbrs p c brs md id :
-  let Δ := case_predicate_context ci.(ci_ind) md id p in
-  let T := case_type Δ p p.(pindices) c in
-  entry_branch_context Γ #|tags| ->
-  no_strict_entry_binder tags ->
-  declared_inductive Σ ci.(ci_ind) md id ->
-  rawp.(Ast.pcontext) = forget_types p.(pcontext) ->
-  derives (ej_sort (Γ ,,, Δ) rawp.(Ast.preturn) p.(preturn) p.(psort)) ->
-  derives (ej_check Γ rawc c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))) ->
-  derives (ej_branches Γ ci p p.(psort) md id (case_motive Δ p) 0 id.(ind_ctors) rawbrs brs) ->
-  direct_argument_trace (fun r a A => derives (ej_check Γ r a A))
-    (rawp.(Ast.pparams) ++ option_default (fun xs => xs) rawp.(Ast.pinvert) [])
-    (p.(pparams) ++ p.(pindices)) (List.rev (ind_telescope md id p.(puinst))) ->
-  Σ ⨾ Γ ⊢ tCase ci p c brs : T ->
-  P.check_elim_case Σ.1 #|defs| (map skeleton_def defs) fixed tags
-    (annotation_skeleton (tCase ci p c brs)) = true ->
-  repaired_entry true Γ (Ast.tCase ci rawp rawc rawbrs) (tCase ci p c brs) T #|tags|.
-Proof.
-  cbv zeta.
-  intros layout before declared names pred subject branches args typed guard.
-  destruct (inversion_tCase (wfΣ := wfΣ) typed)
-    as (actual_md & actual_id & indices & ps & actual_declared &
-      returns & target & side & [shapes typed_branches] & result).
-  pose proof (declared_inductive_to_gen (wfΣ := wfΣ) declared) as declared_gen.
-  pose proof (declared_inductive_to_gen (wfΣ := wfΣ) actual_declared) as actual_declared_gen.
-  destruct (declared_inductive_inj declared_gen actual_declared_gen) as [<- <-].
-  try rename actual_md into md. try rename actual_id into id.
-  pose proof side as side'. destruct side' as [_ _ _ _ _ _ _ _ _ _ indices_eq sort_eq].
-  subst indices ps.
-  have skel_check : P.check_elim_case Σ.1 #|map skeleton_def defs| (map skeleton_def defs) fixed tags
-      (annotation_skeleton (tCase ci p c brs)) = true by now rw length_map.
-  have old_guard := entry_skeleton_branch_guard _ _ _ tags tags _ _ _ _ eq_refl skel_check.
-  have branch_guard : forall k br, nth_error brs k = Some br ->
-    P.guard_fix_body_spine #|defs| defs fixed
-      (P.tag_branch_context Σ.1 ci k P.StrictSubterm br.(bcontext) ++ tags)
-      (annotation_skeleton br.(bbody)) [] = true.
-  { intros k br found.
-    have sigs : map rarg defs = map rarg (map skeleton_def defs) by now rw map_map.
-    specialize (old_guard k br found). rw length_map in old_guard.
-    now rw (PCUICFixPremGuardLemmas.Body.guard_fix_body_spine_signature _ _ _ _ _ sigs). }
-  destruct (repair_entry_branches Γ tags ci p md id _ 0 _ _ _ layout shapes typed_branches branches branch_guard)
-    as [[chosen [checked [[wellformed] [valid [erased placed]]]]]].
-  apply sq. exists (tCase ci p c chosen).
-  split.
-  - exact (R.elimination _ _ _ Γ ci rawp rawc rawbrs p c chosen md id declared names pred subject checked args).
-  - split.
-    + eapply (type_Case Σ Γ ci p c chosen p.(pindices) p.(psort) md id);
-        [exact declared|exact returns|exact target|exact (case_side_conditions_c_of side)| |exact result].
-      apply case_branch_typing_c_of. constructor; [exact wellformed|exact valid].
-    + split.
-      * change (Ast.tCase ci (template_erased_predicate p) (trans c) (map template_erased_branch chosen) =
-          Ast.tCase ci (template_erased_predicate p) (trans c) (map template_erased_branch brs)).
-        now rw erased.
-      * have visible := guarded_entry_predicate_visible_scope wfΣ _ _ _ _ _ _ _ _ _ before typed skel_check.
-        rw !length_map in visible.
-        move/andP: visible => [/andP [vp vi] vr].
-        cbn [visible_spines_placed_rargs]. repeat (apply/andP; split).
-        -- apply forallb_forall. intros t member. apply scoped_visible_spines_placed.
-           exact (proj1 (forallb_forall _ _) vp t member).
-        -- apply forallb_forall. intros t member. apply scoped_visible_spines_placed.
-           exact (proj1 (forallb_forall _ _) vi t member).
-        -- apply scoped_visible_spines_placed.
-           rw (on_free_vars_ext _ _ _ (entry_scope_shift _ _ _)) in vr. now rw Nat.add_comm.
-        -- apply scoped_visible_spines_placed. cbn [annotation_skeleton P.check_elim_case] in guard.
-           destruct (annotation_skeleton c); try discriminate.
-           move/andP: guard => [/andP [/andP [/andP [/andP [positive zero] _] _] _] _].
-           apply eqb_eq in zero. subst. cbn [on_free_vars]. unfold entry_prefix_scope. now rw positive.
-        -- exact placed.
-Qed.
-
-Context (expected : inductive).
-
-Local Definition entry_path Γ tags count Δ entry t :=
-  annotated_entry_case count t = Some (Δ, entry) /\
-  entry_skeleton_shape defs fixed expected tags count t = true /\
-  no_strict_entry_binder tags /\
-  entry_branch_context (Γ ,,, Δ) (#|tags| + count).
-
-(** The source type and target type of an entry cast stay fixed. Replay
-    its checking derivation at the same target, including an arity lift
-    when required. *)
-Local Lemma repair_entry_check Γ raw t T original A :
-  derives (ej_infer Γ raw t T) ->
-  Σ ⨾ Γ ⊢ original : A ->
-  ((original = t) +
-    (∑ factor : PCUICRaiseLift.raise_factor (Σ := Σ) Γ T A,
-      (TemplateDirectReconstruction.arity_exposure (Σ := Σ) Γ T factor.π1 ×
-      (Chain Σ Γ T A -> False)) ×
-      original = up_at factor.π1 factor.π2.π2.π1 t)) ->
-  (forall tags count Δ entry, entry_path Γ tags count Δ entry t ->
-    Σ ⨾ Γ ⊢ t : T -> repaired_entry true Γ raw t T #|tags|) ->
-  forall tags count Δ entry, entry_path Γ tags count Δ entry original ->
-    repaired_entry false Γ raw original A #|tags|.
-Proof.
-  intros trace typed origin recurse tags count Δ entry inputs.
-  have inner : Σ ⨾ Γ ⊢ t : T.
-  { destruct origin as [->|[factor [_ ->]]].
-    - exact (direct_inference_trace_typing _ _ _ _ trace _ typed).
-    - destruct (UntypedSpineNormal.up_at_inner_typed typed) as [U inferred].
-      exact (direct_inference_trace_typing _ _ _ _ trace _ inferred). }
-  have path : entry_path Γ tags count Δ entry t.
-  { destruct origin as [->|[factor [_ ->]]]; [exact inputs|].
-    destruct inputs as [read [shape rest]]. rw annotated_entry_up_at in read.
-    split; [exact read|]. split; [|exact rest].
-    destruct factor as [cache rest']. now destruct count, cache. }
-  destruct (recurse tags count Δ entry path inner) as [[chosen [inferred [chosen_typed [erased placed]]]]].
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [comparison].
-  destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [s sorted].
-  have raised := raise_of_checking_witness injectivity normalization _ _ _ _ _ inner typed origin.
-  destruct (TemplateDirectReconstruction.raise_lift_with_exposure
-    (pst := pst) (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct)
-    wfΣ normalization injectivity comparison chosen_typed sorted raised)
-    as [result [result_typed shape]].
-  have same : trans t = trans original.
-  { destruct origin as [->|[factor [_ ->]]]; [reflexivity|].
-    now rw TemplateConversionReduction.trans_up_at. }
-  apply sq. exists result. split; [eapply R.checking; eassumption|].
-  split; [exact result_typed|]. split.
-  - rw -same -erased. destruct shape as [->|[factor [_ ->]]]; [reflexivity|].
-    now rw TemplateConversionReduction.trans_up_at.
-  - destruct shape as [->|[[cache rest] [_ ->]]]; [exact placed|].
-    now destruct cache.
-Qed.
-
-Local Definition repair_entry_goal j : Prop :=
-  match j with
-  | ej_infer Γ raw t T =>
-      forall tags count entryctx entry, entry_path Γ tags count entryctx entry t ->
-      Σ ⨾ Γ ⊢ t : T -> repaired_entry true Γ raw t T #|tags|
-  | ej_check Γ raw t T =>
-      forall tags count entryctx entry, entry_path Γ tags count entryctx entry t ->
-      repaired_entry false Γ raw t T #|tags|
-  | _ => True
-  end.
-
-Local Lemma repair_entry_telescope j :
-  derives j -> repair_entry_goal j.
-Proof.
-  intros trace.
-  Local Ltac reject_entry_path :=
-    intros tags [|count] entryctx entry [read _]; discriminate read.
-  induction trace; cbn [repair_entry_goal] in *; try exact I;
-    try solve [reject_entry_path].
-  - destruct s as [eta|saturated].
-    + inversion eta; subst; intros tags count entryctx entry [read _];
-        lazymatch type of read with
-        | annotated_entry_case _ (it_mkLambda_or_LetIn ?Ξ ?A ?sort ?term) = _ =>
-            rw (annotated_entry_eta_none Ξ A sort term ltac:(now intros [|n]) count) in read;
-            discriminate
-        end.
-    + inversion saturated; subst; reject_entry_path.
-  - inversion d; subst; reject_entry_path.
-  - intros tags [|count] entryctx entry [read [shape [before layout]]] typed; [discriminate read|].
-    cbn [annotated_entry_case strip_lifts] in read.
-    destruct (annotated_entry_case count b) as [[inner returned]|] eqn:child; [|discriminate].
-    injection read as <- <-.
-    destruct (entry_skeleton_shape_lambda defs fixed expected _ _ _ _ _ _ _ _ shape)
-      as [domain next_shape].
-    destruct (inversion_tLambda typed) as [domain_typed [codomain_typed body_typed]].
-    pose (next_tags := tags ,, (vass na Sort.type0 (annotation_skeleton A),
-       if count is 0 then P.LargeSubterm else P.NotSubterm)).
-    have next : entry_path (Γ ,, vass na sa A) next_tags count inner returned b.
-    { split; [exact child|]. split; [exact next_shape|]. split.
-      - apply no_strict_entry_binder_snoc; [now destruct count|exact before].
-      - change (entry_branch_context (inner ++ ([vass na sa A] ++ Γ)) (S #|tags| + count)).
-        rw app_assoc. replace (S #|tags| + count) with (#|tags| + S count) by lia.
-        exact layout. }
-    destruct (IHtrace2 _ _ _ _ next body_typed) as [[chosen [chosen_trace [chosen_typed [erased placed]]]]].
-    apply sq. exists (tLambda na sa sb A B chosen).
-    split; [eapply R.abstraction; eassumption|].
-    split; [exact (type_Lambda Σ Γ na A chosen B sa sb domain_typed codomain_typed chosen_typed)|].
-    split; [cbn [trans]; now rw erased|].
-    cbn [visible_spines_placed_rargs]. apply/andP. split; [|exact placed].
-    now apply scoped_visible_spines_placed.
-  - intros tags count entryctx entry path _.
-    destruct (IHtrace2 _ _ _ _ path) as [[chosen [checked [typed [erased placed]]]]].
-    apply sq. exists chosen. split; [eapply R.cast; eassumption|]. now split.
-  - intros tags count entryctx entry [read _].
-    match goal with move : R.application_lift_step ?source ?moved |- _ =>
-      have missing := moved_application_not_entry count source moved move;
-      have same := annotated_entry_application_lift count source moved move
-    end.
-    destruct count; cbn [annotated_entry_case strip_lifts] in missing, same, read;
-      now rw -same missing in read.
-  - intros tags count entryctx entry [read _].
-    match goal with move : R.application_lift_step ?source ?moved |- _ =>
-      have missing := moved_application_not_entry count source moved move;
-      have same := annotated_entry_application_lift count source moved move
-    end.
-    destruct count; cbn [annotated_entry_case strip_lifts] in missing, same, read;
-      now rw -same missing in read.
-  - inversion d; subst; reject_entry_path.
-  - intros tags [|count] entryctx entry [read [shape [before layout]]] typed; [|discriminate read].
-    injection read as <- <-. rw Nat.add_0_r in layout.
-    cbn [entry_skeleton_shape annotation_skeleton] in shape.
-    move/andP: shape => [_ guard].
-    eapply repair_entry_case; eassumption.
-  - eapply repair_entry_check; eassumption.
-  - destruct co; reject_entry_path.
-Qed.
-End RepairEntry.
-
-Local Lemma repair_entry_traversal defs fixed j :
-  derives j -> repair_judgment defs fixed j.
-Proof.
-  eapply (repair_reconstruction_trace defs fixed). constructor.
-  - exact (repair_infer_case defs fixed).
-  - exact (repair_infer_nested defs fixed).
-Qed.
-
-(** Repair a member at its original recursive signature. *)
-Local Lemma repair_member_lifts Γ raw defs prefix r d :
-  P.check_fix_shape Σ.1 defs = true ->
-  wf_local Σ Γ ->
-  All (on_def_type (lift_typing1 (typing Σ)) Γ) defs ->
-  view raw = map template_erased_definition defs ->
-  check_fix ds (map template_erased_definition defs) = true ->
-  cast_targets_well_scoped Σ raw defs ->
-  (exists kn mib u, P.recover_fixpoint_block Σ.1 (map skeleton_def defs) =
-    Some (kn, mib, u, prefix)) ->
-  (exists i, nth_error raw i = Some r /\ nth_error defs i = Some d) ->
-  reconstruct_member Γ (fix_context defs) r d ->
-  on_def_body (lift_typing1 (typing Σ)) (fix_context defs) Γ d ->
-  ~ member_lifts_placed defs prefix d ->
-  ∥ normalized_body Γ defs prefix r d ∥.
-Proof.
-  intros shape _ types _ _ _ [kn [mib [u recovered]]] [i [_ at_caller]] member body_facts _.
-  have traced := raw_body_trace _ _ _ _ _ _ _ member.
-  have typed := direct_trace_typing _ traced.
-  have accepted := accepted_member_body_shape Σ.1 defs kn mib u prefix i d recovered shape at_caller.
-  destruct (accepted_member_annotated_entry _ _ _ _ _ _ _ accepted) as [Δ [entry read]].
-  have size := repair_entry_length _ _ _ _ read.
-  have inputs : entry_path defs prefix.(P.prefix_nfixed) (mkInd kn i)
-      (Γ ,,, fix_context defs) [] (S d.(rarg)) Δ entry d.(dbody).
-  { split; [exact read|]. split; [exact accepted|]. split.
-    - intros [|k] decl impossible. all: discriminate.
-    - intros Ξ tags depth local.
-      eapply repair_entry_fixed_context; [exact types|exact recovered|exact shape|exact at_caller
-        |exact typed|exact read|exact size|now rw size|exact local]. }
-  destruct (repair_entry_telescope defs prefix.(P.prefix_nfixed)
-      (repair_entry_traversal defs prefix.(P.prefix_nfixed)) (mkInd kn i) _ traced
-      _ _ _ _ inputs) as [[chosen [checked [chosen_typed [erased placed]]]]].
-  apply sq. refine {| normalized_term := chosen; normalized_trace := checked |}.
-  - exact (chosen_typed, body_facts.2).
-  - exact erased.
-  - exact placed.
-Qed.
-
-Local Lemma normalize_fixpoint_lifts Γ raw defs :
-  wf_local Σ Γ ->
-  All (on_def_type (lift_typing1 (typing Σ)) Γ) defs ->
-  All (on_def_body (lift_typing1 (typing Σ)) (fix_context defs) Γ) defs ->
-  reconstructs Γ raw defs ->
-  view raw = map template_erased_definition defs ->
-  check_fix ds (map template_erased_definition defs) = true ->
-  cast_targets_well_scoped Σ raw defs ->
-  ∥ ∑ chosen, reconstructs Γ raw chosen *
-    All2 reconstructed_signature defs chosen *
-    (map template_erased_definition chosen = map template_erased_definition defs) *
-    All (on_def_type (lift_typing1 (typing Σ)) Γ) chosen *
-    All (on_def_body (lift_typing1 (typing Σ)) (fix_context chosen) Γ) chosen *
-    lifts_placed chosen ∥.
-Proof.
-  intros local types bodies trace erased checked cast_scope.
-  destruct (P.recover_fixpoint_block Σ.1 (map skeleton_def defs))
-    as [[[[kn mib] u] prefix]|] eqn:recovered.
-  2: { destruct cast_scope as [_ scope]. now rw recovered in scope. }
-  have shape := template_premguard_shape Γ defs types bodies checked.
-  destruct (assemble_normalized_bodies Γ defs prefix raw defs
-    (split_block_derivation _ _ _ _ _ _ _ trace) types bodies)
-    as [[chosen [[[[[chosen_trace signatures] chosen_erased] chosen_types] chosen_bodies] placement]]].
-  { intros i r d raw_at def_at member typed.
-    destruct (visible_spines_placed_rargs (map rarg defs) prefix.(P.prefix_nfixed)
-      false 0 d.(dbody) []) eqn:placed.
-    - apply sq. destruct member as [name rarg signature traced].
-      refine {| normalized_term := d.(dbody); normalized_trace := traced |}.
-      + now destruct d.
-      + reflexivity.
-      + exact placed.
-    - eapply (repair_member_lifts Γ raw defs prefix r d shape); try eassumption.
-      + now exists kn, mib, u.
-      + now exists i.
-      + unfold member_lifts_placed. now rw placed. }
-  have context_eq := recursive_signature_context _ _ (All2_impl signatures (fun _ _ proof => proof.1)).
-  have recovery := recover_prefix_of_reannotated_block Γ Γ defs chosen types chosen_types chosen_erased.
-  have positions := same_member_positions _ _ signatures.
-  rw context_eq in chosen_trace, chosen_bodies.
-  apply sq. exists chosen. split; [exact (((((chosen_trace, signatures), chosen_erased), chosen_types), chosen_bodies))|].
-  intros kn' mib' u' prefix' recovered'.
-  rw recovery recovered in recovered'. injection recovered' as <- <- <- <-.
-  unfold member_lifts_placed in *. now rw -positions.
-Qed.
-
-
 (** At the outermost telescope, the recursive context is already typed,
     and the source and reconstructed bodies have the same guarded view. *)
 Local Lemma reconstructed_member_entry_inputs Γ raw defs kn mib u prefix i r d component :
@@ -14565,54 +11093,1603 @@ Qed.
 
 End GuardedAnnotations.
 
-(** * Soundness of Template PremGuard *)
+Section FixedCallContext.
+Context (defs : mfixpoint) (fixed : nat).
 
-(** Assemble the two checks on the block returned by the lift pass. *)
-Local Lemma reconstruct_guarded_block_correct Γ raw defs :
+(** The caller's fixed binders stay at the start of the body context.
+    Every callee has an aligned prefix and a starting residual type. *)
+Local Definition fixed_call_context (Γ : context) (tags : P.subterm_context) : Type :=
+  ∑ base body newer,
+    (Γ = (base ,,, body) ,,, newer) ×
+    (#|body| = fixed) × ((#|newer| + fixed)%nat = #|tags|) ×
+    (forall index structural_position decl,
+      P.is_fix_struct #|defs| defs tags index = Some structural_position ->
+      nth_error Γ index = Some decl ->
+      ∑ callee, aligned_fixed_domains (Σ := Σ) base body callee ×
+        fixed_call_residual (Σ := Σ) base body callee newer fixed
+          (lift0 (S index) decl.(decl_type))).
+
+Local Lemma fixed_call_context_extend Γ tags decl :
+  fixed_call_context Γ tags ->
+  wf_local Σ (Γ ,, decl) ->
+  fixed_call_context (Γ ,, decl) ((decl, P.NotSubterm) :: tags).
+Proof.
+  intros [base [body [newer [context_eq [size [depth initial]]]]]] local.
+  subst Γ.
+  exists base, body, (decl :: newer).
+  split; [reflexivity|]. split; [exact size|]. split; [cbn; lia|].
+  intros [|index] structural old_decl registered selected.
+  - discriminate.
+  - change (nth_error ((base ,,, body) ,,, newer) index = Some old_decl) in selected.
+    have previous : P.is_fix_struct #|defs| defs tags index = Some structural.
+    { have remove := is_fix_struct_remove_binder #|defs| defs [] [] tags decl (S index)
+        eq_refl (Nat.lt_0_succ index).
+      cbn in remove. now rw registered in remove. }
+    destruct (initial index structural old_decl previous selected) as [callee [aligned residual]].
+    exists callee. split; [exact aligned|].
+    destruct residual as [signature [s [pending [consumed [tail [prefix [read [sorted raised]]]]]]]].
+    exists signature, s, pending, consumed, tail. split; [exact prefix|]. split; [exact read|].
+    have sorted' := PCUICWeakeningTyp.weakening (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) Σ ((base ,,, body) ,,, newer) [decl] _ _ wfΣ local sorted.
+    have raised' := raise_weakening (positivity_stable := pst)
+      (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct)
+      wfΣ (Γ' := []) (Γ'' := [decl]) local raised.
+    cbn [length lift_context app_context] in sorted', raised' |- *.
+    rw !simpl_lift in sorted', raised'; try lia.
+    split; [exact sorted'|exact raised'].
+Qed.
+
+End FixedCallContext.
+
+Section FixedCallContextExtension.
+Context (defs : mfixpoint) (fixed : nat).
+
+Local Lemma fixed_call_context_retag Γ tags tags' :
+  #|tags| = #|tags'| ->
+  fixed_call_context defs fixed Γ tags ->
+  fixed_call_context defs fixed Γ tags'.
+Proof.
+  intros size [base [body [newer [same [fixed_size [depth residual]]]]]].
+  exists base, body, newer. split; [exact same|]. split; [exact fixed_size|].
+  split; [now rw -size|].
+  intros index rarg decl registered selected.
+  apply (residual index rarg decl); [|exact selected].
+  unfold P.is_fix_struct in *. now rw size.
+Qed.
+
+Local Lemma fixed_call_context_extend_telescope Γ tags Ξ tags' :
+  fixed_call_context defs fixed Γ tags ->
+  #|tags'| = #|Ξ| ->
+  wf_local Σ (Γ ,,, Ξ) ->
+  fixed_call_context defs fixed (Γ ,,, Ξ) (tags' ++ tags).
+Proof.
+  intros base. induction Ξ as [|decl Ξ ih] in tags' |- *;
+    destruct tags' as [|tag tags']; cbn [length]; try discriminate.
+  - intros _ _. exact base.
+  - intros size local. injection size as same.
+    have prev := ih tags' same (All_local_env_tip local).1.
+    have extended := fixed_call_context_extend defs fixed _ _ decl prev local.
+    refine (fixed_call_context_retag _ _ _ _ extended). reflexivity.
+Qed.
+End FixedCallContextExtension.
+
+Import RecursionSyntax.
+
+(** Prefixes in the recursive context are the declared product prefixes,
+    lifted over all members of the block. *)
+Local Lemma lift_fixed_prefix_products count t n k :
+  strip_prods count (lift n k t) =
+  option_map (fun '(ctx, result) =>
+    (lift_context n k ctx, lift n (#|ctx| + k) result)) (strip_prods count t).
+Proof.
+  induction count in t, k |- *; [reflexivity|].
+  cbn [strip_prods]. rw fixed_strip_up_lift.
+  destruct (strip_up t); cbn [lift obind]; try reflexivity.
+  rw IHcount.
+  destruct (strip_prods count t0_2) as [[ctx result]|];
+    cbn [obind option_map]; [|reflexivity].
+  change (ctx ++ [vass na sA t0_1]) with ([vass na sA t0_1] ,,, ctx).
+  rw lift_context_app.
+  replace (#|[vass na sA t0_1] ,,, ctx| + k) with (#|ctx| + S k); [reflexivity|].
+  unfold app_context. rw length_app. cbn. lia.
+Qed.
+
+Local Lemma lift_fixed_prefix_domains n caller callee :
+  map (fun d => P.prefix_term d.(decl_type)) caller =
+    map (fun d => P.prefix_term d.(decl_type)) callee ->
+  map (fun d => P.prefix_term d.(decl_type)) (lift_context n 0 caller) =
+    map (fun d => P.prefix_term d.(decl_type)) (lift_context n 0 callee).
+Proof.
+  induction caller as [|d caller ih] in callee |- *; destruct callee as [|e callee];
+    cbn [map]; try discriminate; [reflexivity|].
+  intros [= head tail].
+  have size := f_equal (@length term) tail. rw !length_map in size.
+  change (map (fun d => P.prefix_term d.(decl_type)) (lift_context n 0 (caller ,, d)) = map (fun d => P.prefix_term d.(decl_type)) (lift_context n 0 (callee ,, e))).
+  rw !lift_context_snoc. cbn [snoc map]. f_equal; [|exact (ih _ tail)].
+  rw size. now apply fixed_domain_shape_after_lift.
+Qed.
+
+Local Lemma entry_recursive_lookup Γ defs (tags : P.subterm_context) locals index structural decl :
+  #|locals| = #|tags| ->
+  P.is_fix_struct #|defs| defs tags index = Some structural ->
+  nth_error ((Γ ,,, fix_context defs) ,,, locals) index = Some decl ->
+  ∑ j d, nth_error defs j = Some d ×
+    (lift0 (S index) decl.(decl_type) = lift0 #|locals| (lift0 #|fix_context defs| d.(dtype))).
+Proof.
+  intros depth active selected.
+  unfold P.is_fix_struct in active.
+  destruct ((_ <=? _) && (_ <? _)) eqn:window; [|discriminate].
+  move/andP: window => [/Nat.leb_le lower /Nat.ltb_lt upper].
+  rw -depth in lower, upper, active.
+  destruct (nth_error defs (#|defs| - 1 - (index - #|locals|))) as [d|] eqn:found; [|discriminate].
+  have below : index - #|locals| < #|fix_context defs| by rw fix_context_length; lia.
+  unfold app_context in selected.
+  rw (nth_error_app_ge _ _ _ lower) (nth_error_app_lt _ _ _ below) in selected.
+  unfold fix_context in below, selected.
+  rw List.length_rev in below.
+  rw (nth_error_rev_inv _ _ below) mapi_length nth_error_mapi in selected.
+  replace (#|defs| - S (index - #|locals|)) with (#|defs| - 1 - (index - #|locals|)) in selected by lia.
+  rw found in selected. injection selected as <-.
+  eexists. exists d. split; [exact found|].
+  cbn [decl_type]. rw fix_context_length !simpl_lift; try lia.
+  f_equal. lia.
+Qed.
+
+(** At a branch of the distinguished match, the caller's actual fixed
+    binders are the outer part of the parsed lambda context. All remaining
+    lambdas and the branch declarations are newer than this prefix. *)
+Local Lemma entry_fixed_call_context Γ defs kn mib u prefix i d Δ entry Ξ tags :
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) defs ->
+  P.recover_fixpoint_block Σ.1 (map skeleton_def defs) = Some (kn, mib, u, prefix) ->
+  P.check_fix_shape Σ.1 defs = true ->
+  nth_error defs i = Some d ->
+  Σ ⨾ Γ ,,, fix_context defs ⊢ d.(dbody) : lift0 #|fix_context defs| d.(dtype) ->
+  annotated_entry_case (S d.(rarg)) d.(dbody) = Some (Δ, entry) ->
+  #|Δ| = S d.(rarg) ->
+  #|Ξ| + #|Δ| = #|tags| ->
+  wf_local Σ (((Γ ,,, fix_context defs) ,,, Δ) ,,, Ξ) ->
+  ∥ fixed_call_context defs prefix.(P.prefix_nfixed)
+      (((Γ ,,, fix_context defs) ,,, Δ) ,,, Ξ) tags ∥.
+Proof.
+  intros types recovered shape at_caller body_typed read count depth local.
+  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
+  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
+  destruct (kernel_comparison assumptions Σ wfΣ) as [comparison].
+  destruct (accepted_member_shape Σ.1 defs kn mib u prefix i d recovered shape at_caller)
+    as [component [_ [caller_ok _]]].
+  have bound := checked_entry_fixed_depth _ _ _ _ _ _ _ caller_ok.
+  pose (fixed := prefix.(P.prefix_nfixed)).
+  pose (later := S d.(rarg) - fixed).
+  have total : later + fixed = S d.(rarg) by unfold later, fixed; lia.
+  pose (body := skipn later Δ).
+  pose (newer := Ξ ++ firstn later Δ).
+  have size : #|body| = fixed by unfold body; rw length_skipn; lia.
+  have ctx : (((Γ ,,, fix_context defs) ,,, Δ) ,,, Ξ) =
+      (((Γ ,,, fix_context defs) ,,, body) ,,, newer).
+  { unfold body, newer, app_context. now rw -app_assoc (app_assoc (firstn later Δ) (skipn later Δ)) firstn_skipn. }
+  have depth' : #|newer| + fixed = #|tags|.
+  { unfold newer. rw length_app firstn_length. lia. }
+  have body_local : wf_local Σ ((Γ ,,, fix_context defs) ,,, body).
+  { rw ctx in local. exact (All_local_env_app_inv local).1. }
+  have caller_type := All_nth_error _ _ _ _ _ types at_caller.
+  have base_wf := typing_wf_local body_typed.
+  apply sq. exists (Γ ,,, fix_context defs), body, newer.
+  split; [exact ctx|]. split; [exact size|]. split; [exact depth'|].
+  intros index structural decl active selected.
+  have lookup : nth_error ((Γ ,,, fix_context defs) ,,, (Ξ ++ Δ)) index = Some decl.
+  { unfold app_context in *. now rw -app_assoc. }
+  destruct (entry_recursive_lookup Γ defs tags (Ξ ++ Δ) index structural decl
+    ltac:(now rw length_app) active lookup) as [j [e [at_callee head_type]]].
+  destruct (accepted_member_shape Σ.1 defs kn mib u prefix j e recovered shape at_callee)
+    as [component' [_ [callee_ok _]]].
+  have callee_type := All_nth_error _ _ _ _ _ types at_callee.
+  destruct (checked_members_fixed_domains wfΣ injectivity normalization Γ d e mib component component'
+    kn u prefix i j (unlift_TypUniv caller_type) (unlift_TypUniv callee_type) caller_ok callee_ok)
+    as [caller [callee [rest [tail [[caller_read callee_read] same]]]]].
+  pose (n := #|fix_context defs|).
+  have read_caller : strip_prods fixed (lift0 n d.(dtype)) =
+      Some (lift_context n 0 caller, lift n (#|caller| + 0) rest).
+  { unfold fixed. now rw lift_fixed_prefix_products caller_read. }
+  have read_callee : strip_prods fixed (lift0 n e.(dtype)) =
+      Some (lift_context n 0 callee, lift n (#|callee| + 0) tail).
+  { unfold fixed. now rw lift_fixed_prefix_products callee_read. }
+  pose proof (sorted := recursive_lifted_type wfΣ base_wf caller_type).
+  pose proof (sorted' := recursive_lifted_type wfΣ base_wf callee_type).
+  pose proof (aligned := selected_body_fixed_entry_domains wfΣ injectivity normalization _ _ _ _ fixed later
+    Δ entry _ _ body_typed sorted ltac:(now rw total) read_caller).
+  destruct (typed_fixed_context _ _ _ _ _ _ sorted read_caller) as [caller_local _].
+  destruct (typed_fixed_context _ _ _ _ _ _ sorted' read_callee) as [callee_local assumptions_only].
+  exists (lift_context n 0 callee). split.
+  - exact (aligned_fixed_domains_callee wfΣ injectivity normalization comparison _ _ _ _ aligned
+      (lift_fixed_prefix_domains n _ _ same) assumptions_only body_local caller_local callee_local).
+  - have typed := type_Rel Σ _ index decl local selected.
+    rw ctx in typed. fold fixed. rw -size in read_callee |- *.
+    eapply (fixed_call_residual_initial wfΣ _ _ _ _ _ _ _ (tRel index) read_callee); [|exact typed].
+    rw size depth' -depth -length_app -head_type. exact typed.
+Qed.
+
+(** Advance the callee telescope using the actual argument in the
+    reconstruction derivation. Its skeleton identifies the fixed slot. *)
+Local Lemma reconstructed_fixed_application Γ body callee newer position
+    app_name app_dom_sort app_cod_sort app_dom app_cod app_sort raw arg :
+  let Δ := (Γ ,,, body) ,,, newer in
+  let n := #|newer| + position in
+  let product := tProd app_name app_dom_sort app_cod_sort app_dom app_cod in
+  aligned_fixed_domains (Σ := Σ) Γ body callee ->
+  fixed_call_residual (Σ := Σ) Γ body callee newer (S position) product ->
+  Σ ⨾ Δ ⊢ product : tSort app_sort ->
+  derives (ej_check Δ raw arg app_dom) ->
+  annotation_skeleton arg = tRel n ->
+  ∥ (arg = tRel n) ×
+  fixed_call_residual (Σ := Σ) Γ body callee newer position (subst0 [arg] app_cod) ∥.
+Proof.
+  intros Δ n product aligned residual sorted checked visible.
+  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
+  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
+  destruct (@fixed_call_residual_step cf pc pst Σ wfΣ injectivity normalization
+    (staged_completed_view ds) (staged_direct_signatures ds)
+    (staged_split_backend ds (template_universes Σ))
+    (direct_sortb use_sprop (global_ext_levels Σ)) (direct_instanceb (global_ext_levels Σ) Σ) oracle Γ body callee newer position
+    app_name app_dom_sort app_cod_sort app_dom app_cod app_sort aligned residual sorted)
+    as [literal tail].
+  destruct (kernel_comparison assumptions Σ wfΣ) as [comparison].
+  have -> := (checked_literal_from_skeleton
+    (declarations := staged_completed_view ds)
+    (signature_backend := staged_direct_signatures ds)
+    (backend := staged_split_backend ds (template_universes Σ))
+    (direct_sortb use_sprop (global_ext_levels Σ))
+    (direct_instanceb (global_ext_levels Σ) Σ) oracle wfΣ normalization injectivity comparison
+    Δ raw arg app_dom n checked visible literal).
+  exact (sq (eq_refl, tail)).
+Qed.
+
+(** Traverse the fixed slots in application order, instantiating the
+    residual signature after each argument has been shown to be literal. *)
+Local Lemma reconstructed_fixed_frames Γ body callee newer remaining frames :
+  let Δ := (Γ ,,, body) ,,, newer in
+  aligned_fixed_domains (Σ := Σ) Γ body callee ->
+  forall head T result,
+    fixed_call_residual (Σ := Σ) Γ body callee newer remaining T ->
+    Σ ⨾ Δ ⊢ head : T ->
+    Σ ⨾ Δ ⊢ mkApps head frames : result ->
+    All (fun frame => ∑ raw, derives (ej_check Δ raw frame.(aa_arg) frame.(aa_dom)))
+      (firstn remaining frames) ->
+    map (fun frame => annotation_skeleton frame.(aa_arg)) (firstn remaining frames) =
+      map (fun i => tRel (#|newer| + i)) (List.rev (seq 0 remaining)) ->
+    map aa_arg (firstn remaining frames) =
+      map (fun i => tRel (#|newer| + i)) (List.rev (seq 0 remaining)).
+Proof.
+  intros Δ aligned.
+  revert frames. induction remaining as [|remaining ih];
+    intros frames head T result residual typed applied traces skeletal.
+  - reflexivity.
+  - have positions : List.rev (seq 0 (S remaining)) = remaining :: List.rev (seq 0 remaining).
+    { rw seq_S rev_app_distr. reflexivity. }
+    rw positions in skeletal |- *.
+    destruct frames as [|frame frames]; cbn [firstn map] in traces, skeletal |- *;
+      [discriminate skeletal|].
+    injection skeletal as visible rest.
+    inversion traces as [|? ? [raw checked] tail]; subst.
+    cbn [mkApps] in applied.
+    destruct (annotated_mkApps_head applied) as [first_type first_typed].
+    unfold mkApp in first_typed.
+    destruct (inversion_tApp first_typed) as [domain [codomain [typed_head typed_arg]]].
+    pose product := tProd frame.(aa_name) frame.(aa_sdom) frame.(aa_scod)
+      frame.(aa_dom) frame.(aa_cod).
+    have chain := typing_unique wfΣ _ _ _ _ typed typed_head.
+    have for_frame := fixed_call_residual_chain Γ body callee newer _ T product residual chain.
+    destruct (annotated_typing_boundary (wfΣ := wfΣ) typed_head) as [sort_product sorted_product].
+    destruct (reconstructed_fixed_application Γ body callee newer remaining
+       _ _ _ _ _ _ raw frame.(aa_arg) aligned for_frame sorted_product checked visible) as [[literal next]].
+    f_equal; [exact literal|].
+    have first : Σ ⨾ Δ ⊢ mkApp frame head : subst0 [frame.(aa_arg)] frame.(aa_cod).
+    { unfold mkApp. exact (type_App _ _ _ _ _ _ _ _ _ domain codomain typed_head typed_arg). }
+    exact (ih frames (mkApp frame head) _ result next first applied tail rest).
+Qed.
+
+Local Lemma fixed_nth_error_firstn {A} (xs : list A) n i :
+  i < n -> nth_error (firstn n xs) i = nth_error xs i.
+Proof.
+  induction n in xs, i |- *; [lia|].
+  destruct xs, i; cbn [firstn nth_error]; intros bound; try reflexivity.
+  apply IHn. lia.
+Qed.
+
+Local Lemma fixed_frames_from_skeleton Γ body callee newer remaining frames head T result :
+  let Δ := (Γ ,,, body) ,,, newer in
+  aligned_fixed_domains (Σ := Σ) Γ body callee ->
+  fixed_call_residual (Σ := Σ) Γ body callee newer remaining T ->
+  Σ ⨾ Δ ⊢ head : T ->
+  Σ ⨾ Δ ⊢ mkApps head frames : result ->
+  All (fun frame => ∑ raw, derives (ej_check Δ raw frame.(aa_arg) frame.(aa_dom)))
+    (firstn remaining frames) ->
+  P.check_fixed_prefix (#|newer| + remaining)
+    remaining (map (fun frame => annotation_skeleton frame.(aa_arg)) frames) = true ->
+  P.check_fixed_prefix (#|newer| + remaining) remaining (map aa_arg frames) = true.
+Proof.
+  intros Δ aligned residual typed applied traces skeletal.
+  unfold P.check_fixed_prefix in skeletal |- *.
+  have shape :
+    map (fun frame => annotation_skeleton frame.(aa_arg)) (firstn remaining frames) =
+    map (fun i => tRel (#|newer| + i)) (List.rev (seq 0 remaining)).
+  { apply nth_error_ext. intro slot.
+    destruct (lt_dec slot remaining) as [inside|outside].
+    - rw !nth_error_map (fixed_nth_error_firstn _ _ _ inside).
+      have at_slot := (proj1 (forallb_forall _ _) skeletal) slot
+        ltac:(apply in_seq; lia).
+      rw nth_error_map in at_slot.
+      destruct (nth_error frames slot) as [frame|] eqn:frame_at; [|discriminate].
+      cbn [option_map] in at_slot.
+      destruct (annotation_skeleton frame.(aa_arg)) eqn:frame_view; try discriminate at_slot.
+      apply eqb_eq in at_slot. subst n.
+      rw (nth_error_rev_inv (seq 0 remaining) slot ltac:(rw length_seq; exact inside)).
+      rw length_seq nth_error_seq (proj2 (Nat.ltb_lt (remaining - S slot) remaining) ltac:(lia)).
+      cbn. rw frame_view. replace (#|newer| + remaining - S slot) with (#|newer| + (remaining - S slot)) by lia. reflexivity.
+    - have left_none : nth_error
+          (map (fun frame => annotation_skeleton frame.(aa_arg)) (firstn remaining frames)) slot = None
+        by apply nth_error_None; rw length_map length_firstn; lia.
+      have right_none : nth_error
+          (map (fun i => tRel (#|newer| + i)) (List.rev (seq 0 remaining))) slot = None
+        by apply nth_error_None; rw length_map List.length_rev length_seq; lia.
+      now rw left_none right_none. }
+  have literal := reconstructed_fixed_frames _ _ _ _ _ _ aligned _ _ _ residual typed applied traces shape.
+  apply forallb_forall. intros slot within.
+  apply in_seq in within.
+  have at_slot := f_equal (fun args => nth_error args slot) literal.
+  destruct (lt_dec slot remaining) as [inside|outside]; [|lia].
+  rw !nth_error_map (fixed_nth_error_firstn _ _ _ inside) in at_slot.
+  rw (nth_error_rev_inv (seq 0 remaining) slot ltac:(rw length_seq; exact inside)) in at_slot.
+  rw length_seq nth_error_seq (proj2 (Nat.ltb_lt (remaining - S slot) remaining) ltac:(lia)) in at_slot.
+  change (option_map aa_arg (nth_error frames slot) =
+    Some (tRel (#|newer| + (remaining - S slot)))) in at_slot.
+  rw nth_error_map at_slot.
+  have arithmetic : #|newer| + (remaining - S slot) = #|newer| + remaining - S slot by lia.
+  now rw arithmetic eqb_refl.
+Qed.
+
+Local Lemma reconstructed_relative_placement defs fixed Γ tags index decl frames result :
+  fixed_call_context defs fixed Γ tags ->
+  nth_error Γ index = Some decl ->
+  Σ ⨾ Γ ⊢ mkApps (tRel index) frames : result ->
+  All (fun frame => ∑ raw, derives (ej_check Γ raw frame.(aa_arg) frame.(aa_dom)))
+    (firstn fixed frames) ->
+  P.guard_fix_body_spine #|defs| defs fixed tags (tRel index)
+    (map (fun frame => annotation_skeleton frame.(aa_arg)) frames) = true ->
+  visible_spines_placed_rargs (map rarg defs) fixed false #|tags| (tRel index)
+    (map aa_arg frames) = true.
+Proof.
+  intros context selected typed traces shape.
+  cbn [visible_spines_placed_rargs P.guard_fix_body_spine] in shape |- *.
+  rw recursive_argument_position_for_tags.
+  destruct (P.is_fix_struct #|defs| defs tags index) as [structural|] eqn:recursive;
+    [|reflexivity].
+  move/andP: shape => [fixed_shape smaller].
+  apply/andP. split.
+  - rw length_map. apply Nat.ltb_lt.
+    rw nth_error_map in smaller.
+    destruct (nth_error frames structural) eqn:found; [|discriminate].
+    apply nth_error_Some. now rw found.
+  - destruct context as [base [body [newer [same [size [depth initial]]]]]].
+    destruct (initial index structural decl recursive selected) as [callee [aligned residual]].
+    have relative := type_Rel Σ Γ _ _ (typing_wf_local typed) selected.
+    subst Γ. rw -depth.
+    exact (fixed_frames_from_skeleton base body callee newer fixed frames _ _ _
+      aligned residual relative typed traces ltac:(now rw depth)).
+Qed.
+
+(** A recursive application keeps its head and its number of arguments
+    across reconstruction. Casts and lifts do not consume arguments. *)
+Local Fixpoint raw_recursive_application rargs depth (raw : Ast.term) : option (nat * nat) :=
+  match raw with
+  | Ast.tRel n => option_map (fun rarg => (rarg, 0)) (P.recursive_argument_position rargs depth n)
+  | Ast.tCast body _ _ => raw_recursive_application rargs depth body
+  | Ast.tApp head args =>
+      option_map (fun '(rarg, count) => (rarg, (count + #|args|)%nat))
+        (raw_recursive_application rargs depth head)
+  | _ => None
+  end.
+
+Local Fixpoint annotated_recursive_application rargs depth (t : term) : option (nat * nat) :=
+  match t with
+  | tRel n => option_map (fun rarg => (rarg, 0)) (P.recursive_argument_position rargs depth n)
+  | tUp _ _ t | tUpA _ _ t => annotated_recursive_application rargs depth t
+  | tApp _ _ _ _ _ head _ =>
+      option_map (fun '(rarg, count) => (rarg, S count))
+        (annotated_recursive_application rargs depth head)
+  | _ => None
+  end.
+
+Local Lemma raw_recursive_application_mkApps rargs depth head args :
+  raw_recursive_application rargs depth (Ast.mkApps head args) =
+  option_map (fun '(rarg, count) => (rarg, (count + #|args|)%nat))
+    (raw_recursive_application rargs depth head).
+Proof.
+  destruct args as [|arg args].
+  - cbn [Ast.mkApps length]. destruct (raw_recursive_application rargs depth head) as [[p n]|];
+      cbn; now rw ?Nat.add_0_r.
+  - destruct head; try reflexivity.
+    cbn [Ast.mkApps raw_recursive_application].
+    destruct (raw_recursive_application rargs depth head) as [[p n]|]; cbn; [|reflexivity].
+    now rw length_app Nat.add_assoc.
+Qed.
+
+Local Lemma annotated_recursive_application_up_at rargs depth T s t :
+  annotated_recursive_application rargs depth (up_at T s t) =
+  annotated_recursive_application rargs depth t.
+Proof. destruct T; reflexivity. Qed.
+
+Local Lemma annotated_recursive_application_moves rargs depth t u :
+  R.application_lift_step t u ->
+  annotated_recursive_application rargs depth t = annotated_recursive_application rargs depth u.
+Proof.
+  induction 1; cbn [annotated_recursive_application]; try assumption.
+  now rw annotated_recursive_application_up_at.
+Qed.
+
+Local Lemma raw_recursive_cast_has_structural rargs depth fixed raw pending :
+  recursive_casts_placed rargs fixed depth raw true pending = true ->
+  forall rarg count,
+    raw_recursive_application rargs depth raw = Some (rarg, count) ->
+    rarg < count + #|pending|.
+Proof.
+  induction raw in pending |- *; cbn [recursive_casts_placed raw_recursive_application];
+    intros safe rarg count recursive; try discriminate.
+  - destruct (P.recursive_argument_position rargs depth n) as [selected|]; [|discriminate].
+    injection recursive as <- <-.
+    apply Nat.ltb_lt. exact (proj1 (andb_prop _ _ safe)).
+  - specialize (IHraw1 [] safe rarg count recursive). cbn [length] in IHraw1. lia.
+  - destruct (raw_recursive_application rargs depth raw) as [[selected argc]|] eqn:head;
+      [|discriminate].
+    injection recursive as <- <-.
+    have enough := IHraw (args ++ pending) (proj2 (andb_prop _ _ safe)) selected argc eq_refl.
+    rw length_app in enough. lia.
+Qed.
+
+Local Lemma closed_recursive_application rargs depth t :
+  closedn 0 t -> annotated_recursive_application rargs depth t = None.
+Proof.
+  induction t; cbn [annotated_recursive_application closedn]; try reflexivity.
+  - discriminate.
+  - exact IHt.
+  - move/andP => [/andP [_ head] _]. now rw (IHt3 head).
+  - move/andP => [_ head]. now apply IHt2.
+Qed.
+
+Local Definition reconstruction_recursive_application_goal rargs depth j : Prop :=
+  match j with
+  | ej_infer _ raw t _ | ej_check _ raw t _ | ej_sort _ raw t _ =>
+      raw_recursive_application rargs depth raw = annotated_recursive_application rargs depth t
+  | _ => True
+  end.
+
+Local Lemma reconstruction_recursive_application rargs depth j :
+  derives j -> reconstruction_recursive_application_goal rargs depth j.
+Proof.
+  induction 1; cbn [reconstruction_recursive_application_goal
+    raw_recursive_application annotated_recursive_application] in *; try exact I;
+    try reflexivity; try assumption.
+  - destruct s as [eta|saturated].
+    + have closed := (direct_global_eta_closed _ _ _ eta).1.
+      rw (closed_recursive_application _ _ _ closed).
+      now inversion eta.
+    + have closed := (direct_global_empty_closed _ _ _ _ t0 saturated).1.
+      rw (closed_recursive_application _ _ _ closed).
+      now inversion saturated.
+  - now inversion d.
+  - rw raw_recursive_application_mkApps IHX1.
+    destruct (annotated_recursive_application rargs depth f) as [[p n]|]; cbn;
+      now rw ?Nat.add_1_r.
+  - now rw IHX (annotated_recursive_application_moves _ _ _ _ a).
+  - now rw IHX (annotated_recursive_application_moves _ _ _ _ a).
+  - match goal with
+    | origin : TemplateDirectCheckApplication.direct_global_application_trace _ _ _ _ _ |- _ => now inversion origin
+    end.
+  - destruct s as [->|[factor [_ ->]]]; [exact IHX|].
+    now rw annotated_recursive_application_up_at.
+  - now destruct co.
+Qed.
+
+(** Drop applications outside a cast once both the fixed prefix and the
+    structural argument have already been supplied inside it. *)
+Local Lemma guard_skeleton_drop_suffix (defs : mfixpoint) fixed tags t pending suffix :
+  (forall structural count,
+    annotated_recursive_application (map rarg defs) #|tags| t = Some (structural, count) ->
+    structural < count + #|pending| /\ fixed <= count + #|pending|) ->
+  P.guard_fix_body_spine #|defs| defs fixed tags (annotation_skeleton t) (pending ++ suffix) = true ->
+  P.guard_fix_body_spine #|defs| defs fixed tags (annotation_skeleton t) pending = true.
+Proof.
+  induction t in pending |- *;
+    cbn [annotation_skeleton annotated_recursive_application P.guard_fix_body_spine];
+    intros enough shape; try exact shape.
+  - rw recursive_argument_position_for_tags in enough.
+    destruct (P.is_fix_struct #|defs| defs tags n) as [rarg|]; [|reflexivity].
+    have [structural bound] := enough rarg 0 eq_refl.
+    move/andP: shape => [fixed_shape smaller].
+    rw (nth_error_app1 _ _ structural) in smaller.
+    apply/andP. split; [|exact smaller].
+    unfold P.check_fixed_prefix in fixed_shape |- *.
+    apply forallb_forall. intros slot belongs.
+    have at_slot := (proj1 (forallb_forall _ _) fixed_shape) slot belongs.
+    apply in_seq in belongs.
+    have inside : slot < #|pending| by lia.
+    now rw (nth_error_app1 _ _ inside) in at_slot.
+  - exact (IHt pending enough shape).
+  - move/andP: shape => [arg_shape head_shape].
+    apply/andP; split; [exact arg_shape|].
+    apply (IHt3 (annotation_skeleton t4 :: pending)); [|exact head_shape].
+    intros rarg count head.
+    rewrite head in enough.
+    specialize (enough rarg (S count) eq_refl).
+    cbn [length]. lia.
+  - exact (IHt2 pending enough shape).
+Qed.
+
+Local Lemma reconstructed_cast_guard_body defs fixed Γ tags raw t T suffix :
+  derives (ej_check Γ raw t T) ->
+  (forall structural count,
+    annotated_recursive_application (map rarg defs) #|tags| t = Some (structural, count) ->
+    fixed <= structural) ->
+  recursive_casts_placed (map rarg defs) fixed #|tags| raw true [] = true ->
+  P.guard_fix_body_spine #|defs| defs fixed tags (annotation_skeleton t) suffix = true ->
+  P.guard_fix_body_spine #|defs| defs fixed tags (annotation_skeleton t) [] = true.
+Proof.
+  intros trace fixed_before casts shape.
+  have same := reconstruction_recursive_application (map rarg defs) #|tags| _ trace.
+  cbn [reconstruction_recursive_application_goal] in same.
+  eapply (guard_skeleton_drop_suffix defs fixed tags t [] suffix); [|exact shape].
+  intros rpos count found.
+  have enough := raw_recursive_cast_has_structural _ _ _ _ _ casts rpos count (eq_trans same found).
+  split; [exact enough|].
+  exact (Nat.le_trans _ _ _ (fixed_before _ _ found) (Nat.lt_le_incl _ _ enough)).
+Qed.
+
+Local Lemma fixed_bounds_recursive_application defs fixed depth t p count :
+  All (fun d : def sort term => fixed <= d.(rarg)) defs ->
+  annotated_recursive_application (map rarg defs) depth t = Some (p, count) ->
+  fixed <= p.
+Proof.
+  intros bounds. induction t in count |- *;
+    cbn [annotated_recursive_application]; try discriminate.
+  - unfold P.recursive_argument_position.
+    destruct (_ && _); [|discriminate].
+    rw nth_error_map. destruct nth_error as [d|] eqn:member; [|discriminate].
+    intros [= <- _]. exact (All_nth_error _ _ _ _ _ bounds member).
+  - exact (IHt count).
+  - destruct (annotated_recursive_application _ _ t3) as [[p' argc]|] eqn:head;
+      [|discriminate].
+    intros [= <- _]. exact (IHt3 _ eq_refl).
+  - exact (IHt2 count).
+Qed.
+
+Section PlacementTraversal.
+Context (defs : mfixpoint) (fixed : nat).
+Context (fixed_bounds : All (fun d : def sort term => fixed <= d.(rarg)) defs).
+
+Local Notation rargs := (map rarg defs).
+
+Local Definition placement_inference Γ raw t : Prop :=
+  forall tags under_cast raw_pending frames result,
+    fixed_call_context defs fixed Γ tags ->
+    Σ ⨾ Γ ⊢ mkApps t frames : result ->
+    All (fun frame => ∑ source, derives (ej_check Γ source frame.(aa_arg) frame.(aa_dom)))
+      frames ->
+    P.guard_fix_body_spine #|defs| defs fixed tags (annotation_skeleton t)
+      (map (fun frame => annotation_skeleton frame.(aa_arg)) frames) = true ->
+    recursive_casts_placed rargs fixed #|tags| raw under_cast raw_pending = true ->
+    visible_spines_placed_rargs rargs fixed false #|tags| t (map aa_arg frames) = true.
+
+Local Definition placement_checking Γ raw t : Prop :=
+  forall tags under_cast,
+    fixed_call_context defs fixed Γ tags ->
+    P.guard_fix_body_spine #|defs| defs fixed tags (annotation_skeleton t) [] = true ->
+    recursive_casts_placed rargs fixed #|tags| raw under_cast [] = true ->
+    visible_spines_placed_rargs rargs fixed false #|tags| t [] = true.
+
+Local Lemma placement_under_inferred_application Γ raw_fun raw_arg na sa sb A B f arg :
+  derives (ej_check Γ raw_arg arg A) ->
+  placement_inference Γ raw_fun f ->
+  placement_checking Γ raw_arg arg ->
+  placement_inference Γ (Ast.mkApps raw_fun [raw_arg]) (tApp na sa sb A B f arg).
+Proof.
+  intros arg_trace ih_fun ih_arg tags under_cast raw_pending frames result context applied traces shape casts.
+  cbn [annotation_skeleton P.guard_fix_body_spine] in shape.
+  move/andP: shape => [arg_shape head_shape].
+  rw recursive_casts_placed_mkApps in casts.
+  cbn [forallb app] in casts. rw andb_true_r in casts.
+  move/andP: casts => [arg_casts head_casts].
+  cbn [visible_spines_placed_rargs]. apply/andP. split.
+  - exact (ih_arg tags false context arg_shape arg_casts).
+  - pose frame := mk_app_annot na sa sb A B arg.
+    apply (ih_fun tags under_cast (raw_arg :: raw_pending) (frame :: frames) result
+      context applied); [|exact head_shape|exact head_casts].
+    constructor; [now exists raw_arg|exact traces].
+Qed.
+
+Local Lemma placement_under_cast Γ raw kind target a A :
+  derives (ej_check Γ raw a A) ->
+  placement_checking Γ raw a ->
+  placement_inference Γ (Ast.tCast raw kind target) a.
+Proof.
+  intros trace ih tags under_cast raw_pending frames result context applied traces shape casts.
+  cbn [recursive_casts_placed] in casts.
+  have shape_without_suffix :=
+    reconstructed_cast_guard_body defs fixed Γ tags raw a A _ trace
+      (fun p count found => fixed_bounds_recursive_application defs fixed #|tags| a p count fixed_bounds found)
+      casts shape.
+  have placed := ih tags true context shape_without_suffix casts.
+  exact (visible_spines_placed_promote defs fixed a false #|tags| [] (map aa_arg frames) placed).
+Qed.
+
+Local Lemma placement_under_check Γ raw t T chosen A :
+  derives (ej_infer Γ raw t T) ->
+  placement_inference Γ raw t ->
+  ((chosen = t) + (∑ factor : PCUICRaiseLift.raise_factor (Σ := Σ) Γ T A,
+      (TemplateDirectReconstruction.arity_exposure (Σ := Σ) Γ T factor.π1 × (Chain Σ Γ T A -> False)) ×
+      chosen = up_at factor.π1 factor.π2.π2.π1 t)) ->
+  Σ ⨾ Γ ⊢ chosen : A ->
+  placement_checking Γ raw chosen.
+Proof.
+  intros trace ih [->|[factor [_ ->]]] typed tags under_cast context shape casts.
+  - exact (ih tags under_cast [] [] A context typed All_nil shape casts).
+  - pose cache := factor.π1. pose target := factor.π2.π2.π1.
+    change (Σ ⨾ Γ ⊢ up_at cache target t : A) in typed.
+    have [U inner] := UntypedSpineNormal.up_at_inner_typed typed.
+    change (P.guard_fix_body_spine #|defs| defs fixed tags
+      (annotation_skeleton (up_at cache target t)) [] = true) in shape.
+    have same : annotation_skeleton (up_at cache target t) = annotation_skeleton t
+      by destruct cache.
+    rw same in shape.
+    have placed := ih tags under_cast [] [] U context inner All_nil shape casts.
+    change (visible_spines_placed_rargs rargs fixed false #|tags| (up_at cache target t) [] = true).
+    now destruct cache.
+Qed.
+
+Local Lemma placement_under_moved_lift Γ raw t moved T :
+  R.application_lift_step t moved ->
+  Σ ⨾ Γ ⊢ t ≡ moved : T ->
+  placement_inference Γ raw t ->
+  placement_inference Γ raw moved.
+Proof.
+  intros step converted ih tags under_cast raw_pending frames result context applied traces shape casts.
+  have [typed_t typed_moved] := conv_typing wfΣ _ _ _ _ converted.
+  have typed_frames : Σ ⨾ Γ ⊢ mkApps t frames : result.
+  { eapply typed_pending_head; [exact typed_moved|exact typed_t|exact applied]. }
+  have same_shape := application_lift_step_skeleton _ _ step.
+  rw -same_shape in shape.
+  have before := ih tags under_cast raw_pending frames result context typed_frames traces shape casts.
+  exact (strict_placement_moves_outward defs fixed _ _ _ step _ before).
+Qed.
+
+Local Lemma placement_under_relative Γ index decl :
+  nth_error Γ index = Some decl ->
+  placement_inference Γ (Ast.tRel index) (tRel index).
+Proof.
+  intros selected tags under_cast raw_pending frames result context typed traces shape casts.
+  eapply reconstructed_relative_placement; try eassumption.
+  now apply All_firstn.
+Qed.
+Local Lemma placement_inference_closed Γ raw t :
+  closed t ->
+  placement_inference Γ raw t.
+Proof.
+  intros closed_t tags under_cast raw_pending frames result context applied traces shape casts.
+  apply scoped_visible_spines_placed.
+  apply closedn_annotation_skeleton in closed_t.
+  eapply on_free_vars_impl; [|exact (closedn_on_free_vars (P := xpred0) closed_t)].
+  intros i. now rw shiftnP0.
+Qed.
+
+Local Lemma placement_inference_empty Γ raw t :
+  placement_inference Γ raw t ->
+  forall tags under_cast T,
+    fixed_call_context defs fixed Γ tags ->
+    Σ ⨾ Γ ⊢ t : T ->
+    P.guard_fix_body_spine #|defs| defs fixed tags (annotation_skeleton t) [] = true ->
+    recursive_casts_placed rargs fixed #|tags| raw under_cast [] = true ->
+    visible_spines_placed_rargs rargs fixed false #|tags| t [] = true.
+Proof.
+  intros ih tags under_cast T context typed shape casts.
+  exact (ih tags under_cast [] [] T context typed All_nil shape casts).
+Qed.
+
+Local Definition placement_sorting Γ raw t : Prop :=
+  placement_checking Γ raw t.
+
+Local Lemma placement_from_inferred_sort Γ raw t s :
+  Σ ⨾ Γ ⊢ t : tSort s ->
+  placement_inference Γ raw t ->
+  placement_sorting Γ raw t.
+Proof.
+  intros typed ih tags under_cast context shape casts.
+  exact (placement_inference_empty _ _ _ ih tags under_cast _ context typed shape casts).
+Qed.
+
+Local Lemma placement_under_inferred_product Γ na rawA rawB A B sa sb :
+  placement_sorting Γ rawA A ->
+  placement_sorting (Γ ,, vass na sa A) rawB B ->
+  placement_inference Γ (Ast.tProd na rawA rawB) (tProd na sa sb A B).
+Proof.
+  intros ih_A ih_B tags under_cast raw_pending frames result context applied traces shape casts.
+  destruct (annotated_mkApps_head applied) as [T product].
+  have local := typing_wf_local ((inversion_tProd product).2).
+  cbn [annotation_skeleton P.guard_fix_body_spine] in shape.
+  cbn [recursive_casts_placed] in casts.
+  move/andP: shape => [domain_shape codomain_shape].
+  move/andP: casts => [domain_casts codomain_casts].
+  cbn [visible_spines_placed_rargs].
+  apply/andP. split.
+  - exact (ih_A tags false context domain_shape domain_casts).
+  - exact (ih_B (tags ,, (vass na Sort.type0 (annotation_skeleton A), P.NotSubterm)) false
+      (fixed_call_context_retag defs fixed _ _ _ eq_refl
+        (fixed_call_context_extend defs fixed _ _ (vass na sa A) context local))
+      codomain_shape codomain_casts).
+Qed.
+
+Local Lemma placement_under_inferred_lambda Γ na rawA raw_body A B body sa sb :
+  placement_sorting Γ rawA A ->
+  placement_inference (Γ ,, vass na sa A) raw_body body ->
+  placement_inference Γ (Ast.tLambda na rawA raw_body) (tLambda na sa sb A B body).
+Proof.
+  intros ih_A ih_body tags under_cast raw_pending frames result context applied traces shape casts.
+  destruct (annotated_mkApps_head applied) as [T lambda].
+  destruct (inversion_tLambda lambda) as [_ [_ typed_body]].
+  cbn [annotation_skeleton P.guard_fix_body_spine] in shape.
+  cbn [recursive_casts_placed] in casts.
+  move/andP: shape => [domain_shape body_shape].
+  move/andP: casts => [domain_casts body_casts].
+  cbn [visible_spines_placed_rargs].
+  apply/andP. split; [exact (ih_A tags false context domain_shape domain_casts)|].
+  eapply (placement_inference_empty _ _ _ ih_body (tags ,, (vass na Sort.type0 (annotation_skeleton A), P.NotSubterm)) false _);
+    [|exact typed_body|exact body_shape|exact body_casts].
+  exact (fixed_call_context_retag defs fixed _ _ _ eq_refl
+    (fixed_call_context_extend defs fixed _ _ (vass na sa A) context (typing_wf_local typed_body))).
+Qed.
+
+Local Lemma placement_under_inferred_let Γ na raw_val rawA raw_body value A body B sa :
+  placement_checking Γ raw_val value ->
+  placement_sorting Γ rawA A ->
+  placement_inference (Γ ,, vdef na sa value A) raw_body body ->
+  placement_inference Γ (Ast.tLetIn na raw_val rawA raw_body)
+    (tLetIn na sa value A body B).
+Proof.
+  intros ih_val ih_A ih_body tags under_cast raw_pending frames result context applied traces shape casts.
+  destruct (annotated_mkApps_head applied) as [T let_typed].
+  destruct (inversion_tLetIn let_typed) as [_ [_ [_ typed_body]]].
+  cbn [annotation_skeleton P.guard_fix_body_spine] in shape.
+  cbn [recursive_casts_placed] in casts.
+  move/andP: shape => [/andP [value_shape type_shape] body_shape].
+  move/andP: casts => [/andP [value_casts type_casts] body_casts].
+  cbn [visible_spines_placed_rargs]. apply/andP. split.
+  - apply/andP; split.
+    + exact (ih_val tags false context value_shape value_casts).
+    + exact (ih_A tags false context type_shape type_casts).
+  - eapply (placement_inference_empty _ _ _ ih_body
+      (tags ,, (vdef na Sort.type0 (annotation_skeleton value) (annotation_skeleton A), P.NotSubterm)) false _);
+      [|exact typed_body|exact body_shape|exact body_casts].
+    exact (fixed_call_context_retag defs fixed _ _ _ eq_refl
+      (fixed_call_context_extend defs fixed _ _ (vdef na sa value A) context (typing_wf_local typed_body))).
+Qed.
+
+Local Lemma placement_under_inferred_projection Γ p raw c u pars s :
+  placement_inference Γ raw c ->
+  placement_inference Γ (Ast.tProj p raw) (tProj p u pars s c).
+Proof.
+  intros ih tags under_cast raw_pending frames result context applied traces shape casts.
+  destruct (annotated_mkApps_head applied) as [U projected].
+  destruct (inversion_tProj projected) as
+    (md & id & cd & pd & declared & instance_ok & subject & count & parameters & sorted & sort_eq).
+  exact (placement_inference_empty _ _ _ ih tags false _ context subject shape casts).
+Qed.
+
+Local Definition placement_block Γ Ξ raw (nested : mfixpoint) : Prop :=
+  forall i d, nth_error nested i = Some d ->
+  exists r, nth_error raw i = Some r /\
+    placement_sorting Γ r.(TemplateBasicAst.dtype) d.(dtype) /\
+    placement_checking (Γ ,,, Ξ) r.(TemplateBasicAst.dbody) d.(dbody).
+
+Local Lemma placement_in_nested_block Γ raw nested :
+  derives (ej_mfix Γ (fix_context nested) raw nested) ->
+  placement_block Γ (fix_context nested) raw nested ->
+  forall tags,
+    fixed_call_context defs fixed Γ tags ->
+    P.guard_fix_body_spine #|defs| defs fixed tags
+      (annotation_skeleton (tFix nested 0)) [] = true ->
+    recursive_casts_placed rargs fixed #|tags| (Ast.tFix raw 0) false [] = true ->
+    visible_spines_placed_rargs rargs fixed false #|tags| (tFix nested 0) [] = true.
+Proof.
+  intros trace children tags context shape casts.
+  have traces := split_block_derivation _ _ _ _ _ _ _ trace.
+  have size := All2_length traces.
+  cbn [annotation_skeleton P.guard_fix_body_spine] in shape.
+  rw forallb_map in shape.
+  cbn [recursive_casts_placed] in casts. rw size in casts.
+  cbn [visible_spines_placed_rargs].
+  apply forallb_forall. intros d member.
+  destruct (In_nth_error _ _ member) as [i selected].
+  destruct (children _ _ selected) as [r [raw_at [domain body]]].
+  have [domain_shape body_shape] := andb_prop _ _ (nth_error_forallb selected shape).
+  have [domain_casts body_casts] := andb_prop _ _ (nth_error_forallb raw_at casts).
+  apply/andP. split; [exact (domain tags false context domain_shape domain_casts)|].
+  destruct (All2_nth_error_Some_r _ _ traces selected) as [r' [raw_at' rec]].
+  rw raw_at in raw_at'. injection raw_at' as <-.
+  have typed := direct_trace_typing _ (raw_body_trace _ _ _ _ _ _ _ rec).
+  pose extra := P.tag_context P.NotSubterm (fix_context (map skeleton_def nested)).
+  have depth : #|extra| = #|nested|
+    by unfold extra; rw Descent.tag_context_length fix_context_length length_map.
+  have subcontext : fixed_call_context defs fixed (Γ ,,, fix_context nested) (extra ++ tags).
+  { apply fixed_call_context_extend_telescope; [exact context| |exact (typing_wf_local typed)].
+    now rw depth fix_context_length. }
+  specialize (body (extra ++ tags) false subcontext).
+  rewrite length_app depth in body. rw Nat.add_comm in body.
+  exact (body body_shape body_casts).
+Qed.
+
+(** Each source argument supplies the placement premise for the
+    corresponding PCUIC argument, in the order of the instantiated
+    telescope. *)
+Local Definition placement_telescope Γ raw values telescope :=
+  direct_argument_trace
+    (fun r v A => derives (ej_check Γ r v A) * Box (placement_checking Γ r v))
+    raw values telescope.
+
+Local Definition placement_telescope_of_trace Γ raw values telescope
+    (recurse : forall r v A, derives (ej_check Γ r v A) -> placement_checking Γ r v)
+    (trace : direct_argument_trace (fun r v A => derives (ej_check Γ r v A))
+      raw values telescope) :
+  placement_telescope Γ raw values telescope.
+Proof.
+  induction trace as [|na sa A r raw v values Ξ checked tail ih|na sa A b raw values Ξ tail ih].
+  - constructor.
+  - constructor; [exact (checked, box (recurse r v A checked))|exact ih].
+  - now constructor.
+Defined.
+
+Local Lemma placement_argument_list Γ raw values telescope tags :
+  fixed_call_context defs fixed Γ tags ->
+  placement_telescope Γ raw values telescope ->
+  forallb (fun v => P.guard_fix_body_spine #|defs| defs fixed tags
+    (annotation_skeleton v) []) values = true ->
+  forallb (fun r => recursive_casts_placed rargs fixed #|tags| r false []) raw = true ->
+  forallb (fun v => visible_spines_placed_rargs rargs fixed false #|tags| v []) values = true.
+Proof.
+  intros context arguments.
+  induction arguments as [|na s A r rs v values Ξ [trace [ih]] traces IH|na s A b rs values Ξ traces IH];
+    cbn [forallb].
+  - reflexivity.
+  - move/andP => [shape tail_shape]. move/andP => [casts tail_casts].
+    now rw (ih tags false context shape casts) (IH tail_shape tail_casts).
+  - exact IH.
+Qed.
+
+Local Lemma placement_case_arguments Γ rawp p telescope tags :
+  fixed_call_context defs fixed Γ tags ->
+  placement_telescope Γ
+    (rawp.(Ast.pparams) ++ option_default (fun args => args) rawp.(Ast.pinvert) [])
+    (p.(pparams) ++ p.(pindices)) telescope ->
+  forallb (fun v => P.guard_fix_body_spine #|defs| defs fixed tags
+    (annotation_skeleton v) []) p.(pparams) = true ->
+  forallb (fun v => P.guard_fix_body_spine #|defs| defs fixed tags
+    (annotation_skeleton v) []) p.(pindices) = true ->
+  forallb (fun r => recursive_casts_placed rargs fixed #|tags| r false [])
+    rawp.(Ast.pparams) = true ->
+  option_default
+    (forallb (fun r => recursive_casts_placed rargs fixed #|tags| r false []))
+    rawp.(Ast.pinvert) true = true ->
+  forallb (fun v => visible_spines_placed_rargs rargs fixed false #|tags| v [])
+    p.(pparams) = true /\
+  forallb (fun v => visible_spines_placed_rargs rargs fixed false #|tags| v [])
+    p.(pindices) = true.
+Proof.
+  intros context arguments params_shape indices_shape params_casts indices_casts.
+  have indices_list_casts :
+    forallb (fun r => recursive_casts_placed rargs fixed #|tags| r false [])
+      (option_default (fun r => r) rawp.(Ast.pinvert) []) = true.
+  { now destruct rawp.(Ast.pinvert). }
+  have args_ok := placement_argument_list _ _ _ _ _ context arguments.
+  rw !forallb_app in args_ok.
+  exact (andb_prop _ _ (args_ok (andb_true_intro (conj params_shape indices_shape))
+    (andb_true_intro (conj params_casts indices_list_casts)))).
+Qed.
+
+Local Lemma placement_case_return Γ ci rawp p md id tags :
+  fixed_call_context defs fixed Γ tags ->
+  rawp.(Ast.pcontext) = forget_types p.(pcontext) ->
+  wf_predicate md id p ->
+  wf_local Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p) ->
+  placement_checking (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+    rawp.(Ast.preturn) p.(preturn) ->
+  P.guard_fix_body_spine #|defs| defs fixed
+    (P.tag_context P.NotSubterm (erased_context p.(pcontext)) ++ tags)
+    (annotation_skeleton p.(preturn)) [] = true ->
+  recursive_casts_placed rargs fixed (#|tags| + #|rawp.(Ast.pcontext)|)
+    rawp.(Ast.preturn) false [] = true ->
+  visible_spines_placed_rargs rargs fixed false (#|tags| + #|p.(pcontext)|) p.(preturn) [] = true.
+Proof.
+  intros context names pred_wf local motive shape casts.
+  pose local_tags := P.tag_context P.NotSubterm (erased_context p.(pcontext)).
+  have depth : #|local_tags| = #|p.(pcontext)|
+    by unfold local_tags; now rw Descent.tag_context_length /erased_context length_map.
+  have extended : fixed_call_context defs fixed
+      (Γ ,,, case_predicate_context ci.(ci_ind) md id p) (local_tags ++ tags).
+  { eapply fixed_call_context_extend_telescope; [exact context| |exact local].
+    now rw depth (case_predicate_context_length pred_wf). }
+  specialize (motive (local_tags ++ tags) false extended shape).
+  rw length_app depth Nat.add_comm in motive.
+  apply motive. now rw names /forget_types length_map in casts.
+Qed.
+
+Local Definition placement_branches Γ ci p md id motive offset
+    (constructors : list constructor_body) (raw : list (Ast.branch Ast.term))
+    (branches : list (branch term)) : Prop :=
+  forall k br, nth_error branches k = Some br ->
+  exists r cd, nth_error raw k = Some r /\ nth_error constructors k = Some cd /\
+  Ast.bcontext r = forget_types br.(bcontext) /\
+  let branch_context := (case_branch_type ci.(ci_ind) md id p br motive (offset + k) cd).1 in
+  placement_checking (Γ ,,, branch_context) r.(Ast.bbody) br.(bbody).
+
+(** Only the caller chooses the subterm tags of a branch. Their length
+    agrees with the declarations introduced by the branch. *)
+Local Lemma placement_case_branches Γ ci p md id motive raw branches tags
+    (branch_tags : nat -> branch term -> P.subterm_context) :
+  fixed_call_context defs fixed Γ tags ->
+  placement_branches Γ ci p md id motive 0 id.(ind_ctors) raw branches ->
+  (forall k br, nth_error branches k = Some br ->
+    #|branch_tags k br| = #|br.(bcontext)|) ->
+  (forall k cd br, nth_error id.(ind_ctors) k = Some cd ->
+    nth_error branches k = Some br ->
+    let branch_context := (case_branch_type ci.(ci_ind) md id p br motive k cd).1 in
+    wf_local Σ (Γ ,,, branch_context) × #|branch_context| = #|br.(bcontext)|) ->
+  (forall k br, nth_error branches k = Some br ->
+    P.guard_fix_body_spine #|defs| defs fixed (branch_tags k br ++ tags)
+      (annotation_skeleton br.(bbody)) [] = true) ->
+  forallb (fun br => recursive_casts_placed rargs fixed (#|tags| + #|br.(Ast.bcontext)|)
+    br.(Ast.bbody) false []) raw = true ->
+  forallb (fun br => visible_spines_placed_rargs rargs fixed false (#|tags| + #|br.(bcontext)|)
+    br.(bbody) []) branches = true.
+Proof.
+  intros context branch_placement branch_depth contexts shapes casts.
+  apply forallb_forall. intros br member.
+  apply In_nth_error in member as [k selected].
+  destruct (branch_placement _ _ selected)
+    as [r [cd [raw_found [ctor_found [names checked]]]]].
+  destruct (contexts _ _ _ ctor_found selected) as [local context_depth].
+  cbn [Nat.add] in checked.
+  have extended : fixed_call_context defs fixed
+      (Γ ,,, (case_branch_type ci.(ci_ind) md id p br motive k cd).1)
+      (branch_tags k br ++ tags).
+  { eapply fixed_call_context_extend_telescope; [exact context| |exact local].
+    now rw (branch_depth _ _ selected) context_depth. }
+  specialize (checked (branch_tags k br ++ tags) false extended (shapes _ _ selected)).
+  rw length_app (branch_depth _ _ selected) Nat.add_comm in checked.
+  apply checked.
+  have here := nth_error_forallb raw_found casts.
+  now rw names /forget_types length_map in here.
+Qed.
+
+(** The ordinary case gives branch binders no descent information. The
+    distinguished entry match calls the same helpers with strict tags. *)
+Local Lemma placement_under_inferred_case Γ ci rawp rawc rawbrs p c brs md id :
+  declared_inductive Σ ci.(ci_ind) md id ->
+  rawp.(Ast.pcontext) = forget_types p.(pcontext) ->
+  let motive_context := case_predicate_context ci.(ci_ind) md id p in
+  placement_checking (Γ ,,, motive_context) rawp.(Ast.preturn) p.(preturn) ->
+  placement_checking Γ rawc c ->
+  placement_branches Γ ci p md id (case_motive motive_context p)
+    0 id.(ind_ctors) rawbrs brs ->
+  placement_telescope Γ
+    (rawp.(Ast.pparams) ++ option_default (fun args => args) rawp.(Ast.pinvert) [])
+    (p.(pparams) ++ p.(pindices)) (List.rev (ind_telescope md id p.(puinst))) ->
+  placement_inference Γ (Ast.tCase ci rawp rawc rawbrs) (tCase ci p c brs).
+Proof.
+  cbv zeta.
+  intros declared names motive subject branches args tags under_cast raw_pending frames result context applied traces shape casts.
+  destruct (annotated_mkApps_head applied) as [T typed].
+  destruct (inversion_tCase (wfΣ := wfΣ) typed)
+    as (actual_md & actual_id & indices & ps & actual_declared &
+      typed_motive & typed_subject & side & [_ typed_branches] & case_result).
+  pose proof (declared_inductive_to_gen (wfΣ := wfΣ) declared) as declared_gen.
+  pose proof (declared_inductive_to_gen (wfΣ := wfΣ) actual_declared) as actual_declared_gen.
+  destruct (declared_inductive_inj declared_gen actual_declared_gen) as [<- <-].
+  try rename actual_md into md. try rename actual_id into id.
+  destruct side as [npars pred_wf instance_ok pred_local cache elimination
+    relevance instantiated finite eta indices_eq sort_eq].
+  subst indices ps.
+  cbn [annotation_skeleton P.guard_fix_body_spine pparams pindices pcontext preturn] in shape.
+  rw !forallb_map in shape.
+  move/andP: shape => [/andP [/andP [/andP [shape_params shape_indices] shape_c] shape_return] shape_branches].
+  cbn [recursive_casts_placed Ast.test_predicate] in casts.
+  move/andP: casts => [/andP [/andP [/andP [casts_params casts_return] casts_indices] casts_c] casts_branches].
+  have [params_ok indices_ok] := placement_case_arguments _ _ _ _ _ context args
+    shape_params shape_indices casts_params casts_indices.
+  have subject_ok := subject tags false context shape_c casts_c.
+  have return_ok :=
+    placement_case_return _ _ _ _ _ _ _ context names pred_wf pred_local motive shape_return casts_return.
+  cbn [visible_spines_placed_rargs].
+  rw params_ok indices_ok subject_ok return_ok.
+  pose branch_tags (_ : nat) (br : branch term) :=
+    P.tag_context P.NotSubterm (erased_context br.(bcontext)).
+  eapply (placement_case_branches Γ ci p md id _ rawbrs brs tags branch_tags);
+    [exact context|exact branches| | | |exact casts_branches].
+  - intros k br selected. unfold branch_tags.
+    now rw Descent.tag_context_length /erased_context length_map.
+  - intros k cd br ctor_found selected. cbv zeta.
+    destruct (All2i_nth_error typed_branches ctor_found selected)
+      as [branch_cache [_ [typed_body _]]].
+    rw case_branch_type_fst (case_branch_context_eq branch_cache).
+    split; [|exact (inst_case_branch_context_length p br)].
+    rw case_branch_type_fst (case_branch_context_eq branch_cache) in typed_body.
+    exact (typing_wf_local typed_body).
+  - intros k br selected. exact (nth_error_forallb selected shape_branches).
+Qed.
+
+Local Lemma guard_skeleton_has_structural tags t pending :
+  P.guard_fix_body_spine #|defs| defs fixed tags (annotation_skeleton t) pending = true ->
+  forall structural count,
+    annotated_recursive_application rargs #|tags| t = Some (structural, count) ->
+    structural < count + #|pending|.
+Proof.
+  induction t in pending |- *;
+    cbn [annotation_skeleton annotated_recursive_application P.guard_fix_body_spine];
+    intros shape structural count recursive; try discriminate.
+  - rw recursive_argument_position_for_tags in recursive.
+    destruct (P.is_fix_struct #|defs| defs tags n) as [pos|]; [|discriminate].
+    injection recursive as <- <-.
+    have enough := proj2 (andb_prop _ _ shape).
+    destruct (nth_error pending pos) eqn:found; [|discriminate].
+    apply nth_error_Some. now rw found.
+  - exact (IHt pending shape _ _ recursive).
+  - destruct (annotated_recursive_application _ _ t3) as [[p argc]|] eqn:head;
+      [|discriminate].
+    injection recursive as <- <-.
+    have enough := IHt3 (annotation_skeleton t4 :: pending) (proj2 (andb_prop _ _ shape))
+      p argc eq_refl.
+    cbn [length] in enough. lia.
+  - exact (IHt2 pending shape _ _ recursive).
+Qed.
+
+Local Lemma raw_recursive_cast_add_boundary depth raw pending :
+  recursive_casts_placed rargs fixed depth raw false pending = true ->
+  (forall structural count,
+    raw_recursive_application rargs depth raw = Some (structural, count) ->
+    structural < count + #|pending|) ->
+  recursive_casts_placed rargs fixed depth raw true pending = true.
+Proof.
+  induction raw in pending |- *; cbn [recursive_casts_placed raw_recursive_application];
+    intros safe enough; try exact safe.
+  - destruct (P.recursive_argument_position rargs depth n) as [pos|]; [|reflexivity].
+    cbn in safe |- *. apply/andP. split; [|exact safe].
+    apply Nat.ltb_lt. exact (enough _ _ eq_refl).
+  - move/andP: safe => [args_safe head_safe].
+    apply/andP. split; [exact args_safe|].
+    apply IHraw; [exact head_safe|].
+    intros p n found. rw found in enough.
+    have bound := enough p (n + #|args|) eq_refl.
+    rewrite length_app. lia.
+Qed.
+
+Local Lemma placement_under_inferred_string Γ names payload raw x T :
+  derives (ej_infer Γ (Ast.tCast raw Cast (Ast.tInd names.(sn_string) [])) x T) ->
+  placement_inference Γ (Ast.tCast raw Cast (Ast.tInd names.(sn_string) [])) x ->
+  placement_inference Γ (Ast.tStr names payload raw) (tStr names payload x).
+Proof.
+  intros trace ih tags under_cast raw_pending frames result context applied traces shape casts.
+  destruct (annotated_mkApps_head applied) as [U string_typed].
+  destruct (inversion_tStr string_typed) as [typed_x _].
+  cbn [annotation_skeleton P.guard_fix_body_spine] in shape.
+  cbn [recursive_casts_placed visible_spines_placed_rargs] in casts |- *.
+  eapply (placement_inference_empty _ _ _ ih tags false _);
+    [exact context|exact typed_x|exact shape|].
+  cbn [recursive_casts_placed].
+  apply raw_recursive_cast_add_boundary; [exact casts|].
+  intros p count found.
+  have same := reconstruction_recursive_application rargs #|tags| _ trace.
+  cbn [reconstruction_recursive_application_goal raw_recursive_application] in same.
+  exact (guard_skeleton_has_structural tags x [] shape p count (eq_trans (eq_sym same) found)).
+Qed.
+
+Local Lemma placement_under_inferred_fixpoint Γ co raw nested n :
+  derives (ej_mfix Γ (fix_context nested) raw nested) ->
+  placement_block Γ (fix_context nested) raw nested ->
+  placement_inference Γ (if co then Ast.tCoFix raw n else Ast.tFix raw n)
+    (if co then tCoFix nested n else tFix nested n).
+Proof.
+  intros trace children tags under_cast raw_pending frames result context applied traces shape casts.
+  destruct co; exact (placement_in_nested_block Γ raw nested trace children tags context shape casts).
+Qed.
+
+Local Lemma placement_under_inferred_global Γ raw t T :
+  Σ ⨾ Γ ⊢ t : T ->
+  (direct_global_eta_trace (Σ := Σ) raw t T +
+    direct_global_application_trace (Σ := Σ) (fun _ _ _ => unit) raw [] t T)%type ->
+  placement_inference Γ raw t.
+Proof.
+  intros typed [eta|saturated]; apply placement_inference_closed.
+  - exact (direct_global_eta_closed _ _ _ eta).1.
+  - exact (direct_global_empty_closed _ _ _ _ typed saturated).1.
+Qed.
+
+Local Lemma placement_under_saturated_inductive Γ ind u raw args telescope :
+  placement_telescope Γ raw args telescope ->
+  placement_inference Γ (Ast.tApp (Ast.tInd ind u) raw) (tInd ind u args).
+Proof.
+  intros arguments tags under_cast raw_pending frames result context applied traces shape casts.
+  cbn [annotation_skeleton P.guard_fix_body_spine] in shape. rw forallb_map in shape.
+  cbn [recursive_casts_placed] in casts.
+  move/andP: casts => [arguments_casts _].
+  exact (placement_argument_list _ _ _ _ _ context arguments shape arguments_casts).
+Qed.
+
+Local Lemma placement_under_saturated_constructor Γ ind k u raw args telescope :
+  placement_telescope Γ raw args telescope ->
+  placement_inference Γ (Ast.tApp (Ast.tConstruct ind k u) raw) (tConstruct ind k u args).
+Proof.
+  intros arguments tags under_cast raw_pending frames result context applied traces shape casts.
+  cbn [annotation_skeleton P.guard_fix_body_spine] in shape. rw forallb_map in shape.
+  cbn [recursive_casts_placed] in casts.
+  move/andP: casts => [arguments_casts _].
+  exact (placement_argument_list _ _ _ _ _ context arguments shape arguments_casts).
+Qed.
+
+Local Definition placement_array_values Γ raw values : Type :=
+  All2 (fun r v => Box (placement_checking Γ r v)) raw values.
+
+Local Definition placement_array_values_of_trace Γ A raw values
+    (recurse : forall r v, derives (ej_check Γ r v A) -> placement_checking Γ r v)
+    (trace : All2 (fun r v => derives (ej_check Γ r v A)) raw values) :
+  placement_array_values Γ raw values.
+Proof.
+  induction trace as [|r v rs vs checked tail ih]; constructor.
+  - exact (box (recurse _ _ checked)).
+  - exact ih.
+Defined.
+
+Local Lemma placement_array_value_list Γ raw values tags :
+  fixed_call_context defs fixed Γ tags ->
+  placement_array_values Γ raw values ->
+  forallb (fun v => P.guard_fix_body_spine #|defs| defs fixed tags
+    (annotation_skeleton v) []) values = true ->
+  forallb (fun r => recursive_casts_placed rargs fixed #|tags| r false []) raw = true ->
+  forallb (fun v => visible_spines_placed_rargs rargs fixed false #|tags| v []) values = true.
+Proof.
+  intros context arguments.
+  induction arguments as [|r v rs vs [ih] arguments IH]; cbn [forallb].
+  - reflexivity.
+  - move/andP => [shape tail_shape]. move/andP => [casts tail_casts].
+    now rw (ih tags false context shape casts) (IH tail_shape tail_casts).
+Qed.
+
+Local Lemma placement_under_inferred_array Γ u raw_values raw_default raw_type values default A :
+  placement_checking Γ raw_type A ->
+  placement_checking Γ raw_default default ->
+  placement_array_values Γ raw_values values ->
+  placement_inference Γ (Ast.tArray u raw_values raw_default raw_type)
+    (array_node u A default values).
+Proof.
+  intros ih_type ih_default ih_values tags under_cast raw_pending frames result context applied traces shape casts.
+  cbn [array_node annotation_skeleton P.guard_fix_body_spine] in shape.
+  rw mapu_prim_equation_4 test_prim_equation_4 in shape.
+  cbn [mapu_array_model array_value array_default array_type] in shape.
+  rw forallb_map in shape.
+  move/andP: shape => [/andP [values_shape default_shape] type_shape].
+  cbn [recursive_casts_placed] in casts.
+  move/andP: casts => [/andP [values_casts default_casts] type_casts].
+  cbn [array_node visible_spines_placed_rargs].
+  rw test_prim_equation_4.
+  cbn [array_value array_default array_type].
+  now rw (placement_array_value_list _ _ _ _ context ih_values values_shape values_casts)
+    (ih_default tags false context default_shape default_casts)
+    (ih_type tags false context type_shape type_casts).
+Qed.
+
+Local Lemma placement_under_leaf Γ raw t T :
+  direct_leaf_origin (Σ := Σ) raw t T -> placement_inference Γ raw t.
+Proof. destruct 1; unfold placement_inference; intros; reflexivity. Qed.
+
+Local Definition reconstruction_placement_judgment (j : elaboration_judgment) : Prop :=
+  match j with
+  | ej_infer Γ raw t _ => placement_inference Γ raw t
+  | ej_check Γ raw t _ => placement_checking Γ raw t
+  | ej_sort Γ raw t _ => placement_sorting Γ raw t
+  | ej_branches Γ ci p _ md id motive offset ctors raw brs =>
+      placement_branches Γ ci p md id motive offset ctors raw brs
+  | ej_mfix Γ Ξ raw nested => placement_block Γ Ξ raw nested
+  | _ => True
+  end.
+
+Local Lemma reconstruction_placement j :
+  derives j -> reconstruction_placement_judgment j.
+Proof.
+  revert j. fix descend 2. intros j trace.
+  destruct trace; cbn [reconstruction_placement_judgment] in *.
+  - eapply placement_under_inferred_global; eassumption.
+  - now eapply placement_under_leaf.
+  - now eapply placement_under_relative.
+  - unfold placement_inference; intros; reflexivity.
+  - exact (placement_under_inferred_projection _ _ _ _ _ _ _ (descend _ trace)).
+  - eapply placement_under_inferred_array;
+      [exact (descend _ trace1)|exact (descend _ trace2)|].
+    eapply placement_array_values_of_trace; [|eassumption].
+    intros r v child. exact (descend _ child).
+  - eapply placement_under_inferred_string; [exact trace|exact (descend _ trace)].
+  - eapply placement_under_inferred_product; [exact (descend _ trace1)|exact (descend _ trace2)].
+  - eapply placement_under_inferred_lambda; [exact (descend _ trace1)|exact (descend _ trace2)].
+  - eapply placement_under_inferred_let; [exact (descend _ trace2)|exact (descend _ trace1)|exact (descend _ trace3)].
+  - eapply placement_under_cast; [exact trace2|exact (descend _ trace2)].
+  - eapply placement_under_inferred_application;
+      [exact trace2|exact (descend _ trace1)|exact (descend _ trace2)].
+  - eapply placement_under_moved_lift; [|eassumption|exact (descend _ trace)].
+    eapply R.move_lift_across_application. reflexivity.
+  - eapply placement_under_moved_lift; [|eassumption|exact (descend _ trace)].
+    eapply R.move_lift_across_application. eassumption.
+  - eapply placement_under_moved_lift; [now apply R.move_lift_under_sort|eassumption|exact (descend _ trace)].
+  - eapply placement_under_moved_lift; [now apply R.move_lift_under_arity|eassumption|exact (descend _ trace)].
+  - lazymatch goal with h : context [@direct_global_application_trace] |- _ => destruct h end.
+    + eapply placement_under_saturated_inductive.
+      eapply placement_telescope_of_trace; [|eassumption].
+      intros r v A child. exact (descend _ child).
+    + eapply placement_under_saturated_constructor.
+      eapply placement_telescope_of_trace; [|eassumption].
+      intros r v A child. exact (descend _ child).
+  - intros [|k] br found; discriminate.
+  - intros [|k] selected found; cbn in found.
+    + injection found as <-. do 2 eexists. split; [reflexivity|]. split; [reflexivity|].
+      split; [assumption|]. rw Nat.add_0_r. exact (descend _ trace1).
+    + destruct (descend _ trace2 k selected found) as [r [ctor [raw_at [ctor_at child]]]].
+      exists r, ctor. split; [exact raw_at|]. split; [exact ctor_at|].
+      now rewrite Nat.add_succ_r.
+  - eapply placement_under_inferred_case;
+      [eassumption|eassumption|exact (descend _ trace1)|exact (descend _ trace2)|exact (descend _ trace3)|].
+    eapply placement_telescope_of_trace; [|eassumption].
+    intros r v A child. exact (descend _ child).
+  - eapply placement_from_inferred_sort; [eassumption|exact (descend _ trace)].
+  - eapply placement_under_check;
+      [exact trace|exact (descend _ trace)|eassumption|eassumption].
+  - intros [|k] d found; discriminate.
+  - intros [|k] selected found; cbn in found.
+    + injection found as <-. eexists. split; [reflexivity|].
+      split; [exact (descend _ trace1)|exact (descend _ trace2)].
+    + destruct (descend _ trace3 k selected found) as [raw_member [raw_at [domain body]]].
+      exists raw_member. split; [exact raw_at|]. now split.
+  - eapply placement_under_inferred_fixpoint; [exact trace|exact (descend _ trace)].
+Qed.
+
+End PlacementTraversal.
+
+Local Example reconstructed_variable_rejects_redundant_lift Γ n s :
+  Σ ⨾ Γ ⊢ tRel n : tSort s ->
+  derives (ej_check Γ (Ast.tRel n) (tUp s s (tRel n)) (tSort s)) ->
+  False.
+Proof.
+  intros literal checked.
+  discriminate (reconstructed_checked_variable Γ n _ _ checked literal).
+Qed.
+
+Local Example reconstructed_variable_with_strict_raise Γ n d a b :
+  use_cumulativity = true ->
+  wf_local Σ Γ ->
+  nth_error Γ n = Some d ->
+  lift0 (S n) d.(decl_type) = tSort a ->
+  wf_sort Σ a -> wf_sort Σ b ->
+  leq_sort (global_ext_constraints Σ) a b ->
+  (eq_sort Σ a b -> False) ->
+  ∥ derives (ej_check Γ (Ast.tRel n) (tUp a b (tRel n)) (tSort b)) ∥.
+Proof.
+  intros cumulative local selected domain source_sort target_sort order different.
+  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
+  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
+  apply sq.
+  have relative := type_Rel Σ Γ n d local selected.
+  rw domain in relative.
+  eapply R.checking with (t := tRel n) (T := tSort a).
+  - have trace := R.relative (direct_sortb use_sprop (global_ext_levels Σ))
+      (direct_instanceb (global_ext_levels Σ) Σ) oracle Γ n d selected.
+    now rw domain in trace.
+  - right. unshelve eexists.
+    + exists (tSort a), a, b, (Sort.super a).
+      split; [exact cumulative|]. split; [reflexivity|]. split; [exact target_sort|]. split; [exact order|].
+      split; [exact (type_Sort Σ Γ a local source_sort)|].
+      split; [exact (type_Sort Σ Γ b local target_sort)|].
+      split; apply chain_nil.
+    + split; [split|reflexivity].
+      * apply TemplateDirectReconstruction.expose_arity_sort. apply chain_nil.
+      * intro chain. apply different.
+        exact (PCUICArityRaise.chain_sorts wfΣ normalization injectivity local source_sort chain).
+  - exact (type_Up Σ Γ _ a b cumulative relative target_sort order).
+Qed.
+
+(** The source check remains valid at the match reached after removing
+    the leading casts and consuming the entry lambdas. *)
+Local Lemma entry_case_casts rargs fixed depth raw count entry mode :
+  raw_entry_case count raw = Some entry ->
+  recursive_casts_placed rargs fixed depth raw mode [] = true ->
+  forall entry_mode,
+    recursive_casts_placed rargs fixed (depth + count) entry entry_mode [] = true.
+Proof.
+  induction raw in depth, count, entry, mode |- *;
+    destruct count; cbn [raw_entry_case entry_cast_core recursive_casts_placed] in *;
+    try discriminate.
+  - intros read casts enter.
+    apply (IHraw1 depth 0 entry true); [exact read|exact casts].
+  - intros read casts enter.
+    apply (IHraw1 depth (S count) entry true); [exact read|exact casts].
+  - move=> read /andP [_ casts] enter.
+    have placed := IHraw2 (S depth) count entry false read casts enter.
+    now rewrite Nat.add_succ_r.
+  - intros [= <-] casts enter.
+    now rewrite Nat.add_0_r.
+Qed.
+
+(** The lambda domains on the entry telescope have no recursive
+    references. Lifts on the telescope itself have an empty pending
+    spine, so placement at the selected match is sufficient. *)
+Local Lemma placement_on_entry_telescope defs fixed expected tags count body Δ entry :
+  annotated_entry_case count body = Some (Δ, entry) ->
+  entry_skeleton_shape defs fixed expected tags count body = true ->
+  visible_spines_placed_rargs (map rarg defs) fixed false (#|tags| + count) entry [] = true ->
+  visible_spines_placed_rargs (map rarg defs) fixed false #|tags| body [] = true.
+Proof.
+  induction body in tags, count, Δ, entry |- *; destruct count;
+    cbn [annotated_entry_case strip_lifts visible_spines_placed_rargs] in *;
+    try discriminate.
+  - intros read shape placed. exact (IHbody tags 0 Δ entry read shape placed).
+  - intros read shape placed. exact (IHbody tags (S count) Δ entry read shape placed).
+  - destruct (annotated_entry_case count body3) as [[remaining core]|] eqn:read; [|discriminate].
+    intros [= <- <-] shape placed.
+    destruct (entry_skeleton_shape_lambda defs fixed expected _ _ _ _ _ _ _ _ shape)
+      as [domain_shape body_shape].
+    apply/andP; split.
+    + now apply scoped_visible_spines_placed.
+    + apply (IHbody3 _ _ _ _ read body_shape).
+      cbn. now rewrite Nat.add_succ_r in placed.
+  - intros [= <- <-] _ placed.
+    now rewrite Nat.add_0_r in placed.
+  - intros read shape placed. exact (IHbody2 tags 0 Δ entry read shape placed).
+  - intros read shape placed. exact (IHbody2 tags (S count) Δ entry read shape placed).
+Qed.
+
+(** The selected entry is typed in the context extended by the lambda
+    telescope, even if lifts appear around the lambdas or the match. *)
+Local Lemma typed_placement_entry Γ body T count Δ entry :
+  Σ ⨾ Γ ⊢ body : T ->
+  annotated_entry_case count body = Some (Δ, entry) ->
+  ∥ ∑ U, Σ ⨾ (Γ ,,, Δ) ⊢ entry : U ∥.
+Proof.
+  induction body in Γ, T, count, Δ, entry |- *; intros typed read;
+    try solve [destruct count; discriminate].
+  - destruct (inversion_tUp typed) as [inner _].
+    apply (IHbody _ _ count Δ entry inner). now destruct count.
+  - destruct count as [|count]; [discriminate|].
+    destruct (inversion_tLambda typed) as [domain [sorted native_body]].
+    cbn [annotated_entry_case strip_lifts] in read.
+    destruct (annotated_entry_case count body3) as [[remaining core]|] eqn:body_read;
+      cbn in read; [|discriminate].
+    injection read as <- <-.
+    unfold app_context. rw -app_assoc.
+    exact (IHbody3 _ _ _ _ _ native_body body_read).
+  - destruct count; [|discriminate].
+    cbn [annotated_entry_case strip_lifts] in read. injection read as <- <-.
+    constructor. now exists T.
+  - destruct (inversion_tUpA typed) as [na [sa [sb [A [B [leaf [sT [sU
+      [cached [inner _]]]]]]]]]].
+    apply (IHbody2 _ _ count Δ entry inner). now destruct count.
+Qed.
+
+Local Lemma raw_entry_case_form count raw entry :
+  raw_entry_case count raw = Some entry ->
+  ∑ ci p c brs, entry = Ast.tCase ci p c brs.
+Proof.
+  induction raw in count, entry |- *;
+    destruct count; cbn [raw_entry_case entry_cast_core] in *; try discriminate.
+  - exact (IHraw1 0 entry).
+  - exact (IHraw1 (S count) entry).
+  - exact (IHraw2 count entry).
+  - intros [= <-]. do 4 eexists. reflexivity.
+Qed.
+(** The terminal match uses the constructor-specific tags of the entry
+    guard. The fixed prefix can be recovered after typing its scrutinee. *)
+Local Definition placement_entry_match_spec defs fixed :=
+  forall Γ tags ci rawp rawc rawbrs p c brs T U,
+    derives (ej_infer Γ (Ast.tCase ci rawp rawc rawbrs) (tCase ci p c brs) T) ->
+    Σ ⨾ Γ ⊢ tCase ci p c brs : U ->
+    (wf_local Σ Γ -> ∥ fixed_call_context defs fixed Γ tags ∥) ->
+    P.check_elim_case Σ.1 #|map skeleton_def defs| (map skeleton_def defs) fixed
+      tags (annotation_skeleton (tCase ci p c brs)) = true ->
+    recursive_casts_placed (map rarg defs) fixed #|tags| (Ast.tCase ci rawp rawc rawbrs) false [] = true ->
+    visible_spines_placed_rargs (map rarg defs) fixed false #|tags| (tCase ci p c brs) [] = true.
+
+Local Lemma placement_member_at_entry Γ defs kn mib u prefix i r d :
+  placement_entry_match_spec defs prefix.(P.prefix_nfixed) ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) defs ->
+  reconstruct_member Γ (fix_context defs) r d ->
+  nth_error defs i = Some d ->
+  P.recover_fixpoint_block Σ.1 (map skeleton_def defs) = Some (kn, mib, u, prefix) ->
+  P.check_fix_shape Σ.1 defs = true ->
+  P.check_one_fix_with_prefix Σ.1 #|defs| (map skeleton_def defs) prefix.(P.prefix_nfixed)
+    (mkInd kn i) d.(rarg) (annotation_skeleton d.(dbody)) = true ->
+  recursive_casts_placed (map rarg defs) prefix.(P.prefix_nfixed) 0
+    r.(TemplateBasicAst.dbody) false [] = true ->
+  member_lifts_placed defs prefix d.
+Proof.
+  intros terminal types member at_member recovered block_shape shape casts.
+  pose fixed := prefix.(P.prefix_nfixed).
+  have traced := raw_body_trace _ _ _ _ _ _ _ member.
+  have body_typing : Σ ⨾ (Γ ,,, fix_context defs) ⊢ d.(dbody) :
+    lift0 #|fix_context defs| d.(dtype) := direct_trace_typing _ traced.
+  destruct (checked_raw_member_entry _ _ _ _ _ _ _ _ _ traced shape) as [raw_entry raw_read].
+  have matching_shape : P.check_one_fix_with_prefix Σ.1 #|map skeleton_def defs|
+    (map skeleton_def defs) fixed (mkInd kn i) d.(rarg) (annotation_skeleton d.(dbody)) = true
+    by now rw length_map.
+  destruct (accepted_entry_shape Σ.1 (map skeleton_def defs) fixed (mkInd kn i) d.(rarg) d.(dbody)
+    matching_shape) as [tags [locals [ci [p [c [branches [[[read_entry ind_eq] branch_tags] branch_shape]]]]]]].
+  destruct (checked_body_entry_case _ _ _ _ _ _ traced raw_read)
+    as [locals' entry' T read' entry_trace].
+  rw read_entry in read'. injection read' as <- <-.
+  have count := repair_entry_length _ _ _ _ read_entry.
+  have depth : #|tags| = S d.(rarg).
+  { have H := f_equal (@length P.subterm_spec) branch_tags.
+    rw length_map in H. cbn [length] in H. now rw repeat_length in H. }
+  have context : wf_local Σ ((Γ ,,, fix_context defs) ,,, locals) ->
+    ∥ fixed_call_context defs fixed ((Γ ,,, fix_context defs) ,,, locals) tags ∥.
+  { intros well.
+    eapply (entry_fixed_call_context Γ defs kn mib u prefix i d locals
+      (tCase ci p c branches) [] tags types recovered block_shape at_member
+      body_typing read_entry count).
+    - cbn [length]. now rw count depth.
+    - exact well. }
+  destruct (typed_placement_entry _ _ _ _ _ _ body_typing read_entry) as [[U entry_typed]].
+  have case_casts := entry_case_casts (map rarg defs) fixed 0 _ _ _ false raw_read casts false.
+  destruct (raw_entry_case_form _ _ _ raw_read) as [rawci [rawp [rawc [rawbrs raw_form]]]].
+  subst raw_entry.
+  have cases_align : rawci = ci.
+  { inversion entry_trace; subst; try reflexivity.
+    all: try solve [match goal with H : context [@direct_global_eta_trace] |- _ =>
+      destruct H as [global | global]; inversion global
+    end].
+    all: try solve [destruct co; discriminate].
+    all: match goal with H : context [@direct_leaf_origin] |- _ => inversion H end. }
+  subst rawci.
+  have case_placement := terminal _ tags _ _ _ _ _ _ _ _ _ entry_trace entry_typed context
+    branch_shape ltac:(now rw depth).
+  unfold member_lifts_placed.
+  apply (placement_on_entry_telescope defs fixed (mkInd kn i) [] (S d.(rarg)) _ _ _ read_entry).
+  - exact shape.
+  - now rw (Nat.add_0_l (S d.(rarg))) -depth.
+Qed.
+
+Local Lemma reconstructed_lifts_placed_from_entry Γ raw defs :
+  (forall prefix,
+    All (fun d : def sort term => prefix.(P.prefix_nfixed) <= d.(rarg)) defs ->
+    placement_entry_match_spec defs prefix.(P.prefix_nfixed)) ->
   wf_local Σ Γ ->
   All (on_def_type (lift_typing1 (typing Σ)) Γ) defs ->
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context defs) Γ) defs ->
   reconstructs Γ raw defs ->
   view raw = map template_erased_definition defs ->
-  check_fix ds (map template_erased_definition defs) = true ->
-  direct_wf_fixpoint ds (map template_erased_definition defs) = true ->
-  cast_targets_well_scoped Σ raw defs ->
-  premguard_result_classes defs ->
-  ∥ ∑ chosen, reconstructs Γ raw chosen *
-    (map template_erased_definition chosen = map template_erased_definition defs) *
-    All (on_def_type (lift_typing1 (typing Σ)) Γ) chosen *
-    All (on_def_body (lift_typing1 (typing Σ)) (fix_context chosen) Γ) chosen *
-    wf_fixpoint Σ chosen *
-    (P.check_fix Σ Γ chosen = true) ∥.
+  check_raw_fix raw = true ->
+  wf_fixpoint Σ defs ->
+  lifts_placed defs.
 Proof.
-  intros local types bodies trace erased checked wellformed cast_scope classes.
-  destruct (normalize_fixpoint_lifts Γ raw defs local types bodies trace erased checked cast_scope)
-    as [[chosen [[[[[trace' signatures] erased'] types'] bodies'] placement]]].
-  have accepted' : check_fix ds (map template_erased_definition chosen) = true by now rw erased'.
-  have erased_source' : view raw = map template_erased_definition chosen by now rw erased'.
-  have scope' : cast_targets_well_scoped Σ raw chosen.
-  { unfold cast_targets_well_scoped in *. now rw (recover_prefix_of_reannotated_block Γ Γ defs chosen types types' erased'). }
-  have classes' : premguard_result_classes chosen.
-  { destruct classes as [sprop|[class [all_original]]]; [now left|].
-    right. exists class. apply sq.
-    clear -signatures all_original.
-    induction signatures as [|d d' defs chosen [[[names [types sorts]]] position] rest ih].
-    - constructor.
-    - depelim all_original. constructor; [now rw -sorts|now apply ih]. }
-  have shape' := template_premguard_shape Γ chosen types' bodies' accepted'.
-  have sort_check := template_premguard_result_class Γ chosen types' bodies' accepted' classes'.
-  have wellformed' : direct_wf_fixpoint ds (map template_erased_definition chosen) = true
-    by now rw erased'.
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
-  have formed : wf_fixpoint Σ chosen.
-  { exact (direct_wf_fixpoint_sound wfΣ injectivity normalization translated
-      types' bodies' wellformed'). }
-  have members := reconstructed_annotations_guarded Γ raw chosen local formed types' bodies'
-    trace' erased_source' scope' shape' sort_check placement.
-  have guard : P.check_fix Σ Γ chosen = true.
-  { now apply check_annotated_block_from_shape. }
-  apply sq. exists chosen. exact (((((trace', erased'), types'), bodies'), formed), guard).
+  intros terminal local types bodies trace erased raw_checked formed kn mib u prefix recovered.
+  have [cast_check shape] := andb_prop _ _ raw_checked.
+  rw erased in shape.
+  have block_shape := template_premguard_shape Γ defs types bodies shape.
+  have bounds : All (fun d : def sort term => prefix.(P.prefix_nfixed) <= d.(rarg)) defs.
+  { apply forall_nth_error_All. intros i d selected.
+    destruct (accepted_member_shape Σ.1 defs kn mib u prefix i d recovered block_shape selected)
+      as [component [_ [prefix_ok _]]].
+    exact (checked_entry_fixed_depth _ _ _ _ _ _ _ prefix_ok). }
+  unfold check_casts in cast_check.
+  rw (recover_source_prefix_correct Γ raw defs types bodies erased) recovered in cast_check.
+  have members := split_block_derivation _ _ _ _ _ _ _ trace.
+  have same_rargs : map TemplateBasicAst.rarg raw = map rarg defs.
+  { have same := f_equal (map TemplateBasicAst.rarg) erased.
+    unfold template_guard_view in same. rw !map_map in same. exact same. }
+  apply forall_nth_error_All. intros i d selected.
+  destruct (All2_nth_error_Some_r _ _ members selected) as [r [raw_at member]].
+  destruct (accepted_member_shape Σ.1 defs kn mib u prefix i d recovered block_shape selected)
+    as [component [_ [_ body_shape]]].
+  have [_ placed] := andb_prop _ _ (nth_error_forallb raw_at cast_check).
+  rewrite same_rargs in placed.
+  exact (placement_member_at_entry Γ defs kn mib u prefix i r d
+    (terminal prefix bounds) types member selected recovered block_shape body_shape placed).
+Qed.
+
+Local Lemma placement_entry_terminal defs fixed :
+  (forall j, derives j -> reconstruction_placement_judgment defs fixed j) ->
+  placement_entry_match_spec defs fixed.
+Proof.
+  intros place Γ tags ci rawp rawc rawbrs p c brs T U trace typed context shape casts.
+  inversion trace; subst; clear trace.
+  all: try solve [match goal with H : context [@direct_global_eta_trace] |- _ =>
+    destruct H as [global | global]; inversion global end].
+  all: try solve [match goal with H : context [@direct_leaf_origin] |- _ => inversion H end].
+  all: try solve [destruct co; discriminate].
+  match goal with H : declared_inductive _ _ _ _ |- _ => rename H into declared end.
+  match goal with H : Ast.pcontext rawp = forget_types p.(pcontext) |- _ => rename H into names_eq end.
+  match goal with H : context [ej_sort] |- _ => rename H into motive_trace end.
+  match goal with H : context [ej_branches] |- _ => rename H into branches_trace end.
+  match goal with H : context [@direct_argument_trace] |- _ => rename H into arguments_trace end.
+  have motive := place _ motive_trace.
+  have branches := place _ branches_trace.
+  cbn [reconstruction_placement_judgment placement_sorting] in motive, branches.
+  have args := placement_telescope_of_trace _ _ _ _ _ _
+    (fun r v A child => place (ej_check Γ r v A) child) arguments_trace.
+  destruct (context (typing_wf_local typed)) as [fixed_context].
+  destruct (inversion_tCase (wfΣ := wfΣ) typed)
+    as (actual_md & actual_id & indices & ps & actual_declared &
+      typed_motive & typed_subject & side & [_ typed_branches] & case_result).
+  pose proof (declared_inductive_to_gen (wfΣ := wfΣ) declared) as declared_gen.
+  pose proof (declared_inductive_to_gen (wfΣ := wfΣ) actual_declared) as actual_declared_gen.
+  destruct (declared_inductive_inj declared_gen actual_declared_gen) as [<- <-].
+  try rename actual_md into md. try rename actual_id into id.
+  destruct side as [npars pred_wf instance_ok pred_local cache elimination
+    relevance instantiated finite eta indices_eq sort_eq].
+  subst indices ps.
+  have positions : map rarg (map skeleton_def defs) = map rarg defs by now rw map_map.
+  have remove_skeleton t Δ :
+    P.guard_fix_body_spine #|map skeleton_def defs| (map skeleton_def defs) fixed Δ t [] =
+    P.guard_fix_body_spine #|defs| defs fixed Δ t [].
+  { rw length_map. now apply PCUICFixPremGuardLemmas.Body.guard_fix_body_spine_signature. }
+  have full_shape := shape.
+  cbn [annotation_skeleton P.check_elim_case pparams pindices pcontext preturn] in shape.
+  destruct (annotation_skeleton c) eqn:subject; try discriminate.
+  rw !forallb_map in shape.
+  move/andP: shape => [/andP [/andP [/andP [/andP [nonempty at_zero]
+    params_shape] indices_shape] return_shape] _].
+  have raw_params :
+    forallb (fun v => P.guard_fix_body_spine #|defs| defs fixed tags
+      (annotation_skeleton v) []) p.(pparams) = true.
+  { eapply eq_trans; [|exact params_shape]. apply forallb_ext. intros v. symmetry. apply remove_skeleton. }
+  have raw_indices :
+    forallb (fun v => P.guard_fix_body_spine #|defs| defs fixed tags
+      (annotation_skeleton v) []) p.(pindices) = true.
+  { eapply eq_trans; [|exact indices_shape]. apply forallb_ext. intros v. symmetry. apply remove_skeleton. }
+  rw remove_skeleton in return_shape.
+  cbn [recursive_casts_placed Ast.test_predicate] in casts.
+  move/andP: casts => [/andP [/andP [/andP [casts_params casts_return] casts_indices] casts_c] casts_branches].
+  have [params_ok indices_ok] := placement_case_arguments defs fixed _ _ _ _ _ fixed_context args
+    raw_params raw_indices casts_params casts_indices.
+  have subject_ok : visible_spines_placed_rargs (map rarg defs) fixed false #|tags| c [] = true.
+  { apply scoped_visible_spines_placed.
+    rw subject.
+    apply eqb_eq in at_zero. subst n.
+    change ((0 <? #|tags|) || (#|tags| + #|defs| <=? 0) = true).
+    now rw nonempty. }
+  have return_ok :=
+    placement_case_return defs fixed _ _ _ _ _ _ _ fixed_context names_eq pred_wf pred_local
+      motive return_shape casts_return.
+  cbn [visible_spines_placed_rargs].
+  rw params_ok indices_ok subject_ok return_ok.
+  pose branch_tags k (br : branch term) := P.tag_branch_context Σ.1 ci k P.StrictSubterm br.(bcontext).
+  eapply (placement_case_branches defs fixed Γ ci p md id _ rawbrs brs tags branch_tags);
+    [exact fixed_context|exact branches| | | |exact casts_branches].
+  - intros k br selected. apply Descent.tag_branch_context_length.
+  - intros k cd br ctor_found selected. cbv zeta.
+    destruct (All2i_nth_error typed_branches ctor_found selected)
+      as [branch_cache [_ [typed_body _]]].
+    rw case_branch_type_fst (case_branch_context_eq branch_cache).
+    split; [|exact (inst_case_branch_context_length p br)].
+    rw case_branch_type_fst (case_branch_context_eq branch_cache) in typed_body.
+    exact (typing_wf_local typed_body).
+  - intros k br selected. rw -remove_skeleton.
+    exact (entry_skeleton_branch_guard Σ.1 _ fixed _ _ ci p c brs eq_refl full_shape k br selected).
+Qed.
+
+(** * Soundness of restricted Template PremGuard *)
+
+Local Lemma reconstructed_lifts_placed Γ raw defs :
+  wf_local Σ Γ ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) defs ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context defs) Γ) defs ->
+  reconstructs Γ raw defs ->
+  view raw = map template_erased_definition defs ->
+  check_raw_fix raw = true ->
+  wf_fixpoint Σ defs ->
+  lifts_placed defs.
+Proof.
+  eapply reconstructed_lifts_placed_from_entry.
+  intros prefix bounds.
+  apply placement_entry_terminal.
+  exact (reconstruction_placement _ _ bounds).
 Qed.
 
 Theorem template_premguard_sound Γ raw defs :
@@ -14621,26 +12698,57 @@ Theorem template_premguard_sound Γ raw defs :
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context defs) Γ) defs ->
   reconstructs Γ raw defs ->
   view raw = map template_erased_definition defs ->
-  oracle false (trans_local Γ) (view raw) = true ->
-  cast_targets_well_scoped Σ raw defs ->
+  check_raw_fix raw = true ->
+  direct_wf_fixpoint ds (view raw) = true ->
   premguard_result_classes defs ->
-  ∥ ∑ chosen, reconstructs Γ raw chosen *
-    (map template_erased_definition chosen = map template_erased_definition defs) *
-    (forall n d, nth_error chosen n = Some d -> Σ ⨾ Γ ⊢ tFix chosen n : d.(dtype)) ∥.
+  P.check_fix Σ Γ defs = true.
 Proof.
-  intros local types bodies trace erased accepted cast_scope result_classes.
-  rw erased in accepted.
-  move/andP: accepted => [accepted wellformed].
-  destruct (reconstruct_guarded_block_correct Γ raw defs local types bodies trace erased
-    accepted wellformed cast_scope result_classes)
-    as [[chosen [[[[[trace' erased'] types'] bodies'] formed] guarded']]].
-  apply sq. exists chosen. split; [now split|].
-  intros n d selected.
-  eapply type_Fix; [exact local|exact guarded'|exact selected| | |exact formed|constructor].
+  intros local types bodies trace erased raw_checked wellformed classes.
+  have [casts shape] := andb_prop _ _ raw_checked.
+  rw erased in shape, wellformed.
+  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
+  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
+  have formed : wf_fixpoint Σ defs.
+  { exact (direct_wf_fixpoint_sound wfΣ injectivity normalization translated
+    types bodies wellformed). }
+  have scoped := check_casts_scope Γ raw defs types bodies erased casts.
+  have placement := reconstructed_lifts_placed Γ raw defs local types bodies
+    trace erased raw_checked formed.
+  have checked_shape := template_premguard_shape Γ defs types bodies shape.
+  have checked_class := template_premguard_result_class Γ defs types bodies shape classes.
+  have members := reconstructed_annotations_guarded Γ raw defs local formed types bodies
+    trace erased scoped checked_shape checked_class placement.
+  exact (check_annotated_block_from_shape Σ.1 defs checked_shape checked_class members).
+Qed.
+
+Corollary template_premguard_type_fix Γ raw defs :
+  wf_local Σ Γ ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) defs ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context defs) Γ) defs ->
+  reconstructs Γ raw defs ->
+  view raw = map template_erased_definition defs ->
+  check_raw_fix raw = true ->
+  direct_wf_fixpoint ds (view raw) = true ->
+  premguard_result_classes defs ->
+  forall n d, nth_error defs n = Some d -> ∥ Σ ⨾ Γ ⊢ tFix defs n : d.(dtype) ∥.
+Proof.
+  intros local types bodies trace erased checked wellformed classes n d selected.
+  have guarded := template_premguard_sound Γ raw defs local types bodies trace
+    erased checked wellformed classes.
+  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
+  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
+  rw erased in wellformed.
+  have formed : wf_fixpoint Σ defs.
+  { exact (direct_wf_fixpoint_sound wfΣ injectivity normalization translated
+    types bodies wellformed). }
+  apply sq.
+  eapply type_Fix; [exact local|exact guarded|exact selected| | |exact formed|constructor].
   - now apply All_def_type_c_of.
   - now apply All_def_body_c_of.
 Qed.
+
 End Soundness.
+
 Module Regression.
 Local Existing Instance PCUICFixPremGuardCorrect.prem_guard_checker_correct.
 Module Fixtures := PCUICFixElimGuardTests.
@@ -14672,16 +12780,6 @@ Example same_result_sort :
   check_fix staged (map template_erased_definition defs) = true /\
   P.check_fix environment [] defs = true.
 Proof. vm_compute. split; reflexivity. Qed.
-
-Example same_result_sort_full_placement :
-  let defs := [empty_member 0 Sort.type0; empty_member 1 Sort.type0] in
-  match P.recover_fixpoint_block environment.1 (map skeleton_def defs) with
-  | Some (_, _, _, prefix) =>
-      forallb (fun d => recursive_spines_plain (map rarg defs)
-        prefix.(P.prefix_nfixed) 0 d.(dbody) []) defs
-  | None => false
-  end = true.
-Proof. exact (checked_fix_spines_plain environment [] _ (proj2 same_result_sort)). Qed.
 
 (** Different informative universes arise even in ordinary mutual
     recursion. Take [Even] and [Odd] in [Type₀], with constructors
@@ -14769,5509 +12867,67 @@ Example recursive_reference_in_cast_target_under_binder :
   cast_targets_avoid 0 1 (Ast.tLambda n base (Ast.tCast base Cast (Ast.tRel 1))) = false.
 Proof. reflexivity. Qed.
 
-(** Each step moves a lift past the same application. The inner step
-    takes place beneath the sort lift produced by the outer step. *)
-Example two_arity_lifts_cross_one_application :
-  let n := Fixtures.test_name in
-  let A := tRel 2 in
-  let f := tRel 1 in
-  let a := tRel 0 in
-  let s0 := Sort.type0 in
-  let s1 := Sort.type1 in
-  let s2 := Sort.super s1 in
-  let arity s := tProd n s0 (Sort.super s) A (tSort s) in
-  let apply_at s := tApp n s0 (Sort.super s) A (tSort s) in
-  R.application_lift_steps
-    (apply_at s2 (tUpA (arity s1) s2 (tUpA (arity s0) s1 f)) a)
-    (tUp s1 s2 (tUp s0 s1 (apply_at s0 f a))).
-Proof.
-  cbv zeta.
-  eapply R.application_lift_steps_cons.
-  - apply R.move_lift_across_application with (s := Sort.type1). reflexivity.
-  - cbn [up_at subst0].
-    eapply R.application_lift_steps_cons.
-    + apply R.move_lift_under_sort.
-      apply R.move_lift_across_application with (s := Sort.type0). reflexivity.
-    + constructor.
-Qed.
+Example cast_free_mutual_block :
+  let raw := map template_erased_definition
+    [empty_member 0 Sort.type0; empty_member 1 Sort.type1] in
+  check_raw_fix environment staged raw = true.
+Proof. vm_compute. reflexivity. Qed.
 
-(** The spine must reach the structural argument before a lift
-    interrupts it. Lifts also cannot hide a literal fixed argument. *)
-Example recursive_spine_lift_placement :
-  let n := Fixtures.test_name in
-  let A := tSort Sort.type0 in
-  let app := tApp n Sort.type0 Sort.type0 A A in
-  let f := tRel 2 in
-  let p := tRel 1 in
-  let k := tRel 0 in
-  let check subject := recursive_spines_plain [1] 1 2 subject [] in
-  check (app (app f p) k) = true /\
-  check (tUp Sort.type0 Sort.type1 (app (app f p) k)) = true /\
-  check (app (tUpA A Sort.type1 (app f p)) k) = false /\
-  check (app (app f (tUp Sort.type0 Sort.type1 p)) k) = false.
+Example casts_on_recursive_calls :
+  let ty := Ast.tSort Sort.type0 in
+  let f := Ast.tRel 2 in
+  let p := Ast.tRel 1 in
+  let k := Ast.tRel 0 in
+  let cast t := Ast.tCast t Cast ty in
+  let call := Ast.tApp f [p; k] in
+  let accepted t := recursive_casts_placed [1] 1 2 t false [] in
+  accepted call = true /\
+  accepted (cast call) = true /\
+  accepted (Ast.tApp (cast f) [p; k]) = false /\
+  accepted (Ast.tApp (cast (Ast.tApp f [p])) [k]) = false /\
+  accepted (Ast.tApp f [cast p; k]) = false /\
+  accepted (Ast.tApp f [p; cast k]) = false.
 Proof. repeat split; reflexivity. Qed.
 
-(** The cast target [let _ := g n in nat] is convertible to [nat].
-    Deleting the reflexive lift before an application leaves that domain
-    in the application cache. This is a regression test of the guard
-    and the directed step only. *)
-Section CacheExample.
-Variable nat_ind : inductive.
-Local Definition nn := tInd nat_ind [] [].
-Local Definition anon := mkBindAnn nAnon Relevant.
-Local Definition nty := tProd anon Sort.type0 Sort.type0 nn nn.
-Local Definition branch_tags :=
-  [(vass anon Sort.type0 nn, P.StrictSubterm); (vass anon Sort.type0 nn, P.LargeSubterm)].
-Local Definition inner : mfixpoint :=
-  [{| dname := anon; dtype := nty; dbody := tRel 0; dsort := Sort.type0; rarg := 0 |}].
-Local Definition cast_domain :=
-  tLetIn anon Sort.type0 (tApp anon Sort.type0 Sort.type0 nn nn (tRel 2) (tRel 1))
-    nn nn (tSort Sort.type0).
-Local Definition const_nat :=
-  tLambda anon Sort.type0 Sort.type1 nn (tSort Sort.type0) nn.
-Local Definition lifted_nat :=
-  tUpA (tProd anon Sort.type0 Sort.type1 nn (tSort Sort.type0)) Sort.type0 const_nat.
-Local Definition app_cast f :=
-  tApp anon Sort.type0 Sort.type1 cast_domain (tSort Sort.type0) f (tRel 0).
-Local Definition moved_nat :=
-  tUp Sort.type0 Sort.type0
-    (tApp anon Sort.type0 Sort.type1 nn (tSort Sort.type0) const_nat (tRel 0)).
-Local Example replay_example_step : R.application_lift_step (app_cast lifted_nat) moved_nat.
-Proof. unfold moved_nat. eapply R.move_lift_across_application. reflexivity. Qed.
-Local Example replay_example_guard :
-  trans moved_nat = trans (app_cast const_nat) /\
-  annotation_skeleton moved_nat = annotation_skeleton (app_cast const_nat) /\
-  P.check_annotated_body 1 inner 0 false branch_tags moved_nat [] = true /\
-  P.check_annotated_body 1 inner 0 false branch_tags (app_cast const_nat) [] = false.
+Example casts_on_outer_calls_in_nested_fixpoint :
+  let ty := Ast.tSort Sort.type0 in
+  let outer_call head := Ast.tApp head [Ast.tRel 1] in
+  let nested body := Ast.tFix
+    [{| TemplateBasicAst.dname := Fixtures.test_name; TemplateBasicAst.dtype := ty;
+        TemplateBasicAst.dbody := body; TemplateBasicAst.rarg := 0 |}] 0 in
+  let checked body := recursive_casts_placed [0] 0 1 (nested body) false [] in
+  checked (Ast.tCast (outer_call (Ast.tRel 2)) Cast ty) = true /\
+  checked (outer_call (Ast.tCast (Ast.tRel 2) Cast ty)) = false /\
+  checked (outer_call (Ast.tCast (Ast.tRel 0) Cast ty)) = true.
 Proof. repeat split; reflexivity. Qed.
-End CacheExample.
+
+(** The second fixed argument has a domain that depends on the first. *)
+Example dependent_fixed_recursive_call_placement :
+  let n := Fixtures.test_name in
+  let ty := tSort Sort.type0 in
+  let nat := Fixtures.nat_type in
+  let tail := tProd n Sort.type0 Sort.type0 nat (tRel 2) in
+  let fn := tProd n Sort.type1 Sort.type0 ty
+    (tProd n Sort.type0 Sort.type0 (tRel 0) tail) in
+  let first := tApp n Sort.type1 Sort.type0 ty
+    (tProd n Sort.type0 Sort.type0 (tRel 0) tail) (tRel 4) (tRel 3) in
+  let second := tApp n Sort.type0 Sort.type0 (tRel 3)
+    (tProd n Sort.type0 Sort.type0 nat (tRel 5)) first (tRel 2) in
+  let call := tApp n Sort.type0 Sort.type0 nat (tRel 4) second (tRel 0) in
+  let branch := {| bcontext := [Fixtures.nat_argument]; bbody := call |} in
+  let match_body := tCase (mk_case_info Fixtures.nat_ind 0 Relevant)
+    {| puinst := []; psort := Sort.type0; pparams := []; pindices := [];
+       pcontext := [Fixtures.nat_argument]; preturn := tRel 3 |}
+    (tRel 0) [{| bcontext := []; bbody := tRel 1 |}; branch] in
+  let body := tLambda n Sort.type1 Sort.type0 ty (tProd n Sort.type0 Sort.type0 (tRel 0) tail)
+    (tLambda n Sort.type0 Sort.type0 (tRel 0) tail
+      (tLambda n Sort.type0 Sort.type0 nat (tRel 2) match_body)) in
+  let member := {| dname := n; dtype := fn; dsort := Sort.type0; dbody := body; rarg := 2 |} in
+  let nat_env := Fixtures.test_env in
+  let nat_staged := stage_completed
+    (option_default id (trans_global_decls nat_env.1.(declarations)) []) in
+  check_raw_fix nat_env nat_staged [template_erased_definition member] = true /\
+  visible_spines_placed_rargs [2] 2 false 0 body [] = true.
+Proof. vm_compute. split; reflexivity. Qed.
 
 End Regression.
-
-(* Previous coupled reconstruction and guardedness proofs.
-
-
-Original lines 2–11.
-
-(** Template PremGuard supplies the shape of the recursive block.
-    The correspondence proof selects a re-annotation that also satisfies
-    the PCUIC checks on stored annotations.
-
-    The remaining signature proofs are [select_scoped_uniform_argument]
-    and [select_signature_codomain]. The body induction uses
-    [select_fixed_argument], [select_guarded_case] and
-    [select_guarded_fixpoint]. Finally, [select_member_entry] uses the
-    induction under the entry telescope and assembles its distinguished
-    match. The block assembly combines these signature and body choices. *)
-
-Original lines 1931–2070.
-
-Section GuardedRaise.
-Import TypingCertificates.
-Context {pc : PositivityCriterion} {pst : PositivityStable}.
-Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-  {Σ : global_env_ext} (wfΣ : wf Σ).
-Local Existing Instance pst.
-Local Existing Instance gcc.
-Context (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
-  (hComparison : DeclarativeComparisonInjectivity Σ).
-
-(** The conversion and reduction come from the same head exposure.
-    The guard proof uses the reduction. Retyping uses the conversion. *)
-Lemma whnf_of_sorted_type {Γ X s} (typed : Σ ⨾ Γ ⊢ X : tSort s) :
-  ∑ H, whred Σ Γ X H × whnf Σ Γ H ×
-    convSpec0 typing Σ Γ X H (tSort s).
-Proof.
-  have sorted : Σ ⨾ Γ ⊢ tSort s : tSort (Sort.super s).
-  { apply type_Sort; [exact (typing_wf_local typed)|exact (typing_wf_sort wfΣ typed)]. }
-  destruct (deep_type_normalization_in typed sorted) as [nA [n norm]].
-  unfold deep_normal in norm. destruct s; depelim norm.
-  all: lazymatch goal with
-       | H : certified_derivation Σ (nj_red_type _ (tSort _) _ _) |- _ => depelim H
-       end.
-  all: lazymatch goal with
-       | H : certified_derivation Σ (nj_red _ (tSort _) _) |- _ => pose proof (red_from_sort H) as ->
-       end.
-  all: lazymatch goal with
-       | H : certified_derivation Σ (nj_red_term _ _ ?t' _ _) |- _ => exists t'; depelim H
-       end.
-  all: split; [eassumption|split; eassumption].
-Qed.
-
-Context (nfix : nat) (defs : mfixpoint) (fixed : nat) (class : bool).
-Local Definition type_guarded Δ (t : term) :=
-  P.check_annotated_body nfix defs fixed class Δ t [] = true.
-
-Lemma guarded_raising_arity reference Γ Δ X sX sRef a b :
-  fixed <= #|Δ| ->
-  guarded_relative_values nfix defs fixed class Δ Γ ->
-  type_guarded Δ X ->
-  Σ ⨾ Γ ⊢ X : tSort sX ->
-  Σ ⨾ Γ ⊢ reference : tSort sRef ->
-  arity_concl reference = Some a ->
-  Chain Σ Γ X reference ->
-  Σ ⨾ Γ ⊢ arity_up reference b : tSort (arity_up_sort reference b) ->
-  ∑ chosen sChosen,
-    type_guarded Δ chosen × arity_concl chosen = Some a ×
-    (Σ ⨾ Γ ⊢ chosen : tSort sChosen) ×
-    (Σ ⨾ Γ ⊢ arity_up chosen b : tSort (arity_up_sort chosen b)) ×
-    Chain Σ Γ X chosen × Chain Σ Γ (arity_up chosen b) (arity_up reference b).
-Proof.
-  induction reference in Γ, Δ, X, sX, sRef, a, b |- *; intros fixed_scope ctx_ok
-    guarded_X typed_X typed_ref conclusion source_chain typed_lift;
-    cbn [arity_concl arity_up arity_up_sort] in conclusion, typed_lift; try discriminate conclusion.
-  - lazymatch type of typed_ref with typing _ _ (tSort ?source_sort) _ =>
-      exists (tSort source_sort), sRef
-    end.
-    repeat split; try assumption; constructor.
-  - destruct (whnf_of_sorted_type typed_X) as [H [red_H [wh_H conv_H]]].
-    pose proof (typed_H := (conv_typing wfΣ _ _ _ _ conv_H).2).
-    have chain_H : Chain Σ Γ X H.
-    { eapply chain_cons with (Y := H); [now exists sX|constructor]. }
-    have chain_ref : Chain Σ Γ H (tProd na sA sB reference1 reference2).
-    { exact (chain_trans (chain_sym chain_H) source_chain). }
-    have shape : ∑ name dom_sort cod_sort domain codomain,
-        H = tProd name dom_sort cod_sort domain codomain.
-    { pose proof (agree := chain_lagree wfΣ hNorm hInj typed_H wh_H
-        (dn_whnf_prod Σ Γ na sA sB reference1 reference2) chain_ref).
-      depelim agree; [now repeat eexists|cbn in *; discriminate..]. }
-    destruct shape as [name [dom_sort [cod_sort [domain [codomain ->]]]]].
-    have guarded_H := @check_annotated_body_whred cf gc pc pst gcc Σ wfΣ nfix defs fixed class Δ fixed_scope
-      Γ ctx_ok _ _ [] red_H guarded_X.
-    change (P.check_annotated_body nfix defs fixed class Δ
-      (tProd name dom_sort cod_sort domain codomain) [] = true) in guarded_H.
-    cbn [P.check_annotated_body] in guarded_H.
-    move/andP: guarded_H => [domain_ok codomain_ok].
-    destruct (inversion_tProd typed_H) as [domain_typed codomain_typed].
-    destruct (inversion_tProd typed_ref) as [_ ref_codomain_typed].
-    destruct (inversion_tProd typed_lift) as [_ lifted_ref_codomain_typed].
-    have domain_chain := (chain_product_collapse (positivity_stable := pst) (gcc := gcc) wfΣ hNorm hInj typed_H chain_ref).1.
-    have codomain_chain := chain_product_codomains (positivity_stable := pst) (gcc := gcc) wfΣ hNorm hInj typed_H chain_ref.
-    have ctx_retype := normal_ctx_transport_vass_chain (positivity_stable := pst) (gcc := gcc) (na' := na) (s' := sA)
-      wfΣ (typing_wf_local codomain_typed) domain_chain.
-    have ref_codomain_typed' := (fst (snd ctx_retype)) [] _ _ ref_codomain_typed.
-    have lifted_ref_codomain_typed' := (fst (snd ctx_retype)) [] _ _ lifted_ref_codomain_typed.
-    set (binder := vass name dom_sort domain).
-    have extended_scope : fixed <= #|Δ ,, (binder, P.NotSubterm)| by cbn; lia.
-    have extended_context : guarded_relative_values nfix defs fixed class
-        (Δ ,, (binder, P.NotSubterm)) (Γ ,, binder).
-    { apply guarded_relative_values_cons; [exact fixed_scope|exact ctx_ok|discriminate]. }
-    destruct (IHreference2 (Γ ,, binder) (Δ ,, (binder, P.NotSubterm))
-      codomain cod_sort sB a b extended_scope extended_context codomain_ok
-      codomain_typed ref_codomain_typed' conclusion codomain_chain lifted_ref_codomain_typed')
-      as [chosen [chosen_sort [chosen_ok [arity_eq [typed_chosen [typed_up [before after]]]]]]].
-    have prod_chosen := type_Prod Σ Γ name domain chosen dom_sort chosen_sort
-      domain_typed typed_chosen.
-    have prod_up := type_Prod Σ Γ name domain (arity_up chosen b)
-      dom_sort (arity_up_sort chosen b) domain_typed typed_up.
-    exists (tProd name dom_sort chosen_sort domain chosen), (Sort.sort_of_product dom_sort chosen_sort).
-    cbn [arity_concl arity_up arity_up_sort]. repeat split; try assumption.
-    + unfold type_guarded. cbn [P.check_annotated_body]. now rw domain_ok chosen_ok.
-    + eapply chain_trans; [exact chain_H|].
-      exact (product_chain_lifted (pst := pst) (gcc := gcc) wfΣ hNorm hInj hComparison typed_H prod_chosen
-        eq_refl (chain_nil Σ Γ _) typed_chosen before).
-    + exact (product_chain_lifted (pst := pst) (gcc := gcc) wfΣ hNorm hInj hComparison prod_up typed_lift
-        (prod_chain_relevance wfΣ hNorm hInj prod_up typed_lift domain_chain)
-        domain_chain lifted_ref_codomain_typed' after).
-Qed.
-(** Same output consumed by [DirectReconstruction.checking], with the
-    annotation moreover known to satisfy PremGuard. *)
-Lemma guarded_raise_lift_with_factor Γ Δ t X A sA :
-  fixed <= #|Δ| ->
-  guarded_relative_values nfix defs fixed class Δ Γ ->
-  type_guarded Δ X ->
-  Σ ⨾ Γ ⊢ t : X ->
-  Σ ⨾ Γ ⊢ A : tSort sA ->
-  Raise Σ Γ X A ->
-  ∑ chosen, (Σ ⨾ Γ ⊢ chosen : A) ×
-    ((chosen = t) + (∑ factor : PCUICRaiseLift.raise_factor (Σ := Σ) Γ X A,
-      type_guarded Δ factor.π1 × chosen = up_at factor.π1 factor.π2.π2.π1 t)).
-Proof.
-  intros fixed_scope ctx_ok type_ok typed_t typed_A raised.
-  destruct (annotated_typing_boundary (wfΣ := wfΣ) typed_t) as [sX typed_X].
-  destruct (PCUICRaiseLift.raise_lift_form (pst := pst) (gcc := gcc) wfΣ hNorm hInj hComparison raised _ _ typed_X typed_A)
-    as [chain|(reference & a & b & sRef & arity_eq & b_wf & le & typed_ref & typed_ref_up & source_chain & target_chain)].
-  - exists t. split; [exact (chain_retype wfΣ chain typed_t)|now left].
-  - destruct (guarded_raising_arity reference Γ Δ X sX sRef a b fixed_scope
-      ctx_ok type_ok typed_X typed_ref arity_eq source_chain typed_ref_up)
-      as [cache [sCache [cache_guard [cached_arity [typed_cache [typed_cache_up [before after]]]]]]].
-    have chosen_target := chain_trans after target_chain.
-    exists (up_at cache b t). split.
-    + exact (chain_retype wfΣ chosen_target (ComputationalSoundness.type_up_at
-        (chain_retype wfΣ before typed_t) typed_cache cached_arity
-        (PCUICRaiseLift.typed_arity_relevant (pst := pst) (gcc := gcc) wfΣ hNorm hInj _ _ _ _ cached_arity typed_cache)
-        b_wf le typed_cache_up)).
-    + right. unshelve eexists.
-      * exists cache, a, b, sCache. repeat split; eassumption.
-      * now split.
-Qed.
-End GuardedRaise.
-
-Original lines 3136–3278.
-
-Section ScopedRaise.
-Import TypingCertificates.
-Context {pc : PositivityCriterion} {pst : PositivityStable}.
-Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-  {Σ : global_env_ext} (wfΣ : wf Σ).
-Local Existing Instance pst.
-Local Existing Instance gcc.
-Context (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
-  (hComparison : DeclarativeComparisonInjectivity Σ).
-
-Lemma scoped_raising_arity reference Γ scope X sX sRef a b :
-  on_ctx_free_vars scope Γ ->
-  on_free_vars scope X ->
-  Σ ⨾ Γ ⊢ X : tSort sX ->
-  Σ ⨾ Γ ⊢ reference : tSort sRef ->
-  arity_concl reference = Some a ->
-  Chain Σ Γ X reference ->
-  Σ ⨾ Γ ⊢ arity_up reference b : tSort (arity_up_sort reference b) ->
-  ∑ chosen sChosen,
-    on_free_vars scope chosen × arity_concl chosen = Some a ×
-    (Σ ⨾ Γ ⊢ chosen : tSort sChosen) ×
-    (Σ ⨾ Γ ⊢ arity_up chosen b : tSort (arity_up_sort chosen b)) ×
-    Chain Σ Γ X chosen × Chain Σ Γ (arity_up chosen b) (arity_up reference b).
-Proof.
-  induction reference in Γ, scope, X, sX, sRef, a, b |- *; intros ctx_ok
-    guarded_X typed_X typed_ref conclusion source_chain typed_lift;
-    cbn [arity_concl arity_up arity_up_sort] in conclusion, typed_lift; try discriminate conclusion.
-  - lazymatch type of typed_ref with typing _ _ (tSort ?source_sort) _ =>
-      exists (tSort source_sort), sRef
-    end.
-    repeat split; try assumption; constructor.
-  - destruct (whnf_of_sorted_type wfΣ hNorm typed_X) as [H [red_H [wh_H conv_H]]].
-    pose proof (typed_H := (conv_typing wfΣ _ _ _ _ conv_H).2).
-    have chain_H : Chain Σ Γ X H.
-    { eapply chain_cons with (Y := H); [now exists sX|constructor]. }
-    have chain_ref : Chain Σ Γ H (tProd na sA sB reference1 reference2).
-    { exact (chain_trans (chain_sym chain_H) source_chain). }
-    have shape : ∑ name dom_sort cod_sort domain codomain,
-        H = tProd name dom_sort cod_sort domain codomain.
-    { pose proof (agree := chain_lagree wfΣ hNorm hInj typed_H wh_H
-        (dn_whnf_prod Σ Γ na sA sB reference1 reference2) chain_ref).
-      depelim agree; [now repeat eexists|cbn in *; discriminate..]. }
-    destruct shape as [name [dom_sort [cod_sort [domain [codomain ->]]]]].
-    pose proof (scoped_H := scoped_whred wfΣ Γ scope X _ ctx_ok red_H guarded_X).
-    cbn [on_free_vars] in scoped_H.
-    move/andP: scoped_H => [domain_ok codomain_ok].
-    destruct (inversion_tProd typed_H) as [domain_typed codomain_typed].
-    destruct (inversion_tProd typed_ref) as [_ ref_codomain_typed].
-    destruct (inversion_tProd typed_lift) as [_ lifted_ref_codomain_typed].
-    have domain_chain := (chain_product_collapse (positivity_stable := pst) (gcc := gcc) wfΣ hNorm hInj typed_H chain_ref).1.
-    have codomain_chain := chain_product_codomains (positivity_stable := pst) (gcc := gcc) wfΣ hNorm hInj typed_H chain_ref.
-    have ctx_retype := normal_ctx_transport_vass_chain (positivity_stable := pst) (gcc := gcc) (na' := na) (s' := sA)
-      wfΣ (typing_wf_local codomain_typed) domain_chain.
-    have ref_codomain_typed' := (fst (snd ctx_retype)) [] _ _ ref_codomain_typed.
-    have lifted_ref_codomain_typed' := (fst (snd ctx_retype)) [] _ _ lifted_ref_codomain_typed.
-    set (binder := vass name dom_sort domain).
-    pose proof (extended_context := on_ctx_free_vars_snoc_ass scope Γ name dom_sort domain ctx_ok domain_ok).
-    destruct (IHreference2 (Γ ,, binder) (shiftnP 1 scope)
-      codomain cod_sort sB a b extended_context codomain_ok
-      codomain_typed ref_codomain_typed' conclusion codomain_chain lifted_ref_codomain_typed')
-      as [chosen [chosen_sort [chosen_ok [arity_eq [typed_chosen [typed_up [before after]]]]]]].
-    have prod_chosen := type_Prod Σ Γ name domain chosen dom_sort chosen_sort
-      domain_typed typed_chosen.
-    have prod_up := type_Prod Σ Γ name domain (arity_up chosen b)
-      dom_sort (arity_up_sort chosen b) domain_typed typed_up.
-    exists (tProd name dom_sort chosen_sort domain chosen), (Sort.sort_of_product dom_sort chosen_sort).
-    cbn [arity_concl arity_up arity_up_sort]. repeat split; try assumption.
-    + cbn [on_free_vars]. now rw domain_ok chosen_ok.
-    + eapply chain_trans; [exact chain_H|].
-      exact (product_chain_lifted (pst := pst) (gcc := gcc) wfΣ hNorm hInj hComparison typed_H prod_chosen
-        eq_refl (chain_nil Σ Γ _) typed_chosen before).
-    + exact (product_chain_lifted (pst := pst) (gcc := gcc) wfΣ hNorm hInj hComparison prod_up typed_lift
-        (prod_chain_relevance wfΣ hNorm hInj prod_up typed_lift domain_chain)
-        domain_chain lifted_ref_codomain_typed' after).
-Qed.
-(** Choose a scope-preserving universe raise for the checking derivation. *)
-Lemma scoped_raise_lift_with_factor Γ scope t X A sA :
-  on_ctx_free_vars scope Γ ->
-  on_free_vars scope X ->
-  Σ ⨾ Γ ⊢ t : X ->
-  Σ ⨾ Γ ⊢ A : tSort sA ->
-  Raise Σ Γ X A ->
-  ∑ chosen, (Σ ⨾ Γ ⊢ chosen : A) ×
-    ((chosen = t) + (∑ factor : PCUICRaiseLift.raise_factor (Σ := Σ) Γ X A,
-      on_free_vars scope factor.π1 × chosen = up_at factor.π1 factor.π2.π2.π1 t)).
-Proof.
-  intros ctx_ok type_ok typed_t typed_A raised.
-  destruct (annotated_typing_boundary (wfΣ := wfΣ) typed_t) as [sX typed_X].
-  destruct (PCUICRaiseLift.raise_lift_form (pst := pst) (gcc := gcc) wfΣ hNorm hInj hComparison raised _ _ typed_X typed_A)
-    as [chain|(reference & a & b & sRef & arity_eq & b_wf & le & typed_ref & typed_ref_up & source_chain & target_chain)].
-  - exists t. split; [exact (chain_retype wfΣ chain typed_t)|now left].
-  - destruct (scoped_raising_arity reference Γ scope X sX sRef a b
-      ctx_ok type_ok typed_X typed_ref arity_eq source_chain typed_ref_up)
-      as [cache [sCache [cache_guard [cached_arity [typed_cache [typed_cache_up [before after]]]]]]].
-    have chosen_target := chain_trans after target_chain.
-    exists (up_at cache b t). split.
-    + exact (chain_retype wfΣ chosen_target (ComputationalSoundness.type_up_at
-        (chain_retype wfΣ before typed_t) typed_cache cached_arity
-        (PCUICRaiseLift.typed_arity_relevant (pst := pst) (gcc := gcc) wfΣ hNorm hInj _ _ _ _ cached_arity typed_cache)
-        b_wf le typed_cache_up)).
-    + right. unshelve eexists.
-      * exists cache, a, b, sCache. repeat split; eassumption.
-      * now split.
-Qed.
-Context {declarations : Ast.Env.global_declarations}
-  `{signature_backend : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations (template_universes Σ)}
-  (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
-  (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool).
-Local Abbreviation scoped_derives :=
-  (R.annotation_derivation (Σ := Σ) (declarations := declarations)
-    valid_sort valid_instance guard).
-
-(** Retain the same raw source when replacing a lift certificate with a
-    witness whose stored arity satisfies the scope predicate. *)
-Lemma reconstruct_scoped_check Γ scope raw subject inferred expected sort :
-  on_ctx_free_vars scope Γ ->
-  on_free_vars scope subject ->
-  on_free_vars scope inferred ->
-  scoped_derives (ej_infer Γ raw subject inferred) ->
-  Σ ⨾ Γ ⊢ subject : inferred ->
-  Σ ⨾ Γ ⊢ expected : tSort sort ->
-  Raise Σ Γ inferred expected ->
-  ∑ chosen,
-    scoped_derives (ej_check Γ raw chosen expected) *
-    (Σ ⨾ Γ ⊢ chosen : expected) *
-    (trans chosen = trans subject) *
-    on_free_vars scope chosen.
-Proof.
-  intros ctx_ok term_ok inferred_ok trace typed sorted raised.
-  destruct (scoped_raise_lift_with_factor
-    Γ scope subject inferred expected sort
-    ctx_ok inferred_ok typed sorted raised) as [chosen [chosen_typed creation]].
-  exists chosen. split; [split; [split|]|].
-  - eapply R.checking; [exact trace| |exact chosen_typed].
-    destruct creation as [same|[factor [_ shape]]]; [now left|right; now exists factor].
-  - exact chosen_typed.
-  - destruct creation as [->|[factor [_ ->]]]; [reflexivity|].
-    now rw TemplateConversionSimulations.TemplateConversionReduction.trans_up_at.
-  - destruct creation as [->|[factor [arity_ok ->]]]; [exact term_ok|].
-    now apply scoped_up_at.
-Qed.
-End ScopedRaise.
-
-Original lines 3666–3735.
-
-Definition expected_application_type Γ expected (pending : list (term * sort)) : Prop :=
-  pending = [] \/
-  (exists name dom_sort cod_sort domain codomain,
-     inhabited (Chain Σ Γ expected (tProd name dom_sort cod_sort domain codomain))).
-
-Lemma rebuild_guarded_check Γ raw t T A s pending :
-  guarded_relative_values nfix defs fixed class Δ Γ ->
-  application_derives (ej_infer Γ raw t T) ->
-  Σ ⨾ Γ ⊢ t : T ->
-  Σ ⨾ Γ ⊢ A : tSort s ->
-  Raise Σ Γ T A ->
-  P.check_annotated_body nfix defs fixed class Δ T [] = true ->
-  UntypedSpineNormal.plain (strip_lifts t) ->
-  check_application_head nfix defs fixed class Δ t pending = true ->
-  expected_application_type Γ A pending ->
-  ∑ chosen,
-    application_derives (ej_check Γ raw chosen A) ×
-    (Σ ⨾ Γ ⊢ chosen : A) ×
-    trans chosen = trans t ×
-    UntypedSpineNormal.plain (strip_lifts chosen) ×
-    check_application_head nfix defs fixed class Δ chosen pending = true.
-Proof.
-  intros ctx_ok trace typed sorted raised type_ok plain_t head_ok expected_pending.
-  destruct (@guarded_raise_lift_with_factor pc pst cf gc gcc Σ wfΣ hNorm hInj hComparison
-    nfix defs fixed class Γ Δ t T A s fixed_scope ctx_ok type_ok typed sorted raised)
-    as [chosen [typed_chosen [same|[factor [arity_ok chosen_eq]]]]].
-  - subst chosen. exists t. split.
-    + eapply R.checking; [exact trace|now left|exact typed_chosen].
-    + exact (typed_chosen, (eq_refl, (plain_t, head_ok))).
-  - have trace_chosen : application_derives (ej_check Γ raw chosen A).
-    { eapply R.checking; [exact trace|right; now exists factor|exact typed_chosen]. }
-    exists chosen. split; [exact trace_chosen|split; [exact typed_chosen|]].
-    destruct factor as [cache [from [to [cache_sort factor_facts]]]].
-    cbn [projT1 projT2] in arity_ok, chosen_eq.
-    rw chosen_eq. split; [exact (trans_up_at _ _ _)|].
-    split; [now destruct cache|].
-    unfold up_at. destruct cache; cbn [check_application_head].
-    all: try solve [apply/andP; now split].
-    destruct expected_pending as [->|[na [sa [sb [B [C [chain]]]]]]]; [exact head_ok|].
-    exfalso.
-    have typed_prod : Σ ⨾ Γ ⊢ chosen : tProd na sa sb B C.
-    { exact (chain_retype wfΣ chain typed_chosen). }
-    rw chosen_eq in typed_prod.
-    exact (typed_lift_not_product wfΣ hInj hNorm typed_prod).
-Qed.
-
-Lemma rebuild_guarded_cast Γ raw target cast_kind t T A s pending :
-  guarded_relative_values nfix defs fixed class Δ Γ ->
-  application_derives (ej_infer Γ raw t T) ->
-  application_derives (ej_sort Γ target A s) ->
-  Σ ⨾ Γ ⊢ t : T ->
-  Σ ⨾ Γ ⊢ A : tSort s ->
-  Raise Σ Γ T A ->
-  P.check_annotated_body nfix defs fixed class Δ T [] = true ->
-  UntypedSpineNormal.plain (strip_lifts t) ->
-  check_application_head nfix defs fixed class Δ t pending = true ->
-  expected_application_type Γ A pending ->
-  ∑ chosen,
-    application_derives (ej_infer Γ (Ast.tCast raw cast_kind target) chosen A) ×
-    (Σ ⨾ Γ ⊢ chosen : A) ×
-    trans chosen = trans t ×
-    UntypedSpineNormal.plain (strip_lifts chosen) ×
-    check_application_head nfix defs fixed class Δ chosen pending = true.
-Proof.
-  intros ctx_ok traced_operand traced_target typed sorted raised type_ok plain_t head_ok expected_pending.
-  destruct (rebuild_guarded_check Γ raw t T A s pending ctx_ok traced_operand typed sorted
-    raised type_ok plain_t head_ok expected_pending) as [chosen [trace [typing [erase [plain_c guard_c]]]]].
-  exists chosen. split; [econstructor; eassumption|].
-  exact (typing, (erase, (plain_c, guard_c))).
-Qed.
-
-Original lines 4835–4899.
-
-
-Context (signature_property : raw_member -> member -> term -> Type)
-  (body_property : mfixpoint -> raw_member -> member -> term -> term -> Type).
-
-Record signature_choice Γ (raw : raw_member) (original : member) := {
-  chosen_dtype : term;
-  chosen_dtype_trace : derives (ej_sort Γ (TemplateBasicAst.dtype raw) chosen_dtype original.(dsort));
-  chosen_dtype_typing : Σ ⨾ Γ ⊢ chosen_dtype : tSort original.(dsort);
-  chosen_dtype_chain : Chain Σ Γ chosen_dtype original.(dtype);
-  chosen_dtype_erasure : trans chosen_dtype = trans original.(dtype);
-  chosen_dtype_property : signature_property raw original chosen_dtype
-}.
-
-Record chosen_signature Γ (raw : raw_member) (original signature : member) := {
-  signature_name : original.(dname) = signature.(dname);
-  signature_rarg : original.(rarg) = signature.(rarg);
-  signature_sort : original.(dsort) = signature.(dsort);
-  signature_trace : derives (ej_sort Γ (TemplateBasicAst.dtype raw) signature.(dtype) signature.(dsort));
-  signature_typed : on_def_type (lift_typing1 (typing Σ)) Γ signature;
-  signature_chain : Chain Σ Γ signature.(dtype) original.(dtype);
-  signature_erasure : trans signature.(dtype) = trans original.(dtype);
-  signature_original_body : signature.(dbody) = original.(dbody);
-  signature_proof : signature_property raw original signature.(dtype)
-}.
-
-(** Choose every signature before extending the body context. *)
-Lemma select_block_signatures Γ Γ' Ξ raw original :
-  All2 (member_reconstruction Γ Ξ) raw original ->
-  All (on_def_type (lift_typing1 (typing Σ)) Γ) original ->
-  (forall i r d,
-    nth_error raw i = Some r ->
-    nth_error original i = Some d ->
-    member_reconstruction Γ Ξ r d ->
-    on_def_type (lift_typing1 (typing Σ)) Γ d ->
-    ∥ signature_choice Γ' r d ∥) ->
-  ∥ ∑ signatures, All3 (chosen_signature Γ') raw original signatures *
-    All (on_def_type (lift_typing1 (typing Σ)) Γ') signatures *
-    All2 (fun (signature d : member) => Chain Σ Γ' signature.(dtype) d.(dtype)) signatures original ∥.
-Proof.
-  intros members types choose.
-  induction members as [|r d raw_tail original_tail evidence rest ih] in types, choose |- *.
-  - apply sq. exists []. repeat constructor.
-  - depelim types.
-    have original_typed : on_def_type (lift_typing1 (typing Σ)) Γ d by assumption.
-    destruct (choose 0 r d eq_refl eq_refl evidence original_typed) as [[A traced typed chain erased property]].
-    assert (choose_tail : forall i raw_member decl,
-      nth_error raw_tail i = Some raw_member ->
-      nth_error original_tail i = Some decl ->
-      member_reconstruction Γ Ξ raw_member decl ->
-      on_def_type (lift_typing1 (typing Σ)) Γ decl ->
-      ∥ signature_choice Γ' raw_member decl ∥).
-    { intros i raw_member decl found_raw found_decl.
-      exact (choose (S i) raw_member decl found_raw found_decl). }
-    destruct (ih ltac:(eassumption) choose_tail)
-      as [[signatures [[selected signatures_typed] signatures_chain]]].
-    assert (typed_signature : on_def_type (lift_typing1 (typing Σ)) Γ' (map_def (fun _ => A) id d)).
-    { split; [exact tt|]. exists d.(dsort). split; [exact typed|].
-      constructor. split; [reflexivity|exact (recursive_declaration_relevance original_typed)]. }
-    apply sq. exists (map_def (fun _ => A) id d :: signatures).
-    split; [split|].
-    + constructor; [|exact selected]. constructor; cbn [map_def]; try reflexivity; assumption.
-    + now constructor.
-    + now constructor.
-Qed.
-
-
-Original lines 4904–5046.
-
-
-Record body_choice Γ Ξ (all_signatures : mfixpoint)
-    (raw : raw_member) (original signature : member) := {
-  chosen_dbody : term;
-  chosen_dbody_trace : derives (ej_check (Γ ,,, Ξ) (TemplateBasicAst.dbody raw)
-    chosen_dbody (lift0 #|Ξ| signature.(dtype)));
-  chosen_dbody_typing : on_def_body (lift_typing1 (typing Σ)) Ξ Γ
-    (map_def id (fun _ => chosen_dbody) signature);
-  chosen_dbody_erasure : trans chosen_dbody = trans original.(dbody);
-  chosen_dbody_property : body_property all_signatures raw original signature.(dtype) chosen_dbody
-}.
-
-(** Traverse body traces with one fixed, whole recursive context. *)
-Lemma assemble_block_bodies Γ Γ' Ξ Ξ' all_signatures raw original signatures :
-  All3 (chosen_signature Γ') raw original signatures ->
-  All2 (member_reconstruction Γ Ξ) raw original ->
-  All (on_def_body (lift_typing1 (typing Σ)) Ξ Γ) original ->
-  (forall i r d signature,
-    nth_error raw i = Some r ->
-    nth_error original i = Some d ->
-    nth_error signatures i = Some signature ->
-    chosen_signature Γ' r d signature ->
-    member_reconstruction Γ Ξ r d ->
-    on_def_body (lift_typing1 (typing Σ)) Ξ Γ d ->
-    ∥ body_choice Γ' Ξ' all_signatures r d signature ∥) ->
-  ∥ ∑ chosen, derives (ej_mfix Γ' Ξ' raw chosen) *
-    All2 reconstructed_signature signatures chosen *
-    (map template_erased_definition chosen = map template_erased_definition original) *
-    All (on_def_type (lift_typing1 (typing Σ)) Γ') chosen *
-    All (on_def_body (lift_typing1 (typing Σ)) Ξ' Γ') chosen *
-    All3 (fun raw original rebuilt =>
-      Box (original.(rarg) = rebuilt.(rarg) /\ original.(dsort) = rebuilt.(dsort)) *
-      signature_property raw original rebuilt.(dtype) *
-      body_property all_signatures raw original rebuilt.(dtype) rebuilt.(dbody)) raw original chosen ∥.
-Proof.
-  intros selected members typed choose.
-  induction selected as [|r d signature raw_tail original_tail sig_tail candidate rest ih] in members, typed, choose |- *.
-  - apply sq. exists []. repeat constructor.
-  - depelim members. depelim typed.
-    have evidence : member_reconstruction Γ Ξ r d by assumption.
-    destruct (choose 0 r d signature eq_refl eq_refl eq_refl candidate evidence ltac:(eassumption))
-      as [[body traced body_typed body_erased body_proof]].
-    assert (choose_tail : forall i raw_member decl sign,
-      nth_error raw_tail i = Some raw_member ->
-      nth_error original_tail i = Some decl ->
-      nth_error sig_tail i = Some sign ->
-      chosen_signature Γ' raw_member decl sign ->
-      member_reconstruction Γ Ξ raw_member decl ->
-      on_def_body (lift_typing1 (typing Σ)) Ξ Γ decl ->
-      ∥ body_choice Γ' Ξ' all_signatures raw_member decl sign ∥).
-    { intros i raw_member decl sign found_raw found_decl found_sign.
-      exact (choose (S i) raw_member decl sign found_raw found_decl found_sign). }
-    destruct (ih ltac:(eassumption) ltac:(eassumption) choose_tail)
-      as [[chosen [[[[[trace context] erased] types] bodies] properties]]].
-    apply sq. exists (map_def id (fun _ => body) signature :: chosen).
-    split; [split; [split; [split; [split|]|]|]|].
-    + apply R.block_cons.
-      * exact (eq_trans (raw_name _ _ _ _ evidence) (signature_name _ _ _ _ candidate)).
-      * exact (eq_trans (raw_rarg _ _ _ _ evidence) (signature_rarg _ _ _ _ candidate)).
-      * exact (signature_trace _ _ _ _ candidate).
-      * exact traced.
-      * exact trace.
-    + constructor; [|exact context].
-      split; [constructor; cbn [map_def]; auto|constructor; reflexivity].
-    + cbn [map]. f_equal; [|exact erased].
-      unfold template_erased_definition. cbn [map_def dname dtype rarg dbody].
-      now rw (signature_name _ _ _ _ candidate) (signature_rarg _ _ _ _ candidate)
-        (signature_erasure _ _ _ _ candidate) body_erased.
-    + constructor; [exact (signature_typed _ _ _ _ candidate)|exact types].
-    + now constructor.
-    + constructor; [|exact properties]. split; [split|exact body_proof].
-      * constructor. split; [exact (signature_rarg _ _ _ _ candidate)|exact (signature_sort _ _ _ _ candidate)].
-      * exact (signature_proof _ _ _ _ candidate).
-Qed.
-
-(** The two selections suffice to rebuild the original mutual source. *)
-Lemma reconstruct_block_from_choices Γ Γ' raw original :
-  wf_local Σ Γ ->
-  normal_ctx_move Σ Γ' Γ ->
-  derives (ej_mfix Γ (fix_context original) raw original) ->
-  All (on_def_type (lift_typing1 (typing Σ)) Γ) original ->
-  All (on_def_body (lift_typing1 (typing Σ)) (fix_context original) Γ) original ->
-  (forall i r d,
-    nth_error raw i = Some r ->
-    nth_error original i = Some d ->
-    member_reconstruction Γ (fix_context original) r d ->
-    on_def_type (lift_typing1 (typing Σ)) Γ d ->
-    ∥ signature_choice Γ' r d ∥) ->
-  (forall all_signatures i r d signature,
-    All3 (chosen_signature Γ') raw original all_signatures ->
-    nth_error raw i = Some r ->
-    nth_error original i = Some d ->
-    nth_error all_signatures i = Some signature ->
-    normal_ctx_move Σ (Γ' ,,, fix_context all_signatures) (Γ ,,, fix_context original) ->
-    Chain Σ (Γ' ,,, fix_context all_signatures)
-      (lift0 #|fix_context all_signatures| signature.(dtype))
-      (lift0 #|fix_context original| d.(dtype)) ->
-    chosen_signature Γ' r d signature ->
-    member_reconstruction Γ (fix_context original) r d ->
-    on_def_body (lift_typing1 (typing Σ)) (fix_context original) Γ d ->
-    ∥ body_choice Γ' (fix_context all_signatures) all_signatures r d signature ∥) ->
-  ∥ ∑ signatures chosen, derives (ej_mfix Γ' (fix_context chosen) raw chosen) *
-    All2 reconstructed_signature signatures chosen *
-    (map template_erased_definition chosen = map template_erased_definition original) *
-    All (on_def_type (lift_typing1 (typing Σ)) Γ') chosen *
-    All (on_def_body (lift_typing1 (typing Σ)) (fix_context chosen) Γ') chosen *
-    All3 (fun raw original rebuilt =>
-      Box (original.(rarg) = rebuilt.(rarg) /\ original.(dsort) = rebuilt.(dsort)) *
-      signature_property raw original rebuilt.(dtype) *
-      body_property signatures raw original rebuilt.(dtype) rebuilt.(dbody)) raw original chosen ∥.
-Proof.
-  intros original_wf moved trace types bodies choose_signature choose_body.
-  pose proof (members := split_block_derivation _ _ _ _ trace).
-  destruct (select_block_signatures _ _ _ _ _ members types choose_signature)
-    as [[signatures [[selected signatures_typed] signatures_chain]]].
-  pose proof (original_ctx := recursive_context_certificate wfΣ Γ original types
-    original_wf).
-  pose proof (signature_ctx := recursive_context_certificate wfΣ Γ' signatures signatures_typed moved.2.2.1).
-  pose proof (blocks_move := reconstructed_fix_context_move wfΣ _ _ _ _
-    moved signature_ctx original_ctx signatures_chain).
-  have lengths : #|fix_context original| = #|fix_context signatures|.
-  { rw !fix_context_length. symmetry. exact (All2_length signatures_chain). }
-  assert (body_selector : forall i r d signature,
-    nth_error raw i = Some r ->
-    nth_error original i = Some d ->
-    nth_error signatures i = Some signature ->
-    chosen_signature Γ' r d signature ->
-    member_reconstruction Γ (fix_context original) r d ->
-    on_def_body (lift_typing1 (typing Σ)) (fix_context original) Γ d ->
-    ∥ body_choice Γ' (fix_context signatures) signatures r d signature ∥).
-  { intros i r d signature found_raw found_decl found_signature candidate evidence typed_body.
-    apply (choose_body signatures i r d signature selected found_raw found_decl found_signature
-      blocks_move); try assumption.
-    rw lengths.
-    exact (chain_weakening_0 wfΣ signature_ctx (signature_chain _ _ _ _ candidate)). }
-  destruct (assemble_block_bodies _ _ _ _ _ _ _ _ selected members bodies body_selector)
-    as [[chosen [[[[[chosen_trace context] erased] chosen_types] chosen_bodies] properties]]].
-  have same_ctx := recursive_signature_context _ _ (All2_impl context
-    (fun _ _ proof => proof.1)).
-  apply sq. exists signatures, chosen.
-  rw same_ctx in chosen_trace, chosen_bodies.
-  exact (((((chosen_trace, context), erased), chosen_types), chosen_bodies), properties).
-Qed.
-
-Original lines 5659–7481.
-
-Section UniformSignatureReconstruction.
-Local Set Default Goal Selector "1".
-
-Local Abbreviation nameless := TemplateFixElimGuard.erase_binder_names.
-Local Abbreviation anon := TemplateFixElimGuard.erase_binder_name.
-Import TypingCertificates RecursionSyntax TemplateConversionErasureCoherence.
-
-
-Lemma template_nonoccurrence_nameless raw : forall depth width,
-  Ast.noccur_between depth width (nameless raw) = Ast.noccur_between depth width raw.
-Proof.
-  revert raw. fix ih 1. intros raw depth width.
-  destruct raw as [n|var|ev args|s|body kind target|name A B|name A body
-    |name b A body|f args|kn u|ind u|ind c u|ci p c branches|pr t
-    |defs idx|defs idx|i|fl|str|u items default A|ind value|names payload expansion];
-    cbn [TemplateFixElimGuard.erase_binder_names Ast.noccur_between]; try reflexivity.
-  - induction args as [|x xs rest]; [reflexivity|]. cbn [map forallb]. now rw (ih x depth width) rest.
-  - now rw (ih body depth width) (ih target depth width).
-  - now rw (ih A depth width) (ih B (S depth) width).
-  - now rw (ih A depth width) (ih body (S depth) width).
-  - now rw (ih b depth width) (ih A depth width) (ih body (S depth) width).
-  - rw (ih f depth width). f_equal.
-    induction args as [|x xs rest]; [reflexivity|]. cbn [map forallb]. now rw (ih x depth width) rest.
-  - destruct p as [univ params binders pred indices].
-    assert (pars : forallb (Ast.noccur_between depth width) (map nameless params) =
-      forallb (Ast.noccur_between depth width) params).
-    { induction params as [|x xs rest]; [reflexivity|]. cbn [map forallb]. now rw (ih x depth width) rest. }
-    assert (idx : option_default (forallb (Ast.noccur_between depth width))
-      (option_map (map nameless) indices) true =
-      option_default (forallb (Ast.noccur_between depth width)) indices true).
-    { destruct indices as [xs|]; [|reflexivity]. cbn.
-      induction xs as [|x xs rest]; [reflexivity|]. cbn [map forallb]. now rw (ih x depth width) rest. }
-    assert (branch_scope :
-      Ast.test_branches_k (fun k => Ast.noccur_between k width) depth
-        (map (fun b => {| Ast.bcontext := map anon b.(Ast.bcontext);
-                          Ast.bbody := nameless b.(Ast.bbody) |}) branches) =
-      Ast.test_branches_k (fun k => Ast.noccur_between k width) depth branches).
-    { induction branches as [|[context body] tail rest]; [reflexivity|].
-      change ((Ast.noccur_between (#|map anon context| + depth) width (nameless body) &&
-        Ast.test_branches_k (fun k => Ast.noccur_between k width) depth
-          (map (fun b => {| Ast.bcontext := map anon b.(Ast.bcontext);
-                            Ast.bbody := nameless b.(Ast.bbody) |}) tail)) =
-        (Ast.noccur_between (#|context| + depth) width body &&
-          Ast.test_branches_k (fun k => Ast.noccur_between k width) depth tail)).
-      now rw length_map (ih body (#|context| + depth) width) rest. }
-    change (((true && forallb (Ast.noccur_between depth width) (map nameless params) &&
-      Ast.noccur_between (#|map anon binders| + depth) width (nameless pred) &&
-      option_default (forallb (Ast.noccur_between depth width))
-        (option_map (map nameless) indices) true) &&
-      Ast.noccur_between depth width (nameless c) &&
-      Ast.test_branches_k (fun k => Ast.noccur_between k width) depth
-        (map (fun b => {| Ast.bcontext := map anon b.(Ast.bcontext);
-                          Ast.bbody := nameless b.(Ast.bbody) |}) branches)) =
-      ((true && forallb (Ast.noccur_between depth width) params &&
-        Ast.noccur_between (#|binders| + depth) width pred &&
-        option_default (forallb (Ast.noccur_between depth width)) indices true) &&
-        Ast.noccur_between depth width c &&
-        Ast.test_branches_k (fun k => Ast.noccur_between k width) depth branches)).
-    now rw length_map pars (ih pred (#|binders| + depth) width) idx (ih c depth width) branch_scope.
-  - exact (ih t depth width).
-  - rw length_map.
-    set (body_depth := #|defs| + depth). clearbody body_depth.
-    induction defs as [|[name ty body rarg] tail rest]; [reflexivity|].
-    change (((Ast.noccur_between depth width (nameless ty) &&
-      Ast.noccur_between body_depth width (nameless body)) &&
-      forallb (TemplateBasicAst.test_def (Ast.noccur_between depth width)
-        (Ast.noccur_between body_depth width))
-        (map (fun d => {| TemplateBasicAst.dname := anon d.(TemplateBasicAst.dname);
-                          TemplateBasicAst.dtype := nameless d.(TemplateBasicAst.dtype);
-                          TemplateBasicAst.dbody := nameless d.(TemplateBasicAst.dbody);
-                          TemplateBasicAst.rarg := d.(TemplateBasicAst.rarg) |}) tail)) =
-      ((Ast.noccur_between depth width ty && Ast.noccur_between body_depth width body) &&
-      forallb (TemplateBasicAst.test_def (Ast.noccur_between depth width)
-        (Ast.noccur_between body_depth width)) tail)).
-    now rw (ih ty depth width) (ih body body_depth width) rest.
-  - rw length_map.
-    set (body_depth := #|defs| + depth). clearbody body_depth.
-    induction defs as [|[name ty body rarg] tail rest]; [reflexivity|].
-    change (((Ast.noccur_between depth width (nameless ty) &&
-      Ast.noccur_between body_depth width (nameless body)) &&
-      forallb (TemplateBasicAst.test_def (Ast.noccur_between depth width)
-        (Ast.noccur_between body_depth width))
-        (map (fun d => {| TemplateBasicAst.dname := anon d.(TemplateBasicAst.dname);
-                          TemplateBasicAst.dtype := nameless d.(TemplateBasicAst.dtype);
-                          TemplateBasicAst.dbody := nameless d.(TemplateBasicAst.dbody);
-                          TemplateBasicAst.rarg := d.(TemplateBasicAst.rarg) |}) tail)) =
-      ((Ast.noccur_between depth width ty && Ast.noccur_between body_depth width body) &&
-      forallb (TemplateBasicAst.test_def (Ast.noccur_between depth width)
-        (Ast.noccur_between body_depth width)) tail)).
-    now rw (ih ty depth width) (ih body body_depth width) rest.
-  - rw (ih default depth width) (ih A depth width). do 2 f_equal.
-    induction items as [|x xs rest]; [reflexivity|]. cbn [map forallb]. now rw (ih x depth width) rest.
-  - exact (ih expansion depth width).
-Qed.
-
-Lemma template_lift_avoids_gap raw : forall depth width,
-  Ast.noccur_between depth width (Ast.lift width depth raw) = true.
-Proof.
-  revert raw. fix ih 1. intros raw depth width.
-  destruct raw as [n|var|ev args|s|body kind target|name A B|name A body
-    |name b A body|f args|kn u|ind u|ind c u|ci p c branches|pr t
-    |defs idx|defs idx|i|fl|str|u items default A|ind value|names payload expansion];
-    cbn [Ast.lift Ast.noccur_between]; try reflexivity;
-    try solve [now rw ?ih].
-  - destruct (depth <=? n) eqn:bound; apply/orP.
-    + right. apply Nat.leb_le in bound. apply Nat.leb_le. lia.
-    + left. now apply Nat.ltb_lt, Nat.leb_gt.
-  - induction args as [|x xs rest]; [reflexivity|]. cbn [map forallb]. now rw ih rest.
-  - rw ih. induction args as [|x xs rest]; [reflexivity|]. cbn [map forallb]. now rw ih rest.
-  - destruct p as [univ params binders pred indices].
-    assert (pars : forallb (Ast.noccur_between depth width) (map (Ast.lift width depth) params) = true).
-    { induction params as [|x xs rest]; [reflexivity|]. cbn [map forallb]. now rw ih rest. }
-    assert (motive : Ast.noccur_between (#|binders| + depth) width
-      (Ast.lift width (#|binders| + depth) pred) = true) by apply ih.
-    assert (idx : option_default (forallb (Ast.noccur_between depth width))
-      (option_map (map (Ast.lift width depth)) indices) true = true).
-    { destruct indices as [xs|]; [|reflexivity]. cbn.
-      induction xs as [|x xs rest]; [reflexivity|]. cbn [map forallb]. now rw ih rest. }
-    assert (branch_scope : Ast.test_branches_k (fun k => Ast.noccur_between k width) depth
-      (Ast.map_branches_k (Ast.lift width) depth branches) = true).
-    { induction branches as [|[context body] tail rest]; [reflexivity|].
-      change (Ast.noccur_between (#|context| + depth) width
-        (Ast.lift width (#|context| + depth) body) &&
-        Ast.test_branches_k (fun k => Ast.noccur_between k width) depth
-          (Ast.map_branches_k (Ast.lift width) depth tail) = true).
-      now rw ih rest. }
-    change ((true && forallb (Ast.noccur_between depth width) (map (Ast.lift width depth) params) &&
-      Ast.noccur_between (#|binders| + depth) width (Ast.lift width (#|binders| + depth) pred) &&
-      option_default (forallb (Ast.noccur_between depth width))
-        (option_map (map (Ast.lift width depth)) indices) true) &&
-      Ast.noccur_between depth width (Ast.lift width depth c) &&
-      Ast.test_branches_k (fun k => Ast.noccur_between k width) depth
-        (Ast.map_branches_k (Ast.lift width) depth branches) = true).
-    now rw pars motive idx ih branch_scope.
-  - rw length_map.
-    set (body_depth := #|defs| + depth). clearbody body_depth.
-    induction defs as [|[name ty body rarg] tail rest]; [reflexivity|].
-    change ((Ast.noccur_between depth width (Ast.lift width depth ty) &&
-      Ast.noccur_between body_depth width (Ast.lift width body_depth body)) &&
-      forallb (TemplateBasicAst.test_def (Ast.noccur_between depth width)
-        (Ast.noccur_between body_depth width))
-        (map (TemplateBasicAst.map_def (Ast.lift width depth) (Ast.lift width body_depth)) tail) = true).
-    now rw !ih rest.
-  - rw length_map.
-    set (body_depth := #|defs| + depth). clearbody body_depth.
-    induction defs as [|[name ty body rarg] tail rest]; [reflexivity|].
-    change ((Ast.noccur_between depth width (Ast.lift width depth ty) &&
-      Ast.noccur_between body_depth width (Ast.lift width body_depth body)) &&
-      forallb (TemplateBasicAst.test_def (Ast.noccur_between depth width)
-        (Ast.noccur_between body_depth width))
-        (map (TemplateBasicAst.map_def (Ast.lift width depth) (Ast.lift width body_depth)) tail) = true).
-    now rw !ih rest.
-  - rw !ih !andb_true_r.
-    induction items as [|x xs rest]; [reflexivity|]. cbn [map forallb]. now rw ih rest.
-Qed.
-
-Lemma erased_prefix_has_uniform_scope npars nuniform nindices rarg tele args prefix :
-  P.read_prefix_data npars nuniform nindices rarg tele args = Some prefix ->
-  forallb (fun arg => Ast.noccur_between 0 (rarg - prefix.(P.prefix_nfixed)) (trans arg))
-    (firstn nuniform args) = true.
-Proof.
-  unfold P.read_prefix_data.
-  set (width := npars - nuniform + nindices).
-  set (uniform := firstn nuniform args).
-  set (lowered := map (rename (fun i => i - width)) uniform).
-  destruct ((width <=? rarg) && (#|args| == npars + nindices) &&
-    (skipn nuniform args == map tRel (List.rev (seq 0 width))) &&
-    (map (lift0 width) lowered == uniform)) eqn:accepted; [|discriminate].
-  intros [= <-]. cbn [P.prefix_nfixed].
-  apply Bool.andb_true_iff in accepted as [prefix_checked roundtrip].
-  apply Bool.andb_true_iff in prefix_checked as [prefix_fits _].
-  apply Bool.andb_true_iff in prefix_fits as [fits _].
-  apply Nat.leb_le in fits.
-  apply eqb_eq in roundtrip.
-  replace (rarg - (rarg - width)) with width by lia.
-  rw -roundtrip forallb_map.
-  apply forallb_forall. intros arg _.
-  rw trans_lift. apply template_lift_avoids_gap.
-Qed.
-
-Lemma uniform_scope_before_cast_erasure (view : Ast.term -> Ast.term) casts
-    raw erased limit width :
-  map view raw = map trans erased ->
-  forallb (fun arg => Ast.noccur_between 0 width (trans arg)) (firstn limit erased) = true ->
-  forallb casts (firstn limit raw) = true ->
-  (forall arg, casts arg = true -> Ast.noccur_between 0 width (view arg) = true ->
-    Ast.noccur_between 0 width arg = true) ->
-  forallb (Ast.noccur_between 0 width) (firstn limit raw) = true.
-Proof.
-  intros erased_eq visible cast_targets restore.
-  have viewed : forallb (fun arg => Ast.noccur_between 0 width (view arg)) (firstn limit raw) = true.
-  { now rw -forallb_map -firstn_map erased_eq firstn_map forallb_map. }
-  apply forallb_forall. intros arg appears.
-  exact (restore arg (proj1 (forallb_forall _ _) cast_targets arg appears)
-    (proj1 (forallb_forall _ _) viewed arg appears)).
-Qed.
-
-Local Abbreviation Strip := PCUICCumulativitySpec.strip_up.
-Fixpoint raw_domain_at preceding (dtype : Ast.term) : option Ast.term :=
-  match dtype with
-  | Ast.tProd _ domain codomain =>
-      match preceding with
-      | 0 => Some domain
-      | S preceding => raw_domain_at preceding codomain
-      end
-  | _ => None
-  end.
-
-Lemma trans_applied_inductive_view t :
-  forall ind u args,
-    P.view_appplied_tInd t = Some (ind, u, args) ->
-    trans t = Ast.mkApps (Ast.tInd ind u) (map trans args).
-Proof.
-  induction t; intros read_ind read_inst read_args found; cbn [P.view_appplied_tInd] in found;
-    try discriminate.
-  - destruct (P.view_appplied_tInd t3) as [[[head inst] indices]|] eqn:head_view;
-      [|cbn [obind] in found; discriminate found].
-    cbn [obind] in found. injection found as <- <- <-.
-    cbn [trans]. rw (IHt3 _ _ _ eq_refl) AstUtils.mkApps_app map_app. reflexivity.
-  - now injection found as <- <- <-.
-Qed.
-
-Lemma trans_strip_universe_sort_lifts t : trans (Strip t) = trans t.
-Proof. induction t; cbn [PCUICCumulativitySpec.strip_up trans]; auto. Qed.
-
-Lemma trans_structural_type_view preceding t tele ind u args :
-  P.structural_type_view preceding t = Some (tele, ind, u, args) ->
-  raw_domain_at preceding (trans t) = Some (Ast.mkApps (Ast.tInd ind u) (map trans args)).
-Proof.
-  induction preceding in t, tele |- *.
-  - intros found. unfold P.structural_type_view in found.
-    cbn [strip_prods obind] in found.
-    destruct t; try discriminate found.
-    lazymatch type of found with
-    | context [P.view_appplied_tInd ?domain] =>
-      destruct (P.view_appplied_tInd domain) as [[[head inst] indices]|] eqn:domain_view;
-        [|cbn [obind] in found; discriminate found]
-    end.
-    cbn [obind] in found. injection found as <- <- <- <-.
-    cbn [raw_domain_at trans]. f_equal. now apply trans_applied_inductive_view.
-  - unfold P.structural_type_view at 1. cbn [strip_prods].
-    rw -trans_strip_universe_sort_lifts.
-    destruct (Strip t); try discriminate.
-    lazymatch goal with
-    | |- context [strip_prods preceding ?codomain] =>
-      destruct (strip_prods preceding codomain) as [[remaining tail]|] eqn:rest;
-        [|discriminate];
-      intros found;
-      apply (IHpreceding codomain remaining);
-      unfold P.structural_type_view; rw rest;
-      destruct tail; cbn [obind] in found |- *; try discriminate
-    end.
-    lazymatch type of found with
-    | context [P.view_appplied_tInd ?domain] =>
-      destruct (P.view_appplied_tInd domain) as [[[head inst] indices]|] eqn:domain_view;
-        [|cbn [obind] in found; discriminate found]
-    end.
-    inversion found. reflexivity.
-Qed.
-
-Lemma raw_domain_at_erase_names preceding raw :
-  raw_domain_at preceding (nameless raw) =
-  option_map nameless (raw_domain_at preceding raw).
-Proof.
-  revert raw preceding. fix ih 1. intros raw [|preceding].
-  all: destruct raw as [n|var|ev args|s|body kind target|name A B|name A body
-    |name b A body|f args|kn u|ind u|ind c u|ci p c branches|pr t
-    |defs idx|defs idx|i|fl|str|u items default A|ind value|names payload expansion];
-    cbn [raw_domain_at TemplateFixElimGuard.erase_binder_names]; try reflexivity.
-  exact (ih B preceding).
-Qed.
-
-Lemma erased_structural_type_view preceding full tele ind u args :
-  P.structural_type_view preceding (nl (annotation_skeleton full)) = Some (tele, ind, u, args) ->
-  forall domain,
-    raw_domain_at preceding (trans full) = Some domain ->
-    AstUtils.decompose_app (nameless domain) = (Ast.tInd ind u, map trans args).
-Proof.
-  intros recovered domain selected.
-  pose proof (view := trans_structural_type_view _ _ _ _ _ _ recovered).
-  rw TemplateFixElimGuardCorrect.Completeness.trans_nl TemplateFixElimGuardCorrect.Completeness.trans_annotation_skeleton
-    raw_domain_at_erase_names selected in view.
-  injection view as erased.
-  rw erased. now apply AstUtils.decompose_app_mkApps.
-Qed.
-
-Lemma decompose_app_erase_names raw :
-  AstUtils.decompose_app (nameless raw) =
-  (nameless (AstUtils.decompose_app raw).1, map nameless (AstUtils.decompose_app raw).2).
-Proof. now destruct raw. Qed.
-
-Section TypedDomain.
-Context {pc : PositivityCriterion} {pst : PositivityStable}
-  {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-  {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ).
-Local Existing Instance pst.
-Local Existing Instance gcc.
-
-Lemma scoped_structural_domain_view Γ domain s ind u erased_args :
-  Σ ⨾ Γ ⊢ domain : tSort s ->
-  AstUtils.decompose_app (nameless (trans domain)) = (Ast.tInd ind u, map trans erased_args) ->
-  ∑ args,
-    (TemplateConversionSimulations.TemplateConversionReduction.source_surface_core domain = tInd ind u args) *
-    (map (fun arg => nameless (trans arg)) args = map trans erased_args).
-Proof.
-  intros typed visible.
-  rw decompose_app_erase_names in visible.
-  destruct (AstUtils.decompose_app (trans domain)) as [head raw_args] eqn:decomposed.
-  have head_eq : nameless head = Ast.tInd ind u := f_equal fst visible.
-  have args_eq : map nameless raw_args = map trans erased_args := f_equal snd visible.
-  assert (head_visible : head = Ast.tInd ind u).
-  { destruct head; cbn [TemplateFixElimGuard.erase_binder_names] in head_eq;
-      try discriminate head_eq; exact head_eq. }
-  subst head.
-  destruct (TemplateConversionSimulations.TemplateConversionSimulation.template_trans_inductive_inv
-    wfΣ hInj hNorm typed decomposed) as [args [core erased]].
-  exists args. split; [exact core|].
-  rw -map_map erased. exact args_eq.
-Qed.
-End TypedDomain.
-
-Section UniformArgumentTelescope.
-Context {pc : PositivityCriterion} {pst : PositivityStable}
-  {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-  {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
-  (hComparison : DeclarativeComparisonInjectivity Σ).
-Local Existing Instance pst.
-Local Existing Instance gcc.
-
-Context (Γ : context) (scope : nat -> bool) (raw_in_scope : Ast.term -> bool)
-  (original_check chosen_check : Ast.term -> term -> term -> Type).
-
-(** Only arguments selected from the uniform prefix must meet the scope
-    predicate. The later arguments still receive their new expected types. *)
-Context (choose_argument : forall selected raw a A A' s,
-  original_check raw a A ->
-  Σ ⨾ Γ ⊢ a : A ->
-  Σ ⨾ Γ ⊢ A' : tSort s ->
-  Chain Σ Γ A A' ->
-  (selected = true -> raw_in_scope raw = true) ->
-  ∥ ∑ a', chosen_check raw a' A' *
-    (Σ ⨾ Γ ⊢ a' : A') * (trans a' = trans a) *
-    Box (selected = true -> on_free_vars scope a') ∥).
-
-Lemma choose_uniform_arguments_aux telescope :
-  forall prefix old_subs new_subs raw original limit,
-    wf_local Σ (Γ ,,, prefix ,,, List.rev telescope) ->
-    conv_subslet2 (Σ := Σ) Γ old_subs new_subs prefix prefix ->
-    ctx_inst (typing Σ) Γ original (subst_telescope old_subs 0 telescope) ->
-    direct_argument_trace original_check raw original (subst_telescope old_subs 0 telescope) ->
-    forallb raw_in_scope (firstn limit raw) = true ->
-    ∥ ∑ chosen,
-      direct_argument_trace chosen_check raw chosen (subst_telescope new_subs 0 telescope) *
-      ctx_inst (typing Σ) Γ chosen (subst_telescope new_subs 0 telescope) *
-      (map trans chosen = map trans original) *
-      (forallb (on_free_vars scope) (firstn limit chosen) = true) ∥.
-Proof.
-  induction telescope as [|[na [b|] A s] telescope ih];
-    intros prefix old_subs new_subs raw original limit telescope_wf paired typed trace scoped_raw.
-  - cbn in typed, trace. depelim typed. inversion trace; subst. apply sq. exists []. destruct limit; repeat constructor.
-  - cbn in telescope_wf. rw /app_context -app_assoc in telescope_wf.
-    assert (head_wf : wf_local Σ (Γ ,,, prefix ,, vdef na s b A)).
-    { exact (All_local_env_app_inv telescope_wf).1. }
-    destruct (All_local_env_tip head_wf) as [prefix_wf decl].
-    pose proof (body_typed := unlift_TermTyp decl).
-    pose proof (ambient := (All_local_env_app_inv prefix_wf).1).
-    pose proof (old_body := substitution (Δ := []) (conv_subslet2_left paired) body_typed).
-    pose proof (new_body := substitution (Δ := []) (conv_subslet2_right paired) body_typed).
-    pose proof (body_conv := typing_subst_congr_list2 ambient prefix_wf
-      (conv_ctx_refl prefix_wf) paired body_typed).
-    assert (paired' : conv_subslet2 (Σ := Σ) Γ
-      (subst0 old_subs b :: old_subs) (subst0 new_subs b :: new_subs)
-      (prefix ,, vdef na s b A) (prefix ,, vdef na s b A)).
-    { econstructor; eassumption. }
-    rw subst_telescope_cons in typed, trace. cbn [map_decl] in typed, trace.
-    depelim typed. depelim trace.
-    have old_tail := subst_app_telescope [subst0 old_subs b] old_subs 0 telescope.
-    cbn [app List.length Nat.add] in old_tail.
-    rw -old_tail in typed, trace.
-    destruct (ih (prefix ,, vdef na s b A) _ _ _ _ limit telescope_wf paired' typed trace scoped_raw)
-      as [[chosen [[[chosen_trace chosen_typed] erased] scoped]]].
-    apply sq. exists chosen. split; [split; [split|]|]; try assumption.
-    + rw subst_telescope_cons. cbn [map_decl].
-      apply direct_trace_def. now rw -subst_app_telescope.
-    + rw subst_telescope_cons. cbn [map_decl].
-      constructor. now rw -subst_app_telescope.
-  - cbn in telescope_wf. rw /app_context -app_assoc in telescope_wf.
-    assert (head_wf : wf_local Σ (Γ ,,, prefix ,, vass na s A)).
-    { exact (All_local_env_app_inv telescope_wf).1. }
-    destruct (All_local_env_tip head_wf) as [prefix_wf decl].
-    pose proof (domain_typed := unlift_TypUniv decl).
-    pose proof (ambient := (All_local_env_app_inv prefix_wf).1).
-    pose proof (new_domain := substitution (Δ := []) (conv_subslet2_right paired) domain_typed).
-    pose proof (domain_conv := typing_subst_congr_list2 ambient prefix_wf
-      (conv_ctx_refl prefix_wf) paired domain_typed).
-    have domain_chain : Chain Σ Γ (subst0 old_subs A) (subst0 new_subs A).
-    { exact (chain_cons (s; domain_conv) (chain_nil _ _ _)). }
-    rw subst_telescope_cons in typed, trace. cbn [map_decl] in typed, trace.
-    depelim typed. depelim trace.
-    assert (raw_selected : (0 <? limit) = true -> raw_in_scope r = true).
-    { destruct limit; cbn in scoped_raw |- *; [discriminate|].
-      move/andP: scoped_raw => [head _] _. exact head. }
-    have argument_typed : Σ ⨾ Γ ⊢ i : subst0 old_subs A by eassumption.
-    destruct (choose_argument (0 <? limit) r i _ _ s o argument_typed new_domain domain_chain raw_selected)
-      as [[a [[[a_trace a_typed] a_erased] [a_scoped]]]].
-    destruct (template_erasure_structural_coherence wfΣ hInj
-      (comparison_neutral_injectivity hComparison) hNorm hComparison
-      (eq_sym a_erased) argument_typed a_typed domain_chain) as [a_conv].
-    assert (paired' : conv_subslet2 (Σ := Σ) Γ (i :: old_subs) (a :: new_subs)
-      (prefix ,, vass na s A) (prefix ,, vass na s A)).
-    { econstructor; eassumption. }
-    have old_tail := subst_app_telescope [i] old_subs 0 telescope.
-    cbn [app List.length Nat.add] in old_tail.
-    rw -old_tail in typed, trace.
-    have scoped_tail : forallb raw_in_scope (firstn (Nat.pred limit) rs) = true.
-    { destruct limit; [reflexivity|]. move/andP: scoped_raw => [_ tail]. exact tail. }
-    destruct (ih (prefix ,, vass na s A) _ _ _ _ (Nat.pred limit) telescope_wf paired' typed trace scoped_tail)
-      as [[chosen [[[chosen_trace chosen_typed] erased] scoped]]].
-    apply sq. exists (a :: chosen). split; [split; [split|]|].
-    + rw subst_telescope_cons. cbn [map_decl].
-      apply direct_trace_ass; [exact a_trace|now rw -subst_app_telescope].
-    + rw subst_telescope_cons. cbn [map_decl].
-      constructor; [exact a_typed|now rw -subst_app_telescope].
-    + cbn [map]. now rw a_erased erased.
-    + destruct limit; [reflexivity|]. cbn [firstn forallb Nat.pred] in scoped |- *.
-      now rw scoped (a_scoped eq_refl).
-Qed.
-
-Lemma choose_uniform_arguments telescope raw original limit :
-  wf_local Σ (Γ ,,, List.rev telescope) ->
-  ctx_inst (typing Σ) Γ original telescope ->
-  direct_argument_trace original_check raw original telescope ->
-  forallb raw_in_scope (firstn limit raw) = true ->
-  ∥ ∑ chosen, direct_argument_trace chosen_check raw chosen telescope *
-    ctx_inst (typing Σ) Γ chosen telescope *
-    (map trans chosen = map trans original) *
-    (forallb (on_free_vars scope) (firstn limit chosen) = true) ∥.
-Proof.
-  intros wellformed typed traced scoped.
-  pose proof (@choose_uniform_arguments_aux telescope [] [] [] raw original limit wellformed
-    (conv_subslet2_nil Γ) ltac:(now rw subst_telescope_empty)
-    ltac:(now rw subst_telescope_empty) scoped) as choice.
-  now rw subst_telescope_empty in choice.
-Qed.
-End UniformArgumentTelescope.
-
-Section UniformInductiveHead.
-Context {pc : PositivityCriterion} {pst : PositivityStable}
-  {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-  {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
-  (hComparison : DeclarativeComparisonInjectivity Σ).
-Local Existing Instance pst.
-Local Existing Instance gcc.
-
-Context {declarations : Ast.Env.global_declarations}
-  `{signature_backend : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations (template_universes Σ)}
-  (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
-  (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool).
-Local Abbreviation derives :=
-  (R.annotation_derivation (Σ := Σ) (declarations := declarations)
-    valid_sort valid_instance guard).
-
-Lemma choose_saturated_inductive_domain Γ Γ' ind u md id raw args limit s scope raw_in_scope :
-  normal_ctx_move Σ Γ' Γ ->
-  direct_saturated declarations (Ast.tInd ind u) #|raw| = true ->
-  declared_inductive Σ ind md id ->
-  direct_argument_trace (fun r a A => derives (ej_check Γ r a A))
-    raw args (List.rev (ind_telescope md id u)) ->
-  Σ ⨾ Γ ⊢ tInd ind u args : tSort s ->
-  forallb raw_in_scope (firstn limit raw) = true ->
-  (forall selected r a A A' sA,
-    derives (ej_check Γ r a A) ->
-    Σ ⨾ Γ' ⊢ a : A ->
-    Σ ⨾ Γ' ⊢ A' : tSort sA ->
-    Chain Σ Γ' A A' ->
-    (selected = true -> raw_in_scope r = true) ->
-    ∥ ∑ a', derives (ej_check Γ' r a' A') *
-      (Σ ⨾ Γ' ⊢ a' : A') * (trans a' = trans a) *
-      Box (selected = true -> on_free_vars scope a') ∥) ->
-  ∥ ∑ chosen,
-    derives (ej_sort Γ' (Ast.tApp (Ast.tInd ind u) raw) (tInd ind u chosen) s) *
-    (Σ ⨾ Γ' ⊢ tInd ind u chosen : tSort s) *
-    (trans (tInd ind u chosen) = trans (tInd ind u args)) *
-    (forallb (on_free_vars scope) (firstn limit chosen) = true) ∥.
-Proof.
-  intros moved saturated declared trace typed raw_scope choose.
-  pose proof (typed_at_new := normal_ctx_move_typing wfΣ moved typed).
-  destruct (inversion_tInd typed_at_new) as [md' [id' [ambient [declared' [valid inst]]]]].
-  destruct (declared_inductive_inj (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared')
-    (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared)) as [same_md same_id].
-  subst md' id'.
-  pose proof (tel_wf := (conv_boundary_ind_telescope (wfΣ := wfΣ) ambient declared valid).1).
-  destruct (choose_uniform_arguments wfΣ hNorm hInj hComparison Γ' scope raw_in_scope
-    (fun r a A => derives (ej_check Γ r a A)) (fun r a A => derives (ej_check Γ' r a A))
-    choose (List.rev (ind_telescope md id u)) raw args limit ltac:(now rw List.rev_involutive) inst trace raw_scope)
-    as [[chosen [[[chosen_trace chosen_inst] chosen_erasure] chosen_scope]]].
-  pose proof (original_at_kernel_sort := type_Ind Σ Γ' ind u args md id ambient declared valid inst).
-  pose proof (chosen_at_kernel_sort := type_Ind Σ Γ' ind u chosen md id ambient declared valid chosen_inst).
-  pose proof (sorted := chain_retype wfΣ
-    (typing_unique wfΣ _ _ _ _ original_at_kernel_sort typed_at_new) chosen_at_kernel_sort).
-  apply sq. exists chosen. split; [split; [split|]|]; try assumption.
-  - eapply R.sorting; [|exact sorted].
-    eapply R.saturated; [exact saturated|exact (direct_global_trace_ind _ _ _ _ _ _ _ declared chosen_trace)].
-  - cbn [trans]. now rw chosen_erasure.
-Qed.
-
-Lemma saturated_inductive_sort_origin Γ ind u raw args s :
-  derives (ej_sort Γ (Ast.tApp (Ast.tInd ind u) raw) (tInd ind u args) s) ->
-  (direct_saturated declarations (Ast.tInd ind u) #|raw| = true) *
-  (∑ md id, declared_inductive Σ ind md id *
-    direct_argument_trace (fun r a A => derives (ej_check Γ r a A))
-      raw args (List.rev (ind_telescope md id u))).
-Proof.
-  intros sorting. inversion sorting; subst.
-  match goal with
-  | traced : derives (ej_infer _ (Ast.tApp (Ast.tInd _ _) _) (tInd _ _ _) _) |- _ =>
-    inversion traced; subst
-  end.
-  all: try solve [match goal with
-    | H : direct_global_eta_trace _ _ _ + direct_global_application_trace _ _ [] _ _ |- _ =>
-      destruct H as [eta|saturated]; [inversion eta|inversion saturated]
-    | H : direct_leaf_origin _ _ _ |- _ => inversion H
-    | H : tInd _ _ _ = (if ?b then _ else _) |- _ => destruct b; discriminate H
-    | H : (if ?b then _ else _) = tInd _ _ _ |- _ => destruct b; discriminate H
-    end].
-  split; [assumption|].
-  match goal with
-  | H : direct_global_application_trace _ (Ast.tInd _ _) _ (tInd _ _ _) _ |- _ => inversion H; subst
-  end.
-  do 2 eexists. split; eassumption.
-Qed.
-
-Lemma saturated_view_argument_alignment ind u raw args :
-  direct_saturated declarations (Ast.tInd ind u) #|raw| = true ->
-  direct_cast_view declarations valid_instance (Ast.tApp (Ast.tInd ind u) raw) =
-    trans (tInd ind u args) ->
-  map (direct_cast_view declarations valid_instance) raw = map trans args.
-Proof.
-  destruct raw as [|r raw]; destruct args as [|a args]; intros saturated shape; try reflexivity.
-  - cbn [direct_cast_view trans Ast.isApp map Ast.mkApps] in shape.
-    discriminate shape.
-  - cbn [direct_cast_view trans Ast.isApp map Ast.mkApps] in shape.
-    rw saturated in shape. discriminate shape.
-  - cbn [direct_cast_view trans Ast.isApp map Ast.mkApps] in shape.
-    rw saturated in shape.
-    exact (f_equal (fun t => match t with Ast.tApp _ args => args | _ => [] end) shape).
-Qed.
-
-Lemma choose_uniform_saturated_domain_from_prefix Γ Γ' ind u raw args s
-    npars nuniform nindices rarg tele erased_args prefix raw_casts :
-  normal_ctx_move Σ Γ' Γ ->
-  derives (ej_sort Γ (Ast.tApp (Ast.tInd ind u) raw) (tInd ind u args) s) ->
-  Σ ⨾ Γ ⊢ tInd ind u args : tSort s ->
-  direct_cast_view declarations valid_instance (Ast.tApp (Ast.tInd ind u) raw) =
-    trans (tInd ind u args) ->
-  P.read_prefix_data npars nuniform nindices rarg tele erased_args = Some prefix ->
-  map (fun arg => TemplateFixElimGuard.erase_binder_names (trans arg)) args = map trans erased_args ->
-  forallb raw_casts (firstn nuniform raw) = true ->
-  (forall arg, raw_casts arg = true ->
-    Ast.noccur_between 0 (rarg - prefix.(P.prefix_nfixed))
-      (direct_cast_view declarations valid_instance arg) = true ->
-    Ast.noccur_between 0 (rarg - prefix.(P.prefix_nfixed)) arg = true) ->
-  (forall selected r a A A' sA,
-    derives (ej_check Γ r a A) ->
-    Σ ⨾ Γ' ⊢ a : A ->
-    Σ ⨾ Γ' ⊢ A' : tSort sA ->
-    Chain Σ Γ' A A' ->
-    (selected = true ->
-      Ast.noccur_between 0 (rarg - prefix.(P.prefix_nfixed)) r = true) ->
-    ∥ ∑ a', derives (ej_check Γ' r a' A') *
-      (Σ ⨾ Γ' ⊢ a' : A') * (trans a' = trans a) *
-      Box (selected = true -> on_free_vars (Nat.leb (rarg - prefix.(P.prefix_nfixed))) a') ∥) ->
-  ∥ ∑ chosen,
-    derives (ej_sort Γ' (Ast.tApp (Ast.tInd ind u) raw) (tInd ind u chosen) s) *
-    (Σ ⨾ Γ' ⊢ tInd ind u chosen : tSort s) *
-    (trans (tInd ind u chosen) = trans (tInd ind u args)) *
-    (forallb (on_free_vars (Nat.leb (rarg - prefix.(P.prefix_nfixed))))
-      (firstn nuniform chosen) = true) ∥.
-Proof.
-  intros moved trace typed view found erased cast_targets restore choose.
-  destruct (saturated_inductive_sort_origin _ _ _ _ _ _ trace)
-    as [saturated [md [id [declared arguments]]]].
-  pose proof (view_args := saturated_view_argument_alignment _ _ _ _ saturated view).
-  pose proof (visible := erased_prefix_has_uniform_scope _ _ _ _ _ _ _ found).
-  rw -forallb_map -firstn_map -erased firstn_map forallb_map in visible.
-  have named_visible : forallb (fun arg => Ast.noccur_between 0
-    (rarg - prefix.(P.prefix_nfixed)) (trans arg)) (firstn nuniform args) = true.
-  { eapply forallb_impl; [|exact visible]. intros arg _ scoped.
-    change (Ast.noccur_between 0 (rarg - prefix.(P.prefix_nfixed))
-      (TemplateFixElimGuard.erase_binder_names (trans arg)) = true) in scoped.
-    now rw template_nonoccurrence_nameless in scoped. }
-  have raw_scope := uniform_scope_before_cast_erasure _ _ _ _ _ _
-    view_args named_visible cast_targets restore.
-  exact (choose_saturated_inductive_domain _ _ _ _ _ _ _ _ _ _ _ _
-    moved saturated declared arguments typed raw_scope choose).
-Qed.
-
-Local Lemma moved_application_core t u (step : R.application_lift_step t u) ind inst args :
-  TemplateConversionSimulations.TemplateConversionReduction.source_surface_core u =
-    tInd ind inst args -> False.
-Proof.
-  induction step; cbn [TemplateConversionSimulations.TemplateConversionReduction.source_surface_core];
-    try exact IHstep.
-  now destruct (subst0 [a] B'); discriminate.
-Qed.
-
-Lemma saturated_inductive_sort_bare Γ ind u raw subject s args :
-  derives (ej_sort Γ (Ast.tApp (Ast.tInd ind u) raw) subject s) ->
-  TemplateConversionSimulations.TemplateConversionReduction.source_surface_core subject =
-    tInd ind u args ->
-  subject = tInd ind u args.
-Proof.
-  intros sorting core. inversion sorting; subst.
-  match goal with
-  | traced : derives (ej_infer _ (Ast.tApp (Ast.tInd _ _) _) _ _) |- _ =>
-    inversion traced; subst
-  end.
-  all: cbn [TemplateConversionSimulations.TemplateConversionReduction.source_surface_core] in core.
-  all: try discriminate core.
-  all: try solve [match goal with
-    | H : direct_global_eta_trace _ _ _ + direct_global_application_trace _ _ [] _ _ |- _ =>
-      destruct H as [eta|saturated]; [inversion eta|inversion saturated]
-    | H : direct_leaf_origin _ _ _ |- _ => inversion H
-    | H : R.application_lift_step _ _ |- _ => exact (False_rect _ (moved_application_core _ _ H _ _ _ core))
-    | H : Ast.tApp _ _ = (if ?b then _ else _) |- _ => destruct b; discriminate H
-    | H : (if ?b then _ else _) = Ast.tApp _ _ |- _ => destruct b; discriminate H
-    end].
-  match goal with
-  | H : direct_global_application_trace _ (Ast.tInd _ _) _ _ _ |- _ => inversion H; subst
-  end.
-  exact core.
-Qed.
-
-Lemma direct_trace_no_raw_arguments check args tel :
-  direct_argument_trace check [] args tel -> args = [].
-Proof.
-  intros traced. remember [] as raw eqn:empty in traced.
-  induction traced; [reflexivity|discriminate empty|now apply IHtraced].
-Qed.
-
-Local Lemma empty_telescope_of_inductive_core telescope sort_type sorted_at body ind u args :
-  TemplateConversionSimulations.TemplateConversionReduction.source_surface_core
-    (it_mkLambda_or_LetIn telescope sort_type sorted_at body) = tInd ind u args ->
-  telescope = [].
-Proof.
-  induction telescope as [|[name [let_body|] dtype s] rest ih] using List.rev_ind;
-    [reflexivity| |].
-  all: rw it_mkLambda_or_LetIn_app.
-  all: cbn [it_mkLambda_or_LetIn mkLambda_or_LetIn
-       TemplateConversionSimulations.TemplateConversionReduction.source_surface_core].
-  all: discriminate.
-Qed.
-
-Lemma inductive_domain_source_shape Γ raw subject s ind u args :
-  derives (ej_sort Γ raw subject s) ->
-  TemplateConversionSimulations.TemplateConversionReduction.source_surface_core subject =
-    tInd ind u args ->
-  (∑ head,
-     ((raw = Ast.tInd ind u) * (args = [])) + (raw = Ast.tApp (Ast.tInd ind u) head)) +
-  (∑ inner cast_kind target, raw = Ast.tCast inner cast_kind target).
-Proof.
-  intros sorting core. inversion sorting; subst.
-  match goal with traced : derives (ej_infer _ _ _ _) |- _ => inversion traced; subst end.
-  all: cbn [TemplateConversionSimulations.TemplateConversionReduction.source_surface_core] in core.
-  all: try discriminate core.
-  all: try solve [match goal with
-    | H : direct_leaf_origin _ _ _ |- _ => inversion H; subst; discriminate core
-    | H : R.application_lift_step _ _ |- _ => exact (False_rect _ (moved_application_core _ _ H _ _ _ core))
-    | H : TemplateConversionSimulations.TemplateConversionReduction.source_surface_core (if ?b then _ else _) = _
-      |- _ => destruct b; discriminate H
-    end].
-  - match goal with H : direct_global_eta_trace _ _ _ + direct_global_application_trace _ _ [] _ _ |- _ =>
-      destruct H as [eta|saturated]
-    end.
-    + inversion eta; subst.
-      all: pose proof (empty := empty_telescope_of_inductive_core _ _ _ _ _ _ _ core).
-      all: rw empty in core; cbn [it_mkLambda_or_LetIn to_extended_list
-        TemplateConversionSimulations.TemplateConversionReduction.source_surface_core] in core.
-      all: try discriminate core.
-      all: inversion core; subst; left; exists []; left; now split.
-    + inversion saturated; subst; cbn [TemplateConversionSimulations.TemplateConversionReduction.source_surface_core] in core;
-        try discriminate core.
-      inversion core; subst. left. exists []. left. split; [reflexivity|].
-      now eapply direct_trace_no_raw_arguments.
-  - right. now repeat eexists.
-  - match goal with H : direct_global_application_trace _ _ _ _ _ |- _ => inversion H; subst end;
-      cbn [TemplateConversionSimulations.TemplateConversionReduction.source_surface_core] in core;
-      try discriminate core.
-    inversion core; subst. left. eexists. now right.
-Qed.
-
-Lemma inductive_cast_sort_origin Γ raw target ck chosen s ind u args :
-  derives (ej_sort Γ (Ast.tCast raw ck target) chosen s) ->
-  TemplateConversionSimulations.TemplateConversionReduction.source_surface_core chosen = tInd ind u args ->
-  ∑ A target_sort, derives (ej_sort Γ target A target_sort) *
-    derives (ej_check Γ raw chosen A) *
-    (Σ ⨾ Γ ⊢ chosen : tSort s).
-Proof.
-  intros sorting core. inversion sorting; subst.
-  match goal with
-  | traced : derives (ej_infer _ (Ast.tCast _ _ _) _ _) |- _ => inversion traced; subst
-  end.
-  all: cbn [TemplateConversionSimulations.TemplateConversionReduction.source_surface_core] in core.
-  all: try discriminate core.
-  all: try solve [match goal with
-    | H : direct_global_eta_trace _ _ _ + direct_global_application_trace _ _ [] _ _ |- _ =>
-      destruct H as [eta|saturated]; [inversion eta|inversion saturated]
-    | H : direct_leaf_origin _ _ _ |- _ => inversion H
-    | H : R.application_lift_step _ _ |- _ => exact (False_rect _ (moved_application_core _ _ H _ _ _ core))
-    | H : Ast.tCast _ _ _ = (if ?b then _ else _) |- _ => destruct b; discriminate H
-    | H : (if ?b then _ else _) = Ast.tCast _ _ _ |- _ => destruct b; discriminate H
-    end].
-  do 2 eexists. split; [split|]; eassumption.
-Qed.
-End UniformInductiveHead.
-
-Section UniformProductTrace.
-Context {pc : PositivityCriterion} {pst : PositivityStable}
-  {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-  {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
-  (hComparison : DeclarativeComparisonInjectivity Σ).
-Local Existing Instance pst.
-Local Existing Instance gcc.
-
-Context {declarations : Ast.Env.global_declarations}
-  `{signature_backend : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations (template_universes Σ)}
-  (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
-  (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool).
-Local Abbreviation derives :=
-  (R.annotation_derivation (Σ := Σ) (declarations := declarations)
-    valid_sort valid_instance guard).
-
-Definition literal_product_trace Γ raw subject : Prop :=
-  match raw with
-  | Ast.tProd name raw_A raw_B =>
-      ∥ ∑ A B sA sB, (subject = tProd name sA sB A B) *
-        derives (ej_sort Γ raw_A A sA) *
-        derives (ej_sort (Γ ,, vass name sA A) raw_B B sB) ∥
-  | _ => True
-  end.
-
-Local Definition signature_product_trace (j : elaboration_judgment) : Prop :=
-  match j with
-  | ej_infer Γ raw subject _ | ej_sort Γ raw subject _ => literal_product_trace Γ raw subject
-  | _ => True
-  end.
-
-Lemma reconstruct_product_trace j :
-  derives j -> signature_product_trace j.
-Proof.
-  intros trace. induction trace; cbn [signature_product_trace literal_product_trace] in *; try exact I.
-  all: try solve
-    [destruct src; cbn [literal_product_trace] in *; try exact I;
-     repeat match goal with h : ∥ _ ∥ |- _ => destruct h as [[? [? [? [? [[bad _] _]]]]]] end;
-     discriminate].
-  - destruct src; cbn [literal_product_trace] in *; try exact I;
-      match goal with
-      | h : _ + _ |- _ => destruct h as [eta|saturated]; [inversion eta|inversion saturated]
-      end.
-  - inversion d; exact I.
-  - apply sq. exists A, B, sa, sb. now repeat split.
-  - destruct x; exact I.
-  - assumption.
-  - destruct co; exact I.
-Qed.
-
-Lemma literal_product_sort Γ name raw_A raw_B subject s :
-  derives (ej_sort Γ (Ast.tProd name raw_A raw_B) subject s) ->
-  ∥ ∑ A B sA sB, (subject = tProd name sA sB A B) *
-    derives (ej_sort Γ raw_A A sA) *
-    derives (ej_sort (Γ ,, vass name sA A) raw_B B sB) ∥.
-Proof. exact (reconstruct_product_trace _). Qed.
-End UniformProductTrace.
-
-Section ScopedSignatureTypes.
-Context {pc : PositivityCriterion} {pst : PositivityStable}
-  {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-  {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
-  (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : DeclarativeComparisonInjectivity Σ).
-Local Existing Instance pst.
-Local Existing Instance gcc.
-
-Context {declarations : Ast.Env.global_declarations}
-  `{signature_backend : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations (template_universes Σ)}
-  (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
-  (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool).
-Local Abbreviation derives :=
-  (R.annotation_derivation (Σ := Σ) (declarations := declarations)
-    valid_sort valid_instance guard).
-
-(** Inferred types may change when a cached result type is recovered from a
-    declaration. Carry the chain to the original type in the new context. *)
-Definition scoped_inference_choice scope Γ raw original original_type : Prop :=
-  ∥ ∑ chosen chosen_type,
-    derives (ej_infer Γ raw chosen chosen_type) *
-    (Σ ⨾ Γ ⊢ chosen : chosen_type) *
-    (trans chosen = trans original) *
-    on_free_vars scope chosen *
-    on_free_vars scope chosen_type *
-    Chain Σ Γ chosen_type original_type ∥.
-
-Definition scoped_sort_choice scope Γ raw original sorted_at : Prop :=
-  ∥ ∑ chosen,
-    derives (ej_sort Γ raw chosen sorted_at) *
-    (Σ ⨾ Γ ⊢ chosen : tSort sorted_at) *
-    (trans chosen = trans original) *
-    on_free_vars scope chosen ∥.
-
-Local Lemma typing_in_transported_context Γ Γ' t T :
-  normal_ctx_transport Σ Γ' Γ ->
-  Σ ⨾ Γ ⊢ t : T ->
-  Σ ⨾ Γ' ⊢ t : T.
-Proof. intros [_ [types _]]. exact (types [] t T). Qed.
-
-Lemma scoped_sort_from_inference scope Γ Γ' raw original inferred sorted_at :
-  normal_ctx_transport Σ Γ' Γ ->
-  Σ ⨾ Γ ⊢ original : inferred ->
-  Σ ⨾ Γ ⊢ original : tSort sorted_at ->
-  scoped_inference_choice scope Γ' raw original inferred ->
-  scoped_sort_choice scope Γ' raw original sorted_at.
-Proof.
-  intros transport typed sorted [[chosen [chosen_type [[[[[trace chosen_typed] erased] scoped] _] chain]]]].
-  pose proof (original_typed := typing_in_transported_context _ _ _ _ transport typed).
-  pose proof (original_sorted := typing_in_transported_context _ _ _ _ transport sorted).
-  pose proof (type_chain := typing_unique wfΣ _ _ _ _ original_typed original_sorted).
-  pose proof (chosen_sorted := chain_retype wfΣ (chain_trans chain type_chain) chosen_typed).
-  apply sq. exists chosen. split; [split; [split|]|].
-  - exact (R.sorting _ _ _ _ _ _ _ _ trace chosen_sorted).
-  - exact chosen_sorted.
-  - exact erased.
-  - exact scoped.
-Qed.
-
-
-End ScopedSignatureTypes.
-
-Section ScopedSignatureChecks.
-Context {pc : PositivityCriterion} {pst : PositivityStable}
-  {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-  {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
-  (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : DeclarativeComparisonInjectivity Σ).
-Local Existing Instance pst.
-Local Existing Instance gcc.
-
-Context {declarations : Ast.Env.global_declarations}
-  `{signature_backend : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations (template_universes Σ)}
-  (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
-  (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool).
-Local Abbreviation derives :=
-  (R.annotation_derivation (Σ := Σ) (declarations := declarations)
-    valid_sort valid_instance guard).
-
-Local Abbreviation infer_choice :=
-  (@scoped_inference_choice cf gc Σ declarations signature_backend backend valid_sort valid_instance guard).
-
-Lemma scoped_checking_choice scope Γ Γ' raw original original_F
-    original_checked original_expected expected s :
-  normal_ctx_transport Σ Γ' Γ ->
-  on_ctx_free_vars scope Γ' ->
-  infer_choice scope Γ' raw original original_F ->
-  Raise Σ Γ original_F original_expected ->
-  Σ ⨾ Γ' ⊢ expected : tSort s ->
-  Chain Σ Γ' original_expected expected ->
-  trans original = trans original_checked ->
-  ∥ ∑ a, derives (ej_check Γ' raw a expected) *
-    (Σ ⨾ Γ' ⊢ a : expected) * (trans a = trans original_checked) * on_free_vars scope a ∥.
-Proof.
-  intros transport scope_ctx
-    [[t [T [[[[[trace typed_t] erased_t] scope_t] scope_T] chain_T]]]]
-    old_raise sorted_expected expected_chain same_original.
-  pose proof (raise' := raise_chain_right Σ
-    (raise_chain_left Σ chain_T (raise_transport transport [] old_raise)) expected_chain).
-  destruct (reconstruct_scoped_check wfΣ hNorm hInj hComparison valid_sort valid_instance guard _ _ _ _ _ _ _ scope_ctx scope_t scope_T trace
-    typed_t sorted_expected raise') as [a [[[a_trace typed_a] a_erase] a_scope]].
-  apply sq. exists a. split; [split; [now split|]|exact a_scope].
-  now rw a_erase erased_t same_original.
-Qed.
-
-End ScopedSignatureChecks.
-
-Section UniformProductSelection.
-Context {pc : PositivityCriterion} {pst : PositivityStable}
-  {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-  {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
-  (hComparison : DeclarativeComparisonInjectivity Σ).
-Local Existing Instance pst.
-Local Existing Instance gcc.
-
-Context {declarations : Ast.Env.global_declarations}
-  `{signature_backend : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations (template_universes Σ)}
-  (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
-  (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool).
-Local Abbreviation derives :=
-  (R.annotation_derivation (Σ := Σ) (declarations := declarations)
-    valid_sort valid_instance guard).
-
-Context (nuniform width : nat).
-
-Definition scoped_structural_arguments preceding A : Prop :=
-  exists args, P.structural_arguments preceding A = Some args /\
-    forallb (on_free_vars (Nat.leb width)) (firstn nuniform args) = true.
-
-Definition uniform_signature_sort preceding Γ raw old s : Prop :=
-  ∥ ∑ A, derives (ej_sort Γ raw A s) *
-    (Σ ⨾ Γ ⊢ A : tSort s) * (trans A = trans old) *
-    Box (scoped_structural_arguments preceding A) ∥.
-
-Lemma structural_arguments_product_succ preceding name sA sB A B :
-  P.structural_arguments (S preceding) (tProd name sA sB A B) =
-  P.structural_arguments preceding B.
-Proof.
-  unfold P.structural_arguments. cbn [strip_prods strip_up].
-  now destruct (strip_prods preceding B) as [[context tail]|].
-Qed.
-
-Lemma structural_arguments_sort_lift preceding s s' A :
-  P.structural_arguments preceding (tUp s s' A) =
-  P.structural_arguments preceding A.
-Proof. now destruct preceding. Qed.
-
-(** Assemble a product after choosing its domain, then choose its codomain
-    in the transported assumption context. The domain property may record
-    the uniform arguments when this is the structural product. *)
-Lemma assemble_uniform_signature_product Γ Γ' name raw_domain raw_codomain
-    domain codomain sA sB result_sort preceding (domain_property : term -> Prop) :
-  normal_ctx_move Σ Γ' Γ ->
-  Σ ⨾ Γ ⊢ tProd name sA sB domain codomain : tSort result_sort ->
-  (∥ ∑ A, derives (ej_sort Γ' raw_domain A sA) *
-    (Σ ⨾ Γ' ⊢ A : tSort sA) * (trans A = trans domain) *
-    Box (domain_property A) ∥) ->
-  (forall A,
-    normal_ctx_move Σ (Γ' ,, vass name sA A) (Γ ,, vass name sA domain) ->
-    domain_property A ->
-    ∥ ∑ B, derives (ej_sort (Γ' ,, vass name sA A) raw_codomain B sB) *
-      (Σ ⨾ Γ' ,, vass name sA A ⊢ B : tSort sB) * (trans B = trans codomain) *
-      Box (scoped_structural_arguments preceding (tProd name sA sB A B)) ∥) ->
-  uniform_signature_sort preceding Γ' (Ast.tProd name raw_domain raw_codomain)
-    (tProd name sA sB domain codomain) result_sort.
-Proof.
-  intros moved typed [[A [[[trace_A typed_A] erased_A] [domain_ok]]]] choose_codomain.
-  destruct (inversion_tProd typed) as [old_domain old_codomain].
-  pose proof (old_product := type_Prod Σ Γ name domain codomain sA sB old_domain old_codomain).
-  have old_domain_at_new : Σ ⨾ Γ' ⊢ domain : tSort sA.
-  { apply (normal_ctx_move_typing wfΣ moved). exact (unlift_TypUniv old_domain). }
-  destruct (template_erasure_structural_coherence wfΣ hInj
-    (comparison_neutral_injectivity hComparison) hNorm hComparison
-    erased_A typed_A old_domain_at_new (chain_nil _ _ _)) as [conv_A].
-  assert (selected_domain : lift_typing typing Σ Γ' (j_vass_s name A sA)).
-  { split; [exact tt|]. exists sA. split; [exact typed_A|].
-    destruct old_domain as [_ [sort [_ [[same relevance]]]]]. cbn in same, relevance.
-    subst sort. constructor. now split. }
-  assert (old_wf : wf_local Σ (Γ ,, vass name sA domain)).
-  { apply All_local_env_snoc; [exact (typing_wf_local typed)|exact old_domain]. }
-  assert (new_wf : wf_local Σ (Γ' ,, vass name sA A)).
-  { apply All_local_env_snoc; [exact (typing_wf_local typed_A)|exact selected_domain]. }
-  assert (chain_A : Chain Σ Γ' A domain).
-  { exact (chain_cons (sA; conv_A) (chain_nil _ _ _)). }
-  pose proof (extended := normal_ctx_move_vass_chain wfΣ moved new_wf old_wf chain_A).
-  destruct (choose_codomain A extended domain_ok) as [[B [[[trace_B typed_B] erased_B] [B_scoped]]]].
-  pose proof (product := type_Prod Σ Γ' name A B sA sB selected_domain typed_B).
-  pose proof (product_sort := typing_unique wfΣ _ _ _ _ old_product typed).
-  pose proof (transported_sort := chain_transport moved.1 [] product_sort).
-  pose proof (sorted := chain_retype wfΣ transported_sort product).
-  apply sq. exists (tProd name sA sB A B). split; [split; [split|]|].
-  - eapply R.sorting; [eapply R.product; eassumption|exact sorted].
-  - exact sorted.
-  - cbn [trans]. now rw erased_A erased_B.
-  - now constructor.
-Qed.
-
-Lemma uniform_signature_choice_from_scoped Γ Γ' nfixed raw original :
-  width = original.(rarg) - nfixed ->
-  normal_ctx_move Σ Γ' Γ ->
-  Σ ⨾ Γ ⊢ original.(dtype) : tSort original.(dsort) ->
-  uniform_signature_sort original.(rarg) Γ' (TemplateBasicAst.dtype raw) original.(dtype) original.(dsort) ->
-  ∥ @signature_choice cf gc Σ declarations signature_backend backend valid_sort valid_instance guard
-      (fun _ original dtype =>
-        P.check_uniform_arguments nuniform nfixed (map_def (fun _ => dtype) id original) = true)
-      Γ' raw original ∥.
-Proof.
-  intros width_eq moved typed [[A [[[trace sorted] erased] [[args [structural scoped]]]]]].
-  have old_sorted : Σ ⨾ Γ' ⊢ original.(dtype) : tSort original.(dsort).
-  { exact (normal_ctx_move_typing wfΣ moved typed). }
-  destruct (template_erasure_structural_coherence wfΣ hInj
-    (comparison_neutral_injectivity hComparison) hNorm hComparison
-    erased sorted old_sorted (chain_nil _ _ _)) as [converted].
-  apply sq. exists A; try assumption.
-  - exact (chain_cons (_; converted) (chain_nil _ _ _)).
-  - unfold P.check_uniform_arguments.
-    cbn [map_def rarg dtype]. rw structural.
-    rw width_eq in scoped.
-    apply forallb_forall. intros arg appears.
-    apply annotation_free_vars_of_scope.
-    exact (proj1 (forallb_forall _ _) scoped arg appears).
-Qed.
-
-End UniformProductSelection.
-
-Section UniformStructuralProductSelection.
-Context {pc : PositivityCriterion} {pst : PositivityStable}
-  {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-  {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
-  (hComparison : DeclarativeComparisonInjectivity Σ).
-Local Existing Instance pst.
-Local Existing Instance gcc.
-
-Context {declarations : Ast.Env.global_declarations}
-  `{signature_backend : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations (template_universes Σ)}
-  (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
-  (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool).
-Local Abbreviation derives :=
-  (R.annotation_derivation (Σ := Σ) (declarations := declarations)
-    valid_sort valid_instance guard).
-
-Local Abbreviation select_sort :=
-  (@scoped_sort_choice cf gc Σ declarations signature_backend backend valid_sort valid_instance guard).
-
-(** In the original ambient context, the domains of preceding products can
-    be kept exactly as reconstructed. Only the structural domain is repaired. *)
-Lemma choose_uniform_after_preceding_product Γ name raw_domain raw_codomain original s preceding
-    nuniform width :
-  derives (ej_sort Γ (Ast.tProd name raw_domain raw_codomain) original s) ->
-  Σ ⨾ Γ ⊢ original : tSort s ->
-  (forall domain codomain sA sB,
-    original = tProd name sA sB domain codomain ->
-    derives (ej_sort (Γ ,, vass name sA domain) raw_codomain codomain sB) ->
-    Σ ⨾ Γ ,, vass name sA domain ⊢ codomain : tSort sB ->
-    uniform_signature_sort valid_sort valid_instance guard nuniform width preceding
-      (Γ ,, vass name sA domain) raw_codomain codomain sB) ->
-  uniform_signature_sort valid_sort valid_instance guard nuniform width (S preceding)
-    Γ (Ast.tProd name raw_domain raw_codomain) original s.
-Proof.
-  intros traced original_typed choose_codomain.
-  destruct (literal_product_sort _ _ _ _ _ _ _ _ _ traced)
-    as [[domain [codomain [sA [sB [[-> domain_trace] codomain_trace]]]]]].
-  destruct (inversion_tProd original_typed) as [domain_typed codomain_typed].
-  destruct (choose_codomain _ _ _ _ eq_refl codomain_trace codomain_typed)
-    as [[chosen [[[chosen_trace chosen_typed] chosen_erase] [chosen_scope]]]].
-  pose proof (original_at_kernel_sort := type_Prod Σ Γ name domain codomain sA sB domain_typed codomain_typed).
-  pose proof (chosen_at_kernel_sort := type_Prod Σ Γ name domain chosen sA sB domain_typed chosen_typed).
-  have sorted : Σ ⨾ Γ ⊢ tProd name sA sB domain chosen : tSort s.
-  { exact (chain_retype wfΣ (typing_unique wfΣ _ _ _ _ original_at_kernel_sort original_typed)
-      chosen_at_kernel_sort). }
-  apply sq. exists (tProd name sA sB domain chosen). split; [split; [split|]|].
-  - apply R.sorting with (T := tSort (Sort.sort_of_product sA sB)); [|exact sorted].
-    eapply R.product; eassumption.
-  - exact sorted.
-  - cbn [trans]. now rw chosen_erase.
-  - constructor. unfold scoped_structural_arguments in *.
-    now rw structural_arguments_product_succ.
-Qed.
-
-Definition chosen_domain_scope nuniform width ind u domain : Prop :=
-  exists args,
-    TemplateConversionSimulations.TemplateConversionReduction.source_surface_core domain = tInd ind u args /\
-    forallb (on_free_vars (Nat.leb width)) (firstn nuniform args) = true.
-
-Local Lemma structure_domain_head t :
-  PCUICInductiveRenaming.strip_lifts t =
-    TemplateConversionSimulations.TemplateConversionReduction.source_surface_core t.
-Proof.
-  induction t; cbn [PCUICInductiveRenaming.strip_lifts
-    TemplateConversionSimulations.TemplateConversionReduction.source_surface_core]; auto.
-Qed.
-
-Lemma choose_uniform_structural_product_from_domain Γ Γ' raw_domain raw_codomain name original s
-    ind u nuniform width :
-  normal_ctx_move Σ Γ' Γ ->
-  derives (ej_sort Γ (Ast.tProd name raw_domain raw_codomain) original s) ->
-  Σ ⨾ Γ ⊢ original : tSort s ->
-  direct_cast_view declarations valid_instance (Ast.tProd name raw_domain raw_codomain) = trans original ->
-  (forall domain sA,
-    derives (ej_sort Γ raw_domain domain sA) ->
-    Σ ⨾ Γ ⊢ domain : tSort sA ->
-    direct_cast_view declarations valid_instance raw_domain = trans domain ->
-    ∥ ∑ chosen, derives (ej_sort Γ' raw_domain chosen sA) *
-      (Σ ⨾ Γ' ⊢ chosen : tSort sA) * (trans chosen = trans domain) *
-      Box (chosen_domain_scope nuniform width ind u chosen) ∥) ->
-  (forall old new codomain sA sB,
-    derives (ej_sort (Γ ,, vass name sA old) raw_codomain codomain sB) ->
-    normal_ctx_move Σ (Γ' ,, vass name sA new) (Γ ,, vass name sA old) ->
-    select_sort xpredT (Γ' ,, vass name sA new) raw_codomain codomain sB) ->
-  uniform_signature_sort valid_sort valid_instance guard nuniform width 0 Γ'
-    (Ast.tProd name raw_domain raw_codomain) original s.
-Proof.
-  intros moved trace typed view choose_domain choose_codomain.
-  destruct (literal_product_sort _ _ _ _ _ _ _ _ _ trace)
-    as [[domain [codomain [sA [sB [[-> domain_trace] codomain_trace]]]]]].
-  destruct (inversion_tProd typed) as [domain_typed _].
-  have domain_view : direct_cast_view declarations valid_instance raw_domain = trans domain.
-  { exact (f_equal (fun t => match t with Ast.tProd _ A _ => A | _ => Ast.tRel 0 end) view). }
-  eapply (assemble_uniform_signature_product wfΣ hNorm hInj hComparison)
-    with (domain_property := chosen_domain_scope nuniform width ind u);
-    [exact moved|exact typed|exact (choose_domain _ _ domain_trace (unlift_TypUniv domain_typed) domain_view)|].
-  intros chosen extended [args [structural scoped]].
-  destruct (choose_codomain _ _ _ _ _ codomain_trace extended)
-    as [[B [[[trace_B typed_B] erased_B] _]]].
-  apply sq. exists B. split; [split; [now split|exact erased_B]|constructor].
-  exists args. split; [|exact scoped].
-  cbn [P.structural_arguments PCUICRecursionSyntax.RecursionSyntax.strip_prods
-    PCUICCumulativitySpec.strip_up].
-  now rw structure_domain_head structural.
-Qed.
-
-End UniformStructuralProductSelection.
-
-Section SignatureCastEvidence.
-Context {pc : PositivityCriterion} {pst : PositivityStable}
-  {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-  {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
-  (hComparison : DeclarativeComparisonInjectivity Σ).
-Local Existing Instance pst.
-Local Existing Instance gcc.
-
-Context {declarations : Ast.Env.global_declarations}
-  `{signature_backend : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations (template_universes Σ)}
-  (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
-  (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool).
-Local Abbreviation derives :=
-  (R.annotation_derivation (Σ := Σ) (declarations := declarations)
-    valid_sort valid_instance guard).
-
-Local Abbreviation select_sort :=
-  (@scoped_sort_choice cf gc Σ declarations signature_backend backend valid_sort valid_instance guard).
-
-Import TemplateConversionSimulations.TemplateConversionReduction.
-
-Local Lemma moved_application_not_product t u (step : R.application_lift_step t u) name raw_A raw_B :
-  trans u = Ast.tProd name raw_A raw_B -> False.
-Proof.
-  induction step; cbn [trans]; try exact IHstep.
-  destruct (subst0 [a] B'); cbn [up_at trans]; intro erased;
-    destruct (trans f); discriminate erased.
-Qed.
-
-Lemma literal_product_cast_trace Γ raw target ck chosen s name raw_A raw_B :
-  derives (ej_sort Γ (Ast.tCast raw ck target) chosen s) ->
-  trans chosen = Ast.tProd name raw_A raw_B ->
-  ∑ A target_sort, derives (ej_sort Γ target A target_sort) *
-    derives (ej_check Γ raw chosen A) *
-    (Σ ⨾ Γ ⊢ chosen : tSort s).
-Proof.
-  intros sorting erased. inversion sorting; subst.
-  match goal with
-  | traced : derives (ej_infer _ (Ast.tCast _ _ _) _ _) |- _ => inversion traced; subst
-  end.
-  all: try solve [match goal with
-    | H : direct_global_eta_trace _ _ _ + direct_global_application_trace _ _ [] _ _ |- _ =>
-      destruct H as [eta|saturated]; [inversion eta|inversion saturated]
-    | H : direct_leaf_origin _ _ _ |- _ => inversion H
-    | H : Ast.tCast _ _ _ = Ast.mkApps ?f [_] |- _ => destruct f; discriminate H
-    | H : Ast.mkApps ?f [_] = Ast.tCast _ _ _ |- _ => destruct f; discriminate H
-    | H : R.application_lift_step _ _ |- _ => exact (False_rect _ (moved_application_not_product _ _ H _ _ _ erased))
-    | H : Ast.tCast _ _ _ = (if ?b then _ else _) |- _ => destruct b; discriminate H
-    | H : (if ?b then _ else _) = Ast.tCast _ _ _ |- _ => destruct b; discriminate H
-    end].
-  all: try solve [cbn [trans] in erased; match type of erased with
-    | context [trans ?f] => destruct (trans f); discriminate erased
-    end].
-  do 2 eexists. split; [split|]; eassumption.
-Qed.
-
-Lemma check_operand_of_sorted_cast Γ raw chosen A s :
-  derives (ej_check Γ raw chosen A) ->
-  Σ ⨾ Γ ⊢ chosen : tSort s ->
-  ∑ operand X operand_sort, derives (ej_infer Γ raw operand X) *
-    derives (ej_sort Γ raw operand operand_sort) *
-    (Σ ⨾ Γ ⊢ operand : tSort operand_sort) *
-    (trans operand = trans chosen) *
-    ((chosen = operand) + (∑ factor : PCUICRaiseLift.raise_factor (Σ := Σ) Γ X A,
-      chosen = up_at factor.π1 factor.π2.π2.π1 operand)) *
-    (Σ ⨾ Γ ⊢ chosen : A).
-Proof.
-  intros checked sorted. inversion checked; subst.
-  match goal with H : (_ = _) + _ |- _ => destruct H as [->|[factor ->]] end.
-  - do 3 eexists. split; [split; [split; [split; [split|]|]|]|]; try eassumption.
-    + now eapply R.sorting.
-    + reflexivity.
-    + now left.
-  - destruct factor as [cache [from [to [cache_sort facts]]]].
-    cbn [projT1 projT2] in sorted |- *.
-    unfold up_at in sorted |- *.
-    destruct cache;
-      try solve [exfalso; eapply TemplateConversionSimulations.TemplateConversionReduction.arity_lift_not_sorted;
-        eassumption].
-    destruct (PCUICConversionBoundary.inversion_tUp sorted) as [operand_typed _].
-    do 3 eexists. split; [split; [split; [split; [split|]|]|]|]; try eassumption.
-    + now eapply R.sorting.
-    + reflexivity.
-    + right. exists (tSort u; from; to; cache_sort; facts). reflexivity.
-Qed.
-
-Lemma raise_from_exact_checking Γ operand X chosen A :
-  Σ ⨾ Γ ⊢ operand : X ->
-  Σ ⨾ Γ ⊢ chosen : A ->
-  ((chosen = operand) + (∑ factor : PCUICRaiseLift.raise_factor (Σ := Σ) Γ X A,
-    chosen = up_at factor.π1 factor.π2.π2.π1 operand)) ->
-  Raise Σ Γ X A.
-Proof.
-  intros typed checked_typed [same|[factor same]].
-  - subst chosen. apply raise_chain. exact (typing_unique wfΣ _ _ _ _ typed checked_typed).
-  - destruct factor as (arity & source_sort & target_sort & arity_sort & conclusion &
-      target_wf & leq & sorted & lifted_sorted & source_chain & target_chain).
-    apply (raise_chain_left Σ source_chain).
-    eapply raise_chain_right; [|exact target_chain].
-    eapply PCUICRaiseLift.raise_arity_up;
-      [exact wfΣ|exact hNorm|exact hInj|exact sorted|exact sorted|exact conclusion|
-       exact target_wf|exact leq|apply raise_refl].
-Qed.
-
-(** Once a non-uniform argument was selected, a change to the expected type
-    only changes its checking certificate. The checked term remains equal. *)
-Lemma retarget_exact_checking Γ raw argument original_type expected :
-  derives (ej_check Γ raw argument original_type) ->
-  Chain Σ Γ original_type expected ->
-  derives (ej_check Γ raw argument expected) * (Σ ⨾ Γ ⊢ argument : expected).
-Proof.
-  intros check transported. inversion check; subst.
-  match goal with
-  | typed : Σ ⨾ Γ ⊢ argument : original_type |- _ =>
-      have retyped : Σ ⨾ Γ ⊢ argument : expected by exact (chain_retype wfΣ transported typed)
-  end.
-  split; [|exact retyped].
-  eapply R.checking; [eassumption| |exact retyped].
-  match goal with H : (_ = _) + _ |- _ => destruct H as [same|[factor same]] end.
-  - now left.
-  - destruct factor as (arity & source_sort & target_sort & arity_sort & conclusion &
-      target_wf & leq & sorted & lifted_sorted & source_chain & target_chain).
-    right. exists (arity; source_sort; target_sort; arity_sort;
-      (conclusion, (target_wf, (leq, (sorted, (lifted_sorted,
-        (source_chain, chain_trans target_chain transported))))))).
-    exact same.
-Qed.
-End SignatureCastEvidence.
-
-Section SignatureCastSelection.
-Context {pc : PositivityCriterion} {pst : PositivityStable}
-  {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-  {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
-  (hComparison : DeclarativeComparisonInjectivity Σ).
-Local Existing Instance pst.
-Local Existing Instance gcc.
-
-Context {declarations : Ast.Env.global_declarations}
-  `{signature_backend : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations (template_universes Σ)}
-  (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
-  (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool).
-Local Abbreviation derives :=
-  (R.annotation_derivation (Σ := Σ) (declarations := declarations)
-    valid_sort valid_instance guard).
-
-Import TemplateConversionSimulations.TemplateConversionReduction.
-
-(** Both structural types and structural domains ignore a universe sort lift
-    at the head. The exact checking lift preserves any such property. *)
-Lemma choose_sorted_cast_from_origin Γ raw target ck original s
-    (keep : term -> Prop) :
-  (∑ A target_sort, derives (ej_sort Γ target A target_sort) *
-    derives (ej_check Γ raw original A) *
-    (Σ ⨾ Γ ⊢ original : tSort s)) ->
-  (forall lower higher t, keep t -> keep (tUp lower higher t)) ->
-  (forall value dtype source, derives (ej_infer Γ source value dtype) ->
-    forall actual, Σ ⨾ Γ ⊢ value : actual -> Σ ⨾ Γ ⊢ value : dtype) ->
-  (forall operand operand_sort,
-    trans operand = trans original ->
-    derives (ej_sort Γ raw operand operand_sort) ->
-    Σ ⨾ Γ ⊢ operand : tSort operand_sort ->
-    ∥ ∑ chosen, derives (ej_sort Γ raw chosen operand_sort) *
-      (Σ ⨾ Γ ⊢ chosen : tSort operand_sort) * (trans chosen = trans operand) * Box (keep chosen) ∥) ->
-  ∥ ∑ chosen, derives (ej_sort Γ (Ast.tCast raw ck target) chosen s) *
-    (Σ ⨾ Γ ⊢ chosen : tSort s) * (trans chosen = trans original) * Box (keep chosen) ∥.
-Proof.
-  intros [A [target_sort [[target_trace check_trace] original_typed]]] keeps_lift infer_typed choose_operand.
-  destruct (check_operand_of_sorted_cast wfΣ hNorm hInj valid_sort valid_instance guard
-    _ _ _ _ _ check_trace original_typed)
-    as [operand [X [operand_sort [[[[[infer_operand sort_operand] operand_sorted]
-      operand_erase] creation] original_checked]]]].
-  pose proof (operand_typed := infer_typed _ _ _ infer_operand _ operand_sorted).
-  pose proof (old_raise := raise_from_exact_checking wfΣ hNorm hInj _ _ _ _ _
-    operand_typed original_checked creation).
-  pose proof (sort_chain := typing_unique wfΣ _ _ _ _ original_checked original_typed).
-  assert (target_sorted : Σ ⨾ Γ ⊢ A : tSort target_sort).
-  { inversion target_trace; assumption. }
-  destruct (choose_operand operand operand_sort operand_erase sort_operand operand_sorted)
-    as [[rebuilt [[[rebuilt_sorted_trace rebuilt_sorted] rebuilt_erase] [rebuilt_scope]]]].
-  inversion rebuilt_sorted_trace; subst.
-  match goal with
-  | traced : derives (ej_infer Γ raw rebuilt ?Y) |- _ =>
-      rename traced into infer_rebuilt;
-      pose proof (rebuilt_typed := infer_typed _ _ _ infer_rebuilt _ rebuilt_sorted);
-      pose proof (rebuilt_chain := chain_trans
-        (typing_unique wfΣ _ _ _ _ rebuilt_typed rebuilt_sorted)
-        (typing_unique wfΣ _ _ _ _ operand_sorted operand_typed))
-  end.
-  pose proof (raised := raise_chain_left Σ rebuilt_chain old_raise).
-  destruct (PCUICRaiseLift.raise_lift_with_factor wfΣ hNorm hInj hComparison
-    rebuilt_typed target_sorted raised) as [chosen [chosen_typed chosen_check]].
-  have sorted : Σ ⨾ Γ ⊢ chosen : tSort s.
-  { exact (chain_retype wfΣ sort_chain chosen_typed). }
-  have checked : derives (ej_check Γ raw chosen A) by eapply R.checking; eassumption.
-  assert (scope : keep chosen).
-  { destruct chosen_check as [->|[factor ->]]; [exact rebuilt_scope|].
-    destruct factor as [cache [from [to [cache_sort facts]]]].
-    cbn [projT1 projT2] in sorted |- *.
-    unfold up_at in sorted |- *.
-    destruct cache;
-      try solve [exfalso; eapply TemplateConversionSimulations.TemplateConversionReduction.arity_lift_not_sorted;
-        eassumption].
-    exact (keeps_lift u to rebuilt rebuilt_scope). }
-  assert (erased : trans chosen = trans original).
-  { destruct chosen_check as [->|[factor ->]]; [exact (eq_trans rebuilt_erase operand_erase)|].
-    now rw trans_up_at rebuilt_erase operand_erase. }
-  apply sq. exists chosen. split; [split; [split|]|].
-  - eapply R.sorting; [eapply R.cast; eassumption|exact sorted].
-  - exact sorted.
-  - exact erased.
-  - now constructor.
-Qed.
-(** A sort cast preserves the selected structural arguments. *)
-Lemma choose_uniform_after_outer_cast Γ raw target ck original s preceding nuniform width name raw_A raw_B :
-  derives (ej_sort Γ (Ast.tCast raw ck target) original s) ->
-  trans original = Ast.tProd name raw_A raw_B ->
-  (forall value dtype source, derives (ej_infer Γ source value dtype) ->
-    forall actual, Σ ⨾ Γ ⊢ value : actual -> Σ ⨾ Γ ⊢ value : dtype) ->
-  (forall operand operand_sort,
-    trans operand = trans original ->
-    derives (ej_sort Γ raw operand operand_sort) ->
-    Σ ⨾ Γ ⊢ operand : tSort operand_sort ->
-    uniform_signature_sort valid_sort valid_instance guard nuniform width preceding
-      Γ raw operand operand_sort) ->
-  uniform_signature_sort valid_sort valid_instance guard nuniform width preceding
-    Γ (Ast.tCast raw ck target) original s.
-Proof.
-  intros traced visible infer_typed choose_operand.
-  eapply choose_sorted_cast_from_origin.
-  - exact (literal_product_cast_trace valid_sort valid_instance guard _ _ _ _ _ _ _ _ _ traced visible).
-  - intros lower higher t scoped.
-    unfold scoped_structural_arguments in *. now rw structural_arguments_sort_lift.
-  - exact infer_typed.
-  - exact choose_operand.
-Qed.
-End SignatureCastSelection.
-
-Section UniformArgumentSelection.
-Context {pc : PositivityCriterion} {pst : PositivityStable}
-  {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-  {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
-  (hComparison : DeclarativeComparisonInjectivity Σ).
-Local Existing Instance pst.
-Local Existing Instance gcc.
-
-Context {declarations : Ast.Env.global_declarations}
-  `{signature_backend : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations (template_universes Σ)}
-  (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
-  (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool).
-Local Abbreviation derives :=
-  (R.annotation_derivation (Σ := Σ) (declarations := declarations)
-    valid_sort valid_instance guard).
-
-Local Abbreviation scoped_infer :=
-  (@scoped_inference_choice cf gc Σ declarations signature_backend backend valid_sort valid_instance guard).
-
-Lemma choose_argument_with_optional_scope Γ width selected raw original A expected s :
-  derives (ej_check Γ raw original A) ->
-  Σ ⨾ Γ ⊢ original : A ->
-  Σ ⨾ Γ ⊢ expected : tSort s ->
-  Chain Σ Γ A expected ->
-  (selected = true -> Ast.noccur_between 0 width raw = true) ->
-  on_ctx_free_vars (Nat.leb width) Γ ->
-  (forall value dtype, derives (ej_infer Γ raw value dtype) ->
-    forall actual, Σ ⨾ Γ ⊢ value : actual -> Σ ⨾ Γ ⊢ value : dtype) ->
-  (forall value dtype, derives (ej_infer Γ raw value dtype) ->
-    Σ ⨾ Γ ⊢ value : dtype -> on_ctx_free_vars (Nat.leb width) Γ ->
-    Ast.noccur_between 0 width raw = true ->
-    scoped_infer (Nat.leb width) Γ raw value dtype) ->
-  ∥ ∑ chosen, derives (ej_check Γ raw chosen expected) *
-    (Σ ⨾ Γ ⊢ chosen : expected) * (trans chosen = trans original) *
-    Box (selected = true -> on_free_vars (Nat.leb width) chosen) ∥.
-Proof.
-  intros old_checked old_typed sorted chain raw_scope context_scope infer_typed choose_inferred.
-  destruct selected.
-  - inversion old_checked; subst.
-    match goal with
-    | traced : derives (ej_infer _ _ ?value ?dtype),
-      creation : (_ = _) + _ |- _ =>
-      rename traced into infer_trace;
-      assert (typed : Σ ⨾ Γ ⊢ value : dtype)
-        by (destruct creation as [->|[factor ->]];
-            [ exact (infer_typed value dtype infer_trace _ old_typed)
-            | destruct (UntypedSpineNormal.up_at_inner_typed old_typed) as [actual initial];
-              exact (infer_typed value dtype infer_trace actual initial) ]);
-      pose proof (raised := raise_from_exact_checking wfΣ hNorm hInj _ _ _ _ _
-        typed old_typed creation);
-      assert (same_erasure : trans value = trans original)
-        by (destruct creation as [->|[factor ->]]; [reflexivity|];
-            now rw TemplateConversionSimulations.TemplateConversionReduction.trans_up_at);
-      destruct (scoped_checking_choice wfΣ hNorm hInj hComparison valid_sort valid_instance guard
-        _ Γ Γ raw value dtype original A expected s normal_ctx_transport_refl context_scope
-        (choose_inferred value dtype infer_trace typed context_scope (raw_scope eq_refl)) raised sorted chain same_erasure)
-        as [[chosen [[[trace typed_chosen] erased] scoped]]];
-      apply sq; exists chosen; repeat split; try assumption; intros _; exact scoped
-    end.
-  - destruct (retarget_exact_checking wfΣ valid_sort valid_instance guard _ _ _ _ _ old_checked chain)
-      as [trace typed].
-    apply sq. exists original. split; [split; [now split|reflexivity]|constructor; discriminate].
-Qed.
-End UniformArgumentSelection.
-
-Section UniformStructuralDomainSelection.
-Context {pc : PositivityCriterion} {pst : PositivityStable}
-  {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-  {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
-  (hComparison : DeclarativeComparisonInjectivity Σ).
-Local Existing Instance pst.
-Local Existing Instance gcc.
-
-Context {declarations : Ast.Env.global_declarations}
-  `{signature_backend : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations (template_universes Σ)}
-  (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
-  (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool).
-Local Abbreviation derives :=
-  (R.annotation_derivation (Σ := Σ) (declarations := declarations)
-    valid_sort valid_instance guard).
-
-Local Abbreviation select_sort :=
-  (@scoped_sort_choice cf gc Σ declarations signature_backend backend valid_sort valid_instance guard).
-
-Import TemplateConversionSimulations.TemplateConversionReduction.
-Local Abbreviation view := (direct_cast_view declarations valid_instance).
-Local Abbreviation scoped_infer :=
-  (@scoped_inference_choice cf gc Σ declarations signature_backend backend valid_sort valid_instance guard).
-
-Context (ind : inductive) (u : Instance.t) (npars nuniform nindices rarg : nat)
-  (tele : context) (erased_args : list term) (prefix : P.fixpoint_prefix)
-  (raw_casts : Ast.term -> bool) (uniform_raw_args : list Ast.term).
-Local Abbreviation width := (rarg - prefix.(P.prefix_nfixed)).
-Local Abbreviation allowed := (Nat.leb width).
-Local Abbreviation visible := (Ast.noccur_between 0 width).
-
-Context
-  (prefix_read : P.read_prefix_data npars nuniform nindices rarg tele erased_args = Some prefix)
-  (uniform_cast_targets : forallb raw_casts (firstn nuniform uniform_raw_args) = true)
-  (restore : forall arg, raw_casts arg = true -> visible (view arg) = true -> visible arg = true)
-  (infer_typed : forall Γ raw t T, derives (ej_infer Γ raw t T) -> forall actual, Σ ⨾ Γ ⊢ t : actual -> Σ ⨾ Γ ⊢ t : T)
-  (choose_inferred : forall Γ raw t T,
-    derives (ej_infer Γ raw t T) -> Σ ⨾ Γ ⊢ t : T -> on_ctx_free_vars allowed Γ -> visible raw = true ->
-    scoped_infer allowed Γ raw t T).
-
-Definition uniform_domain_scope domain : Prop :=
-  exists args, source_surface_core domain = tInd ind u args /\
-    forallb (on_free_vars allowed) (firstn nuniform args) = true.
-
-Lemma choose_uniform_structural_domain raw :
-  forall Γ old s,
-    derives (ej_sort Γ raw old s) ->
-    Σ ⨾ Γ ⊢ old : tSort s ->
-    view raw = trans old ->
-    AstUtils.decompose_app (nameless (view raw)) = (Ast.tInd ind u, map trans erased_args) ->
-    raw_application_arguments raw = uniform_raw_args ->
-    ∥ ∑ chosen, derives (ej_sort Γ raw chosen s) *
-      (Σ ⨾ Γ ⊢ chosen : tSort s) * (trans chosen = trans old) *
-      Box (uniform_domain_scope chosen) ∥.
-Proof.
-  induction raw; intros Γ old so traced sorted erased viewed read.
-  all: have old_viewed : AstUtils.decompose_app (nameless (trans old)) =
-    (Ast.tInd ind u, map trans erased_args) by now rw -erased.
-  all: destruct (scoped_structural_domain_view wfΣ hNorm hInj _ _ _ _ _ _ sorted old_viewed)
-    as [arguments [core prefix_args]].
-  all: destruct (inductive_domain_source_shape valid_sort valid_instance guard _ _ _ _ _ _ _
-    traced core) as [[head [[literal empty]|saturated]]|[inner [cast_kind [target cast]]]]; try discriminate.
-  - eapply (choose_sorted_cast_from_origin wfΣ hNorm hInj hComparison)
-      with (keep := uniform_domain_scope).
-    + exact (inductive_cast_sort_origin valid_sort valid_instance guard _ _ _ _ _ _ _ _ _ traced core).
-    + intros lower higher selected scoped. exact scoped.
-    + intros term dtype source evidence. exact (infer_typed _ _ _ _ evidence).
-    + intros operand operand_sort operand_erased sorted_trace operand_typed.
-      apply (IHraw1 _ _ _ sorted_trace operand_typed
-        (eq_trans erased (eq_sym operand_erased)) viewed read).
-  - inversion saturated; subst.
-    have bare := saturated_inductive_sort_bare valid_sort valid_instance guard _ _ _ _ _ _ _ traced core.
-    subst old.
-    have targets : forallb raw_casts (firstn nuniform head) = true.
-    { exact uniform_cast_targets. }
-    assert (context_scope : on_ctx_free_vars allowed Γ).
-    { exact (context_avoids_initial_interval Γ width (PCUICClosedTyp.typing_closed_context (wfΣ := wfΣ) sorted)). }
-    destruct (choose_uniform_saturated_domain_from_prefix wfΣ hNorm hInj hComparison
-      valid_sort valid_instance guard Γ Γ ind u head arguments so npars nuniform nindices rarg tele erased_args
-      prefix raw_casts (normal_ctx_move_refl (typing_wf_local sorted)) traced sorted erased
-      prefix_read prefix_args targets restore
-      (fun selected r a A A' sA check typed_a sorted_A related source_anchor =>
-        choose_argument_with_optional_scope wfΣ hNorm hInj hComparison valid_sort valid_instance guard
-          Γ width selected r a A A' sA check typed_a sorted_A related source_anchor context_scope
-          (infer_typed Γ r) (choose_inferred Γ r)))
-      as [[chosen [[[chosen_trace chosen_sorted] chosen_erased] scoped]]].
-    apply sq. exists (tInd ind u chosen). split; [split; [now split|exact chosen_erased]|].
-    constructor. exists chosen. now split.
-  - subst arguments. apply sq. exists old. split; [split; [now split|reflexivity]|].
-    constructor. exists []. split; [exact core|now destruct nuniform].
-Qed.
-End UniformStructuralDomainSelection.
-
-Section UniformSignatureTraversal.
-Context {pc : PositivityCriterion} {pst : PositivityStable}
-  {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-  {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
-  (hComparison : DeclarativeComparisonInjectivity Σ).
-Local Existing Instance pst.
-Local Existing Instance gcc.
-
-Context {declarations : Ast.Env.global_declarations}
-  `{signature_backend : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations (template_universes Σ)}
-  (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
-  (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool).
-Local Abbreviation derives :=
-  (R.annotation_derivation (Σ := Σ) (declarations := declarations)
-    valid_sort valid_instance guard).
-
-Local Abbreviation view := (direct_cast_view declarations valid_instance).
-
-Lemma structural_signature_view raw :
-  forall preceding args,
-    raw_structural_arguments preceding raw = Some args ->
-    ∑ name domain codomain, view raw = Ast.tProd name domain codomain.
-Proof.
-  induction raw; intros preceding raw_args found; cbn [raw_structural_arguments] in found;
-    try discriminate.
-  - exact (IHraw1 _ _ found).
-  - do 3 eexists. reflexivity.
-Qed.
-
-Lemma structural_signature_domain_exists raw : forall preceding args,
-  raw_structural_arguments preceding raw = Some args ->
-  ∑ domain, raw_domain_at preceding (view raw) = Some domain.
-Proof.
-  induction raw; intros preceding raw_args found; cbn [raw_structural_arguments] in found;
-    try discriminate.
-  - exact (IHraw1 _ _ found).
-  - destruct preceding; [eexists; reflexivity|exact (IHraw2 _ _ found)].
-Qed.
-
-Context (nuniform width : nat) (uniform_raw_args : list Ast.term) (visible_domain : Ast.term).
-Context
-  (infer_typed : forall Γ raw t T,
-    derives (ej_infer Γ raw t T) -> forall actual, Σ ⨾ Γ ⊢ t : actual -> Σ ⨾ Γ ⊢ t : T)
-  (choose_structural_product : forall Γ name domain codomain old s,
-    raw_application_arguments domain = uniform_raw_args ->
-    view domain = visible_domain ->
-    derives (ej_sort Γ (Ast.tProd name domain codomain) old s) ->
-    Σ ⨾ Γ ⊢ old : tSort s ->
-    view (Ast.tProd name domain codomain) = trans old ->
-    uniform_signature_sort valid_sort valid_instance guard nuniform width 0
-      Γ (Ast.tProd name domain codomain) old s).
-
-Lemma reconstruct_uniform_signature_sort raw :
-  forall Γ preceding old s,
-    raw_structural_arguments preceding raw = Some uniform_raw_args ->
-    raw_domain_at preceding (view raw) = Some visible_domain ->
-    derives (ej_sort Γ raw old s) ->
-    Σ ⨾ Γ ⊢ old : tSort s ->
-    view raw = trans old ->
-    uniform_signature_sort valid_sort valid_instance guard nuniform width preceding Γ raw old s.
-Proof.
-  induction raw; intros Γ preceding old rs read location traced sorted erased;
-    cbn [raw_structural_arguments] in read; try discriminate.
-  - destruct (structural_signature_view _ _ _ read) as [name [domain [codomain prod]]].
-    have reads_prod : trans old = Ast.tProd name domain codomain.
-    { exact (eq_trans (eq_sym erased) prod). }
-    eapply (choose_uniform_after_outer_cast wfΣ hNorm hInj hComparison);
-      [exact traced|exact reads_prod| |].
-    { intros candidate candidate_type candidate_raw witnessed.
-      exact (infer_typed Γ candidate_raw candidate candidate_type witnessed). }
-    intros operand sOperand operand_erase operand_trace operand_typed.
-    apply (IHraw1 _ preceding _ sOperand read location operand_trace operand_typed).
-    exact (eq_trans erased (eq_sym operand_erase)).
-  - destruct preceding as [|preceding].
-    + eapply choose_structural_product; [now injection read|now injection location|exact traced|exact sorted|exact erased].
-    + eapply (choose_uniform_after_preceding_product wfΣ);
-        [exact traced|exact sorted|].
-      intros domain codomain sA sB -> codomain_trace codomain_typed.
-      apply (IHraw2 _ preceding _ sB read location codomain_trace codomain_typed).
-      exact (f_equal (fun t => match t with Ast.tProd _ _ B => B | _ => Ast.tRel 0 end) erased).
-Qed.
-
-Lemma reconstruct_uniform_member_signature Γ Ξ raw original nfixed :
-  width = original.(rarg) - nfixed ->
-  raw_structural_arguments (TemplateBasicAst.rarg raw) (TemplateBasicAst.dtype raw) =
-    Some uniform_raw_args ->
-  raw_domain_at (TemplateBasicAst.rarg raw) (view (TemplateBasicAst.dtype raw)) = Some visible_domain ->
-  member_reconstruction valid_sort valid_instance guard Γ Ξ raw original ->
-  on_def_type (lift_typing1 (typing Σ)) Γ original ->
-  view (TemplateBasicAst.dtype raw) = trans original.(dtype) ->
-  ∥ @signature_choice cf gc Σ declarations signature_backend backend valid_sort valid_instance guard
-      (fun _ original dtype =>
-        P.check_uniform_arguments nuniform nfixed
-          (map_def (fun _ => dtype) id original) = true)
-      Γ raw original ∥.
-Proof.
-  intros width_eq raw_read location traced typed erased.
-  have sorted := TemplateRecursiveTyping.recursive_declaration_type typed.
-  rw (raw_rarg _ _ _ _ _ _ _ traced) in raw_read, location.
-  have scoped :=
-    reconstruct_uniform_signature_sort _ _ _ _ _ raw_read location
-      (raw_sort_trace _ _ _ _ _ _ _ traced) sorted erased.
-  exact (uniform_signature_choice_from_scoped wfΣ hNorm hInj hComparison
-    valid_sort valid_instance guard nuniform width Γ Γ nfixed raw original
-    width_eq (normal_ctx_move_refl (typing_wf_local sorted)) sorted scoped).
-Qed.
-End UniformSignatureTraversal.
-
-Section UniformMemberSelection.
-Context {pc : PositivityCriterion} {pst : PositivityStable}
-  {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-  {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
-  (hComparison : DeclarativeComparisonInjectivity Σ).
-Local Existing Instance pst.
-Local Existing Instance gcc.
-
-Context {declarations : Ast.Env.global_declarations}
-  `{signature_backend : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations (template_universes Σ)}
-  (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
-  (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool).
-Local Abbreviation derives :=
-  (R.annotation_derivation (Σ := Σ) (declarations := declarations)
-    valid_sort valid_instance guard).
-
-Local Abbreviation select_sort :=
-  (@scoped_sort_choice cf gc Σ declarations signature_backend backend valid_sort valid_instance guard).
-
-Local Abbreviation view := (direct_cast_view declarations valid_instance).
-Local Abbreviation scoped_infer :=
-  (@scoped_inference_choice cf gc Σ declarations signature_backend backend valid_sort valid_instance guard).
-
-Context (ind : inductive) (u : Instance.t) (npars nuniform nindices : nat)
-  (tele : context) (erased_args : list term) (prefix : P.fixpoint_prefix).
-
-Lemma select_uniform_signature_member Γ Ξ raw original uniform_raw_args raw_casts :
-  P.structural_type_view original.(rarg)
-    (PCUICNamelessDef.nl (PCUICAnnotationSkeleton.annotation_skeleton original.(dtype))) =
-    Some (tele, ind, u, erased_args) ->
-  P.read_prefix_data npars nuniform nindices original.(rarg) tele erased_args = Some prefix ->
-  nuniform = #|prefix.(P.prefix_uniform)| ->
-  member_reconstruction valid_sort valid_instance guard Γ Ξ raw original ->
-  on_def_type (lift_typing1 (typing Σ)) Γ original ->
-  view (TemplateBasicAst.dtype raw) = trans original.(dtype) ->
-  raw_structural_arguments (TemplateBasicAst.rarg raw) (TemplateBasicAst.dtype raw) =
-    Some uniform_raw_args ->
-  forallb raw_casts (firstn nuniform uniform_raw_args) = true ->
-  (forall arg, raw_casts arg = true ->
-    Ast.noccur_between 0 (original.(rarg) - prefix.(P.prefix_nfixed)) (view arg) = true ->
-    Ast.noccur_between 0 (original.(rarg) - prefix.(P.prefix_nfixed)) arg = true) ->
-  (forall Γ raw t T, derives (ej_infer Γ raw t T) -> forall actual, Σ ⨾ Γ ⊢ t : actual -> Σ ⨾ Γ ⊢ t : T) ->
-  (forall Γ raw t T, derives (ej_infer Γ raw t T) -> Σ ⨾ Γ ⊢ t : T ->
-    on_ctx_free_vars (Nat.leb (original.(rarg) - prefix.(P.prefix_nfixed))) Γ ->
-    Ast.noccur_between 0 (original.(rarg) - prefix.(P.prefix_nfixed)) raw = true ->
-    scoped_infer (Nat.leb (original.(rarg) - prefix.(P.prefix_nfixed))) Γ raw t T) ->
-  (forall Γ Γ' raw old s,
-    derives (ej_sort Γ raw old s) -> Σ ⨾ Γ ⊢ old : tSort s -> normal_ctx_move Σ Γ' Γ ->
-    select_sort xpredT Γ' raw old s) ->
-  ∥ @signature_choice cf gc Σ declarations signature_backend backend valid_sort valid_instance guard
-      (fun _ original dtype => P.check_uniform_arguments
-        #|prefix.(P.prefix_uniform)| prefix.(P.prefix_nfixed)
-        (map_def (fun _ => dtype) id original) = true)
-      Γ raw original ∥.
-Proof.
-  intros structural prefix_read same_uniform traced typed erased raw_read raw_scoped cast_restore
-    infer_typed scoped_inference unrestricted_sort.
-  subst nuniform.
-  destruct (structural_signature_domain_exists valid_instance _ _ _ raw_read) as [visible located].
-  have exact_rarg := raw_rarg _ _ _ _ _ _ _ traced.
-  have visible_view : raw_domain_at original.(rarg) (trans original.(dtype)) = Some visible.
-  { now rw -exact_rarg -erased. }
-  have typed_view := erased_structural_type_view _ _ _ _ _ _ structural _ visible_view.
-  eapply (reconstruct_uniform_member_signature wfΣ hNorm hInj hComparison);
-    [exact infer_typed| |reflexivity|exact raw_read|exact located|exact traced|exact typed|exact erased].
-  intros Δ name domain codomain old s raw_arguments leaf_view leaf_trace leaf_typed leaf_erased.
-  assert (view_domain : AstUtils.decompose_app (nameless (view domain)) =
-    (Ast.tInd ind u, map trans erased_args)).
-  { now rw leaf_view. }
-  eapply (choose_uniform_structural_product_from_domain wfΣ hNorm hInj hComparison);
-    [exact (normal_ctx_move_refl (typing_wf_local leaf_typed))|exact leaf_trace|exact leaf_typed|exact leaf_erased| |].
-  - intros old_domain sA old_trace old_typed old_erased.
-    exact (choose_uniform_structural_domain wfΣ hNorm hInj hComparison
-      valid_sort valid_instance guard ind u npars _ nindices original.(rarg) tele erased_args prefix
-      raw_casts uniform_raw_args prefix_read raw_scoped cast_restore infer_typed scoped_inference
-      domain Δ old_domain sA old_trace old_typed old_erased view_domain raw_arguments).
-  - intros old_domain new_domain old_codomain sA sB evidence moved.
-    apply (unrestricted_sort _ _ _ _ _ evidence); [now inversion evidence|exact moved].
-Qed.
-End UniformMemberSelection.
-
-End UniformSignatureReconstruction.
-
-Section Projection.
-Import TypingCertificates TemplateConversionReduction TemplateConversionTwoContexts.
-Context {pc : PositivityCriterion} {pst : PositivityStable}
-  {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
-  {Σ : global_env_ext} (wfΣ : wf Σ)
-  (normalization : DeepNormalizationIn Σ) (injectivity : DeepTypeCtorInjStatement Σ)
-  (comparison : DeclarativeComparisonInjectivity Σ)
-  (ds : template_staged_declarations)
-  (translated : staged_declarations_translation Σ.1.(declarations) ds)
-  {valid_sort : sort -> bool} {valid_instance : universes_decl -> Instance.t -> bool}
-  {oracle : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool}.
-Local Existing Instance gcc.
-Local Existing Instance pst.
-
-Local Abbreviation derives :=
-  (@R.annotation_derivation cf gc Σ (staged_completed_view ds)
-    (staged_direct_signatures ds) (staged_split_backend ds (template_universes Σ))
-    valid_sort valid_instance oracle).
-
-Lemma rebuild_projection_from_subject Γ_old Γ raw p orig orig_type u pars s T chosen F nfix defs fixed class tags :
-  normal_ctx_move Σ Γ Γ_old ->
-  Σ ⨾ Γ_old ⊢ tProj p u pars s orig : T ->
-  Σ ⨾ Γ_old ⊢ orig : orig_type ->
-  derives (ej_infer Γ raw chosen F) ->
-  Σ ⨾ Γ ⊢ chosen : F ->
-  Chain Σ Γ orig_type F ->
-  trans chosen = trans orig ->
-  fixed <= #|tags| ->
-  guarded_relative_values nfix defs fixed class tags Γ ->
-  P.check_annotated_body nfix defs fixed class tags F [] = true ->
-  P.check_annotated_body nfix defs fixed class tags chosen [] = true ->
-  ∥ ∑ v args projection_sort result,
-    derives (ej_infer Γ (Ast.tProj p raw) (tProj p v args projection_sort chosen) result) ×
-    (Σ ⨾ Γ ⊢ tProj p v args projection_sort chosen : result) ×
-    Chain Σ Γ T result ×
-    (P.check_annotated_body nfix defs fixed class tags result [] = true) ×
-    (forallb (fun arg => P.check_annotated_body nfix defs fixed class tags arg []) args = true) ∥.
-Proof.
-  intros moved old_proj old_subject trace chosen_typed related erased fixed_scope
-    locals inferred_ok subject_ok.
-  have old_proj_here := normal_ctx_move_typing (gcc := gcc) wfΣ moved old_proj.
-  have old_subject_here := normal_ctx_move_typing (gcc := gcc) wfΣ moved old_subject.
-  destruct (inversion_tProj old_proj_here) as
-    (md & id & cd & pd & declared & instance_ok & subject & count & parameters & sorted & sort_eq).
-  pose proof (F_record := chain_trans (chain_sym related)
-    (typing_unique wfΣ Γ orig orig_type (tInd p.(proj_ind) u pars) old_subject_here subject)).
-  pose proof (chosen_at_record := chain_retype wfΣ F_record chosen_typed).
-  pose proof (old_canonical := type_Proj Σ Γ p orig u md id cd pd pars s
-      declared instance_ok subject count parameters sorted sort_eq).
-  destruct (annotated_typing_boundary chosen_typed) as [sF sorted_F].
-  destruct (staged_type_head_total_with_reduction wfΣ injectivity
-    (comparison_neutral_injectivity comparison) normalization comparison ds translated
-    Γ F sF sorted_F) as [head [[[converted normal] reduced] _]].
-  have typed_head := (conv_typing (positivity_stable := pst) (gcc := gcc) wfΣ _ _ _ _ converted).2.
-  have at_head : Σ ⨾ Γ ⊢ chosen : head.
-  { exact (type_Conv _ _ _ _ _ _ chosen_typed typed_head converted). }
-  destruct (comparison_assigned_inductive_head wfΣ normalization injectivity
-    at_head chosen_at_record typed_head normal) as [v [args head_shape]].
-  have core_shape : source_surface_core head = tInd p.(proj_ind) v args.
-  { destruct head; cbn [lift_core source_surface_core] in *; try discriminate;
-      try exact head_shape.
-    now rw head_shape. }
-  have chosen_at_exposed : Σ ⨾ Γ ⊢ chosen : tInd p.(proj_ind) v args.
-  { rw -core_shape. exact (typing_source_surface_core wfΣ injectivity normalization at_head typed_head). }
-  have exposure : R.head_exposure (Σ := Σ) Γ F (tInd p.(proj_ind) v args).
-  { exists head. now split. }
-  have guarded_core := @check_annotated_body_head_exposure cf gc pc pst gcc Σ wfΣ nfix defs fixed class tags
-    fixed_scope Γ locals F (tInd p.(proj_ind) v args) [] exposure inferred_ok.
-  change (forallb (fun arg => P.check_annotated_body nfix defs fixed class tags arg []) args = true)
-    in guarded_core.
-  destruct (source_surface_core_typing_sort wfΣ injectivity normalization typed_head)
-    as [sCore sorted_core].
-  rw core_shape in sorted_core.
-  pose proof (parameters' := PCUICProjectionRetyping.inductive_node_arguments wfΣ normalization injectivity (proj1 (proj1 declared)) sorted_core).
-  rw (projection_inductive_telescope (gcc := gcc) (positivity_stable := pst) wfΣ declared v) in parameters'.
-  destruct (template_erasure_structural_coherence wfΣ injectivity
-    (comparison_neutral_injectivity comparison) normalization comparison erased
-    chosen_at_record subject (chain_nil _ _ _)) as [same_subject].
-  have compare_cached : Σ ⨾ Γ ⊢ tProj p u pars s orig ≡ tProj p u pars s chosen :
-      subst0 (orig :: List.rev pars) pd.(proj_type)@[u].
-  { eapply conv_Proj;
-      [exact declared|apply eq_sort_refl|exact (typing_wf_sort wfΣ sorted)
-      |apply cmp_universe_instance_refl; intro level; reflexivity
-      |exact instance_ok|exact instance_ok|exact count|exact sorted
-      |exact (conv_ctx_inst_refl parameters)|now apply conv_Sym|exact sort_eq]. }
-  have chosen_old_cache := (conv_typing (positivity_stable := pst) (gcc := gcc) wfΣ _ _ _ _ compare_cached).2.
-  destruct (projection_retyping (positivity_stable := pst) (gcc := gcc) wfΣ normalization injectivity chosen_old_cache declared chosen_at_exposed)
-    as [count' chosen_new_type].
-  pose proof (new_proj := declared_projection_typing (wfΣ := wfΣ) declared
-    chosen_at_exposed count' parameters').
-  pose proof (result_relation := chain_trans
-    (typing_unique wfΣ _ _ _ _ old_proj_here old_canonical)
-    (typing_unique wfΣ _ _ _ _ chosen_old_cache chosen_new_type)).
-  apply sq. exists v, args, (subst_instance_sort v pd.(proj_sort)),
-    (subst0 (chosen :: List.rev args) pd.(proj_type)@[v]).
-  split; [eapply R.projection; eassumption|].
-  split; [exact new_proj|].
-  split; [exact result_relation|].
-  split; [|exact guarded_core].
-  exact (check_annotated_projection_type wfΣ nfix defs fixed class tags p md id cd pd
-    v args chosen declared count' fixed_scope subject_ok guarded_core).
-Qed.
-
-End Projection.
-
-
-Original lines 7743–7752.
-
-  have result_class : forall d, In d defs ->
-    P.fix_telescope_propositional (S d.(rarg)) d.(dtype) = Some (Sort.is_propositional d.(dsort)).
-  { intros d member.
-    destruct (All_In _ _ _ member types) as [typed].
-    have sorted := unlift_TypUniv typed.
-    destruct (typed_skeleton_result_sort _ _ _ _ sorted
-      (shape_signature_products _ _ shape member)) as [s result].
-    destruct (typed_telescope_propositional _ _ _ _ _ sorted result) as [class telescope].
-    destruct (unbox typed.2.π2.2) as [sort_eq _].
-    cbn in sort_eq, class. now rw telescope -class sort_eq. }
-
-Original lines 7964–8131.
-
-
-(** If the underlying call already reaches the structural argument,
-    moving an arity lift over the last application leaves the call
-    visible to PremGuard. The application check also guarantees that
-    its instantiated codomain passes the guard as a lift annotation. *)
-Lemma reannotate_guarded_application_lift Γ raw
-    nfix defs fixed class Δ na sa sb A B na' sa' sb' A' B' s s' f a T :
-  let before := tApp na sa sb A B (tUpA (tProd na' sa' sb' A' B') s' f) a in
-  let application := tApp na' sa' sb' A' B' f a in
-  let arity := subst0 [a] B' in
-  let after := up_at arity s' application in
-  arity_concl B' = Some s ->
-  derives (ej_infer Γ raw before T) ->
-  Σ ⨾ Γ ⊢ before : T ->
-  fixed <= #|Δ| ->
-  P.check_annotated_body nfix defs fixed class Δ application [] = true ->
-  ∥ (derives (ej_infer Γ raw after T) *
-     (Σ ⨾ Γ ⊢ after : T) *
-     (trans after = trans before) *
-     (forall spine, P.check_annotated_body nfix defs fixed class Δ after spine = true)) ∥.
-Proof.
-  cbv zeta. intros terminal trace typed fixed_scope guarded_application.
-  have guarded_arity := check_annotated_application_type nfix defs fixed class Δ
-    na' sa' sb' A' B' f a [] fixed_scope guarded_application.
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
-  pose proof (moved := R.application_lift_after
-    (direct_sortb use_sprop (global_ext_levels Σ))
-    (direct_instanceb (global_ext_levels Σ) Σ) oracle wfΣ injectivity normalization
-    Γ raw na sa sb A B na' sa' sb' A' B' s s' f a T terminal trace typed).
-  apply sq. split; [exact moved|].
-  intros spine. unfold up_at.
-  destruct (subst0 [a] B'); try exact guarded_application;
-    lazymatch goal with
-    | |- P.check_annotated_body _ _ _ _ _ (tUpA ?stored _ ?body) _ = true =>
-        change (P.check_annotated_body nfix defs fixed class Δ stored [] &&
-          P.check_annotated_body nfix defs fixed class Δ body [] = true)
-    end; apply/andP; now split.
-Qed.
-
-(** Conversion and lifts on type codes can change the checked type
-    while keeping the annotated term itself. *)
-Local Lemma reconstruct_checked_along_chain Γ raw t inferred expected :
-  derives (ej_infer Γ raw t inferred) ->
-  Σ ⨾ Γ ⊢ t : inferred ->
-  Chain Σ Γ inferred expected ->
-  derives (ej_check Γ raw t expected) * (Σ ⨾ Γ ⊢ t : expected).
-Proof.
-  intros trace typed chain.
-  pose proof (chain_retype (positivity_stable := pst)
-    (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ chain typed) as checked.
-  split; [|exact checked]. eapply R.checking; [exact trace|now left|exact checked].
-Qed.
-
-(** The original checking witness determines a raise that can be reused
-    after replacing its inferred type by one related by [Chain]. *)
-Local Lemma raise_of_checking_witness
-    (injectivity : DeepTypeCtorInjStatement Σ) (normalization : TypingCertificates.DeepNormalizationIn Σ)
-    Γ t inferred checked expected :
-  Σ ⨾ Γ ⊢ t : inferred ->
-  Σ ⨾ Γ ⊢ checked : expected ->
-  ((checked = t) + (∑ factor : PCUICRaiseLift.raise_factor (Σ := Σ) Γ inferred expected,
-    checked = up_at factor.π1 factor.π2.π2.π1 t)) ->
-  Raise Σ Γ inferred expected.
-Proof.
-  intros typed checked_typed [same|[factor same]].
-  - subst checked. apply raise_chain. exact (typing_unique wfΣ _ _ _ _ typed checked_typed).
-  - destruct factor as (arity & source_sort & target_sort & arity_sort & conclusion &
-      target_wf & leq & sorted & lifted_sorted & source_chain & target_chain).
-    eapply raise_chain_left; [exact source_chain|].
-    eapply raise_chain_right; [|exact target_chain].
-    exact (PCUICRaiseLift.raise_arity_up (pst := pst)
-      (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct)
-      wfΣ normalization injectivity arity Γ arity source_sort target_sort arity_sort arity_sort
-      sorted sorted conclusion target_wf leq (raise_refl Σ Γ arity)).
-Qed.
-
-(** At a checked subterm we can rebuild its universe lift using a
-    guarded arity extracted from the inferred type. *)
-Local Lemma reconstruct_guarded_check
-    (injectivity : DeepTypeCtorInjStatement Σ) (normalization : TypingCertificates.DeepNormalizationIn Σ)
-    (comparison : DeclarativeComparisonInjectivity Σ)
-    Γ raw t inferred expected s nfix defs fixed class Δ :
-  derives (ej_infer Γ raw t inferred) ->
-  Σ ⨾ Γ ⊢ t : inferred ->
-  Σ ⨾ Γ ⊢ expected : tSort s ->
-  Raise Σ Γ inferred expected ->
-  fixed <= #|Δ| ->
-  guarded_relative_values nfix defs fixed class Δ Γ ->
-  P.check_annotated_body nfix defs fixed class Δ inferred [] = true ->
-  P.check_annotated_body nfix defs fixed class Δ t [] = true ->
-  ∑ chosen, derives (ej_check Γ raw chosen expected) *
-    (Σ ⨾ Γ ⊢ chosen : expected) * (trans chosen = trans t) *
-    (P.check_annotated_body nfix defs fixed class Δ chosen [] = true).
-Proof.
-  intros trace typed sorted raised fixed_scope locals inferred_ok term_ok.
-  destruct (guarded_raise_lift_with_factor (pst := pst)
-    (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ normalization injectivity comparison
-    nfix defs fixed class Γ Δ t inferred expected s fixed_scope locals inferred_ok
-    typed sorted raised) as [chosen [chosen_typed creation]].
-  exists chosen. split; [split; [split|]|].
-  - eapply R.checking; [exact trace| |exact chosen_typed].
-    destruct creation as [same|[factor [_ shape]]]; [now left|right; now exists factor].
-  - exact chosen_typed.
-  - destruct creation as [->|[factor [_ ->]]]; [reflexivity|].
-    now rw TemplateConversionReduction.trans_up_at.
-  - destruct creation as [->|[factor [arity_ok ->]]]; [exact term_ok|].
-    destruct factor as (cache & a & b & sCache & conditions).
-    cbn [projT1 projT2] in arity_ok |- *.
-    unfold up_at. destruct cache; cbn [P.check_annotated_body]; try exact term_ok;
-      apply/andP; now split.
-Qed.
-
-(** A projection's inferred type can be chosen from its declaration.
-    Using an arbitrary convertible type here can copy a recursive
-    occurrence into the cached codomain of an enclosing binder. *)
-Local Lemma reconstruct_guarded_projection Γ raw p c F u pars s T nfix defs fixed class Δ :
-  derives (ej_infer Γ raw c F) ->
-  R.head_exposure (Σ := Σ) Γ F (tInd p.(proj_ind) u pars) ->
-  Σ ⨾ Γ ⊢ tProj p u pars s c : T ->
-  fixed <= #|Δ| ->
-  P.check_annotated_body nfix defs fixed class Δ c [] = true ->
-  forallb (fun arg => P.check_annotated_body nfix defs fixed class Δ arg []) pars = true ->
-  ∑ chosen_type,
-    derives (ej_infer Γ (Ast.tProj p raw) (tProj p u pars s c) chosen_type) *
-    (Σ ⨾ Γ ⊢ tProj p u pars s c : chosen_type) *
-    Chain Σ Γ chosen_type T *
-    (P.check_annotated_body nfix defs fixed class Δ chosen_type [] = true).
-Proof.
-  intros trace exposure typed fixed_scope subject_ok pars_ok.
-  destruct (inversion_tProj typed) as
-    (md & id & cd & pd & declared & instance_ok & subject & count & parameters & sorted & sort_eq).
-  have chosen := type_Proj Σ Γ p c u md id cd pd pars s declared instance_ok subject count parameters sorted sort_eq.
-  exists (subst0 (c :: List.rev pars) pd.(proj_type)@[u]).
-  split; [split; [split|]|].
-  - eapply R.projection; eassumption.
-  - exact chosen.
-  - exact (typing_unique wfΣ _ _ _ _ chosen typed).
-  - exact (check_annotated_projection_type wfΣ nfix defs fixed class Δ p md id cd pd u pars c
-      declared count fixed_scope subject_ok pars_ok).
-Qed.
-
-(** The corresponding array type contains the element type and the
-    declared array constant. It has no dependency on the default value
-    or on the contents of the array. *)
-Local Lemma reconstruct_guarded_array Γ u raw_values raw_default raw_type xs d A T nfix defs fixed class Δ :
-  derives (ej_check Γ raw_type A (tSort (sType u))) ->
-  derives (ej_check Γ raw_default d A) ->
-  All2 (fun r x => derives (ej_check Γ r x A)) raw_values xs ->
-  Σ ⨾ Γ ⊢ array_node u A d xs : T ->
-  P.check_annotated_body nfix defs fixed class Δ A [] = true ->
-  ∑ chosen_type,
-    derives (ej_infer Γ (Ast.tArray u raw_values raw_default raw_type)
-      (array_node u A d xs) chosen_type) *
-    (Σ ⨾ Γ ⊢ array_node u A d xs : chosen_type) *
-    Chain Σ Γ chosen_type T *
-    (P.check_annotated_body nfix defs fixed class Δ chosen_type [] = true).
-Proof.
-  intros type_trace default_trace values_trace typed element_type_ok.
-  destruct (inversion_tPrim typed) as (name & declaration & local & primitive & declared & invariant & contents).
-  have chosen := type_Prim _ _ _ _ _ local primitive declared invariant contents.
-  eexists. split; [split; [split|]|].
-  - eapply R.array; [exact type_trace|exact default_trace|exact values_trace|exact chosen].
-  - exact chosen.
-  - exact (typing_unique wfΣ _ _ _ _ chosen typed).
-  - rw prim_type_equation_4. cbn [array_type P.check_annotated_body]. now rw element_type_ok.
-Qed.
-
-
-Original lines 8422–10669.
-
-
-Local Definition reconstructed_uniform_arguments prefix
-    (_ : TemplateBasicAst.def Ast.term) (original : def sort term) dtype :=
-  P.check_uniform_arguments #|prefix.(P.prefix_uniform)| prefix.(P.prefix_nfixed)
-    (map_def (fun _ => dtype) id original) = true.
-
-Local Definition reconstructed_body_check prefix signatures
-    (_ : TemplateBasicAst.def Ast.term) (original : def sort term) dtype body :=
-  let chosen := map_def (fun _ => dtype) (fun _ => body) original in
-  match P.structural_view (skeleton_def chosen) with
-  | Some (_, expected, _, _) =>
-      exists result_class,
-        P.fix_telescope_propositional (S original.(rarg)) dtype = Some result_class /\
-        P.check_annotated_definition #|signatures| signatures prefix.(P.prefix_nfixed)
-          result_class Σ.1 expected [] (S original.(rarg)) body = true
-  | None => False
-  end.
-
-Local Lemma all3_lookup_final {A B C : Type} {P : A -> B -> C -> Type}
-    raw original chosen index rebuilt :
-  All3 P raw original chosen ->
-  nth_error chosen index = Some rebuilt ->
-  ∑ r d, P r d rebuilt.
-Proof.
-  intros members. induction members in index |- *; destruct index; cbn;
-    intros selected; try discriminate.
-  - injection selected as <-. now repeat eexists.
-  - exact (IHmembers index selected).
-Qed.
-
-(** The selected signatures and the final block have the same rargs.
-    Replace the recursive-call lookup table used during body selection
-    with the final block and recover the guard's member checks. *)
-Local Lemma certify_selected_members Γ raw original signatures chosen kn mib u prefix :
-  All (on_def_type (lift_typing1 (typing Σ)) Γ) original ->
-  All (on_def_type (lift_typing1 (typing Σ)) Γ) chosen ->
-  All (on_def_body (lift_typing1 (typing Σ)) (fix_context chosen) Γ) chosen ->
-  map template_erased_definition chosen = map template_erased_definition original ->
-  check_fix ds (map template_erased_definition original) = true ->
-  premguard_result_classes original ->
-  P.recover_fixpoint_block Σ.1 (map skeleton_def original) = Some (kn, mib, u, prefix) ->
-  All2 reconstructed_signature signatures chosen ->
-  All3 (fun r d rebuilt =>
-    Box (d.(rarg) = rebuilt.(rarg) /\ d.(dsort) = rebuilt.(dsort)) *
-    reconstructed_uniform_arguments prefix r d rebuilt.(dtype) *
-    reconstructed_body_check prefix signatures r d rebuilt.(dtype) rebuilt.(dbody))
-    raw original chosen ->
-  P.check_fix Σ Γ chosen = true.
-Proof.
-  intros original_types chosen_types chosen_bodies erased passed classes recovered
-    signature_alignment members.
-  have passed' : check_fix ds (map template_erased_definition chosen) = true by now rw erased.
-  have chosen_prefix := recover_prefix_of_reannotated_block Γ Γ original chosen
-    original_types chosen_types erased.
-  rw recovered in chosen_prefix.
-  have class_preserved : premguard_result_classes chosen.
-  { destruct classes as [sprop|[common [all_original]]]; [now left|].
-    right. exists common. apply sq.
-    clear -members all_original.
-    induction members as [|r d rebuilt raw_tail original_tail chosen_tail [[fields _] _] more ih].
-    - constructor.
-    - depelim all_original. constructor; [|now apply ih].
-      destruct fields as [[_ sort_eq]]. now rw -sort_eq. }
-  have positions : map rarg signatures = map rarg chosen.
-  { clear -signature_alignment.
-    induction signature_alignment as [|signature rebuilt signatures chosen [_ [rarg_eq]] more ih];
-      cbn; [reflexivity|now rw rarg_eq ih]. }
-  have same_count : #|signatures| = #|chosen| by exact (All2_length signature_alignment).
-  have shape := template_premguard_shape Γ chosen chosen_types chosen_bodies passed'.
-  unfold P.check_fix_shape in shape. rw chosen_prefix in shape.
-  have checked := forallb2_All2 shape.
-  apply (template_premguard_check_reconstructed_members Γ chosen
-    chosen_types chosen_bodies passed' class_preserved).
-  intros expected_kn expected_mib expected_u expected_prefix obtained.
-  rw chosen_prefix in obtained. injection obtained as <- <- <- <-.
-  apply forall_nth_error_All. intros index [position rebuilt] found.
-  rw nth_error_mapi in found.
-  destruct (nth_error chosen index) as [selected|] eqn:selected_at; [|discriminate].
-  injection found as <- <-.
-  have selected_skeleton :
-    nth_error (mapi (fun i d => (i,d)) (map skeleton_def chosen)) index =
-      Some (index, skeleton_def selected).
-  { now rw nth_error_mapi nth_error_map selected_at. }
-  destruct (All2_nth_error_Some index (index, skeleton_def selected) checked selected_skeleton)
-    as [component [_ [component_check]]].
-  cbn beta iota in component_check.
-  unfold P.check_fixpoint_definition in component_check.
-  move/andP: component_check => [prefix_check _].
-  unfold P.check_fixpoint_prefix, P.read_prefix in prefix_check.
-  destruct (P.structural_view (skeleton_def selected))
-    as [[[[tele expected] actual_instance] arguments]|] eqn:structural; [|discriminate].
-  cbn beta iota zeta in prefix_check.
-  destruct (P.read_prefix_data _ _ _ _ _ _) as [read|]; [|discriminate].
-  move/andP: prefix_check => [/andP [/andP [/andP [component_eq _] _] _] _].
-  apply eqb_eq in component_eq. subst expected.
-  destruct (all3_lookup_final raw original chosen index selected members selected_at)
-    as [r [d [[fields uniform] body]]].
-  destruct fields as [[rarg_eq _]].
-  have signature_shape : P.structural_view
-      (skeleton_def (map_def (fun _ => selected.(dtype)) (fun _ => selected.(dbody)) d)) =
-      Some (tele, mkInd kn index, actual_instance, arguments).
-  { unfold P.structural_view. cbn [skeleton_def map_def_su map_def rarg dtype].
-    now rw rarg_eq -/(P.structural_view (skeleton_def selected)). }
-  split.
-  - unfold reconstructed_uniform_arguments in uniform.
-    unfold P.check_uniform_arguments, P.structural_arguments in uniform |- *.
-    cbn [map_def rarg dtype] in uniform. now rw rarg_eq in uniform.
-  - unfold reconstructed_body_check in body. cbn zeta in body.
-    rw signature_shape in body. destruct body as [result_class [result body]].
-    rw rarg_eq in result, body. exists result_class. split; [exact result|].
-    rw -same_count -(PCUICFixPremGuardCorrect.check_annotated_definition_signature
-      _ _ _ _ _ _ _ _ _ _ positions).
-    exact body.
-Qed.
-
-Section GuardedReconstructionInduction.
-Context (nfix : nat) (defs : mfixpoint) (fixed : nat) (class : bool)
-  (Δ : P.subterm_context).
-Local Abbreviation pending_arguments :=
-  (map (fun frame : app_annot => (frame.(aa_arg), frame.(aa_scod)))).
-Local Abbreviation erased_arguments :=
-  (map (fun frame : app_annot => nl (annotation_skeleton frame.(aa_arg)))).
-Local Abbreviation checked_term t := (P.check_annotated_body nfix defs fixed class Δ t [] = true).
-
-(** Track which fixed-prefix positions remain in a pending application.
-    The position advances through the visible application frames and does
-    not advance through a universe lift. *)
-Local Fixpoint recursive_application_position (tags : P.subterm_context) (t : term) : option nat :=
-  match t with
-  | tRel index => option_map (fun _ => 0) (P.is_fix_struct nfix defs tags index)
-  | tApp _ _ _ _ _ f _ => option_map S (recursive_application_position tags f)
-  | tUp _ _ f | tUpA _ _ f => recursive_application_position tags f
-  | _ => None
-  end.
-
-Local Lemma guarded_pending_fixed_argument tags source spine position offset :
-  recursive_application_position tags source = Some position ->
-  P.guard_fix_body_spine nfix defs fixed tags (nl (annotation_skeleton source)) spine = true ->
-  position + offset < fixed ->
-  nth_error spine offset = Some (tRel (#|tags| - S (position + offset))).
-Proof.
-  induction source in spine, position, offset |- *;
-    cbn [recursive_application_position] in *; try discriminate.
-  - cbn [P.guard_fix_body_spine nl annotation_skeleton].
-    destruct (P.is_fix_struct nfix defs tags n) as [rarg|]; [|discriminate].
-    intros [= <-]. move/andP => [fixed_prefix _] within.
-    unfold P.check_fixed_prefix in fixed_prefix.
-    have member : In offset (seq 0 fixed) by apply in_seq; lia.
-    have checked := proj1 (forallb_forall _ _) fixed_prefix offset member.
-    destruct (nth_error spine offset) as [candidate|]; [|discriminate].
-    destruct candidate; try discriminate.
-    apply eqb_eq in checked. now subst.
-  - exact (IHsource _ _ _).
-  - intros recursive guarded within.
-    cbn [P.guard_fix_body_spine nl annotation_skeleton] in guarded.
-    move/andP: guarded => [_ guarded].
-    destruct (recursive_application_position tags source3) as [preceding|]; [|discriminate].
-    injection recursive as <-.
-    have shift : preceding + S offset = S preceding + offset by lia.
-    pose proof (selected := IHsource3 _ preceding (S offset) eq_refl guarded ltac:(now rw shift)).
-    cbn [nth_error] in selected. now rw shift in selected.
-  - exact (IHsource2 _ _ _).
-Qed.
-
-Local Definition pending_fixed_arguments_for (tags : P.subterm_context) (source : term) (frames : list app_annot) : Prop :=
-  forall position offset frame,
-    recursive_application_position tags source = Some position ->
-    nth_error frames offset = Some frame ->
-    position + offset < fixed ->
-    frame.(aa_arg) = tRel (#|tags| - S (position + offset)).
-
-Local Abbreviation pending_fixed_arguments := (pending_fixed_arguments_for Δ).
-
-Local Definition application_argument_fixed (source argument : term) : Prop :=
-  forall position,
-    recursive_application_position Δ source = Some position ->
-    position < fixed ->
-    argument = tRel (#|Δ| - S position).
-
-Local Lemma pending_fixed_arguments_cons na sa sb A B source old_arg frame frames :
-  application_argument_fixed source frame.(aa_arg) ->
-  pending_fixed_arguments (tApp na sa sb A B source old_arg) frames ->
-  pending_fixed_arguments source (frame :: frames).
-Proof.
-  intros first rest position [|offset] selected head found bound.
-  - cbn [nth_error] in found. injection found as <-.
-    rw Nat.add_0_r in bound |- *. exact (first position head bound).
-  - cbn [nth_error] in found.
-    have shift : position + S offset = S position + offset by lia.
-    rw shift in bound |- *.
-    have next : recursive_application_position Δ (tApp na sa sb A B source old_arg) =
-      Some (S position) by cbn; now rw head.
-    exact (rest (S position) offset selected next found bound).
-Qed.
-
-(** The erased arguments are supplied before choosing a witness. Guardedness
-    of the repaired head is then available for each typed annotated spine
-    matching them. This order lets an enclosing application first choose
-    its head and expose the domain, then reconstruct its argument. *)
-Record guarded_inferred_witness (tags : P.subterm_context) Γ raw source signature erased_spine := {
-  repaired_term : term;
-  repaired_type : term;
-  repaired_trace : derives (ej_infer Γ raw repaired_term repaired_type);
-  repaired_typing : Σ ⨾ Γ ⊢ repaired_term : repaired_type;
-  repaired_chain : Chain Σ Γ signature repaired_type;
-  repaired_erasure : trans repaired_term = trans source;
-  repaired_plain : UntypedSpineNormal.plain (strip_lifts repaired_term);
-  repaired_type_guarded : P.check_annotated_body nfix defs fixed class tags repaired_type [] = true;
-  repaired_head_guarded : forall frames result,
-    erased_arguments frames = erased_spine ->
-    Σ ⨾ Γ ⊢ mkApps repaired_term frames : result ->
-    pending_fixed_arguments_for tags source frames ->
-    check_application_head nfix defs fixed class tags repaired_term (pending_arguments frames) = true
-}.
-
-Arguments repaired_term {tags Γ raw source signature erased_spine} _.
-Arguments repaired_type {tags Γ raw source signature erased_spine} _.
-Arguments repaired_trace {tags Γ raw source signature erased_spine} _.
-Arguments repaired_typing {tags Γ raw source signature erased_spine} _.
-Arguments repaired_chain {tags Γ raw source signature erased_spine} _.
-Arguments repaired_erasure {tags Γ raw source signature erased_spine} _.
-Arguments repaired_plain {tags Γ raw source signature erased_spine} _.
-Arguments repaired_type_guarded {tags Γ raw source signature erased_spine} _.
-Arguments repaired_head_guarded {tags Γ raw source signature erased_spine} _.
-
-(** The inference induction uses this judgment after transferring the
-    old typing information to the repaired context. In checked positions
-    the inferred witness is subsequently raised to the repaired expected
-    type. *)
-Local Definition guarded_inference_obligation Γ_old Γ raw source signature erased_spine : Prop :=
-  normal_ctx_move Σ Γ Γ_old ->
-  derives (ej_infer Γ_old raw source signature) ->
-  Σ ⨾ Γ_old ⊢ source : signature ->
-  P.guard_fix_body_spine nfix defs fixed Δ (nl (annotation_skeleton source)) erased_spine = true ->
-  cast_targets_avoid #|Δ| nfix raw = true ->
-  guarded_relative_values nfix defs fixed class Δ Γ ->
-  guarded_relative_types nfix defs fixed class Δ Γ ->
-  ∥ guarded_inferred_witness Δ Γ raw source signature erased_spine ∥.
-
-Local Lemma direct_subterm_spec_nl Δ' t :
-    P.direct_subterm_spec Δ' (nl t) = P.direct_subterm_spec Δ' t.
-Proof. induction t; cbn [nl P.direct_subterm_spec]; try reflexivity. exact IHt3. Qed.
-
-Local Lemma rebuilt_relative_inference Γ_old Γ index decl signature erased_spine :
-  normal_ctx_move Σ Γ Γ_old ->
-  wf_local Σ Γ ->
-  Σ ⨾ Γ_old ⊢ tRel index : signature ->
-  nth_error Γ index = Some decl ->
-  guarded_relative_types nfix defs fixed class Δ Γ ->
-  P.guard_fix_body_spine nfix defs fixed Δ (tRel index) erased_spine = true ->
-  (forall rarg, P.is_fix_struct nfix defs Δ index = Some rarg ->
-     ∑ s, (Σ ⨾ Γ ⊢ lift0 (S index) decl.(decl_type) : tSort s) ×
-       Sort.is_propositional s = class) ->
-  (forall rarg frames result selected,
-     P.is_fix_struct nfix defs Δ index = Some rarg ->
-     Σ ⨾ Γ ⊢ mkApps (tRel index) frames : result ->
-     nth_error frames rarg = Some selected ->
-     ∑ ind u indices, Σ ⨾ Γ ⊢ selected.(aa_arg) : tInd ind u indices) ->
-  guarded_inferred_witness Δ Γ (Ast.tRel index) (tRel index) signature erased_spine.
-Proof.
-  intros moved wellformed original lookup context_types source_ok result_class structural_type.
-  destruct (reconstructed_relative_type wfΣ nfix defs fixed class
-    Γ_old Γ Δ index decl signature moved wellformed original lookup context_types)
-    as [typed [chain cache_ok]].
-  unshelve econstructor.
-  - exact (tRel index).
-  - exact (lift0 (S index) decl.(decl_type)).
-  - now apply R.relative.
-  - exact typed.
-  - exact chain.
-  - reflexivity.
-  - exact I.
-  - exact cache_ok.
-  - intros frames result erased typed_frames fixed_arguments.
-    cbn [check_application_head P.check_annotated_body P.guard_fix_body_spine] in source_ok |- *.
-    destruct (P.is_fix_struct nfix defs Δ index) as [rarg|] eqn:recursive; [|reflexivity].
-    rw -erased nth_error_map in source_ok.
-    destruct (nth_error frames rarg) as [selected|] eqn:selected_frame; [|now rw andb_false_r in source_ok].
-    cbn [option_map] in source_ok. move/andP: source_ok => [source_fixed source_smaller].
-    destruct (result_class _ eq_refl) as [s [sorted same_class]].
-    destruct (structural_type _ _ _ _ eq_refl typed_frames selected_frame) as [ind [u [indices typed_arg]]].
-    rw -same_class.
-    rw direct_subterm_spec_nl in source_smaller.
-    eapply (check_typed_recursive_call Γ Δ fixed rarg (tRel index) frames
-      (lift0 (S index) decl.(decl_type)) s result selected ind u indices);
-      [exact typed|exact sorted|exact typed_frames|exact selected_frame|exact typed_arg| |exact source_smaller].
-    unfold P.check_fixed_prefix in source_fixed |- *.
-    apply forallb_forall. intros offset in_prefix.
-    have source_offset := proj1 (forallb_forall _ _) source_fixed offset in_prefix.
-    apply in_seq in in_prefix.
-    rw nth_error_map in source_offset.
-    destruct (nth_error frames offset) as [frame|] eqn:at_offset; [|discriminate source_offset].
-    have at_argument : nth_error (map aa_arg frames) offset = Some frame.(aa_arg)
-      by now rw nth_error_map at_offset.
-    rw at_argument.
-    have first_position : recursive_application_position Δ (tRel index) = Some 0
-      by cbn [recursive_application_position]; now rw recursive.
-    have within : 0 + offset < fixed by lia.
-    have literal := fixed_arguments 0 offset frame first_position at_offset within.
-    cbn [Nat.add] in literal. now rw literal eqb_refl.
-Qed.
-(** In an actual body context the declaration selected by the recursive
-    tag provides both the result class and the type of the structural
-    argument. These facts need no extra hypotheses on applications. *)
-Local Lemma rebuilt_block_relative Γ Γ_old locals index decl signature erased_spine :
-  nfix = #|defs| ->
-  #|locals| = #|Δ| ->
-  wf_fixpoint Σ defs ->
-  All (on_def_type (lift_typing1 (typing Σ)) Γ) defs ->
-  All (fun d => Sort.is_propositional d.(dsort) = class) defs ->
-  let Γ_body := (Γ ,,, fix_context defs) ,,, locals in
-  normal_ctx_move Σ Γ_body Γ_old ->
-  wf_local Σ Γ_body ->
-  Σ ⨾ Γ_old ⊢ tRel index : signature ->
-  nth_error Γ_body index = Some decl ->
-  guarded_relative_types nfix defs fixed class Δ Γ_body ->
-  P.guard_fix_body_spine nfix defs fixed Δ (tRel index) erased_spine = true ->
-  ∥ guarded_inferred_witness Δ Γ_body (Ast.tRel index) (tRel index) signature erased_spine ∥.
-Proof.
-  intros count depth shaped types classes Γ_body moved local original lookup cached source_ok.
-  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
-  have recursive_lookup structural_position :
-      P.is_fix_struct nfix defs Δ index = Some structural_position ->
-      ∑ member position,
-        (nth_error defs position = Some member) *
-        (member.(rarg) = structural_position) *
-        (lift0 (S index) decl.(decl_type) = lift0 (#|locals| + #|defs|) member.(dtype)).
-  { intros tagged. rw count in tagged.
-    destruct (recursive_variable_declaration Γ locals defs Δ index structural_position depth tagged)
-      as [member [position [chosen_decl [[[found same_position] same_decl] lowered]]]].
-    fold Γ_body in same_decl. rw lookup in same_decl. injection same_decl as same_decl.
-    subst chosen_decl. now exists member, position. }
-  apply sq.
-  apply (rebuilt_relative_inference Γ_old Γ_body index decl signature erased_spine
-    moved local original lookup cached source_ok).
-  - intros structural_position tagged.
-    destruct (recursive_lookup _ tagged) as [member [position [[found _] weakened_type]]].
-    have member_typed := All_nth_error _ _ _ _ _ types found.
-    have member_class := All_nth_error _ _ _ _ _ classes found.
-    exists member.(dsort). split; [|exact member_class].
-    rw weakened_type.
-    have context_eq : Γ_body = Γ ,,, (locals ++ fix_context defs).
-    { unfold Γ_body, app_context. now rw -app_assoc. }
-    have local_context : wf_local Σ (Γ ,,, (locals ++ fix_context defs)) by now rw -context_eq.
-    rw context_eq -fix_context_length -length_app.
-    exact (recursive_lifted_type wfΣ local_context member_typed).
-  - intros structural_position frames result selected tagged typed_frames at_structural.
-    destruct (recursive_lookup _ tagged) as [member [position [[found <-] weakened_type]]].
-    have typed_head := type_Rel Σ Γ_body index decl local lookup.
-    rw weakened_type in typed_head.
-    exact (typed_recursive_structural_argument wfΣ normalization injectivity
-      Γ_body defs (tRel index) frames result position member selected
-      (#|locals| + #|defs|) shaped found typed_head typed_frames at_structural).
-Qed.
-
-(** Any already typed continuation can be attached to a repaired head
-    with the same type. Each application cache retains its own type. *)
-Local Lemma typed_pending_head Γ frames :
-  forall head replacement X result,
-    Σ ⨾ Γ ⊢ head : X ->
-    Σ ⨾ Γ ⊢ replacement : X ->
-    Σ ⨾ Γ ⊢ mkApps head frames : result ->
-    Σ ⨾ Γ ⊢ mkApps replacement frames : result.
-Proof.
-  induction frames as [|frame frames ih]; intros head replacement X result old new pending.
-  - cbn [mkApps] in pending |- *.
-    exact (chain_retype wfΣ (typing_unique wfΣ _ _ _ _ old pending) new).
-  - cbn [mkApps] in pending |- *.
-    destruct (annotated_mkApps_head pending) as [first_type first_typed].
-    unfold mkApp in first_typed.
-    destruct (inversion_tApp first_typed) as [domain [codomain [head_typed arg_typed]]].
-    have new_head : Σ ⨾ Γ ⊢ replacement : tProd frame.(aa_name) frame.(aa_sdom)
-        frame.(aa_scod) frame.(aa_dom) frame.(aa_cod).
-    { exact (chain_retype wfΣ (typing_unique wfΣ _ _ _ _ old head_typed) new). }
-    eapply ih; [| |exact pending]; unfold mkApp; now eapply type_App.
-Qed.
-
-Local Lemma typed_pending_product Γ t frames result :
-  Σ ⨾ Γ ⊢ mkApps t frames : result ->
-  head_can_take_pending (Σ := Σ) Γ t (pending_arguments frames).
-Proof.
-  destruct frames as [|first frames]; [intros _; now left|].
-  cbn [mkApps]. intros typed.
-  destruct (annotated_mkApps_head typed) as [U first_typed].
-  unfold mkApp in first_typed.
-  right. do 5 eexists. exact (inhabits (annotated_app_head first_typed)).
-Qed.
-Local Lemma rebuilt_application_inference Γ raw_fun raw_arg old_f old_a old_F
-    old_name old_sa old_sb old_A old_B new_name new_sa new_sb new_A new_B
-    old_sort new_sort arg erased_spine
-    (function_witness : guarded_inferred_witness Δ Γ raw_fun old_f old_F
-       (nl (annotation_skeleton old_a) :: erased_spine)) :
-  let f := function_witness.(repaired_term) in
-  let F := function_witness.(repaired_type) in
-  let app := tApp old_name old_sa old_sb old_A old_B old_f old_a in
-  fixed <= #|Δ| ->
-  derives (ej_check Γ raw_arg arg new_A) ->
-  R.head_exposure (Σ := Σ) Γ F (tProd new_name new_sa new_sb new_A new_B) ->
-  @direct_product_view (staged_completed_view ds) (template_universes Σ)
-    (staged_split_backend ds (template_universes Σ)) (trans_local Γ) (trans F) ↦ Some (trans (tProd new_name new_sa new_sb new_A new_B)) ->
-  Σ ⨾ Γ ⊢ f : tProd new_name new_sa new_sb new_A new_B ->
-  Σ ⨾ Γ ⊢ tProd new_name new_sa new_sb new_A new_B : tSort new_sort ->
-  Σ ⨾ Γ ⊢ tProd old_name old_sa old_sb old_A old_B : tSort old_sort ->
-  Chain Σ Γ (tProd old_name old_sa old_sb old_A old_B) (tProd new_name new_sa new_sb new_A new_B) ->
-  Σ ⨾ Γ ⊢ old_a : old_A ->
-  Σ ⨾ Γ ⊢ arg : new_A ->
-  trans old_a = trans arg ->
-  application_argument_fixed old_f arg ->
-  checked_term new_A ->
-  P.check_annotated_body nfix defs fixed class (Δ ,, (vass new_name new_sa new_A, P.NotSubterm)) new_B [] = true ->
-  checked_term arg ->
-  ∥ guarded_inferred_witness Δ Γ (Ast.mkApps raw_fun [raw_arg]) app
-    (subst0 [old_a] old_B) erased_spine ∥.
-Proof.
-  cbv zeta.
-  intros fixed_scope checked_arg exposed computed typed_fun typed_prod old_prod product_chain
-    typed_old_arg typed_arg same_arg fixed_arg domain_guard codomain_guard arg_guard.
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [hComparison].
-  destruct (reconstructed_application_type_chain
-    wfΣ hNorm hInj hComparison Γ old_name new_name old_sa new_sa old_sb new_sb
-    old_A new_A old_B new_B old_a arg old_sort new_sort
-    old_prod typed_prod product_chain typed_old_arg typed_arg same_arg) as [result_chain].
-  destruct (inversion_tProd typed_prod) as [domain codomain].
-  pose proof (typed_app := type_App Σ Γ function_witness.(repaired_term) new_name new_A new_B
-    new_sa new_sb arg domain codomain typed_fun typed_arg).
-  have traced_app : derives (ej_infer Γ (Ast.mkApps raw_fun [raw_arg])
-      (tApp new_name new_sa new_sb new_A new_B function_witness.(repaired_term) arg) (subst0 [arg] new_B)).
-  { exact (@R.application cf P.prem_guard_checker Σ (staged_completed_view ds)
-      (staged_direct_signatures ds) (staged_split_backend ds (template_universes Σ))
-      (direct_sortb use_sprop (global_ext_levels Σ))
-      (direct_instanceb (global_ext_levels Σ) Σ) oracle
-      Γ raw_fun raw_arg function_witness.(repaired_term) arg function_witness.(repaired_type)
-      new_name new_sa new_sb new_A new_B
-      function_witness.(repaired_trace) checked_arg computed exposed). }
-  have same_arg_shape : nl (annotation_skeleton arg) = nl (annotation_skeleton old_a).
-  { have hHeads := comparison_neutral_injectivity hComparison.
-    rw -(template_guard_skeleton_of_typed hInj hHeads hNorm _ _ _ wfΣ typed_arg)
-      -(template_guard_skeleton_of_typed hInj hHeads hNorm _ _ _ wfΣ typed_old_arg).
-    now rw same_arg. }
-  destruct (R.application_head_lift_steps wfΣ hInj hNorm _ function_witness.(repaired_plain)
-    Γ new_name new_sa new_sb new_A new_B arg _ typed_app) as [chosen [steps plain_chosen]].
-  destruct (R.reconstruct_application_lift_steps
-    (direct_sortb use_sprop (global_ext_levels Σ))
-    (direct_instanceb (global_ext_levels Σ) Σ) oracle wfΣ hInj hNorm
-    Γ _ _ _ _ steps traced_app typed_app) as [[trace typed] erased].
-  apply sq. unshelve econstructor.
-  - exact chosen.
-  - exact (subst0 [arg] new_B).
-  - exact trace.
-  - exact typed.
-  - exact result_chain.
-  - rw erased. cbn [trans]. now rw function_witness.(repaired_erasure) same_arg.
-  - exact plain_chosen.
-  - exact (check_annotated_body_subst_local nfix defs fixed class new_B Δ
-      (vass new_name new_sa new_A) arg fixed_scope arg_guard [] [] [] eq_refl codomain_guard).
-  - intros frames result erased_frames typed_frames fixed_frames.
-    have old_app_pending := typed_pending_head Γ frames _ _ _ _ typed typed_app typed_frames.
-    apply (@check_application_head_lift_steps nfix defs fixed class Δ pc pst cf P.prem_guard_checker
-      PCUICFixPremGuardCorrect.prem_guard_checker_correct Σ wfΣ hNorm hInj hComparison
-      Γ _ _ steps fixed_scope _ _ typed_app).
-    + exact (typed_pending_product _ _ _ _ old_app_pending).
-    + cbn [check_application_head]. unfold checked_head_component.
-      rw domain_guard codomain_guard arg_guard /=.
-      set (frame := mk_app_annot new_name new_sa new_sb new_A new_B arg).
-      apply (function_witness.(repaired_head_guarded) (frame :: frames) result).
-      * cbn [map]. now rw same_arg_shape erased_frames.
-      * exact old_app_pending.
-      * exact (pending_fixed_arguments_cons old_name old_sa old_sb old_A old_B
-          old_f old_a frame frames fixed_arg fixed_frames).
-Qed.
-Local Lemma rebuilt_let_inference Γ name s raw_value raw_type raw_body
-    old_value value old_type dtype old_body old_codom erased_spine
-    (body_witness : guarded_inferred_witness (Δ ,, (vdef name s value dtype, P.NotSubterm))
-      (Γ ,, vdef name s value dtype)
-      raw_body old_body old_codom []) :
-  fixed <= #|Δ| ->
-  derives (ej_sort Γ raw_type dtype s) ->
-  derives (ej_check Γ raw_value value dtype) ->
-  wf_local Σ (Γ ,, vdef name s old_value old_type) ->
-  conv_ctx Σ (Γ ,, vdef name s old_value old_type) (Γ ,, vdef name s value dtype) ->
-  Σ ⨾ Γ ⊢ old_value : old_type ->
-  Σ ⨾ Γ ⊢ value : dtype ->
-  Σ ⨾ Γ ⊢ value ≡ old_value : dtype ->
-  trans old_value = trans value ->
-  trans old_type = trans dtype ->
-  checked_term dtype ->
-  checked_term value ->
-  P.check_annotated_body nfix defs fixed class
-    (Δ ,, (vdef name s value dtype, P.NotSubterm)) body_witness.(repaired_type) [] = true ->
-  P.check_annotated_body nfix defs fixed class
-    (Δ ,, (vdef name s value dtype, P.NotSubterm)) body_witness.(repaired_term) [] = true ->
-  guarded_inferred_witness Δ Γ (Ast.tLetIn name raw_value raw_type raw_body)
-    (tLetIn name s old_value old_type old_body old_codom) (subst0 [old_value] old_codom) erased_spine.
-Proof.
-  intros fixed_scope dtype_trace value_trace old_wf converted old_value_typing value_typing
-    value_conv erased_value erased_type dtype_ok value_ok codomain_ok body_ok.
-  have body_typing := body_witness.(repaired_typing).
-  have new_wf := typing_wf_local body_typing.
-  destruct (annotated_typing_boundary (wfΣ := wfΣ) body_typing)
-    as [sc sorted_codom].
-  have let_typing := type_LetIn Σ Γ name value dtype body_witness.(repaired_term)
-    body_witness.(repaired_type) s sc (All_local_env_tip new_wf).2 sorted_codom body_typing.
-  pose proof (result_chain := reconstructed_let_type_chain wfΣ
-    _ _ _ _ _ _ _ _ _ _ old_wf new_wf converted old_value_typing value_typing
-    value_conv sorted_codom body_witness.(repaired_chain)).
-  unshelve econstructor.
-  - exact (tLetIn name s value dtype body_witness.(repaired_term) body_witness.(repaired_type)).
-  - exact (subst0 [value] body_witness.(repaired_type)).
-  - eapply R.binding; [exact dtype_trace|exact value_trace|exact body_witness.(repaired_trace)].
-  - exact let_typing.
-  - exact result_chain.
-  - cbn [trans]. now rw body_witness.(repaired_erasure) erased_value erased_type.
-  - exact I.
-  - exact (check_annotated_body_subst_local nfix defs fixed class _ Δ
-      (vdef name s value dtype) value fixed_scope value_ok [] [] [] eq_refl codomain_ok).
-  - intros frames result erased_frames typed_frames fixed_frames.
-    cbn [check_application_head P.check_annotated_body].
-    now rw dtype_ok value_ok codomain_ok body_ok.
-Qed.
-Local Lemma completed_reconstruction_checked tags Γ raw source signature
-    (witness : guarded_inferred_witness tags Γ raw source signature []) :
-  P.check_annotated_body nfix defs fixed class tags witness.(repaired_term) [] = true.
-Proof.
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-  eapply (normalized_application_checked nfix defs fixed class tags wfΣ hNorm hInj Γ);
-    [exact witness.(repaired_plain)|exact witness.(repaired_typing)|].
-  have no_pending : pending_fixed_arguments_for tags source [].
-  { intros position [|offset] selected active impossible; discriminate impossible. }
-  exact (witness.(repaired_head_guarded) [] _ eq_refl witness.(repaired_typing) no_pending).
-Qed.
-
-Local Lemma rebuilt_sorting Γ Γ_old raw source signature s
-    (witness : guarded_inferred_witness Δ Γ raw source signature []) :
-  normal_ctx_move Σ Γ Γ_old ->
-  Σ ⨾ Γ_old ⊢ source : signature ->
-  Σ ⨾ Γ_old ⊢ source : tSort s ->
-  ∥ derives (ej_sort Γ raw witness.(repaired_term) s) ×
-    (Σ ⨾ Γ ⊢ witness.(repaired_term) : tSort s) ×
-    (Σ ⨾ Γ ⊢ witness.(repaired_term) ≡ source : tSort s) ×
-    checked_term witness.(repaired_term) ∥.
-Proof.
-  intros moved typed_source sorted_source.
-  have typed_source' : Σ ⨾ Γ ⊢ source : signature
-    by exact (normal_ctx_move_typing wfΣ moved typed_source).
-  have sorted_source' : Σ ⨾ Γ ⊢ source : tSort s
-    by exact (normal_ctx_move_typing wfΣ moved sorted_source).
-  have same_type : Chain Σ Γ signature (tSort s).
-  { exact (typing_unique wfΣ _ _ _ _ typed_source' sorted_source'). }
-  have typed_chosen : Σ ⨾ Γ ⊢ witness.(repaired_term) : tSort s.
-  { exact (chain_retype wfΣ (chain_trans (chain_sym witness.(repaired_chain)) same_type)
-      witness.(repaired_typing)). }
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [hComparison].
-  destruct (template_erasure_structural_coherence wfΣ hInj
-    (comparison_neutral_injectivity hComparison) hNorm hComparison
-    witness.(repaired_erasure) typed_chosen sorted_source' (chain_nil _ _ _))
-    as [converted].
-  apply sq. split; [exact (R.sorting _ _ _ _ _ _ _ _ witness.(repaired_trace) typed_chosen)|].
-  exact (typed_chosen, (converted, completed_reconstruction_checked _ _ _ _ _ witness)).
-Qed.
-
-Local Lemma rebuilt_product_inference Γ name sa sb raw_A raw_B old_A old_B A B erased_spine :
-  derives (ej_sort Γ raw_A A sa) ->
-  derives (ej_sort (Γ ,, vass name sa A) raw_B B sb) ->
-  Σ ⨾ Γ ,, vass name sa A ⊢ B : tSort sb ->
-  trans A = trans old_A ->
-  trans B = trans old_B ->
-  checked_term A ->
-  P.check_annotated_body nfix defs fixed class (Δ ,, (vass name sa A, P.NotSubterm)) B [] = true ->
-  guarded_inferred_witness Δ Γ (Ast.tProd name raw_A raw_B)
-    (tProd name sa sb old_A old_B) (tSort (Sort.sort_of_product sa sb)) erased_spine.
-Proof.
-  intros traced_A traced_B typed_B erased_A erased_B domain_ok codomain_ok.
-  unshelve econstructor.
-  - exact (tProd name sa sb A B).
-  - exact (tSort (Sort.sort_of_product sa sb)).
-  - exact (R.product _ _ _ _ _ _ _ _ _ _ _ traced_A traced_B).
-  - exact (type_Prod Σ Γ name A B sa sb (All_local_env_tip (typing_wf_local typed_B)).2 typed_B).
-  - apply chain_nil.
-  - cbn [trans]. now rw erased_A erased_B.
-  - exact I.
-  - reflexivity.
-  - intros frames result erased typed fixed_prefix.
-    cbn [check_application_head P.check_annotated_body]. now rw domain_ok codomain_ok.
-Qed.
-
-Local Lemma rebuilt_lambda_inference Γ name sa old_sb raw_A raw_body old_A old_B old_body A erased_spine
-    (body_witness : guarded_inferred_witness (Δ ,, (vass name sa A, P.NotSubterm))
-       (Γ ,, vass name sa A) raw_body old_body old_B []) :
-  derives (ej_sort Γ raw_A A sa) ->
-  Σ ⨾ Γ ,, vass name sa old_A ⊢ old_B : tSort old_sb ->
-  Chain Σ Γ A old_A ->
-  trans A = trans old_A ->
-  checked_term A ->
-  ∥ guarded_inferred_witness Δ Γ (Ast.tLambda name raw_A raw_body)
-    (tLambda name sa old_sb old_A old_B old_body) (tProd name sa old_sb old_A old_B) erased_spine ∥.
-Proof.
-  intros traced_A typed_old_B domain_chain domain_erased domain_ok.
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [hComparison].
-  destruct (annotated_typing_boundary (wfΣ := wfΣ) body_witness.(repaired_typing))
-    as [sb typed_B].
-  pose proof (domain := (All_local_env_tip (typing_wf_local typed_B)).2).
-  pose proof (typed_prod := type_Prod Σ Γ name A body_witness.(repaired_type) sa sb domain typed_B).
-  pose proof (typed_old_prod := type_Prod Σ Γ name old_A old_B sa old_sb
-    (All_local_env_tip (typing_wf_local typed_old_B)).2 typed_old_B).
-  have transported : Σ ⨾ Γ ,, vass name sa A ⊢ old_B : tSort old_sb.
-  { exact (fst (snd (normal_ctx_transport_vass_chain wfΣ (typing_wf_local typed_B) domain_chain))
-      [] _ _ typed_old_B). }
-  have product_chain : Chain Σ Γ (tProd name sa old_sb old_A old_B)
-      (tProd name sa sb A body_witness.(repaired_type)).
-  { apply chain_sym.
-    exact (product_chain_lifted wfΣ hNorm hInj hComparison typed_prod typed_old_prod
-      eq_refl domain_chain transported (chain_sym body_witness.(repaired_chain))). }
-  apply sq. unshelve econstructor.
-  - exact (tLambda name sa sb A body_witness.(repaired_type) body_witness.(repaired_term)).
-  - exact (tProd name sa sb A body_witness.(repaired_type)).
-  - exact (R.abstraction _ _ _ _ _ _ _ _ _ _ _ _ traced_A body_witness.(repaired_trace)).
-  - exact (type_Lambda Σ Γ name A body_witness.(repaired_term) body_witness.(repaired_type)
-      sa sb domain typed_B body_witness.(repaired_typing)).
-  - exact product_chain.
-  - cbn [trans]. now rw domain_erased body_witness.(repaired_erasure).
-  - exact I.
-  - cbn [P.check_annotated_body]. now rw domain_ok body_witness.(repaired_type_guarded).
-  - intros frames result erased typed fixed_prefix.
-    cbn [check_application_head P.check_annotated_body].
-    now rw domain_ok body_witness.(repaired_type_guarded)
-      (completed_reconstruction_checked _ _ _ _ _ body_witness).
-Qed.
-Local Lemma lifted_product_cache (hInj : DeepTypeCtorInjStatement Σ)
-    (hNorm : TypingCertificates.DeepNormalizationIn Σ) Γ arity target subject na sa sb A B :
-  Σ ⨾ Γ ⊢ up_at arity target subject : tProd na sa sb A B ->
-  ∑ na' sa' sb' A' B' source,
-    (arity = tProd na' sa' sb' A' B') × (arity_concl B' = Some source).
-Proof.
-  destruct arity; cbn [up_at]; intros typed.
-  all: try solve [exfalso; exact (typed_lift_not_product wfΣ hInj hNorm typed)].
-  all: destruct (ComputationalSoundness.inversion_tUpA_parts typed)
-    as (na' & sa' & sb' & A' & B' & source & sT & sU & arity_eq & typed_body & sorted &
-        concl & wf_sort & leq & sorted_lift);
-    try discriminate arity_eq.
-  do 6 eexists. exact (arity_eq, concl).
-Qed.
-
-(** The original argument terms apply to the lower arity with different
-    caches. The guard sees the same arguments and propositional classes. *)
-Local Lemma lowered_pending_spine Γ frames :
-  forall arity target subject result,
-    Σ ⨾ Γ ⊢ mkApps (up_at arity target subject) frames : result ->
-    ∥ ∑ lowered lower_type,
-      (Σ ⨾ Γ ⊢ mkApps subject lowered : lower_type) ×
-      (map aa_arg lowered = map aa_arg frames) ×
-      (spine_view (pending_arguments lowered) = spine_view (pending_arguments frames)) ∥.
-Proof.
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [hComparison].
-  induction frames as [|frame frames ih]; intros arity target subject result typed.
-  - cbn [mkApps] in typed.
-    destruct (UntypedSpineNormal.up_at_inner_typed typed) as [lower_type inner].
-    apply sq. exists [], lower_type. exact (inner, (eq_refl, eq_refl)).
-  - destruct frame as [na sa sb A B arg]. cbn [mkApps mkApp] in typed.
-    destruct (annotated_mkApps_head typed) as [intermediate applied].
-    destruct (inversion_tApp applied) as [domain [codomain [typed_head typed_arg]]].
-    destruct (lifted_product_cache hInj hNorm _ _ _ _ _ _ _ _ _ typed_head)
-      as (na' & sa' & sb' & A' & B' & source & -> & concl).
-    cbn [up_at] in typed, applied, typed_head.
-    pose proof (moved := ComputationalSoundness.upA_beta_step_comparison_sound
-      wfΣ hNorm hInj concl applied).
-    pose proof (typed_moved := (conv_typing wfΣ _ _ _ _ moved).2).
-    pose proof (typed_tail := typed_pending_head Γ frames _ _ _ _ applied typed_moved typed).
-    destruct (ih _ _ _ _ typed_tail) as [[lowered [lower_type [lowered_typed [same_args same_spine]]]]].
-    pose proof (same_class := @application_lift_codomain_class pc pst cf P.prem_guard_checker
-      PCUICFixPremGuardCorrect.prem_guard_checker_correct Σ wfΣ hNorm hInj hComparison
-      Γ na sa sb A B na' sa' sb' A' B' target subject arg intermediate applied).
-    apply sq. exists (mk_app_annot na' sa' sb' A' B' arg :: lowered), lower_type.
-    split; [exact lowered_typed|split].
-    + cbn [map]. now rw same_args.
-    + unfold spine_view in *. cbn [map]. now rw same_class same_spine.
-Qed.
-
-Record guarded_checked_witness Γ raw source expected erased_spine := {
-  checked_witness_term : term;
-  checked_witness_trace : derives (ej_check Γ raw checked_witness_term expected);
-  checked_witness_typing : Σ ⨾ Γ ⊢ checked_witness_term : expected;
-  checked_witness_erasure : trans checked_witness_term = trans source;
-  checked_witness_plain : UntypedSpineNormal.plain (strip_lifts checked_witness_term);
-  checked_witness_head_guarded : forall frames result,
-    erased_arguments frames = erased_spine ->
-    Σ ⨾ Γ ⊢ mkApps checked_witness_term frames : result ->
-    pending_fixed_arguments source frames ->
-    check_application_head nfix defs fixed class Δ checked_witness_term (pending_arguments frames) = true
-}.
-
-Local Lemma rebuilt_checking Γ raw source signature original expected s erased_spine
-    (inference : guarded_inferred_witness Δ Γ raw source signature erased_spine) :
-  fixed <= #|Δ| ->
-  guarded_relative_values nfix defs fixed class Δ Γ ->
-  Σ ⨾ Γ ⊢ expected : tSort s ->
-  Raise Σ Γ signature expected ->
-  trans source = trans original ->
-  recursive_application_position Δ source = recursive_application_position Δ original ->
-  ∥ guarded_checked_witness Γ raw original expected erased_spine ∥.
-Proof.
-  intros in_scope values sorted raising erased position.
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [hComparison].
-  have selected_raise := raise_chain_left Σ (chain_sym inference.(repaired_chain)) raising.
-  destruct (@guarded_raise_lift_with_factor pc pst cf P.prem_guard_checker
-    PCUICFixPremGuardCorrect.prem_guard_checker_correct Σ wfΣ hNorm hInj hComparison
-    nfix defs fixed class Γ Δ inference.(repaired_term) inference.(repaired_type) expected s
-    in_scope values inference.(repaired_type_guarded) inference.(repaired_typing) sorted selected_raise)
-    as [chosen [typed [same|[factor [arity_ok chosen_eq]]]]].
-  - subst chosen. apply sq. unshelve econstructor.
-    + exact inference.(repaired_term).
-    + eapply R.checking; [exact inference.(repaired_trace)|now left|exact typed].
-    + exact typed.
-    + now rw inference.(repaired_erasure) erased.
-    + exact inference.(repaired_plain).
-    + intros frames result matching typed_frames fixed_args.
-      eapply inference.(repaired_head_guarded); [exact matching|exact typed_frames|].
-      intros offset index frame active located fixed_bound.
-      exact (fixed_args _ _ _ (eq_trans (eq_sym position) active) located fixed_bound).
-  - apply sq. unshelve econstructor.
-    + exact chosen.
-    + eapply R.checking; [exact inference.(repaired_trace)|right; now exists factor|exact typed].
-    + exact typed.
-    + rw chosen_eq TemplateConversionReduction.trans_up_at. now rw inference.(repaired_erasure) erased.
-    + rw chosen_eq. destruct factor as [cache [from [to [cache_sort facts]]]].
-      destruct cache; exact inference.(repaired_plain).
-    + intros frames result matching typed_frames fixed_args.
-      destruct factor as [cache [from [to [cache_sort facts]]]].
-      cbn [projT1 projT2] in arity_ok, chosen_eq.
-      rw chosen_eq in typed_frames |- *.
-      destruct (lowered_pending_spine Γ frames _ _ _ _ typed_frames)
-        as [[lowered [lower_type [typed_lowered [same_args same_spine]]]]].
-      have same_erased : erased_arguments lowered = erased_arguments frames.
-      { have same_shapes := f_equal (map (fun t => nl (annotation_skeleton t))) same_args.
-        now rw !map_map in same_shapes. }
-      have lowered_fixed : pending_fixed_arguments source lowered.
-      { intros offset index frame active found bounded.
-        have old_found := f_equal (fun xs => nth_error xs index) same_args.
-        rw !nth_error_map found in old_found. cbn in old_found.
-        destruct (nth_error frames index) as [old_frame|] eqn:selected; cbn in old_found;
-          [|discriminate old_found].
-        injection old_found as same_argument.
-        exact (eq_trans same_argument
-          (fixed_args _ _ _ (eq_trans (eq_sym position) active) selected bounded)). }
-      have lower_head := inference.(repaired_head_guarded) lowered lower_type
-        (eq_trans same_erased matching) typed_lowered lowered_fixed.
-      have head_ok : check_application_head nfix defs fixed class Δ inference.(repaired_term)
-          (pending_arguments frames) = true.
-      { rw -(check_application_head_view _ _ _ _ _ _ _ _ same_spine). exact lower_head. }
-      unfold up_at. destruct cache; cbn [check_application_head];
-        try now apply/andP; split.
-      destruct frames as [|frame frames]; [exact head_ok|].
-      cbn [mkApps] in typed_frames.
-      destruct (annotated_mkApps_head typed_frames) as [U typed_frame].
-      exact (False_rect _ (typed_lift_not_product wfΣ hInj hNorm (annotated_app_head typed_frame))).
-Qed.
-(** Leaves have no references to the local block. Their inferred types
-    are closed as well, including instantiated types of constants. *)
-Local Lemma rebuilt_leaf_inference Γ_old Γ raw subject signature erased_spine :
-  normal_ctx_move Σ Γ Γ_old ->
-  Σ ⨾ Γ_old ⊢ subject : signature ->
-  direct_leaf_origin (Σ := Σ) raw subject signature ->
-  guarded_inferred_witness Δ Γ raw subject signature erased_spine.
-Proof.
-  intros moved typed origin.
-  unshelve econstructor.
-  - exact subject.
-  - exact signature.
-  - apply R.leaf. exact origin.
-  - exact (normal_ctx_move_typing wfΣ moved typed).
-  - apply chain_nil.
-  - reflexivity.
-  - now destruct origin.
-  - destruct origin; try reflexivity.
-    + apply check_annotated_body_closed.
-      change (closedn 0 (subst_instance inst cb.(cst_type)) = true).
-      rw closedn_subst_instance. exact (declared_constant_closed_type (wfΣ := wfΣ) d).
-  - intros frames result matching typed_frames fixed_args.
-    now destruct origin.
-Qed.
-
-(** Global eta expansions type-check in the empty context, with the
-    declared telescope providing all the binders in their annotations. *)
-Local Lemma direct_global_eta_closed raw subject signature :
-  direct_global_eta_trace (Σ := Σ) raw subject signature ->
-  closed subject * closed signature.
-Proof.
-  intros eta.
-  destruct eta as [ind u md body declared instance_ok|ind ctor u md body cd declared instance_ok].
-  - pose proof (boundary := conv_boundary_ind_telescope (wfΣ := wfΣ) (Γ := [])
-      localenv_nil declared instance_ok).
-    pose proof boundary.1 as closed_telescope. rw app_context_nil_l in closed_telescope.
-    have walk := ctx_inst_closed_self (positivity_stable := pst)
-      (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct)
-      (wfΣ := wfΣ) (Γ := []) closed_telescope localenv_nil.
-    have core := type_Ind Σ _ ind u _ md body boundary.1 declared instance_ok walk.
-    have sort_typed := type_Sort Σ _ _ boundary.1 boundary.2.
-    destruct (type_annotated_lambda (wfΣ := wfΣ) core sort_typed) as [closed_term closed_type].
-    exact (subject_closed (wfΣ := wfΣ) closed_term, subject_closed (wfΣ := wfΣ) closed_type).
-  - pose proof (boundary := conv_boundary_cstr_telescope (wfΣ := wfΣ) (Γ := [])
-      localenv_nil declared instance_ok).
-    pose proof boundary as closed_telescope. rw app_context_nil_l in closed_telescope.
-    have walk := ctx_inst_closed_self (positivity_stable := pst)
-      (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct)
-      (wfΣ := wfΣ) (Γ := []) closed_telescope localenv_nil.
-    have sorted := conv_boundary_cstr_type_sorting (positivity_stable := pst)
-      (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct)
-      (wfΣ := wfΣ) boundary declared instance_ok walk.
-    have core := type_Construct Σ _ ind ctor u _ md body cd boundary declared instance_ok walk.
-    destruct (type_annotated_lambda (wfΣ := wfΣ) core sorted) as [closed_term closed_type].
-    exact (subject_closed (wfΣ := wfΣ) closed_term, subject_closed (wfΣ := wfΣ) closed_type).
-Qed.
-
-Local Lemma direct_global_empty_closed Γ raw subject signature :
-  Σ ⨾ Γ ⊢ subject : signature ->
-  direct_global_application_trace (Σ := Σ) (fun _ _ _ => unit) raw [] subject signature ->
-  closed subject * closed signature.
-Proof.
-  intros typed saturated.
-  have no_values sources values telescope :
-      direct_argument_trace (fun _ _ _ => unit) sources values telescope ->
-      sources = [] -> values = [].
-  { induction 1; intro no_sources; try discriminate; auto. }
-  have move_empty_arguments Ξ : ctx_inst (typing Σ) Γ [] Ξ -> ctx_inst (typing Σ) [] [] Ξ.
-  { intros walk. remember (@nil term) as arguments eqn:no_arguments in walk.
-    induction walk; try discriminate no_arguments; constructor; auto. }
-  remember (@nil Ast.term) as raw_arguments eqn:empty in saturated.
-  destruct saturated as [ind u md body raw_args args declared walk|
-    ind ctor u md body cd raw_args args declared walk].
-  - pose proof (no_values _ _ _ walk empty) as ->.
-    split; reflexivity.
-  - pose proof (no_values _ _ _ walk empty) as ->.
-    destruct (inversion_tConstruct typed) as [actual_md [actual_body [actual_cd
-      [_ [actual_declared [instance_ok typed_args]]]]]].
-    pose proof (declared_constructor_to_gen (wfΣ := wfΣ) declared) as declared_gen.
-    pose proof (declared_constructor_to_gen (wfΣ := wfΣ) actual_declared) as actual_declared_gen.
-    destruct (declared_constructor_inj declared_gen actual_declared_gen) as [-> [-> ->]].
-    have core := type_Construct Σ [] ind ctor u [] _ _ _
-      localenv_nil actual_declared instance_ok (move_empty_arguments _ typed_args).
-    exact (subject_closed (wfΣ := wfΣ) core, type_closed (wfΣ := wfΣ) core).
-Qed.
-
-Local Definition global_reconstruction_head (t : term) : Prop :=
-  match t with
-  | tLambda _ _ _ _ _ _ | tLetIn _ _ _ _ _ _
-  | tInd _ _ _ | tConstruct _ _ _ _ => True
-  | _ => False
-  end.
-
-Local Lemma global_eta_head telescope A s body :
-  global_reconstruction_head body ->
-  global_reconstruction_head (it_mkLambda_or_LetIn telescope A s body).
-Proof.
-  induction telescope as [|[na [value|] domain sort] older ih] in A, s, body |- *;
-    intros shape; [exact shape| |];
-    rw it_mkLambda_or_LetIn_cons;
-    apply ih; exact I.
-Qed.
-
-Local Lemma rebuilt_global_inference Γ_old Γ raw subject signature erased_spine :
-  normal_ctx_move Σ Γ Γ_old ->
-  trans_local Γ = trans_local Γ_old ->
-  @template_direct_infer_terms (staged_completed_view ds) (template_universes Σ)
-    (staged_direct_signatures ds) (staged_split_backend ds (template_universes Σ))
-    (direct_sortb use_sprop (global_ext_levels Σ))
-    (direct_instanceb (global_ext_levels Σ) Σ) oracle raw (trans_local Γ_old) ↦ Some (trans signature) ->
-  trans subject = @direct_cast_view (staged_completed_view ds) (staged_direct_signatures ds)
-    (direct_instanceb (global_ext_levels Σ) Σ) raw ->
-  Σ ⨾ Γ_old ⊢ subject : signature ->
-  (direct_global_eta_trace (Σ := Σ) raw subject signature +
-    direct_global_application_trace (Σ := Σ) (fun _ _ _ => unit) raw [] subject signature) ->
-  guarded_inferred_witness Δ Γ raw subject signature erased_spine.
-Proof.
-  intros moved same_context computed erased typed origin.
-  have scoped : closed subject * closed signature.
-  { destruct origin as [eta|saturated].
-    - exact (direct_global_eta_closed _ _ _ eta).
-    - exact (direct_global_empty_closed _ _ _ _ typed saturated). }
-  have shape : global_reconstruction_head subject.
-  { destruct origin as [[|]|[|]]; try exact I; apply global_eta_head; exact I. }
-  have next_typed := normal_ctx_move_typing
-    (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ moved typed.
-  unshelve econstructor.
-  - exact subject.
-  - exact signature.
-  - eapply (@R.global cf P.prem_guard_checker Σ
-      (staged_completed_view ds) (staged_direct_signatures ds)
-      (staged_split_backend ds (template_universes Σ))
-      (direct_sortb use_sprop (global_ext_levels Σ))
-      (direct_instanceb (global_ext_levels Σ) Σ) oracle Γ raw subject signature).
-    + rw same_context. exact computed.
-    + exact erased.
-    + exact next_typed.
-    + exact origin.
-  - exact next_typed.
-  - apply chain_nil.
-  - reflexivity.
-  - destruct subject; try contradiction; exact I.
-  - exact (check_annotated_body_closed _ _ _ _ _ _ [] scoped.2).
-  - intros frames result matching typed_frames fixed_args.
-    destruct subject; try contradiction;
-      cbn [check_application_head]; apply check_annotated_body_closed; exact scoped.1.
-Qed.
-End GuardedReconstructionInduction.
-
-Arguments repaired_term {nfix defs fixed class tags Γ raw source signature erased_spine} _.
-Arguments repaired_type {nfix defs fixed class tags Γ raw source signature erased_spine} _.
-Arguments repaired_trace {nfix defs fixed class tags Γ raw source signature erased_spine} _.
-Arguments repaired_typing {nfix defs fixed class tags Γ raw source signature erased_spine} _.
-Arguments repaired_chain {nfix defs fixed class tags Γ raw source signature erased_spine} _.
-Arguments repaired_erasure {nfix defs fixed class tags Γ raw source signature erased_spine} _.
-Arguments repaired_plain {nfix defs fixed class tags Γ raw source signature erased_spine} _.
-Arguments repaired_type_guarded {nfix defs fixed class tags Γ raw source signature erased_spine} _.
-Arguments repaired_head_guarded {nfix defs fixed class tags Γ raw source signature erased_spine} _.
-Local Lemma direct_old_check_raise Γ raw source signature original original_expected :
-  derives (ej_infer Γ raw source signature) ->
-  (Σ ⨾ Γ ⊢ original : original_expected) ->
-  ((original = source) +
-   (∑ factor : PCUICRaiseLift.raise_factor (Σ := Σ) Γ signature original_expected,
-    original = up_at factor.π1 factor.π2.π2.π1 source)) ->
-  ∥ Raise Σ Γ signature original_expected ∥.
-Proof.
-  intros trace typed [->|[factor chosen_eq]].
-  - apply sq, raise_chain. exact (typing_unique wfΣ _ _ _ _
-      (direct_inference_trace_typing _ _ _ _ trace _ typed) typed).
-  - destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-    destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-    destruct factor as [cache [from [to [cache_sort facts]]]].
-    destruct facts as [conclusion [valid [leq [typed_cache [typed_up [before after]]]]]].
-    cbn [projT1 projT2] in chosen_eq. subst original.
-    destruct (UntypedSpineNormal.up_at_inner_typed typed) as [actual actual_typed].
-    have original_typed := direct_inference_trace_typing _ _ _ _ trace _ actual_typed.
-    destruct (annotated_typing_boundary (wfΣ := wfΣ) original_typed) as [s signature_sorted].
-    apply sq. eapply (raise_chain_right Σ); [|exact after].
-    exact (PCUICRaiseLift.raise_arity_up wfΣ hNorm hInj cache Γ signature from to s cache_sort
-      signature_sorted typed_cache conclusion valid leq (raise_chain _ _ _ _ before)).
-Qed.
-
-Section GuardedTraceInduction.
-Context (nfix : nat) (defs : mfixpoint) (fixed : nat) (class : bool).
-Local Abbreviation pending_arguments :=
-  (map (fun frame : app_annot => (frame.(aa_arg), frame.(aa_scod)))).
-Local Abbreviation erased_arguments :=
-  (map (fun frame : app_annot => nl (annotation_skeleton frame.(aa_arg)))).
-
-Record guarded_fix_layout (tags : P.subterm_context) (Γ : context) : Type := {
-  guarded_ambient : context;
-  guarded_fix_frame : Γ = (guarded_ambient ,,, fix_context defs) ,,, map fst tags;
-  guarded_fix_shape : wf_fixpoint Σ defs;
-  guarded_fix_types : All (on_def_type (lift_typing1 (typing Σ)) guarded_ambient) defs;
-  guarded_fix_classes : All (fun d => Sort.is_propositional d.(dsort) = class) defs;
-  guarded_fix_count : nfix = #|defs|
-}.
-
-Local Lemma guarded_layout_declaration_sort tags Γ index decl rarg :
-  guarded_fix_layout tags Γ -> wf_local Σ Γ ->
-  nth_error Γ index = Some decl ->
-  P.is_fix_struct nfix defs tags index = Some rarg ->
-  ∑ s, (Σ ⨾ Γ ⊢ lift0 (S index) decl.(decl_type) : tSort s) ×
-    Sort.is_propositional s = class.
-Proof.
-  intros [ambient layout wellshaped types classes count] wellformed lookup recursive.
-  rewrite count in recursive.
-  destruct (recursive_variable_declaration ambient (map fst tags) defs tags index rarg
-    (map_length _ _) recursive) as [member [position [decl' [[[member_at selected] located] declared_type]]]].
-  rw layout located in lookup. injection lookup as <-.
-  exists member.(dsort). split; [|exact (All_nth_error _ _ _ _ _ classes member_at)].
-  rw declared_type layout.
-  have component := All_nth_error _ _ _ _ _ types member_at.
-  have component_sort : Σ ⨾ ambient ⊢ member.(dtype) : tSort member.(dsort).
-  { exact (unlift_TypUniv component). }
-  rw layout -app_context_assoc in wellformed.
-  rw -app_context_assoc.
-  have len : #|map fst tags| + #|defs| = #|fix_context defs ,,, map fst tags| by now rw app_length fix_context_length Nat.add_comm.
-  exact (PCUICWeakeningTyp.weakening_length Σ _ _ _ _ _ wfΣ len wellformed component_sort).
-Qed.
-
-Local Lemma guarded_layout_structural_type
-    (hNorm : TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
-    tags Γ index rarg frames result selected :
-  guarded_fix_layout tags Γ -> wf_local Σ Γ ->
-  P.is_fix_struct nfix defs tags index = Some rarg ->
-  Σ ⨾ Γ ⊢ mkApps (tRel index) frames : result ->
-  nth_error frames rarg = Some selected ->
-  ∑ ind u args, Σ ⨾ Γ ⊢ selected.(aa_arg) : tInd ind u args.
-Proof.
-  intros [ambient layout wellshaped types classes count] wellformed recursive typed located.
-  rewrite count in recursive.
-  destruct (recursive_variable_declaration ambient (map fst tags) defs tags index rarg
-    (map_length _ _) recursive) as [member [position [decl [[[member_at structural] declaration] declared_type]]]].
-  have lookup : nth_error Γ index = Some decl by now rw layout.
-  pose proof (typed_head := type_Rel Σ Γ index decl wellformed lookup).
-  rw declared_type in typed_head.
-  have argument : nth_error frames member.(BasicAst.rarg) = Some selected by now rw structural.
-  exact (typed_recursive_structural_argument wfΣ hNorm hInj
-    Γ defs (tRel index) frames result position member selected
-    (#|map fst tags| + #|defs|) wellshaped member_at typed_head typed argument).
-Qed.
-
-Local Lemma guarded_fix_layout_cons tags Γ tag decl :
-  guarded_fix_layout tags Γ -> guarded_fix_layout (tags ,, (decl, tag)) (Γ ,, decl).
-Proof.
-  intros [ambient layout shape types classes count].
-  refine {| guarded_ambient := ambient; guarded_fix_shape := shape; guarded_fix_types := types;
-    guarded_fix_classes := classes; guarded_fix_count := count |}.
-  now rw layout.
-Qed.
-
-Record guarded_reconstruction_context tags Γ Γ_old : Type := {
-  guarded_context_layout : guarded_fix_layout tags Γ;
-  guarded_context_move : normal_ctx_move Σ Γ Γ_old;
-  guarded_context_erasure : trans_local Γ = trans_local Γ_old;
-  guarded_context_fixed_depth : fixed <= #|tags|;
-  guarded_context_values : guarded_relative_values nfix defs fixed class tags Γ;
-  reconstructed_context_types : guarded_relative_types nfix defs fixed class tags Γ;
-  guarded_context_recursive_sort : forall index decl rarg,
-    nth_error Γ index = Some decl ->
-    P.is_fix_struct nfix defs tags index = Some rarg ->
-    ∑ s, (Σ ⨾ Γ ⊢ lift0 (S index) decl.(decl_type) : tSort s) ×
-      Sort.is_propositional s = class;
-  guarded_context_structural_type : forall index rarg frames result selected,
-    P.is_fix_struct nfix defs tags index = Some rarg ->
-    Σ ⨾ Γ ⊢ mkApps (tRel index) frames : result ->
-    nth_error frames rarg = Some selected ->
-    ∑ ind u args, Σ ⨾ Γ ⊢ selected.(aa_arg) : tInd ind u args
-}.
-
-Local Definition guarded_source tags raw source erased_spine :=
-  P.guard_fix_body_spine nfix defs fixed tags (nl (annotation_skeleton source)) erased_spine = true /\
-  cast_targets_avoid #|tags| nfix raw = true.
-
-Local Definition inference_case Γ_old raw source signature : Prop :=
-  forall tags Γ erased_spine,
-    guarded_reconstruction_context tags Γ Γ_old ->
-    Σ ⨾ Γ_old ⊢ source : signature ->
-    guarded_source tags raw source erased_spine ->
-    ∥ guarded_inferred_witness nfix defs fixed class tags Γ raw source signature erased_spine ∥.
-
-Local Definition sorting_case Γ_old raw source s : Prop :=
-  forall tags Γ,
-    guarded_reconstruction_context tags Γ Γ_old ->
-    guarded_source tags raw source [] ->
-    ∥ ∑ chosen,
-      derives (ej_sort Γ raw chosen s) × (Σ ⨾ Γ ⊢ chosen : tSort s) ×
-      (Σ ⨾ Γ ⊢ chosen ≡ source : tSort s) × trans chosen = trans source ×
-      (P.check_annotated_body nfix defs fixed class tags chosen [] = true) ∥.
-
-(* The application and cast rules also need the nonempty-spine version
-   of the checking conclusion, where the guard can inspect a typed pending
-   spine. The selected expected type is supplied by the enclosing rule. *)
-Local Definition checking_case Γ_old raw source original_expected : Prop :=
-  forall tags Γ expected s erased_spine,
-    guarded_reconstruction_context tags Γ Γ_old ->
-    Chain Σ Γ original_expected expected ->
-    Σ ⨾ Γ ⊢ expected : tSort s ->
-    guarded_source tags raw source erased_spine ->
-    ∥ ∑ chosen,
-      derives (ej_check Γ raw chosen expected) × (Σ ⨾ Γ ⊢ chosen : expected) ×
-      trans chosen = trans source × UntypedSpineNormal.plain (strip_lifts chosen) ×
-      (forall frames result,
-        erased_arguments frames = erased_spine ->
-        Σ ⨾ Γ ⊢ mkApps chosen frames : result ->
-        pending_fixed_arguments_for nfix defs fixed tags source frames ->
-        check_application_head nfix defs fixed class tags chosen (pending_arguments frames) = true) ∥.
-
-Local Lemma guarded_trace_infer_sort Γ_old raw source signature s :
-  inference_case Γ_old raw source signature ->
-  Σ ⨾ Γ_old ⊢ source : tSort s ->
-  derives (ej_infer Γ_old raw source signature) ->
-  sorting_case Γ_old raw source s.
-Proof.
-  intros ih sorted trace tags Γ moved source_ok.
-  have inferred := direct_inference_trace_typing _ _ _ _ trace _ sorted.
-  destruct (ih tags Γ [] moved inferred source_ok) as [witness].
-  destruct (rebuilt_sorting nfix defs fixed class tags Γ Γ_old raw source signature s
-    witness (guarded_context_move _ _ _ moved) inferred sorted)
-    as [[traced [typed [converted guarded]]]].
-  apply sq. exists witness.(repaired_term).
-  exact (traced, (typed, (converted, (witness.(repaired_erasure), guarded)))).
-Qed.
-
-Local Lemma guarded_trace_infer_relative Γ_old index old_decl :
-  nth_error Γ_old index = Some old_decl ->
-  inference_case Γ_old (Ast.tRel index) (tRel index) (lift0 (S index) old_decl.(decl_type)).
-Proof.
-  intros lookup tags Γ erased_spine moved typed [source_ok casts].
-  pose proof (transport := guarded_context_move _ _ _ moved).
-  destruct transport as [forward [back [wfΓ shape]]].
-  have length_match : #|Γ| = #|Γ_old| by exact (All2_length shape).
-  have in_context : index < #|Γ|.
-  { rw length_match. apply nth_error_Some. now rw lookup. }
-  destruct (nth_error Γ index) as [selected|] eqn:found.
-  - apply sq.
-    eapply (rebuilt_relative_inference nfix defs fixed class tags Γ_old Γ index selected);
-      [exact (guarded_context_move _ _ _ moved)|exact wfΓ|exact typed|exact found|
-       exact (reconstructed_context_types _ _ _ moved)|exact source_ok| |].
-    + intros rarg recursive.
-      exact (guarded_context_recursive_sort _ _ _ moved index selected rarg found recursive).
-    + exact (guarded_context_structural_type _ _ _ moved index).
-  - apply nth_error_None in found. lia.
-Qed.
-
-Local Lemma direct_old_checked_source tags Γ raw source signature original expected :
-  derives (ej_infer Γ raw source signature) ->
-  Σ ⨾ Γ ⊢ original : expected ->
-  ((original = source) +
-   (∑ factor : PCUICRaiseLift.raise_factor (Σ := Σ) Γ signature expected,
-    original = up_at factor.π1 factor.π2.π2.π1 source)) ->
-  (Σ ⨾ Γ ⊢ source : signature) ×
-  (trans source = trans original) ×
-  (annotation_skeleton source = annotation_skeleton original) ×
-  (recursive_application_position nfix defs tags source = recursive_application_position nfix defs tags original).
-Proof.
-  intros trace typed [->|[factor chosen_eq]].
-  - exact (direct_inference_trace_typing _ _ _ _ trace _ typed, (eq_refl, (eq_refl, eq_refl))).
-  - destruct factor as [cache [from [to [cache_sort facts]]]].
-    cbn [projT1 projT2] in chosen_eq. subst original.
-    destruct (UntypedSpineNormal.up_at_inner_typed typed) as [actual_type actual_typed].
-    split; [exact (direct_inference_trace_typing _ _ _ _ trace _ actual_typed)|split].
-    + symmetry. exact (TemplateConversionReduction.trans_up_at _ _ _).
-    + destruct cache; split; reflexivity.
-Qed.
-
-Local Lemma guarded_trace_select_check Γ_old raw source signature original original_expected :
-  derives (ej_infer Γ_old raw source signature) ->
-  inference_case Γ_old raw source signature ->
-  Σ ⨾ Γ_old ⊢ original : original_expected ->
-  ((original = source) +
-   (∑ factor : PCUICRaiseLift.raise_factor (Σ := Σ) Γ_old signature original_expected,
-    original = up_at factor.π1 factor.π2.π2.π1 source)) ->
-  checking_case Γ_old raw original original_expected.
-Proof.
-  intros trace ih typed creation tags Γ expected s erased_spine moved chain sorted [shape casts].
-  destruct (direct_old_checked_source tags Γ_old raw source signature original original_expected trace typed creation)
-    as [source_typed [erased [skeleton position]]].
-  have guarded_source_old : guarded_source tags raw source erased_spine.
-  { split; [now rw skeleton|exact casts]. }
-  destruct (ih tags Γ erased_spine moved source_typed guarded_source_old) as [witness].
-  destruct (direct_old_check_raise Γ_old raw source signature original original_expected trace typed creation)
-    as [raised_source].
-  have raised := raise_chain_right Σ
-    (raise_transport (guarded_context_move _ _ _ moved).1 [] raised_source) chain.
-  destruct (rebuilt_checking nfix defs fixed class tags Γ raw source signature original expected s erased_spine
-    witness (guarded_context_fixed_depth _ _ _ moved) (guarded_context_values _ _ _ moved)
-    sorted raised erased position)
-    as [[chosen traced chosen_typed chosen_erasure chosen_plain chosen_head]].
-  apply sq. exists chosen. exact (traced, (chosen_typed, (chosen_erasure, (chosen_plain, chosen_head)))).
-Qed.
-
-Local Definition guarded_assumption_extension Γ_old name s original_domain :=
-  forall tags Γ chosen_domain,
-    guarded_reconstruction_context tags Γ Γ_old ->
-    wf_local Σ (Γ_old ,, vass name s original_domain) ->
-    Σ ⨾ Γ ⊢ chosen_domain : tSort s ->
-    Σ ⨾ Γ ⊢ chosen_domain ≡ original_domain : tSort s ->
-    trans chosen_domain = trans original_domain ->
-    P.check_annotated_body nfix defs fixed class tags chosen_domain [] = true ->
-    guarded_reconstruction_context (tags ,, (vass name s chosen_domain, P.NotSubterm))
-      (Γ ,, vass name s chosen_domain) (Γ_old ,, vass name s original_domain).
-
-Local Lemma guarded_trace_select_product Γ_old name raw_A raw_B old_A old_B sa sb :
-  sorting_case Γ_old raw_A old_A sa ->
-  sorting_case (Γ_old ,, vass name sa old_A) raw_B old_B sb ->
-  ∥ guarded_assumption_extension Γ_old name sa old_A ∥ ->
-  inference_case Γ_old (Ast.tProd name raw_A raw_B)
-    (tProd name sa sb old_A old_B) (tSort (Sort.sort_of_product sa sb)).
-Proof.
-  intros choose_A choose_B [extend] tags Γ erased_spine moved typed [shape casts].
-  destruct (inversion_tProd typed) as [old_domain old_codomain].
-  cbn [annotation_skeleton nl P.guard_fix_body_spine] in shape.
-  move/andP: shape => [domain_shape body_shape].
-  cbn [cast_targets_avoid] in casts. move/andP: casts => [domain_casts body_casts].
-  destruct (choose_A tags Γ moved (conj domain_shape domain_casts))
-    as [[dtype [trace_A [sort_A [conv_A [erase_A guard_A]]]]]].
-  pose proof (moved_binder := extend tags Γ dtype moved (typing_wf_local old_codomain)
-    sort_A conv_A erase_A guard_A).
-  have body_source : guarded_source (tags ,, (vass name sa dtype, P.NotSubterm)) raw_B old_B [].
-  { split; [|exact body_casts].
-    eapply eq_trans; [|exact body_shape]. now apply PCUICFixPremGuardLemmas.Body.guard_fix_body_spine_context. }
-  destruct (choose_B _ _ moved_binder body_source)
-    as [[codomain [trace_B [sort_B [conv_B [erase_B guard_B]]]]]].
-  apply sq. exact (rebuilt_product_inference nfix defs fixed class tags Γ name sa sb raw_A raw_B
-    old_A old_B dtype codomain erased_spine trace_A trace_B sort_B erase_A erase_B guard_A guard_B).
-Qed.
-
-Local Lemma guarded_trace_select_lambda Γ_old name raw_A raw_body old_A old_body old_B sa sb :
-  sorting_case Γ_old raw_A old_A sa ->
-  inference_case (Γ_old ,, vass name sa old_A) raw_body old_body old_B ->
-  ∥ guarded_assumption_extension Γ_old name sa old_A ∥ ->
-  inference_case Γ_old (Ast.tLambda name raw_A raw_body)
-    (tLambda name sa sb old_A old_B old_body) (tProd name sa sb old_A old_B).
-Proof.
-  intros choose_A choose_body [extend] tags Γ erased_spine moved typed [shape casts].
-  destruct (inversion_tLambda typed) as [old_domain [old_codomain old_typed_body]].
-  cbn [annotation_skeleton nl P.guard_fix_body_spine] in shape.
-  move/andP: shape => [domain_shape body_shape].
-  cbn [cast_targets_avoid] in casts. move/andP: casts => [domain_casts body_casts].
-  destruct (choose_A tags Γ moved (conj domain_shape domain_casts))
-    as [[dtype [trace_A [sort_A [conv_A [erase_A guard_A]]]]]].
-  pose proof (moved_binder := extend tags Γ dtype moved (typing_wf_local old_codomain)
-    sort_A conv_A erase_A guard_A).
-  have body_source : guarded_source (tags ,, (vass name sa dtype, P.NotSubterm)) raw_body old_body [].
-  { split; [|exact body_casts].
-    eapply eq_trans; [|exact body_shape]. now apply PCUICFixPremGuardLemmas.Body.guard_fix_body_spine_context. }
-  destruct (choose_body _ _ [] moved_binder old_typed_body body_source) as [body_witness].
-  have dtype_chain : Chain Σ Γ dtype old_A by exact (chain_cons (@existT _ _ sa conv_A) (chain_nil _ _ _)).
-  have transported_codomain : Σ ⨾ Γ ,, vass name sa old_A ⊢ old_B : tSort sb.
-  { exact (fst (snd (guarded_context_move _ _ _ moved).1) [vass name sa old_A] old_B (tSort sb) old_codomain). }
-  exact (rebuilt_lambda_inference nfix defs fixed class tags Γ name sa sb raw_A raw_body old_A old_B old_body
-    dtype erased_spine body_witness trace_A transported_codomain dtype_chain erase_A guard_A).
-Qed.
-
-Local Definition guarded_definition_extension Γ_old name s old_value old_type :=
-  forall tags Γ value dtype,
-    guarded_reconstruction_context tags Γ Γ_old ->
-    wf_local Σ (Γ_old ,, vdef name s old_value old_type) ->
-    Σ ⨾ Γ ⊢ value ≡ old_value : dtype ->
-    Σ ⨾ Γ ⊢ dtype ≡ old_type : tSort s ->
-    trans value = trans old_value -> trans dtype = trans old_type ->
-    P.check_annotated_body nfix defs fixed class tags value [] = true ->
-    P.check_annotated_body nfix defs fixed class tags dtype [] = true ->
-    guarded_reconstruction_context (tags ,, (vdef name s value dtype, P.NotSubterm))
-      (Γ ,, vdef name s value dtype) (Γ_old ,, vdef name s old_value old_type).
-
-Local Lemma guarded_trace_select_let Γ_old name s raw_value raw_type raw_body old_value old_type old_body old_codom :
-  sorting_case Γ_old raw_type old_type s ->
-  checking_case Γ_old raw_value old_value old_type ->
-  inference_case (Γ_old ,, vdef name s old_value old_type) raw_body old_body old_codom ->
-  ∥ guarded_definition_extension Γ_old name s old_value old_type ∥ ->
-  inference_case Γ_old (Ast.tLetIn name raw_value raw_type raw_body)
-    (tLetIn name s old_value old_type old_body old_codom) (subst0 [old_value] old_codom).
-Proof.
-  intros choose_type choose_value choose_body [extend] tags Γ erased_spine moved typed [shape casts].
-  destruct (inversion_tLetIn typed) as [sC [decl [sorted_old_codom old_body_typed]]].
-  destruct decl as [typed_old_value [value_sort [sorted_old_type [[sort_eq relevant]]]]].
-  cbn in sort_eq, relevant, typed_old_value, sorted_old_type. subst value_sort.
-  cbn [annotation_skeleton nl P.guard_fix_body_spine] in shape.
-  move/andP: shape => [/andP [value_shape type_shape] body_shape].
-  cbn [cast_targets_avoid] in casts. move/andP: casts => [/andP [value_casts type_casts] body_casts].
-  destruct (choose_type tags Γ moved (conj type_shape type_casts))
-    as [[dtype [trace_type [dtype_sorted [dtype_conv [dtype_erased dtype_guard]]]]]].
-  have domain_chain : Chain Σ Γ old_type dtype.
-  { exact (chain_sym (chain_cons (@existT _ _ s dtype_conv) (chain_nil _ _ _))). }
-  destruct (choose_value tags Γ dtype s [] moved domain_chain dtype_sorted (conj value_shape value_casts))
-    as [[value [trace_value [value_typed [value_erased [value_plain value_head]]]]]].
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [hComparison].
-  have value_guard : P.check_annotated_body nfix defs fixed class tags value [] = true.
-  { eapply (normalized_application_checked nfix defs fixed class tags wfΣ hNorm hInj Γ);
-      [exact value_plain|exact value_typed|].
-    eapply (value_head [] _ eq_refl value_typed).
-    intros position [|offset] selected active impossible; discriminate impossible. }
-  pose proof (transport := guarded_context_move _ _ _ moved).
-  have old_value_transported := normal_ctx_move_typing (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ transport typed_old_value.
-  have old_value_retyped : Σ ⨾ Γ ⊢ old_value : dtype.
-  { exact (chain_retype wfΣ domain_chain old_value_transported). }
-  destruct (template_erasure_structural_coherence wfΣ hInj
-    (comparison_neutral_injectivity hComparison) hNorm hComparison
-    value_erased value_typed old_value_retyped (chain_nil _ _ _)) as [value_conv].
-  have old_context_wf := typing_wf_local old_body_typed.
-  have chosen_context := extend tags Γ value dtype moved old_context_wf
-    value_conv dtype_conv value_erased dtype_erased value_guard dtype_guard.
-  have old_context_wf' : wf_local Σ (Γ ,, vdef name s old_value old_type).
-  { exact (transport.1.1 [vdef name s old_value old_type] old_context_wf). }
-  have body_source : guarded_source (tags ,, (vdef name s value dtype, P.NotSubterm)) raw_body old_body [].
-  { split; [|exact body_casts]. eapply eq_trans; [|exact body_shape].
-    now apply PCUICFixPremGuardLemmas.Body.guard_fix_body_spine_context. }
-  destruct (choose_body _ _ [] chosen_context old_body_typed body_source) as [body_witness].
-  have chosen_context_wf := typing_wf_local body_witness.(repaired_typing).
-  have binder_conversion : conv_ctx Σ (Γ ,, vdef name s value dtype) (Γ ,, vdef name s old_value old_type).
-  { constructor; [exact (conv_ctx_refl (typing_wf_local value_typed))|].
-    eapply all_decls_alpha_vdef; [reflexivity|apply eq_sort_refl| |].
-    - exact (value_conv, old_value_retyped).
-    - exact (dtype_conv, normal_ctx_move_typing (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ transport sorted_old_type). }
-  apply sq. exact (rebuilt_let_inference nfix defs fixed class tags Γ name s raw_value raw_type raw_body
-    old_value value old_type dtype old_body old_codom erased_spine body_witness
-    (guarded_context_fixed_depth _ _ _ moved) trace_type trace_value old_context_wf'
-    (conv_ctx_sym chosen_context_wf old_context_wf' binder_conversion)
-    old_value_transported value_typed value_conv (eq_sym value_erased) (eq_sym dtype_erased)
-    dtype_guard value_guard body_witness.(repaired_type_guarded)
-    (completed_reconstruction_checked nfix defs fixed class _ _ _ _ _ body_witness)).
-Qed.
-
-Local Lemma rebuilt_tagged_assumption Γ_old name s old_domain
-    (hNorm : TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ) :
-  guarded_assumption_extension Γ_old name s old_domain.
-Proof.
-  intros tags Γ domain moved old_wf sorted converted erased domain_ok.
-  have domain_chain : Chain Σ Γ domain old_domain.
-  { exact (chain_cons (@existT _ _ s converted) (chain_nil _ _ _)). }
-  have new_wf : wf_local Σ (Γ ,, vass name s domain).
-  { apply All_local_env_snoc; [exact (typing_wf_local sorted)|].
-    destruct (All_local_env_tip old_wf).2 as [_ [stored [typed [[same relevant]]]]].
-    cbn in same, relevant. subst stored.
-    split; [exact tt|]. exists s. split; [exact sorted|constructor; now split]. }
-  destruct (reconstructed_assumption_context wfΣ nfix defs fixed class
-    Γ_old Γ tags name s old_domain domain P.NotSubterm (guarded_context_move _ _ _ moved)
-    old_wf new_wf domain_chain (guarded_context_fixed_depth _ _ _ moved)
-    (guarded_context_values _ _ _ moved) (reconstructed_context_types _ _ _ moved) domain_ok)
-    as [context_move [values types]].
-  have layout := guarded_fix_layout_cons _ _ P.NotSubterm (vass name s domain) (guarded_context_layout _ _ _ moved).
-  refine {| guarded_context_move := context_move; guarded_context_values := values;
-    reconstructed_context_types := types; guarded_context_layout := layout |}.
-  - now rw !trans_local_assumption erased (guarded_context_erasure _ _ _ moved).
-  - cbn. have := guarded_context_fixed_depth _ _ _ moved. lia.
-  - exact (fun index decl rarg => guarded_layout_declaration_sort _ _ index decl rarg layout new_wf).
-  - exact (fun index rarg frames result selected =>
-      guarded_layout_structural_type hNorm hInj _ _ index rarg frames result selected layout new_wf).
-Qed.
-
-Local Lemma rebuilt_tagged_definition Γ_old name s old_value old_type
-    (hNorm : TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ) :
-  guarded_definition_extension Γ_old name s old_value old_type.
-Proof.
-  intros tags Γ value dtype moved old_wf value_conv type_conv value_erased type_erased value_ok type_ok.
-  have value_typed := (conv_typing (positivity_stable := pst) (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ _ _ _ _ value_conv).1.
-  have type_sorted := (conv_typing (positivity_stable := pst) (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ _ _ _ _ type_conv).1.
-  have new_wf : wf_local Σ (Γ ,, vdef name s value dtype).
-  { apply All_local_env_snoc; [exact (typing_wf_local value_typed)|].
-    destruct (All_local_env_tip old_wf).2 as [_ [stored [typed [[same relevant]]]]].
-    cbn in same, relevant. subst stored.
-    split; [exact value_typed|]. exists s. split; [exact type_sorted|constructor; now split]. }
-  destruct (reconstructed_let_context wfΣ nfix defs fixed class
-    Γ_old Γ tags name s old_value value old_type dtype P.NotSubterm (guarded_context_move _ _ _ moved)
-    old_wf new_wf value_conv type_conv (guarded_context_fixed_depth _ _ _ moved)
-    (guarded_context_values _ _ _ moved) (reconstructed_context_types _ _ _ moved) value_ok type_ok)
-    as [context_move [values types]].
-  have layout := guarded_fix_layout_cons _ _ P.NotSubterm (vdef name s value dtype) (guarded_context_layout _ _ _ moved).
-  refine {| guarded_context_move := context_move; guarded_context_values := values;
-    reconstructed_context_types := types; guarded_context_layout := layout |}.
-  - now rw !trans_local_definition value_erased type_erased (guarded_context_erasure _ _ _ moved).
-  - cbn. have := guarded_context_fixed_depth _ _ _ moved. lia.
-  - exact (fun index decl rarg => guarded_layout_declaration_sort _ _ index decl rarg layout new_wf).
-  - exact (fun index rarg frames result selected =>
-      guarded_layout_structural_type hNorm hInj _ _ index rarg frames result selected layout new_wf).
-Qed.
-
-Local Lemma cast_targets_avoid_mkApps depth width head args :
-  cast_targets_avoid depth width (Ast.mkApps head args) =
-  (cast_targets_avoid depth width head && forallb (cast_targets_avoid depth width) args).
-Proof.
-  destruct args as [|a args]; [now rw andb_true_r|].
-  destruct head; try reflexivity.
-  cbn [Ast.mkApps cast_targets_avoid].
-  now rw forallb_app andb_assoc.
-Qed.
-
-(** The application proof only uses the certified head reduction. *)
-Local Lemma staged_premguard_head_complete Γ A s :
-  Σ ⨾ Γ ⊢ A : tSort s ->
-  exists H,
-    @TemplateConversionBackend.template_backend_run (staged_completed_view ds) (template_universes Σ)
-      (staged_split_backend ds (template_universes Σ))
-      (TemplateConversionTwoContexts.split_local (TemplateConversionPartial.request_whnf (trans_local Γ) (trans A))) ↦ Some (trans H) /\
-    ∥ (Σ ⨾ Γ ⊢ H : tSort s) * (Σ ⨾ Γ ⊢ A ≡ H : tSort s) *
-      TypingCertificates.whnf Σ Γ H * TypingCertificates.whred Σ Γ A H ∥.
-Proof.
-  intro sorted.
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [comparison].
-  destruct (staged_type_head_total_with_reduction wfΣ injectivity
-    (comparison_neutral_injectivity comparison) normalization comparison ds translated Γ A s sorted)
-    as [H [[[converted normal] reduced] computed]].
-  exists H. split.
-  - exact (staged_split_graph_value _ _ _ _ computed).
-  - apply sq. exact ((((conv_typing wfΣ _ _ _ _ converted).2, converted), normal), reduced).
-Qed.
-
-Local Definition checked_application_argument tags Γ source_fun raw_arg old_arg expected_domain : Type :=
-  ∑ chosen,
-    derives (ej_check Γ raw_arg chosen expected_domain) ×
-    (Σ ⨾ Γ ⊢ chosen : expected_domain) × trans chosen = trans old_arg ×
-    (P.check_annotated_body nfix defs fixed class tags chosen [] = true) ×
-    (forall position,
-      recursive_application_position nfix defs tags source_fun = Some position ->
-      position < fixed -> chosen = tRel (#|tags| - S position)).
-
-Local Lemma guarded_trace_infer_application Γ_old raw_fun raw_arg f a F name sa sb A B :
-  derives (ej_infer Γ_old raw_fun f F) ->
-  inference_case Γ_old raw_fun f F ->
-  (forall tags Γ domain s,
-    guarded_reconstruction_context tags Γ Γ_old ->
-    Chain Σ Γ A domain -> Σ ⨾ Γ ⊢ domain : tSort s ->
-    guarded_source tags raw_arg a [] ->
-    Σ ⨾ Γ_old ⊢ f : tProd name sa sb A B ->
-    (forall position, recursive_application_position nfix defs tags f = Some position ->
-      position < fixed -> nl (annotation_skeleton a) = tRel (#|tags| - S position)) ->
-    ∥ checked_application_argument tags Γ f raw_arg a domain ∥) ->
-  inference_case Γ_old (Ast.mkApps raw_fun [raw_arg]) (tApp name sa sb A B f a) (subst0 [a] B).
-Proof.
-  intros trace_f ih_f ih_arg tags Γ erased_spine moved typed [shape casts].
-  cbn [annotation_skeleton nl P.guard_fix_body_spine] in shape.
-  move/andP: shape => [arg_shape fun_shape].
-  rw cast_targets_avoid_mkApps /= andb_true_r in casts.
-  move/andP: casts => [fun_casts arg_casts].
-  destruct (inversion_tApp typed) as [domain [codomain [typed_f typed_a]]].
-  have inferred_f := direct_inference_trace_typing _ _ _ _ trace_f _ typed_f.
-  destruct (ih_f tags Γ _ moved inferred_f (conj fun_shape fun_casts)) as [chosen_fun].
-  pose proof (transport := guarded_context_move _ _ _ moved).
-  have old_product := normal_ctx_move_typing (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ transport (type_Prod Σ Γ_old name A B sa sb domain codomain).
-  have old_arg := normal_ctx_move_typing (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ transport typed_a.
-  have old_type := normal_ctx_move_typing (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ transport inferred_f.
-  have old_fun := normal_ctx_move_typing (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ transport typed_f.
-  have input_chain : Chain Σ Γ chosen_fun.(repaired_type) (tProd name sa sb A B).
-  { exact (chain_trans (chain_sym chosen_fun.(repaired_chain))
-      (typing_unique wfΣ _ _ _ _ old_type old_fun)). }
-  have typed_inferred := chosen_fun.(repaired_typing).
-  destruct (annotated_typing_boundary (wfΣ := wfΣ) typed_inferred) as [sort_inferred inferred_sorting].
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-  destruct (expose_guarded_application_type wfΣ hNorm hInj staged_premguard_head_complete
-    nfix defs fixed class tags (guarded_context_fixed_depth _ _ _ moved)
-    Γ _ _ sort_inferred name sa sb A B (guarded_context_values _ _ _ moved)
-    chosen_fun.(repaired_type_guarded) typed_inferred inferred_sorting input_chain)
-    as [(new_name & new_sa & new_sb & new_A & new_B &
-      exposed & computed & typed_new_fun & new_product & new_A_ok & new_B_ok)].
-  have application_chain : Chain Σ Γ (tProd name sa sb A B) (tProd new_name new_sa new_sb new_A new_B).
-  { exact (chain_trans (chain_sym input_chain) (typing_unique wfΣ _ _ _ _ typed_inferred typed_new_fun)). }
-  destruct (chain_products_domains wfΣ hNorm hInj old_product new_product application_chain)
-    as [_ [_ domain_chain]].
-  have sorted_domain := unlift_TypUniv (inversion_tProd new_product).1.
-  have literal_source position : recursive_application_position nfix defs tags f = Some position ->
-    position < fixed -> nl (annotation_skeleton a) = tRel (#|tags| - S position).
-  { intros active within.
-    have selected := guarded_pending_fixed_argument nfix defs fixed tags f _ position 0 active
-      fun_shape ltac:(lia).
-    cbn [nth_error] in selected. now rw Nat.add_0_r in selected; injection selected. }
-  destruct (ih_arg tags Γ new_A new_sa moved domain_chain sorted_domain
-    (conj arg_shape arg_casts) typed_f literal_source)
-    as [[chosen_arg [arg_trace [arg_type [arg_erasure [arg_guard arg_fixed]]]]]].
-  eapply (rebuilt_application_inference nfix defs fixed class tags Γ raw_fun raw_arg
-    f a F name sa sb A B new_name new_sa new_sb new_A new_B _ _ chosen_arg erased_spine chosen_fun);
-    try eassumption.
-  - exact (guarded_context_fixed_depth _ _ _ moved).
-  - exact (eq_sym arg_erasure).
-Qed.
-
-Local Lemma guarded_trace_infer_universe Γ_old s :
-  inference_case Γ_old (Ast.tSort s) (tSort s) (tSort (Sort.super s)).
-Proof.
-  intros tags Γ erased_spine moved typed source_ok. apply sq.
-  unshelve econstructor.
-  - exact (tSort s).
-  - exact (tSort (Sort.super s)).
-  - exact (R.universe _ _ _ _ _).
-  - exact (normal_ctx_move_typing wfΣ (guarded_context_move _ _ _ moved) typed).
-  - apply chain_nil.
-  - reflexivity.
-  - exact I.
-  - reflexivity.
-  - intros frames result matching typed_frames fixed_args. reflexivity.
-Qed.
-
-Local Lemma guarded_trace_infer_leaf Γ_old raw subject signature :
-  direct_leaf_origin (Σ := Σ) raw subject signature ->
-  inference_case Γ_old raw subject signature.
-Proof.
-  intros origin tags Γ erased_spine moved typed _.
-  apply sq.
-  exact (rebuilt_leaf_inference nfix defs fixed class tags Γ_old Γ raw subject signature
-    erased_spine (guarded_context_move _ _ _ moved) typed origin).
-Qed.
-
-Local Lemma guarded_trace_infer_global Γ_old raw subject signature :
-  @template_direct_infer_terms (staged_completed_view ds) (template_universes Σ)
-    (staged_direct_signatures ds) (staged_split_backend ds (template_universes Σ))
-    (direct_sortb use_sprop (global_ext_levels Σ))
-    (direct_instanceb (global_ext_levels Σ) Σ) oracle raw (trans_local Γ_old) ↦ Some (trans signature) ->
-  trans subject = @direct_cast_view (staged_completed_view ds) (staged_direct_signatures ds)
-    (direct_instanceb (global_ext_levels Σ) Σ) raw ->
-  (direct_global_eta_trace (Σ := Σ) raw subject signature +
-    direct_global_application_trace (Σ := Σ) (fun _ _ _ => unit) raw [] subject signature) ->
-  inference_case Γ_old raw subject signature.
-Proof.
-  intros computed erased origin tags Γ erased_spine moved typed _.
-  apply sq.
-  exact (rebuilt_global_inference nfix defs fixed class tags Γ_old Γ raw subject signature
-    erased_spine (guarded_context_move _ _ _ moved) (guarded_context_erasure _ _ _ moved)
-    computed erased typed origin).
-Qed.
-
-Local Lemma guarded_trace_select_cast Γ_old raw cast_kind raw_target source old_target s :
-  sorting_case Γ_old raw_target old_target s ->
-  checking_case Γ_old raw source old_target ->
-  (forall tags, Ast.noccur_between #|tags| nfix raw_target = true ->
-    guarded_source tags raw_target old_target []) ->
-  inference_case Γ_old (Ast.tCast raw cast_kind raw_target) source old_target.
-Proof.
-  intros choose_target choose_subject guarded_target_source tags Γ erased_spine moved typed [shape casts].
-  cbn [cast_targets_avoid] in casts. move/andP: casts => [target_scope subject_casts].
-  destruct (choose_target tags Γ moved (guarded_target_source tags target_scope))
-    as [[dtype [trace_dtype [typed_dtype [converted [erased_dtype dtype_guard]]]]]].
-  have domain_chain : Chain Σ Γ old_target dtype.
-  { exact (chain_sym (chain_cons (@existT _ _ s converted) (chain_nil _ _ _))). }
-  destruct (choose_subject tags Γ dtype s erased_spine moved domain_chain typed_dtype
-    (conj shape subject_casts)) as [[chosen [trace [typed_chosen [erased [plain head]]]]]].
-  apply sq. unshelve econstructor.
-  - exact chosen.
-  - exact dtype.
-  - exact (R.cast _ _ _ _ _ _ _ _ _ _ trace_dtype trace).
-  - exact typed_chosen.
-  - exact domain_chain.
-  - exact erased.
-  - exact plain.
-  - exact dtype_guard.
-  - exact head.
-Qed.
-
-Section GuardedBranchInduction.
-Context (Γ_old Γ : context) (ci : case_info)
-  (old_pred chosen_pred : predicate term) (mdecl : mutual_inductive_body) (idecl : one_inductive_body)
-  (old_motive chosen_motive : term).
-
-(* The case rule chooses constructor caches from its checked parameters, then
-   provides the corresponding branch context and expected-type chain to the
-   recursive checking judgment. [tag_branch] allows the entry match and an
-   ordinary nested match to use their own tags. *)
-Context (tag_branch : nat -> context -> P.subterm_context).
-
-Local Definition branch_info p motive n cd (cache : context) :=
-  case_branch_type_gen ci.(ci_ind) mdecl idecl p.(pparams) p.(puinst) p.(psort)
-    (forget_types p.(pcontext)) (forget_types cache) motive n cd.
-
-Record prepared_guarded_branch n cd (raw : Ast.branch Ast.term) (source : branch term) := {
-  guarded_branch_cache : context;
-  guarded_branch_names : Ast.bcontext raw = forget_types guarded_branch_cache;
-  guarded_branch_context : guarded_reconstruction_context (tag_branch n guarded_branch_cache)
-    (Γ ,,, (branch_info chosen_pred chosen_motive n cd guarded_branch_cache).1)
-    (Γ_old ,,, (branch_info old_pred old_motive n cd source.(bcontext)).1);
-  guarded_branch_chain : Chain Σ (Γ ,,, (branch_info chosen_pred chosen_motive n cd guarded_branch_cache).1)
-    (branch_info old_pred old_motive n cd source.(bcontext)).2
-    (branch_info chosen_pred chosen_motive n cd guarded_branch_cache).2;
-  guarded_branch_sort : Σ ⨾ Γ ,,, (branch_info chosen_pred chosen_motive n cd guarded_branch_cache).1 ⊢
-    (branch_info chosen_pred chosen_motive n cd guarded_branch_cache).2 : tSort chosen_pred.(psort);
-  guarded_branch_source : guarded_source (tag_branch n guarded_branch_cache) (Ast.bbody raw) source.(bbody) []
-}.
-
-Local Definition checked_branch_body n cd (raw : Ast.branch Ast.term) (source : branch term) :=
-  checking_case (Γ_old ,,, (branch_info old_pred old_motive n cd source.(bcontext)).1)
-    (Ast.bbody raw) source.(bbody) (branch_info old_pred old_motive n cd source.(bcontext)).2.
-
-Local Definition selected_guarded_branch n cd (raw : Ast.branch Ast.term) (source : branch term) :=
-  ∑ chosen : branch term,
-    (Ast.bcontext raw = forget_types chosen.(bcontext)) ×
-    derives (ej_check (Γ ,,, (branch_info chosen_pred chosen_motive n cd chosen.(bcontext)).1)
-      (Ast.bbody raw) chosen.(bbody) (branch_info chosen_pred chosen_motive n cd chosen.(bcontext)).2) ×
-    (Σ ⨾ Γ ,,, (branch_info chosen_pred chosen_motive n cd chosen.(bcontext)).1 ⊢
-      chosen.(bbody) : (branch_info chosen_pred chosen_motive n cd chosen.(bcontext)).2) ×
-    (trans chosen.(bbody) = trans source.(bbody)) ×
-    (P.check_annotated_body nfix defs fixed class (tag_branch n chosen.(bcontext)) chosen.(bbody) [] = true).
-
-Local Lemma rebuild_guarded_branch n cd raw source :
-  prepared_guarded_branch n cd raw source ->
-  checked_branch_body n cd raw source ->
-  ∥ selected_guarded_branch n cd raw source ∥.
-Proof.
-  intros [cache names moved chain sorted guarded] checked.
-  destruct (checked _ _ _ _ [] moved chain sorted guarded)
-    as [[body [trace [typed [erased [plain head]]]]]].
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-  have body_guard : P.check_annotated_body nfix defs fixed class (tag_branch n cache) body [] = true.
-  { eapply (normalized_application_checked nfix defs fixed class (tag_branch n cache) wfΣ hNorm hInj _);
-      [exact plain|exact typed|].
-    apply (head [] _ eq_refl typed).
-    intros position [|offset] selected active impossible; discriminate impossible. }
-  apply sq. exists {| bcontext := cache; bbody := body |}.
-  exact (names, (trace, (typed, (erased, body_guard)))).
-Qed.
-
-Local Fixpoint prepared_branch_list n cds (raw : list (Ast.branch Ast.term)) (source : list (branch term)) {struct cds} : Type :=
-  match cds, raw, source with
-  | [], [], [] => unit
-  | cd :: cds, rb :: raw, br :: source =>
-      prepared_guarded_branch n cd rb br × prepared_branch_list (S n) cds raw source
-  | _, _, _ => Empty_set
-  end.
-
-Local Fixpoint selected_branch_list n (cds : list constructor_body) (raw : list (Ast.branch Ast.term))
-    (source chosen : list (branch term)) {struct cds} : Type :=
-  match cds, raw, source, chosen with
-  | [], [], [], [] => unit
-  | cd :: cds, rb :: raw, br :: source, chosen_br :: chosen =>
-      (Ast.bcontext rb = forget_types chosen_br.(bcontext)) ×
-      (Σ ⨾ Γ ,,, (branch_info chosen_pred chosen_motive n cd chosen_br.(bcontext)).1 ⊢
-        chosen_br.(bbody) : (branch_info chosen_pred chosen_motive n cd chosen_br.(bcontext)).2) ×
-      (trans chosen_br.(bbody) = trans br.(bbody)) ×
-      (P.check_annotated_body nfix defs fixed class (tag_branch n chosen_br.(bcontext)) chosen_br.(bbody) [] = true) ×
-      selected_branch_list (S n) cds raw source chosen
-  | _, _, _, _ => Empty_set
-  end.
-
-End GuardedBranchInduction.
-
-Local Lemma rebuilt_case_inference tags Γ ci raw_pred raw_subject raw_branches
-    old_pred old_subject old_branches old_type
-    p subject branches mdecl idecl erased_spine :
-  let pred_context := case_predicate_context ci.(ci_ind) mdecl idecl p in
-  let result := case_type pred_context p p.(pindices) subject in
-  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
-  raw_pred.(Ast.pcontext) = forget_types p.(pcontext) ->
-  fixed <= #|tags| ->
-  derives (ej_sort (Γ ,,, pred_context) raw_pred.(Ast.preturn) p.(preturn) p.(psort)) ->
-  derives (ej_check Γ raw_subject subject (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))) ->
-  derives (ej_branches Γ ci p p.(psort) mdecl idecl (case_motive pred_context p)
-    0 idecl.(ind_ctors) raw_branches branches) ->
-  direct_argument_trace (fun raw arg expected => derives (ej_check Γ raw arg expected))
-    (raw_pred.(Ast.pparams) ++ option_default (fun args => args) raw_pred.(Ast.pinvert) [])
-    (p.(pparams) ++ p.(pindices)) (List.rev (ind_telescope mdecl idecl p.(puinst))) ->
-  Σ ⨾ Γ ⊢ tCase ci p subject branches : result ->
-  Chain Σ Γ old_type result ->
-  trans (tCase ci p subject branches) = trans (tCase ci old_pred old_subject old_branches) ->
-  forallb (fun t => P.check_annotated_body nfix defs fixed class tags t []) p.(pparams) = true ->
-  forallb (fun t => P.check_annotated_body nfix defs fixed class tags t []) p.(pindices) = true ->
-  P.check_annotated_body nfix defs fixed class tags subject [] = true ->
-  P.check_annotated_body nfix defs fixed class (P.tag_context P.NotSubterm p.(pcontext) ++ tags) p.(preturn) [] = true ->
-  forallb (fun br => P.check_annotated_body nfix defs fixed class
-    (P.tag_context P.NotSubterm br.(bcontext) ++ tags) br.(bbody) []) branches = true ->
-  guarded_inferred_witness nfix defs fixed class tags Γ (Ast.tCase ci raw_pred raw_subject raw_branches)
-    (tCase ci old_pred old_subject old_branches) old_type erased_spine.
-Proof.
-  cbv zeta. intros declared predicate_names fixed_scope pred_trace subject_trace branch_trace argument_trace
-    typed related erased params_ok indices_ok subject_ok pred_ok branches_ok.
-  unshelve econstructor.
-  - exact (tCase ci p subject branches).
-  - exact (case_type (case_predicate_context ci.(ci_ind) mdecl idecl p) p p.(pindices) subject).
-  - exact (R.elimination _ _ _ _ _ _ _ _ _ _ _ _ _ declared predicate_names pred_trace subject_trace branch_trace argument_trace).
-  - exact typed.
-  - exact related.
-  - exact erased.
-  - exact I.
-  - exact (check_inferred_case_type wfΣ Γ ci p subject branches mdecl idecl nfix defs fixed class tags
-      declared typed fixed_scope params_ok indices_ok subject_ok pred_ok).
-  - intros frames rest matching applied prefix.
-    cbn [check_application_head P.check_annotated_body]. now rw params_ok indices_ok subject_ok pred_ok branches_ok.
-Qed.
-
-Local Lemma annotation_skeleton_up_at arity target subject :
-  annotation_skeleton (up_at arity target subject) = annotation_skeleton subject.
-Proof. now destruct arity. Qed.
-
-Local Lemma recursive_position_up_at tags arity target subject :
-  recursive_application_position nfix defs tags (up_at arity target subject) =
-  recursive_application_position nfix defs tags subject.
-Proof. now destruct arity. Qed.
-
-Local Lemma application_lift_source_data t u (step : R.application_lift_step t u) :
-  trans t = trans u /\ annotation_skeleton t = annotation_skeleton u /\
-  forall tags, recursive_application_position nfix defs tags t = recursive_application_position nfix defs tags u.
-Proof.
-  induction step.
-  - rw TemplateConversionReduction.trans_up_at annotation_skeleton_up_at.
-    split; [reflexivity|split; [reflexivity|]].
-    intros tags. now rw recursive_position_up_at.
-  - now destruct IHstep as [erasure [skeleton position]].
-  - now destruct IHstep as [erasure [skeleton position]].
-Qed.
-
-Local Lemma guarded_trace_select_moved_lift Γ_old raw t u signature :
-  inference_case Γ_old raw t signature ->
-  R.application_lift_step t u ->
-  Σ ⨾ Γ_old ⊢ t ≡ u : signature ->
-  inference_case Γ_old raw u signature.
-Proof.
-  intros ih step converted tags Γ erased_spine moved typed [shape casts].
-  destruct (application_lift_source_data t u step) as [erasure [skeleton position]].
-  have original_source : guarded_source tags raw t erased_spine by split; [now rw skeleton|exact casts].
-  destruct (ih tags Γ erased_spine moved (conv_typing wfΣ _ _ _ _ converted).1 original_source)
-    as [[term dtype trace term_type chain erased plain dtype_guard head_guard]].
-  apply sq. unshelve econstructor.
-  - exact term.
-  - exact dtype.
-  - exact trace.
-  - exact term_type.
-  - exact chain.
-  - exact (eq_trans erased erasure).
-  - exact plain.
-  - exact dtype_guard.
-  - intros frames result matching applied prefix.
-    eapply head_guard; [exact matching|exact applied|].
-    intros pos index frame active located bounded.
-    exact (prefix _ _ _ (eq_trans (eq_sym (position tags)) active) located bounded).
-Qed.
-
-(** The reconstructed expansion of a string keeps the Template expansion
-    that witnesses the literal's kernel shape. *)
-Local Lemma guarded_trace_infer_string Γ_old names payload raw expansion inferred :
-  derives (ej_infer Γ_old (Ast.tCast raw Cast (Ast.tInd names.(sn_string) [])) expansion inferred) ->
-  inference_case Γ_old (Ast.tCast raw Cast (Ast.tInd names.(sn_string) [])) expansion inferred ->
-  inference_case Γ_old (Ast.tStr names payload raw) (tStr names payload expansion)
-    (PCUICEraseAnnotations.string_type names).
-Proof.
-  intros old_trace choose_expansion tags Γ erased_spine moved typed [shape casts].
-  destruct (inversion_tStr typed) as [old_expansion [registered expansion_shape]].
-  have old_inferred := direct_inference_trace_typing _ _ _ _ old_trace _ old_expansion.
-  have source : guarded_source tags (Ast.tCast raw Cast (Ast.tInd names.(sn_string) [])) expansion [].
-  { split; assumption. }
-  destruct (choose_expansion tags Γ [] moved old_inferred source) as [chosen].
-  have ctx_move := guarded_context_move _ _ _ moved.
-  have old_at_inferred := normal_ctx_move_typing
-    (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ ctx_move old_inferred.
-  have old_at_string := normal_ctx_move_typing
-    (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ ctx_move old_expansion.
-  have inferred_to_string := typing_unique wfΣ _ _ _ _ old_at_inferred old_at_string.
-  have chosen_at_string := chain_retype
-    (positivity_stable := pst) (gcc := PCUICFixPremGuardCorrect.prem_guard_checker_correct) wfΣ
-    (chain_trans (chain_sym chosen.(repaired_chain)) inferred_to_string) chosen.(repaired_typing).
-  have chosen_shape : PCUICEraseAnnotations.string_shape names payload chosen.(repaired_term).
-  { apply trans_string_shape_inv. rw chosen.(repaired_erasure). now apply trans_string_shape. }
-  have chosen_string := type_Str Σ Γ names payload _ chosen_at_string registered chosen_shape.
-  have expansion_ok := completed_reconstruction_checked nfix defs fixed class
-    tags Γ _ _ _ chosen.
-  apply sq. unshelve econstructor.
-  - exact (tStr names payload chosen.(repaired_term)).
-  - exact (PCUICEraseAnnotations.string_type names).
-  - eapply R.string; [exact chosen.(repaired_trace)|exact chosen_string].
-  - exact chosen_string.
-  - apply chain_nil.
-  - cbn [trans]. now rw chosen.(repaired_erasure).
-  - exact I.
-  - reflexivity.
-  - intros frames result matching typed_frames fixed_args. exact expansion_ok.
-Qed.
-Local Lemma completed_checked_head tags Γ chosen expected raw_source
-    (hNorm : TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ) :
-  Σ ⨾ Γ ⊢ chosen : expected -> UntypedSpineNormal.plain (strip_lifts chosen) ->
-  (forall frames result,
-      erased_arguments frames = [] ->
-      Σ ⨾ Γ ⊢ mkApps chosen frames : result ->
-      pending_fixed_arguments_for nfix defs fixed tags raw_source frames ->
-      check_application_head nfix defs fixed class tags chosen (pending_arguments frames) = true) ->
-  P.check_annotated_body nfix defs fixed class tags chosen [] = true.
-Proof.
-  intros typed plain head.
-  eapply (normalized_application_checked nfix defs fixed class tags wfΣ hNorm hInj Γ);
-    [exact plain|exact typed|].
-  apply (head [] _ eq_refl typed).
-  intros position [|offset] selected active impossible; discriminate impossible.
-Qed.
-
-Local Lemma guarded_array_choices Γ_old Γ tags old_type dtype s raw_values values :
-  guarded_reconstruction_context tags Γ Γ_old ->
-  Chain Σ Γ old_type dtype ->
-  Σ ⨾ Γ ⊢ dtype : tSort s ->
-  All2 (fun r x => derives (ej_check Γ_old r x old_type) × Box (checking_case Γ_old r x old_type)) raw_values values ->
-  forallb (fun x => P.guard_fix_body_spine nfix defs fixed tags (nl (annotation_skeleton x)) []) values = true ->
-  forallb (cast_targets_avoid #|tags| nfix) raw_values = true ->
-  ∥ ∑ chosen,
-    All2 (fun r x => derives (ej_check Γ r x dtype)) raw_values chosen ×
-    All (fun x => Σ ⨾ Γ ⊢ x : dtype) chosen ×
-    map trans chosen = map trans values ×
-    forallb (fun x => P.check_annotated_body nfix defs fixed class tags x []) chosen = true ∥.
-Proof.
-  intros moved chain sorted traces.
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-  induction traces as [|raw value raws values [trace [checked]] remaining ih].
-  - intros _ _. apply sq. exists []. repeat constructor.
-  - cbn [forallb]. move/andP => [shape values_shape]. move/andP => [casts values_casts].
-    destruct (checked tags Γ dtype s [] moved chain sorted (conj shape casts))
-      as [[chosen [chosen_trace [typed [erased [plain head]]]]]].
-    destruct (ih values_shape values_casts) as [[tail [tail_trace [tail_typed [tail_erased tail_guard]]]]].
-    have chosen_guard := completed_checked_head tags Γ chosen dtype value hNorm hInj typed plain head.
-    apply sq. exists (chosen :: tail). split; [now constructor|].
-    split; [now constructor|]. split; cbn [map forallb]; [now rw erased tail_erased|now rw chosen_guard tail_guard].
-Qed.
-
-Local Lemma guarded_trace_select_array Γ_old u raw_values raw_default raw_type values default old_type old_result :
-  checking_case Γ_old raw_type old_type (tSort (sType u)) ->
-  checking_case Γ_old raw_default default old_type ->
-  All2 (fun r x => derives (ej_check Γ_old r x old_type) × Box (checking_case Γ_old r x old_type)) raw_values values ->
-  inference_case Γ_old (Ast.tArray u raw_values raw_default raw_type) (array_node u old_type default values) old_result.
-Proof.
-  intros choose_type choose_default choose_values tags Γ erased_spine moved typed [shape casts].
-  destruct (inversion_tPrim typed) as (name & declaration & wf_old & primitive & declared & invariant & contents).
-  have wfu : wf_universe Σ u.
-  { clear -contents. depelim contents. exact wfl. }
-  have old_sorted : Σ ⨾ Γ_old ⊢ old_type : tSort (sType u).
-  { clear -contents. depelim contents. exact hty. }
-  pose proof (transport := guarded_context_move _ _ _ moved).
-  have local_wf := transport.2.2.1.
-  pose proof (universe_sorted := type_Sort Σ Γ (sType u) local_wf wfu).
-  cbn [array_node annotation_skeleton nl P.guard_fix_body_spine] in shape.
-  rw !mapu_prim_equation_4 test_prim_equation_4 in shape.
-  cbn [mapu_array_model array_value array_default array_type] in shape.
-  rw !forallb_map in shape.
-  move/andP: shape => [/andP [values_shape default_shape] type_shape].
-  cbn [cast_targets_avoid] in casts. move/andP: casts => [/andP [values_casts default_casts] type_casts].
-  destruct (choose_type tags Γ (tSort (sType u)) _ [] moved (chain_nil _ _ _) universe_sorted
-    (conj type_shape type_casts)) as [[dtype [trace_type [dtype_sorted [dtype_erased [dtype_plain dtype_head]]]]]].
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [hComparison].
-  have sorted_old : Σ ⨾ Γ ⊢ old_type : tSort (sType u).
-  { exact (normal_ctx_move_typing wfΣ transport old_sorted). }
-  destruct (template_erasure_structural_coherence wfΣ hInj
-    (comparison_neutral_injectivity hComparison) hNorm hComparison
-    (eq_sym dtype_erased) sorted_old dtype_sorted (chain_nil _ _ _)) as [dtype_conv].
-  have domain_chain : Chain Σ Γ old_type dtype.
-  { exact (chain_cons (@existT _ _ (sType u) dtype_conv) (chain_nil _ _ _)). }
-  destruct (choose_default tags Γ dtype _ [] moved domain_chain dtype_sorted (conj default_shape default_casts))
-    as [[chosen_default [trace_default [typed_default [erased_default [plain_default head_default]]]]]].
-  destruct (guarded_array_choices Γ_old Γ tags old_type dtype (sType u) raw_values values moved domain_chain
-    dtype_sorted choose_values values_shape values_casts) as [[chosen_values [values_trace [values_typed [values_erased values_guard]]]]].
-  pose proof (dtype_guard := completed_checked_head tags Γ dtype (tSort (sType u)) old_type hNorm hInj
-    dtype_sorted dtype_plain dtype_head).
-  pose proof (default_guard := completed_checked_head tags Γ chosen_default dtype default hNorm hInj
-    typed_default plain_default head_default).
-  set (old_array := {| array_universe := u; array_type := old_type; array_default := default; array_value := values |}).
-  set (chosen_array := {| array_universe := u; array_type := dtype; array_default := chosen_default; array_value := chosen_values |}).
-  have chosen_contents : primitive_typing_hyps typing Σ Γ (primArray; primArrayModel chosen_array).
-  { exact (prim_array_hyps _ _ _ chosen_array wfu dtype_sorted typed_default values_typed). }
-  pose proof (chosen_typed := type_Prim Σ Γ (primArray; primArrayModel chosen_array) _ _
-    local_wf primitive declared invariant chosen_contents).
-  have old_principal : Σ ⨾ Γ_old ⊢ array_node u old_type default values : prim_type (primArray; primArrayModel old_array) name.
-  { exact (type_Prim Σ Γ_old _ _ _ wf_old primitive declared invariant contents). }
-  have before_chain : Chain Σ Γ old_result (prim_type (primArray; primArrayModel old_array) name).
-  { exact (chain_transport transport.1 [] (typing_unique wfΣ _ _ _ _ typed old_principal)). }
-  have sorted_before : Σ ⨾ Γ ⊢ prim_type (primArray; primArrayModel old_array) name : tSort (sType u).
-  { exact (normal_ctx_move_typing wfΣ transport (prim_type_array_sorting wf_old declared invariant contents)). }
-  pose proof (sorted_after := prim_type_array_sorting (wfΣ := wfΣ) local_wf declared invariant chosen_contents).
-  have erased_type : trans (prim_type (primArray; primArrayModel old_array) name) =
-      trans (prim_type (primArray; primArrayModel chosen_array) name).
-  { rw !prim_type_equation_4. cbn [trans old_array chosen_array array_universe array_type]. now rw dtype_erased. }
-  destruct (template_erasure_structural_coherence wfΣ hInj
-    (comparison_neutral_injectivity hComparison) hNorm hComparison erased_type sorted_before sorted_after
-    (chain_nil _ _ _)) as [principal_conv].
-  apply sq. unshelve econstructor.
-  - exact (array_node u dtype chosen_default chosen_values).
-  - exact (prim_type (primArray; primArrayModel chosen_array) name).
-  - eapply R.array; [exact trace_type|exact trace_default|exact values_trace|exact chosen_typed].
-  - exact chosen_typed.
-  - exact (chain_snoc before_chain (@existT _ _ (sType u) principal_conv)).
-  - change (Ast.tArray u (map trans chosen_values) (trans chosen_default) (trans dtype) =
-      Ast.tArray u (map trans values) (trans default) (trans old_type)).
-    now rw values_erased erased_default dtype_erased.
-  - exact I.
-  - rw prim_type_equation_4. cbn [chosen_array array_type P.check_annotated_body]. now rw dtype_guard.
-  - intros frames rest matching applied prefix.
-    change (test_prim (fun x => P.check_annotated_body nfix defs fixed class tags x [])
-      (primArray; primArrayModel chosen_array) = true).
-    rw test_prim_equation_4. cbn [chosen_array array_type array_default array_value].
-    now rw values_guard default_guard dtype_guard.
-Qed.
-
-Local Definition telescope_erasure_agreement (old chosen : context) : Type :=
-  All2 (fun (decl selected : context_decl) =>
-    (decl.(decl_sort) = selected.(decl_sort)) × (trans_decl decl = trans_decl selected)) old chosen.
-
-Local Lemma telescope_agreement_subst old chosen value selected k :
-  trans value = trans selected ->
-  telescope_erasure_agreement old chosen ->
-  telescope_erasure_agreement (subst_telescope [value] k old) (subst_telescope [selected] k chosen).
-Proof.
-  intros erased aligned. induction aligned as [|decl select old chosen [sort dec] aligned ih] in k |- *.
-  - constructor.
-  - rw !subst_telescope_cons. constructor; [|exact (ih (S k))].
-    split; [exact sort|]. now rw !trans_decl_subst /= erased dec.
-Qed.
-
-Local Lemma guarded_telescope_arguments Γ_old Γ tags raw args old_telescope
-    (trace : direct_argument_trace (fun r arg expected =>
-      derives (ej_check Γ_old r arg expected) × Box (checking_case Γ_old r arg expected)) raw args old_telescope) :
-  guarded_reconstruction_context tags Γ Γ_old ->
-  forall chosen_telescope,
-    telescope_erasure_agreement old_telescope chosen_telescope ->
-    wf_local Σ (Γ ,,, List.rev old_telescope) ->
-    wf_local Σ (Γ ,,, List.rev chosen_telescope) ->
-    forallb (fun a => P.guard_fix_body_spine nfix defs fixed tags (nl (annotation_skeleton a)) []) args = true ->
-    forallb (cast_targets_avoid #|tags| nfix) raw = true ->
-    ∥ ∑ chosen,
-      direct_argument_trace (fun r arg expected => derives (ej_check Γ r arg expected)) raw chosen chosen_telescope ×
-      ctx_inst (typing Σ) Γ chosen chosen_telescope ×
-      (map trans chosen = map trans args) ×
-      All (fun a => P.check_annotated_body nfix defs fixed class tags a [] = true) chosen ∥.
-Proof.
-  intros moved.
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [hComparison].
-  induction trace as [|name s old_type r raw a args telescope [checked_old [choose]] rest ih
-      |name s old_type old_value raw args telescope rest ih].
-  - intros chosen aligned _ _ _ _. depelim aligned. apply sq. exists []. repeat constructor.
-  - intros chosen aligned wf_old wf_chosen shape casts.
-    depelim aligned.
-    match goal with decl : context_decl |- _ => destruct decl as [selected_name [value|] selected_type selected_sort] end.
-    all: match goal with pair : (_ = _) × (_ = _) |- _ => destruct pair as [sort_eq erase_eq] end.
-    { discriminate erase_eq. }
-    cbn [decl_sort] in sort_eq. subst selected_sort.
-    cbn [trans_decl] in erase_eq. injection erase_eq as _ erased_type.
-    move/andP: shape => [arg_shape tail_shape]. move/andP: casts => [arg_casts tail_casts].
-    have sorted_old : Σ ⨾ Γ ⊢ old_type : tSort s.
-    { exact (unlift_TypUniv (All_local_env_tip (TemplateAnnotationSearch.telescope_head wf_old)).2). }
-    have sorted_selected : Σ ⨾ Γ ⊢ selected_type : tSort s.
-    { exact (unlift_TypUniv (All_local_env_tip (TemplateAnnotationSearch.telescope_head wf_chosen)).2). }
-    destruct (template_erasure_structural_coherence wfΣ hInj
-      (comparison_neutral_injectivity hComparison) hNorm hComparison erased_type sorted_old sorted_selected
-      (chain_nil _ _ _)) as [converted].
-    have domain_chain : Chain Σ Γ old_type selected_type.
-    { exact (chain_cons (@existT _ _ s converted) (chain_nil _ _ _)). }
-    destruct (choose tags Γ selected_type s [] moved domain_chain sorted_selected (conj arg_shape arg_casts))
-      as [[arg [trace [typed [erased [plain head]]]]]].
-    have guarded := completed_checked_head tags Γ arg selected_type a hNorm hInj typed plain head.
-    have old_arg_typed : Σ ⨾ Γ ⊢ a : old_type.
-    { exact (normal_ctx_move_typing wfΣ (guarded_context_move _ _ _ moved)
-        (direct_trace_typing (ej_check Γ_old r a old_type) checked_old)). }
-    destruct (ih _ (telescope_agreement_subst _ _ _ _ _ (eq_sym erased) aligned)
-      (TemplateAnnotationSearch.telescope_argument_context wfΣ wf_old old_arg_typed)
-      (TemplateAnnotationSearch.telescope_argument_context wfΣ wf_chosen typed) tail_shape tail_casts)
-      as [[tail [tail_trace [tail_typed [tail_erased tail_guard]]]]].
-    apply sq. exists (arg :: tail). split; [now constructor|]. split; [now constructor|]. split.
-    + cbn [map]. now rw erased tail_erased.
-    + now constructor.
-  - intros chosen aligned wf_old wf_chosen shape casts.
-    depelim aligned.
-    match goal with decl : context_decl |- _ => destruct decl as [selected_name [value|] selected_type selected_sort] end.
-    all: match goal with pair : (_ = _) × (_ = _) |- _ => destruct pair as [sort_eq erase_eq] end.
-    2:{ discriminate erase_eq. }
-    cbn [trans_decl] in erase_eq. injection erase_eq as _ erased_value _.
-    destruct (ih _ (telescope_agreement_subst _ _ _ _ _ erased_value aligned)
-      (TemplateAnnotationSearch.telescope_definition_context wfΣ wf_old)
-      (TemplateAnnotationSearch.telescope_definition_context wfΣ wf_chosen) shape casts)
-      as [[tail [tail_trace [tail_typed [tail_erased tail_guard]]]]].
-    apply sq. exists tail. split; [now constructor|]. split; [now constructor|].
-    exact (tail_erased, tail_guard).
-Qed.
-
-Local Lemma guarded_telescope_same telescope : telescope_erasure_agreement telescope telescope.
-Proof. apply All2_refl. intros decl. split; reflexivity. Qed.
-
-Local Lemma guarded_constructor_result Γ tags i k md id cd u args :
-  declared_constructor Σ (i,k) md id cd ->
-  consistent_instance_ext Σ md.(ind_universes) u ->
-  ctx_inst (typing Σ) Γ args (List.rev (cstr_telescope i md cd u)) ->
-  fixed <= #|tags| ->
-  All (fun a => P.check_annotated_body nfix defs fixed class tags a [] = true) args ->
-  P.check_annotated_body nfix defs fixed class tags (cstr_node_type i md cd u args) [] = true.
-Proof.
-  intros declared consistent arguments in_scope guarded_arguments.
-  have empty_wf : wf_local Σ [] by constructor.
-  pose proof (conclusion := conv_boundary_cstr_conclusion (wfΣ := wfΣ) empty_wf declared consistent).
-  have telescope_wf := typing_wf_local conclusion.
-  rw app_context_nil_l in telescope_wf.
-  have telescope_closed := closed_wf_local wfΣ telescope_wf.
-  have telescope_definitions : guarded_context_definitions nfix defs fixed class tags (cstr_telescope i md cd u).
-  { pose proof (definitions := guarded_context_definitions_closed_instantiation nfix defs fixed class tags
-      (cstr_telescope i md cd u) [] in_scope telescope_closed ltac:(constructor)).
-    now rw subst0_context in definitions. }
-  pose proof (generated := PCUICCtxInst.ctx_inst_context_subst arguments).
-  pose proof (guarded_values := check_annotated_body_context_subst nfix defs fixed class tags _ _ _
-    in_scope generated telescope_definitions guarded_arguments).
-  have closed_conclusion := subject_closed (wfΣ := wfΣ) conclusion.
-  have values_length := context_subst_length generated.
-  rw app_context_nil_l values_length in closed_conclusion.
-  rw -(PCUICConversionBoundary.cstr_concl_subst consistent generated).
-  refine (check_annotated_body_subst_closed_telescope nfix defs fixed class tags [] _ _
-    in_scope _ guarded_values).
-  now rw Nat.add_0_r.
-Qed.
-
-Local Lemma guarded_trace_select_inductive_application Γ_old ind u md id raw args :
-  declared_inductive Σ ind md id ->
-  @direct_saturated (staged_completed_view ds) (staged_direct_signatures ds) (Ast.tInd ind u) #|raw| = true ->
-  direct_argument_trace (fun r arg expected =>
-    derives (ej_check Γ_old r arg expected) × Box (checking_case Γ_old r arg expected))
-    raw args (List.rev (ind_telescope md id u)) ->
-  inference_case Γ_old (Ast.tApp (Ast.tInd ind u) raw) (tInd ind u args) (tSort (subst_instance_sort u id.(ind_sort))).
-Proof.
-  intros declared saturated arguments tags Γ erased_spine moved typed [shape casts].
-  destruct (inversion_tInd typed) as (actual_md & actual_id & local & actual_declared & consistent & old_inst).
-  pose proof (old_gen := declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared).
-  pose proof (actual_gen := declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) actual_declared).
-  destruct (declared_inductive_inj old_gen actual_gen) as [-> ->].
-  pose proof (transport := guarded_context_move _ _ _ moved).
-  have wfΓ := transport.2.2.1.
-  have telescope_wf : wf_local Σ (Γ ,,, List.rev (List.rev (ind_telescope md id u))).
-  { rw List.rev_involutive. exact (conv_boundary_ind_telescope (wfΣ := wfΣ) wfΓ declared consistent).1. }
-  cbn [annotation_skeleton nl P.guard_fix_body_spine] in shape. rw !forallb_map in shape.
-  change (forallb (cast_targets_avoid #|tags| nfix) raw = true) in casts.
-  destruct (guarded_telescope_arguments Γ_old Γ tags _ _ _ arguments moved _
-    (guarded_telescope_same _) telescope_wf telescope_wf shape casts)
-    as [[chosen [trace [typed_args [erased_args args_ok]]]]].
-  pose proof (chosen_typed := type_Ind Σ Γ ind u chosen md id wfΓ declared consistent typed_args).
-  apply sq. unshelve econstructor.
-  - exact (tInd ind u chosen).
-  - exact (tSort (subst_instance_sort u id.(ind_sort))).
-  - eapply R.saturated; [exact saturated|]. now eapply direct_global_trace_ind.
-  - exact chosen_typed.
-  - apply chain_nil.
-  - cbn [trans]. now rw erased_args.
-  - exact I.
-  - reflexivity.
-  - intros frames rest matching applied prefix.
-    cbn [check_application_head P.check_annotated_body]. now apply All_forallb.
-Qed.
-
-Local Lemma guarded_trace_select_constructor_application Γ_old ind k u md id cd raw args :
-  declared_constructor Σ (ind, k) md id cd ->
-  @direct_saturated (staged_completed_view ds) (staged_direct_signatures ds) (Ast.tConstruct ind k u) #|raw| = true ->
-  direct_argument_trace (fun r arg expected =>
-    derives (ej_check Γ_old r arg expected) × Box (checking_case Γ_old r arg expected))
-    raw args (List.rev (cstr_telescope ind md cd u)) ->
-  inference_case Γ_old (Ast.tApp (Ast.tConstruct ind k u) raw) (tConstruct ind k u args)
-    (cstr_node_type ind md cd u args).
-Proof.
-  intros declared saturated arguments tags Γ erased_spine moved typed [shape casts].
-  destruct (inversion_tConstruct typed) as (actual_md & actual_id & actual_cd & local & actual_declared & consistent & old_inst).
-  pose proof (old_gen := declared_constructor_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared).
-  pose proof (actual_gen := declared_constructor_to_gen (P := lift_typing typing) (wfΣ := wfΣ) actual_declared).
-  destruct (declared_constructor_inj old_gen actual_gen) as [same_md [same_id same_cd]].
-  subst actual_md actual_id actual_cd.
-  pose proof (transport := guarded_context_move _ _ _ moved).
-  have wfΓ := transport.2.2.1.
-  have telescope_wf : wf_local Σ (Γ ,,, List.rev (List.rev (cstr_telescope ind md cd u))).
-  { rw List.rev_involutive. exact (conv_boundary_cstr_telescope (wfΣ := wfΣ) wfΓ declared consistent). }
-  cbn [annotation_skeleton nl P.guard_fix_body_spine] in shape. rw !forallb_map in shape.
-  change (forallb (cast_targets_avoid #|tags| nfix) raw = true) in casts.
-  destruct (guarded_telescope_arguments Γ_old Γ tags _ _ _ arguments moved _
-    (guarded_telescope_same _) telescope_wf telescope_wf shape casts)
-    as [[chosen [trace [typed_args [erased_args args_ok]]]]].
-  pose proof (chosen_typed := type_Construct Σ Γ ind k u chosen md id cd wfΓ declared consistent typed_args).
-  have old_sorted : Σ ⨾ Γ ⊢ cstr_node_type ind md cd u args : tSort id.(ind_sort)@[u].
-  { exact (normal_ctx_move_typing wfΣ transport (conv_boundary_cstr_type_sorting (wfΣ := wfΣ) local declared consistent old_inst)). }
-  pose proof (chosen_sorted := conv_boundary_cstr_type_sorting (wfΣ := wfΣ) wfΓ declared consistent typed_args).
-  have erased_result : trans (cstr_node_type ind md cd u args) = trans (cstr_node_type ind md cd u chosen).
-  { unfold cstr_node_type, cstr_node_indices. cbn [trans]. rw !map_app -!firstn_map -erased_args.
-    f_equal. f_equal. rw !map_map. apply map_ext. intro ty. now rw !trans_subst !map_rev erased_args. }
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [hComparison].
-  destruct (template_erasure_structural_coherence wfΣ hInj
-    (comparison_neutral_injectivity hComparison) hNorm hComparison erased_result old_sorted chosen_sorted
-    (chain_nil _ _ _)) as [converted].
-  apply sq. unshelve econstructor.
-  - exact (tConstruct ind k u chosen).
-  - exact (cstr_node_type ind md cd u chosen).
-  - eapply R.saturated; [exact saturated|]. now eapply direct_global_trace_cstr.
-  - exact chosen_typed.
-  - exact (chain_cons (@existT _ _ (subst_instance_sort u id.(ind_sort)) converted) (chain_nil _ _ _)).
-  - cbn [trans]. now rw erased_args.
-  - exact I.
-  - exact (guarded_constructor_result Γ tags ind k md id cd u chosen declared consistent typed_args
-      (guarded_context_fixed_depth _ _ _ moved) args_ok).
-  - intros frames rest matching applied prefix.
-    cbn [check_application_head P.check_annotated_body]. now apply All_forallb.
-Qed.
-
-Local Lemma guarded_trace_select_projection Γ_old p raw old_subject old_type u params s result :
-  derives (ej_infer Γ_old raw old_subject old_type) ->
-  inference_case Γ_old raw old_subject old_type ->
-  inference_case Γ_old (Ast.tProj p raw) (tProj p u params s old_subject) result.
-Proof.
-  intros original_trace choose_subject tags Γ erased_spine moved typed [shape casts].
-  destruct (inversion_tProj typed) as
-    (md & id & cd & pd & declared & instance_ok & subject_at_record & count & typed_params & sorted & sort_eq).
-  have inferred_subject := direct_inference_trace_typing _ _ _ _ original_trace _ subject_at_record.
-  have subject_source : guarded_source tags raw old_subject [].
-  { split; assumption. }
-  destruct (choose_subject tags Γ [] moved inferred_subject subject_source) as [chosen].
-  have subject_ok := completed_reconstruction_checked nfix defs fixed class tags Γ _ _ _ chosen.
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
-  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [comparison].
-  destruct (rebuild_projection_from_subject wfΣ normalization injectivity comparison ds translated
-    Γ_old Γ raw p old_subject old_type u params s result chosen.(repaired_term) chosen.(repaired_type)
-    nfix defs fixed class tags (guarded_context_move _ _ _ moved) typed inferred_subject
-    chosen.(repaired_trace) chosen.(repaired_typing) chosen.(repaired_chain) chosen.(repaired_erasure)
-    (guarded_context_fixed_depth _ _ _ moved) (guarded_context_values _ _ _ moved)
-    chosen.(repaired_type_guarded) subject_ok)
-    as [[instance [args [chosen_sort [chosen_type [trace [typing [chain [guard_type guard_args]]]]]]]]].
-  apply sq. unshelve econstructor.
-  - exact (tProj p instance args chosen_sort chosen.(repaired_term)).
-  - exact chosen_type.
-  - exact trace.
-  - exact typing.
-  - exact chain.
-  - cbn [trans]. now rw chosen.(repaired_erasure).
-  - exact I.
-  - exact guard_type.
-  - intros frames rest matching applied prefix.
-    cbn [check_application_head P.check_annotated_body]. now rw guard_args subject_ok.
-Qed.
-
-Local Definition nested_array_cases {P : elaboration_judgment -> Type} Γ A raw values
-    (select : forall r a, derives (ej_check Γ r a A) -> P (ej_check Γ r a A))
-    (trace : All2 (fun r a => derives (ej_check Γ r a A)) raw values) :
-  All2 (fun r a => derives (ej_check Γ r a A) * P (ej_check Γ r a A)) raw values.
-Proof.
-  induction trace as [|r a raw values checked tail rest].
-  - constructor.
-  - constructor; [exact (checked, select r a checked)|exact rest].
-Defined.
-
-Local Definition nested_argument_cases {P : elaboration_judgment -> Type} Γ raw values ctx
-    (select : forall r a A, derives (ej_check Γ r a A) -> P (ej_check Γ r a A))
-    (trace : direct_argument_trace (fun r a A => derives (ej_check Γ r a A)) raw values ctx) :
-  direct_argument_trace (fun r a A => derives (ej_check Γ r a A) * P (ej_check Γ r a A)) raw values ctx.
-Proof.
-  induction trace as [|na s A r raw a values ctx checked tail rest|na s A b raw values ctx tail rest].
-  - constructor.
-  - constructor; [exact (checked, select r a A checked)|exact rest].
-  - now constructor.
-Defined.
-
-Local Definition branches_case Γ_old ci p md id ptm n cds raw source : Prop :=
-  forall Γ chosen_pred chosen_motive tag_branch,
-    prepared_branch_list Γ_old Γ ci p chosen_pred md id ptm chosen_motive tag_branch n cds raw source ->
-    ∥ ∑ chosen, derives (ej_branches Γ ci chosen_pred chosen_pred.(psort) md id chosen_motive n cds raw chosen) ×
-      selected_branch_list Γ ci chosen_pred md id chosen_motive tag_branch n cds raw source chosen ∥.
-
-(** Select the corresponding literal variable on the fixed prefix.
-    Replay any casts using alignment of the dependent domains. *)
-Local Lemma select_fixed_argument Γ_old f raw_arg a A name sa sb B :
-  derives (ej_check Γ_old raw_arg a A) ->
-  checking_case Γ_old raw_arg a A ->
-  forall tags Γ domain s,
-    guarded_reconstruction_context tags Γ Γ_old ->
-    Chain Σ Γ A domain -> Σ ⨾ Γ ⊢ domain : tSort s ->
-    guarded_source tags raw_arg a [] ->
-    Σ ⨾ Γ_old ⊢ f : tProd name sa sb A B ->
-    (forall position, recursive_application_position nfix defs tags f = Some position ->
-      position < fixed -> nl (annotation_skeleton a) = tRel (#|tags| - S position)) ->
-    ∥ checked_application_argument tags Γ f raw_arg a domain ∥.
-Proof.
-Admitted.
-
-(** Retarget the case contexts using the reconstructed parameters and
-    indices, then the motive and branches. *)
-Local Lemma select_guarded_case Γ ci rawp rawc rawbrs p c brs md id :
-  declared_inductive Σ ci.(ci_ind) md id ->
-  rawp.(Ast.pcontext) = forget_types p.(pcontext) ->
-  let Δ := case_predicate_context ci.(ci_ind) md id p in
-  sorting_case (Γ ,,, Δ) rawp.(Ast.preturn) p.(preturn) p.(psort) ->
-  checking_case Γ rawc c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ->
-  branches_case Γ ci p md id (case_motive Δ p) 0 id.(ind_ctors) rawbrs brs ->
-  direct_argument_trace (fun r arg expected =>
-    derives (ej_check Γ r arg expected) × Box (checking_case Γ r arg expected))
-    (rawp.(Ast.pparams) ++ option_default (fun xs => xs) rawp.(Ast.pinvert) [])
-    (p.(pparams) ++ p.(pindices)) (List.rev (ind_telescope md id p.(puinst))) ->
-  inference_case Γ (Ast.tCase ci rawp rawc rawbrs) (tCase ci p c brs)
-    (case_type Δ p p.(pindices) c).
-Proof.
-Admitted.
-
-(** Preserve the nested block's guard from typing while selecting one
-    witness satisfying the enclosing guard. *)
-Local Lemma select_guarded_fixpoint Γ co rs ds' n d :
-  derives (ej_mfix Γ (fix_context ds') rs ds') ->
-  nth_error ds' n = Some d ->
-  Σ ⨾ Γ ⊢ (if co then tCoFix ds' n else tFix ds' n) : d.(dtype) ->
-  inference_case Γ (if co then Ast.tCoFix rs n else Ast.tFix rs n)
-    (if co then tCoFix ds' n else tFix ds' n) d.(dtype).
-Proof.
-Admitted.
-
-Local Definition guarded_trace_goal (judgment : elaboration_judgment) : Prop :=
-  match judgment with
-  | ej_infer Γ raw source signature => inference_case Γ raw source signature
-  | ej_sort Γ raw source s => sorting_case Γ raw source s
-  | ej_check Γ raw source expected => checking_case Γ raw source expected
-  | ej_branches Γ ci p _ md id ptm n cds raw brs => branches_case Γ ci p md id ptm n cds raw brs
-  | _ => True
-  end.
-
-Local Lemma guarded_trace_select judgment : derives judgment -> guarded_trace_goal judgment.
-Proof.
-  revert judgment. fix descend 2. intros judgment trace. destruct trace; cbn [guarded_trace_goal] in *.
-  - eapply guarded_trace_infer_global; eassumption.
-  - now apply guarded_trace_infer_leaf.
-  - now apply guarded_trace_infer_relative.
-  - exact (guarded_trace_infer_universe _ _).
-  - eapply guarded_trace_select_projection; [eassumption|exact (descend _ trace)].
-  - eapply guarded_trace_select_array;
-      [exact (descend _ trace1)|exact (descend _ trace2)|].
-    exact (nested_array_cases (P := fun j => Box (guarded_trace_goal j)) Γ A raw_values xs
-      (fun r arg proof => box (descend _ proof)) a).
-  - eapply guarded_trace_infer_string; [eassumption|exact (descend _ trace)].
-  - eapply guarded_trace_select_product; [exact (descend _ trace1)|exact (descend _ trace2)|].
-    destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-    destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-    apply sq. exact (rebuilt_tagged_assumption _ _ _ _ hNorm hInj).
-  - eapply guarded_trace_select_lambda; [exact (descend _ trace1)|exact (descend _ trace2)|].
-    destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-    destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-    apply sq. exact (rebuilt_tagged_assumption _ _ _ _ hNorm hInj).
-  - eapply guarded_trace_select_let; [exact (descend _ trace1)|exact (descend _ trace2)|exact (descend _ trace3)|].
-    destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
-    destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
-    apply sq. exact (rebuilt_tagged_definition _ _ _ _ _ hNorm hInj).
-  - eapply guarded_trace_select_cast.
-    + exact (descend _ trace1).
-    + exact (descend _ trace2).
-    + intros tags scoped.
-      exact (@scoped_cast_target_guarded_source pc pst cf P.prem_guard_checker
-        PCUICFixPremGuardCorrect.prem_guard_checker_correct Σ wfΣ
-        (staged_completed_view ds) (staged_direct_signatures ds)
-        (staged_split_backend ds (template_universes Σ))
-        _ _ oracle nfix defs fixed tags _ _ _ _ trace1 scoped).
-  - eapply guarded_trace_infer_application; [exact trace1|exact (descend _ trace1)|].
-    eapply select_fixed_argument; [exact trace2|exact (descend _ trace2)].
-  - eapply guarded_trace_select_moved_lift; [exact (descend _ trace)| |eassumption].
-    eapply R.move_lift_across_application. reflexivity.
-  - eapply guarded_trace_select_moved_lift; [exact (descend _ trace)| |eassumption].
-    eapply R.move_lift_across_application. cbn [arity_concl]. eassumption.
-  - eapply guarded_trace_select_moved_lift; [exact (descend _ trace)|now apply R.move_lift_under_sort|eassumption].
-  - eapply guarded_trace_select_moved_lift; [exact (descend _ trace)|now apply R.move_lift_under_arity|eassumption].
-  - lazymatch goal with h : context [@direct_global_application_trace] |- _ => destruct h end.
-    + eapply guarded_trace_select_inductive_application; [eassumption|eassumption|].
-      eapply (nested_argument_cases (P := fun j => Box (guarded_trace_goal j))); [|eassumption].
-      intros r arg expected proof. exact (box (descend _ proof)).
-    + eapply guarded_trace_select_constructor_application; [eassumption|eassumption|].
-      eapply (nested_argument_cases (P := fun j => Box (guarded_trace_goal j))); [|eassumption].
-      intros r arg expected proof. exact (box (descend _ proof)).
-  - intros Γ' p' motive' tags' _. apply sq. exists [].
-    split; [exact (R.branches_nil _ _ _ _ _ _ _ _ _ _ _)|exact tt].
-  - intros Γ' p' motive' tags' [prepared tail].
-    destruct (rebuild_guarded_branch _ _ _ _ _ _ _ _ _ _ _ _ _ _ prepared (descend _ trace1))
-      as [[chosen [names [traced [typed [erased guard]]]]]].
-    destruct (descend _ trace2 Γ' p' motive' tags' tail) as [[remaining [trace_tail checks_tail]]].
-    apply sq. exists (chosen :: remaining). split.
-    + exact (R.branches_cons _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ names traced trace_tail).
-    + exact (names, (typed, (erased, (guard, checks_tail)))).
-  - eapply select_guarded_case; [eassumption|eassumption|exact (descend _ trace1)|
-        exact (descend _ trace2)|exact (descend _ trace3)|].
-    eapply (nested_argument_cases (P := fun j => Box (guarded_trace_goal j))); [|eassumption].
-    intros r arg expected proof. exact (box (descend _ proof)).
-  - eapply guarded_trace_infer_sort; [exact (descend _ trace)|eassumption|eassumption].
-  - eapply guarded_trace_select_check; [eassumption|exact (descend _ trace)|eassumption|eassumption].
-  - exact I.
-  - exact I.
-  - eapply select_guarded_fixpoint; eassumption.
-Qed.
-
-End GuardedTraceInduction.
-
-
-Original lines 10676–11037.
-
-
-Local Abbreviation choose_member_signature prefix :=
-  (@signature_choice cf P.prem_guard_checker Σ
-    (staged_completed_view ds) (staged_direct_signatures ds)
-    (staged_split_backend ds (template_universes Σ))
-    (direct_sortb use_sprop (global_ext_levels Σ))
-    (direct_instanceb (global_ext_levels Σ) Σ) oracle
-    (reconstructed_uniform_arguments prefix)).
-
-(** Uniform arguments exclude the varying binders and indices even in
-    stored annotations. This is the inference-only part of that selection. *)
-Local Lemma select_scoped_uniform_argument Γ width raw original inferred :
-  derives (ej_infer Γ raw original inferred) ->
-  Σ ⨾ Γ ⊢ original : inferred ->
-  on_ctx_free_vars (Nat.leb width) Γ ->
-  Ast.noccur_between 0 width raw = true ->
-  @scoped_inference_choice cf P.prem_guard_checker Σ (staged_completed_view ds)
-    (staged_direct_signatures ds) (staged_split_backend ds (template_universes Σ))
-    (direct_sortb use_sprop (global_ext_levels Σ))
-    (direct_instanceb (global_ext_levels Σ) Σ) oracle
-    (Nat.leb width) Γ raw original inferred.
-Proof.
-  (* Deferred: rebuild the same inference trace with scoped cached types. *)
-Admitted.
-
-(** Repairing the structural domain changes the type of the bound
-    scrutinee in the residual codomain's context. Transport its exact
-    sorting trace along this change. *)
-Local Lemma select_signature_codomain Γ Γ' raw old s :
-  derives (ej_sort Γ raw old s) ->
-  Σ ⨾ Γ ⊢ old : tSort s ->
-  normal_ctx_move Σ Γ' Γ ->
-  @scoped_sort_choice cf P.prem_guard_checker Σ (staged_completed_view ds)
-    (staged_direct_signatures ds) (staged_split_backend ds (template_universes Σ))
-    (direct_sortb use_sprop (global_ext_levels Σ))
-    (direct_instanceb (global_ext_levels Σ) Σ) oracle
-    xpredT Γ' raw old s.
-Proof.
-  (* Deferred: replay the sort trace in the converted context. *)
-Admitted.
-
-Local Lemma select_checked_member_signature Γ Ξ kn mib u prefix i component raw original :
-  P.check_fixpoint_prefix mib component kn u prefix i (skeleton_def original) = true ->
-  reconstruct_member Γ Ξ raw original ->
-  on_def_type (lift_typing1 (typing Σ)) Γ original ->
-  @direct_cast_view (staged_completed_view ds) (staged_direct_signatures ds)
-    (direct_instanceb (global_ext_levels Σ) Σ)
-    raw.(TemplateBasicAst.dtype) = trans original.(dtype) ->
-  uniform_cast_targets_avoid #|prefix.(P.prefix_uniform)| prefix.(P.prefix_nfixed) raw = true ->
-  ∥ choose_member_signature prefix Γ raw original ∥.
-Proof.
-  intros prefix_checked traced typed erased scope.
-  unfold P.check_fixpoint_prefix, P.read_prefix in prefix_checked.
-  destruct (P.structural_view (skeleton_def original))
-    as [[[[tele ind] instance] arguments]|] eqn:structural; [|discriminate].
-  change (P.structural_type_view original.(rarg) (nl (annotation_skeleton original.(dtype))) =
-    Some (tele, ind, instance, arguments)) in structural.
-  cbn [skeleton_def map_def_su rarg] in prefix_checked.
-  set (nuniform := Uniform.count_uniform_parameters kn (guard_block_skeleton mib)) in *.
-  set (nindices := context_assumptions component.(ind_indices)) in *.
-  destruct (P.read_prefix_data mib.(ind_npars) nuniform nindices original.(rarg) tele arguments)
-    as [[actual_nfixed actual_fixed actual_uniform]|] eqn:prefix_read; [|discriminate].
-  destruct prefix as [nfixed fixed uniform].
-  cbn in prefix_checked.
-  destruct (andb_prop _ _ prefix_checked) as [checked_fixed uniform_args].
-  destruct (andb_prop _ _ checked_fixed) as [checked_count fixed_context].
-  destruct (andb_prop _ _ checked_count) as [_ fixed_count].
-  apply eqb_eq in fixed_count, fixed_context, uniform_args.
-  subst actual_nfixed actual_fixed actual_uniform.
-  set (width := original.(rarg) - nfixed).
-  have count : nuniform = #|uniform|.
-  { unfold P.read_prefix_data in prefix_read.
-    match type of prefix_read with
-    | context [if ?checked then _ else _] =>
-        destruct checked eqn:accepted; [|discriminate]
-    end.
-    injection prefix_read as _ _ <-.
-    destruct (andb_prop _ _ accepted) as [checked_indices _].
-    destruct (andb_prop _ _ checked_indices) as [checked_lengths _].
-    destruct (andb_prop _ _ checked_lengths) as [_ args_length].
-    apply eqb_eq in args_length.
-    rw !length_map firstn_length args_length.
-    have bounded : nuniform <= mib.(ind_npars).
-    { exact (PCUICSyntacticPositivityUniformParametersLemmas.count_uniform_parameters_bound
-        kn (guard_block_skeleton mib)). }
-    lia. }
-  unfold uniform_cast_targets_avoid in scope.
-  destruct (raw_structural_arguments raw.(TemplateBasicAst.rarg) raw.(TemplateBasicAst.dtype))
-    as [raw_args|] eqn:located; [|discriminate].
-  destruct (andb_prop _ _ scope) as [_ raw_scope].
-  rw -count in raw_scope.
-  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
-  destruct (kernel_comparison assumptions Σ wfΣ) as [comparison].
-  eapply (select_uniform_signature_member wfΣ normalization injectivity comparison);
-    [exact structural|exact prefix_read|exact count|exact traced|exact typed|exact erased|
-     exact located|exact raw_scope| | | |].
-  - intros arg casts visible.
-    rw (raw_rarg _ _ _ _ _ _ _ traced) in casts.
-    exact (@cast_targets_restore_scope (staged_completed_view ds) (staged_direct_signatures ds)
-      (direct_instanceb (global_ext_levels Σ) Σ)
-      arg 0 width casts visible).
-  - exact direct_inference_trace_typing.
-  - intros context source term dtype trace term_typed ctx_scoped source_scoped.
-    exact (select_scoped_uniform_argument context width source term dtype
-      trace term_typed ctx_scoped source_scoped).
-  - exact select_signature_codomain.
-Qed.
-
-Local Abbreviation selected_member_signature prefix :=
-  (@chosen_signature cf P.prem_guard_checker Σ
-    (staged_completed_view ds) (staged_direct_signatures ds)
-    (staged_split_backend ds (template_universes Σ))
-    (direct_sortb use_sprop (global_ext_levels Σ))
-    (direct_instanceb (global_ext_levels Σ) Σ) oracle
-    (reconstructed_uniform_arguments prefix)).
-
-Local Abbreviation choose_member_body prefix :=
-  (@body_choice cf P.prem_guard_checker Σ
-    (staged_completed_view ds) (staged_direct_signatures ds)
-    (staged_split_backend ds (template_universes Σ))
-    (direct_sortb use_sprop (global_ext_levels Σ))
-    (direct_instanceb (global_ext_levels Σ) Σ) oracle
-    (reconstructed_body_check prefix)).
-
-(** The provisional block's well-formedness check needs only typed
-    signatures. The body test just reads the erased leading lambda. *)
-Local Lemma direct_wf_fixpoint_of_signatures Γ signatures :
-  All (on_def_type (lift_typing1 (typing Σ)) Γ) signatures ->
-  direct_wf_fixpoint ds (map template_erased_definition signatures) ->
-  wf_fixpoint Σ signatures.
-Proof.
-  intros types.
-  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
-  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
-  unfold direct_wf_fixpoint, wf_fixpoint, wf_fixpoint_gen.
-  move/andP => [lambdas remaining].
-  apply/andP. split.
-  - rw forallb_map in lambdas.
-    eapply forallb_impl; [|exact lambdas].
-    intros d lambda. now rw -direct_isLambda_up.
-  - destruct (map_option_out (map direct_check_one_fix (map template_erased_definition signatures)))
-      as [[|ind inds]|] eqn:checks; try discriminate.
-    rw (direct_checks_sound _ _ _ _ types
-      (fun d m => direct_check_one_fix_sound wfΣ injectivity normalization) checks).
-    move/andP: remaining => [/andP [same kind] projections].
-    apply/andP. split; [apply/andP; split|].
-    + exact same.
-    + exact (direct_check_recursivity_kind_sound translated kind).
-    + exact (direct_check_no_projections_sound translated projections).
-Qed.
-
-Local Lemma stored_signatures_fixpoint_shape Γ raw original signatures prefix :
-  direct_wf_fixpoint ds (map template_erased_definition original) ->
-  All3 (selected_member_signature prefix Γ) raw original signatures ->
-  wf_fixpoint Σ signatures.
-Proof.
-  intros direct_shape selected.
-  have types : All (on_def_type (lift_typing1 (typing Σ)) Γ) signatures.
-  { clear direct_shape. induction selected as [|r d sign rs ds' signs member more ih]; [constructor|].
-    constructor; [exact (signature_typed _ _ _ _ _ _ _ _ member)|exact ih]. }
-  have erased : map template_erased_definition signatures = map template_erased_definition original.
-  { clear direct_shape types. induction selected as [|r d sign rs ds' signs member more ih]; [reflexivity|].
-    cbn [map]. f_equal; [|exact ih]. unfold template_erased_definition.
-    now rw -(signature_name _ _ _ _ _ _ _ _ member) -(signature_rarg _ _ _ _ _ _ _ _ member)
-      (signature_erasure _ _ _ _ _ _ _ _ member) (signature_original_body _ _ _ _ _ _ _ _ member). }
-  apply (direct_wf_fixpoint_of_signatures Γ signatures types).
-  now rw erased.
-Qed.
-
-Local Abbreviation checked_term_view :=
-  (@direct_cast_view (staged_completed_view ds) (staged_direct_signatures ds)
-    (direct_instanceb (global_ext_levels Σ) Σ)).
-
-Local Definition select_member_signature_spec (Γ : context) (original : mfixpoint)
-  (raw : TemplateBasicAst.mfixpoint Ast.term) : Prop :=
-  forall kn mib u prefix i component r d,
-    P.recover_fixpoint_block Σ.1 (map skeleton_def original) = Some (kn, mib, u, prefix) ->
-    nth_error mib.(ind_bodies) i = Some component ->
-    P.check_fixpoint_prefix mib component kn u prefix i (skeleton_def d) = true ->
-    nth_error raw i = Some r ->
-    nth_error original i = Some d ->
-    reconstruct_member Γ (fix_context original) r d ->
-    on_def_type (lift_typing1 (typing Σ)) Γ d ->
-    checked_term_view
-      r.(TemplateBasicAst.dtype) = trans d.(dtype) ->
-    uniform_cast_targets_avoid #|prefix.(P.prefix_uniform)| prefix.(P.prefix_nfixed) r = true ->
-    ∥ choose_member_signature prefix Γ r d ∥.
-
-Local Definition select_member_entry_spec (Γ : context) (original : mfixpoint)
-  (raw : TemplateBasicAst.mfixpoint Ast.term) : Prop :=
-  forall kn mib u prefix signatures i component r d signature,
-    P.recover_fixpoint_block Σ.1 (map skeleton_def original) = Some (kn, mib, u, prefix) ->
-    All3 (selected_member_signature prefix Γ) raw original signatures ->
-    nth_error mib.(ind_bodies) i = Some component ->
-    P.check_fixpoint_prefix mib component kn u prefix i (skeleton_def d) = true ->
-    nth_error raw i = Some r ->
-    nth_error original i = Some d ->
-    nth_error signatures i = Some signature ->
-    normal_ctx_move Σ (Γ ,,, fix_context signatures) (Γ ,,, fix_context original) ->
-    Chain Σ (Γ ,,, fix_context signatures)
-      (lift0 #|fix_context signatures| signature.(dtype))
-      (lift0 #|fix_context original| d.(dtype)) ->
-    selected_member_signature prefix Γ r d signature ->
-    reconstruct_member Γ (fix_context original) r d ->
-    on_def_body (lift_typing1 (typing Σ)) (fix_context original) Γ d ->
-    checked_term_view
-      r.(TemplateBasicAst.dbody) = trans d.(dbody) ->
-    cast_targets_avoid 0 #|original| r.(TemplateBasicAst.dbody) = true ->
-    P.check_one_fix_with_prefix Σ.1 #|original| (map skeleton_def original)
-      prefix.(P.prefix_nfixed) (mkInd kn i) d.(rarg) (annotation_skeleton d.(dbody)) = true ->
-    ∥ choose_member_body prefix Γ (fix_context signatures) signatures r d signature ∥.
-
-(** Select the uniform arguments under the fixed prefix and replay the
-    remaining signature in the resulting context. *)
-Local Lemma select_member_signature Γ raw original :
-  select_member_signature_spec Γ original raw.
-Proof.
-  intros kn mib u prefix i component r d recovered component_at prefix_ok
-    raw_at member_at traced typed erased scoped.
-  exact (select_checked_member_signature Γ (fix_context original) kn mib u prefix i component r d
-    prefix_ok traced typed erased scoped).
-Qed.
-
-(** Rebuild the leading lambdas and the entry match under the selected
-    mutual signatures. Use the existing entry lemmas and the guarded
-    reconstruction of the match branches. *)
-Local Lemma select_member_entry Γ raw original
-    (select : forall nfix signatures fixed class judgment,
-      derives judgment -> guarded_trace_goal nfix signatures fixed class judgment) :
-  select_member_entry_spec Γ original raw.
-Proof.
-Admitted.
-
-Local Lemma reconstruct_guarded_block_from_member_selection Γ raw original :
-  wf_local Σ Γ ->
-  All (on_def_type (lift_typing1 (typing Σ)) Γ) original ->
-  All (on_def_body (lift_typing1 (typing Σ)) (fix_context original) Γ) original ->
-  reconstructs Γ raw original ->
-  check_fix ds (map template_erased_definition original) = true ->
-  premguard_result_classes original ->
-  view raw = map template_erased_definition original ->
-  cast_targets_well_scoped Σ raw original ->
-  select_member_signature_spec Γ original raw ->
-  select_member_entry_spec Γ original raw ->
-  ∥ ∑ chosen, reconstructs Γ raw chosen *
-    (map template_erased_definition chosen = map template_erased_definition original) *
-    All (on_def_type (lift_typing1 (typing Σ)) Γ) chosen *
-    All (on_def_body (lift_typing1 (typing Σ)) (fix_context chosen) Γ) chosen *
-    (P.check_fix Σ Γ chosen = true) ∥.
-Proof.
-  intros local types bodies trace checked class erased [body_scope signature_scope]
-    choose_signature choose_body.
-  destruct (P.recover_fixpoint_block Σ.1 (map skeleton_def original))
-    as [[[[kn mib] u] prefix]|] eqn:recovered; [|contradiction].
-  change (map (TemplateBasicAst.map_def checked_term_view checked_term_view) raw =
-    map template_erased_definition original) in erased.
-  have width : #|raw| = #|original|.
-  { pose proof (f_equal (@length (TemplateBasicAst.def Ast.term)) erased) as width.
-    now rw !length_map in width. }
-  have member_erasure i r d : nth_error raw i = Some r -> nth_error original i = Some d ->
-    TemplateBasicAst.map_def checked_term_view checked_term_view r =
-    template_erased_definition d.
-  { intros raw_at member_at.
-    have member_eq : nth_error (map (TemplateBasicAst.map_def checked_term_view checked_term_view) raw) i =
-      nth_error (map template_erased_definition original) i by now rw erased.
-    rw !nth_error_map raw_at member_at in member_eq. exact (f_equal (fun selected => match selected with
-      | Some member => member | None => template_erased_definition d
-      end) member_eq). }
-  have checked_shape := template_premguard_shape Γ original types bodies checked.
-  have choose_signature_at i r d : nth_error raw i = Some r -> nth_error original i = Some d ->
-    reconstruct_member Γ (fix_context original) r d ->
-    on_def_type (lift_typing1 (typing Σ)) Γ d -> ∥ choose_member_signature prefix Γ r d ∥.
-  { intros raw_at member_at traced typed.
-    destruct (accepted_member_shape Σ.1 original kn mib u prefix i d recovered checked_shape member_at)
-      as [component [component_at [prefix_ok _]]].
-    eapply (choose_signature kn mib u prefix i component r d recovered component_at prefix_ok
-      raw_at member_at traced typed).
-    - exact (f_equal (fun member : TemplateBasicAst.def Ast.term => member.(TemplateBasicAst.dtype)) (member_erasure i r d raw_at member_at)).
-    - exact (nth_error_forallb raw_at signature_scope). }
-  have member_body_scope i r : nth_error raw i = Some r ->
-    cast_targets_avoid 0 #|original| r.(TemplateBasicAst.dbody) = true.
-  { intro raw_at. rw -width. exact (nth_error_forallb raw_at body_scope). }
-  have choose_body_at signatures i r d signature :
-    All3 (selected_member_signature prefix Γ) raw original signatures ->
-    nth_error raw i = Some r ->
-    nth_error original i = Some d ->
-    nth_error signatures i = Some signature ->
-    normal_ctx_move Σ (Γ ,,, fix_context signatures) (Γ ,,, fix_context original) ->
-    Chain Σ (Γ ,,, fix_context signatures)
-      (lift0 #|fix_context signatures| signature.(dtype))
-      (lift0 #|fix_context original| d.(dtype)) ->
-    selected_member_signature prefix Γ r d signature ->
-    reconstruct_member Γ (fix_context original) r d ->
-    on_def_body (lift_typing1 (typing Σ)) (fix_context original) Γ d ->
-    ∥ choose_member_body prefix Γ (fix_context signatures) signatures r d signature ∥.
-  { intros alignment raw_at member_at signature_at moved aligned_type selected traced typed.
-    destruct (accepted_member_shape Σ.1 original kn mib u prefix i d recovered checked_shape member_at)
-      as [component [component_at [prefix_ok body_ok]]].
-    exact (choose_body kn mib u prefix signatures i component r d signature recovered alignment component_at
-      prefix_ok raw_at member_at
-      signature_at moved aligned_type selected traced typed
-      (f_equal (fun member : TemplateBasicAst.def Ast.term => member.(TemplateBasicAst.dbody)) (member_erasure i r d raw_at member_at))
-      (member_body_scope i r raw_at)
-      body_ok). }
-  destruct (reconstruct_block_from_choices wfΣ
-    (direct_sortb use_sprop (global_ext_levels Σ))
-    (direct_instanceb (global_ext_levels Σ) Σ) oracle
-    (reconstructed_uniform_arguments prefix) (reconstructed_body_check prefix)
-    Γ Γ raw original local (normal_ctx_move_refl local) trace types bodies choose_signature_at choose_body_at)
-    as [[signatures [chosen [[[[[witness aligned] chosen_erased] chosen_types] chosen_bodies] properties]]]].
-  have guard := certify_selected_members Γ raw original signatures chosen kn mib u prefix
-    types chosen_types chosen_bodies chosen_erased checked class recovered aligned properties.
-  apply sq. exists chosen. exact ((((witness, chosen_erased), chosen_types), chosen_bodies), guard).
-Qed.
-
-(** The witness may move universe lifts across recursive applications.
-    The original Template source and the erased block both determine
-    the boundary of the permitted changes.
-
-    A single movement finishes a call such as [(↑ᴬf) k]. Two head casts
-    can instead produce [(↑ᴬ(↑ᴬf)) k]. Moving the outer lift leaves
-    [↑((↑ᴬf) k)]. The next movement must preserve the reconstruction
-    derivation underneath the outer lift.
-
-    Guardedness of cached annotations also depends on their source. For
-    example, in the uniform family argument
-    [fun _ : nat => (nat : (fun _ : nat => Type₀) i)], the cast target
-    mentions the varying index [i]. Erasure only sees [fun _ : nat => nat].
-    Reconstruction copies the cast target into the lambda's codomain,
-    where PCUIC PremGuard checks for dependencies on varying indices.
-    A restriction on recursive references in cast targets alone does
-    not address this case.
-
-    Exact result-sort agreement belongs to the single-universe encoder.
-    PremGuard checks a shared propositional or informative result class.
-    The relevance-based proof of that check above uses SProp mode. *)
-Definition reconstruct_guarded_block : Prop :=
-  forall Γ raw defs,
-  wf_local Σ Γ ->
-  All (on_def_type (lift_typing1 (typing Σ)) Γ) defs ->
-  All (on_def_body (lift_typing1 (typing Σ)) (fix_context defs) Γ) defs ->
-  wf_fixpoint Σ defs ->
-  reconstructs Γ raw defs ->
-  view raw = map template_erased_definition defs ->
-  check_fix ds (map template_erased_definition defs) = true ->
-  cast_targets_well_scoped Σ raw defs ->
-  premguard_result_classes defs ->
-  ∥ ∑ chosen, reconstructs Γ raw chosen *
-    (map template_erased_definition chosen = map template_erased_definition defs) *
-    All (on_def_type (lift_typing1 (typing Σ)) Γ) chosen *
-    All (on_def_body (lift_typing1 (typing Σ)) (fix_context chosen) Γ) chosen *
-    (P.check_fix Σ Γ chosen = true) ∥.
-
-Local Lemma reconstruct_guarded_block_correct : reconstruct_guarded_block.
-Proof.
-  intros Γ raw defs local types bodies _ trace erased checked cast_scope classes.
-  eapply reconstruct_guarded_block_from_member_selection; try eassumption.
-  - exact (select_member_signature Γ raw defs).
-  - exact (select_member_entry Γ raw defs guarded_trace_select).
-Qed.
-
-
-Original lines 11071–11275.
-
-
-Section EntryRebuild.
-Context {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext}
-    {declarations : Ast.Env.global_declarations}
-    {signatures_backend : direct_signature_backend declarations}
-    {backend : template_split_backend declarations (template_universes Σ)}
-    {valid_sort : sort -> bool} {valid_instance : universes_decl -> Instance.t -> bool}
-    {guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool}.
-Local Abbreviation derives :=
-    (@R.annotation_derivation cf gc Σ declarations signatures_backend backend
-      valid_sort valid_instance guard).
-
-Context (signatures : mfixpoint) (fixed : nat) (class : bool) (expected : inductive).
-Local Abbreviation annotation_ok tags t :=
-  (P.check_annotated_body #|signatures| signatures fixed class tags t [] = true).
-Local Abbreviation entry_ok tags count t :=
-  (P.check_annotated_definition #|signatures| signatures fixed class Σ.1 expected tags count t = true).
-
-Record inferred_entry tags count Γ raw original := {
-  inferred_entry_term : term;
-  inferred_entry_type : term;
-  inferred_entry_trace : derives (ej_infer Γ raw inferred_entry_term inferred_entry_type);
-  inferred_entry_typed : Σ ⨾ Γ ⊢ inferred_entry_term : inferred_entry_type;
-  inferred_entry_erasure : trans inferred_entry_term = trans original;
-  inferred_entry_guarded : entry_ok tags count inferred_entry_term
-}.
-
-Record checked_entry tags count Γ raw original T := {
-  checked_entry_term : term;
-  checked_entry_trace : derives (ej_check Γ raw checked_entry_term T);
-  checked_entry_typed : Σ ⨾ Γ ⊢ checked_entry_term : T;
-  checked_entry_erasure : trans checked_entry_term = trans original;
-  checked_entry_guarded : entry_ok tags count checked_entry_term
-}.
-
-Local Definition prefix_tag remaining :=
-  match remaining with 0 => P.LargeSubterm | S _ => P.NotSubterm end.
-
-Lemma rebuild_entry_abstraction tags count Γ name sa sb raw_A raw_body A B
-    old_sa old_sb old_A old_B old_body
-    (body : inferred_entry (tags ,, (vass name sa A, prefix_tag count)) count
-      (Γ ,, vass name sa A) raw_body old_body) :
-  derives (ej_sort Γ raw_A A sa) ->
-  Σ ⨾ Γ ⊢ A : tSort sa ->
-  Σ ⨾ Γ ,, vass name sa A ⊢ B : tSort sb ->
-  inferred_entry_type _ _ _ _ _ body = B ->
-  trans A = trans old_A ->
-  on_free_vars (fun i => (i <? #|tags|) || (#|tags| + #|signatures| <=? i)) A ->
-  annotation_ok (tags ,, (vass name sa A, P.NotSubterm)) B ->
-  inferred_entry tags (S count) Γ (Ast.tLambda name raw_A raw_body)
-    (tLambda name old_sa old_sb old_A old_B old_body).
-Proof.
-  intros trace typed_A typed_B <- erased scoped codomain.
-  destruct body as [body T body_trace body_type body_erasure body_guard]. cbn in *.
-  refine {| inferred_entry_term := tLambda name sa sb A T body;
-    inferred_entry_type := tProd name sa sb A T |}.
-  - now apply R.abstraction.
-  - exact (type_Lambda Σ Γ name A body T sa sb (All_local_env_tip (typing_wf_local typed_B)).2 typed_B body_type).
-  - cbn [trans]. now rw erased body_erasure.
-  - cbn [P.check_annotated_definition].
-    now rw (annotation_free_vars_of_scope _ _ true scoped) codomain body_guard.
-Qed.
-
-Lemma rebuild_entry_cast tags count Γ raw kind raw_type original A s
-    (body : checked_entry tags count Γ raw original A) :
-  derives (ej_sort Γ raw_type A s) ->
-  inferred_entry tags count Γ (Ast.tCast raw kind raw_type) original.
-Proof.
-  intros trace. destruct body as [body body_trace typed erased guarded].
-  refine {| inferred_entry_term := body; inferred_entry_type := A |}.
-  - now eapply R.cast.
-  - exact typed.
-  - exact erased.
-  - exact guarded.
-Qed.
-
-Lemma rebuild_entry_check tags count Γ raw original expected_type chosen
-    (entry : inferred_entry tags count Γ raw original) :
-  Σ ⨾ Γ ⊢ chosen : expected_type ->
-  ((chosen = inferred_entry_term _ _ _ _ _ entry) +
-    (∑ factor : PCUICRaiseLift.raise_factor (Σ := Σ) Γ
-        (inferred_entry_type _ _ _ _ _ entry) expected_type,
-      annotation_ok tags factor.π1 ×
-      chosen = up_at factor.π1 factor.π2.π2.π1 (inferred_entry_term _ _ _ _ _ entry))) ->
-  checked_entry tags count Γ raw original expected_type.
-Proof.
-  destruct entry as [entry T trace typed erased guarded]. cbn.
-  intros checked [same|[factor [arity same]]]; subst chosen.
-  - refine {| checked_entry_term := entry |}; try assumption.
-    eapply R.checking; [exact trace|now left|exact checked].
-  - refine {| checked_entry_term := up_at factor.π1 factor.π2.π2.π1 entry |}.
-    + eapply R.checking; [exact trace|right; now exists factor|exact checked].
-    + exact checked.
-    + now rw TemplateConversionReduction.trans_up_at.
-    + destruct factor as [cache [from [to [cache_sort facts]]]].
-      cbn in arity |- *. destruct cache; cbn [up_at P.check_annotated_definition];
-        try exact guarded; now rw arity guarded.
-Qed.
-
-Lemma rebuild_entry_case tags Γ ci rawp rawc rawbrs p c brs md id original :
-  declared_inductive Σ ci.(ci_ind) md id ->
-  rawp.(Ast.pcontext) = forget_types p.(pcontext) ->
-  let Δ := case_predicate_context ci.(ci_ind) md id p in
-  derives (ej_sort (Γ ,,, Δ) rawp.(Ast.preturn) p.(preturn) p.(psort)) ->
-  derives (ej_check Γ rawc c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))) ->
-  derives (ej_branches Γ ci p p.(psort) md id (case_motive Δ p)
-    0 id.(ind_ctors) rawbrs brs) ->
-  direct_argument_trace (fun r a A => derives (ej_check Γ r a A))
-    (rawp.(Ast.pparams) ++ option_default (fun xs => xs) rawp.(Ast.pinvert) [])
-    (p.(pparams) ++ p.(pindices)) (List.rev (ind_telescope md id p.(puinst))) ->
-  Σ ⨾ Γ ⊢ tCase ci p c brs : case_type Δ p p.(pindices) c ->
-  trans (tCase ci p c brs) = trans original ->
-  c = tRel 0 ->
-  ci.(ci_ind) = expected ->
-  class = Sort.is_propositional p.(psort) ->
-  forallb (fun t => P.check_annotated_body #|signatures| signatures fixed class tags t []) p.(pparams) = true ->
-  forallb (fun t => P.check_annotated_body #|signatures| signatures fixed class tags t []) p.(pindices) = true ->
-  annotation_ok (P.tag_context P.NotSubterm p.(pcontext) ++ tags) p.(preturn) ->
-  forallb (fun accepted => accepted) (mapi (P.check_branch (fun branch_tags body =>
-    P.check_annotated_body #|signatures| signatures fixed class branch_tags body [])
-    Σ.1 tags ci P.StrictSubterm) brs) = true ->
-  inferred_entry tags 0 Γ (Ast.tCase ci rawp rawc rawbrs) original.
-Proof.
-  intros declared predicate_names Δ motive subject branches arguments typed erased scrutinee
-    inductive_matches sort_matches params_ok indices_ok motive_ok branches_ok.
-  refine {| inferred_entry_term := tCase ci p c brs;
-    inferred_entry_type := case_type Δ p p.(pindices) c |}.
-  - unfold Δ. now eapply R.elimination.
-  - exact typed.
-  - exact erased.
-  - subst c expected class. cbn [P.check_annotated_definition P.check_entry_case].
-    now rw eqb_refl Bool.eqb_reflx params_ok indices_ok motive_ok branches_ok.
-Qed.
-
-End EntryRebuild.
-Section EntrySelection.
-Context {pc : PositivityCriterion} {pst : PositivityStable}
-    {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
-    {Σ : global_env_ext} (wfΣ : wf Σ)
-    (norm : TypingCertificates.DeepNormalizationIn Σ)
-    (injectivity : DeepTypeCtorInjStatement Σ)
-    (comparison : DeclarativeComparisonInjectivity Σ)
-    {declarations : Ast.Env.global_declarations}
-    {signatures_backend : direct_signature_backend declarations}
-    {backend : template_split_backend declarations (template_universes Σ)}
-    {valid_sort : sort -> bool} {valid_instance : universes_decl -> Instance.t -> bool}
-    {guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool}.
-
-(** Before all fixed parameters are in scope, use the scope of the
-    inferred arity. Once they are in scope, the guarded arity proof can
-    also account for guarded recursive uses. *)
-Lemma select_entry_at_type signatures fixed class expected tags count Γ raw original A s
-    (entry : @inferred_entry cf gc Σ declarations signatures_backend backend
-      valid_sort valid_instance guard signatures fixed class expected tags count Γ raw original) :
-  Σ ⨾ Γ ⊢ A : tSort s ->
-  Raise Σ Γ (inferred_entry_type _ _ _ _ _ _ _ _ _ entry) A ->
-  (on_ctx_free_vars (fun i => (i <? #|tags|) || (#|tags| + #|signatures| <=? i)) Γ ×
-   on_free_vars (fun i => (i <? #|tags|) || (#|tags| + #|signatures| <=? i))
-      (inferred_entry_type _ _ _ _ _ _ _ _ _ entry)) +
-  ((fixed <= #|tags|) × guarded_relative_values #|signatures| signatures fixed class tags Γ ×
-    type_guarded #|signatures| signatures fixed class tags
-      (inferred_entry_type _ _ _ _ _ _ _ _ _ entry)) ->
-  @checked_entry cf gc Σ declarations signatures_backend backend
-    valid_sort valid_instance guard signatures fixed class expected tags count Γ raw original A.
-Proof.
-  intros sorted raised [scoped|guarded].
-  - destruct scoped as [ctx_scope arity_scope].
-    destruct (scoped_raise_lift_with_factor wfΣ norm injectivity comparison _ _
-      _ _ _ _ ctx_scope arity_scope (inferred_entry_typed _ _ _ _ _ _ _ _ _ entry)
-      sorted raised) as [chosen [typed [same|[factor [scope shape]]]]].
-    + exact (rebuild_entry_check _ _ _ _ _ _ _ _ _ _ _ entry typed (inl same)).
-    + eapply (rebuild_entry_check _ _ _ _ _ _ _ _ _ _ _ entry typed).
-      right. exists factor. split; [now apply annotation_without_recursive_references|exact shape].
-  - destruct guarded as [fixed_scope [context_guard arity_guard]].
-    destruct (guarded_raise_lift_with_factor wfΣ norm injectivity comparison
-      _ _ _ _ _ _ _ _ _ _ fixed_scope context_guard arity_guard
-      (inferred_entry_typed _ _ _ _ _ _ _ _ _ entry)
-      sorted raised) as [chosen [typed choice]].
-    exact (rebuild_entry_check _ _ _ _ _ _ _ _ _ _ _ entry typed choice).
-Qed.
-
-Lemma finish_member_entry prefix signatures Γ Ξ raw original signature expected args npars nfixed class
-    (entry : @checked_entry cf gc Σ declarations signatures_backend backend
-      valid_sort valid_instance guard signatures prefix.(P.prefix_nfixed) class expected
-      [] (S original.(rarg)) (Γ ,,, Ξ) (TemplateBasicAst.dbody raw) original.(dbody)
-      (lift0 #|Ξ| signature.(dtype))) :
-  on_def_type (lift_typing1 (typing Σ)) Γ signature ->
-  P.structural_view (skeleton_def (map_def (fun _ => signature.(dtype)) id original)) =
-    Some (npars, expected, nfixed, args) ->
-  P.fix_telescope_propositional (S original.(rarg)) signature.(dtype) = Some class ->
-  @body_choice cf gc Σ declarations signatures_backend backend
-    valid_sort valid_instance guard (reconstructed_body_check Σ prefix) Γ Ξ signatures raw original signature.
-Proof.
-  intros signature_typed view result_class.
-  destruct entry as [body trace typed erased guarded].
-  refine {| chosen_dbody := body; chosen_dbody_trace := trace;
-    chosen_dbody_erasure := erased |}.
-  - exact (recovered_body (recursive_lifted_type wfΣ (typing_wf_local typed) signature_typed)
-      (recursive_declaration_relevance signature_typed) typed).
-  - unfold reconstructed_body_check. cbn zeta.
-    unfold P.structural_view in view |- *.
-    rw view. now exists class.
-Qed.
-
-End EntrySelection.
-
-*)

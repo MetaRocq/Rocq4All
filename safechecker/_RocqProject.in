@@ -568,7 +568,6 @@ theories/template-typechecker/TemplateRecursiveInstancesTests.v
 ../guard/Structural/Checker/TemplateStructuralGuardTyping.v
 ../guard/PremGuard/Template/TemplateFixPremGuard.v
 ../guard/PremGuard/Template/TemplateFixPremGuardCorrect.v
-../guard/PremGuard/Template/TemplateFixPremGuardCorrectRes.v
 ../guard/Tests/Checker/TemplateGuardTestRuns.v
 ../guard/Tests/Checker/TemplateUncheckedGuardTests.v
 ../guard/Tests/Irrelevant/PCUICIrrelevantGuardBoundaryTests.v
