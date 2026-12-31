@@ -708,6 +708,21 @@ Fixpoint check_annotated_definition (Σ : global_env) (expected : inductive)
 
 End AnnotatedBody.
 
+(** An entry lift must cross every lambda before the structural match.
+    An arity may retain products after that match when the result is a family.
+    At zero remaining binders, there is no product prefix to check. *)
+Fixpoint check_entry_lifts (remaining : nat) (body : term) {struct body} : bool :=
+  match remaining with
+  | 0 => true
+  | S k =>
+      match body with
+      | tLambda _ _ _ _ _ inner => check_entry_lifts k inner
+      | tUpA arity _ inner =>
+          isSome (strip_prods remaining arity) && check_entry_lifts remaining inner
+      | _ => false
+      end
+  end.
+
 Definition check_annotated_block (Σ : global_env) (defs : mfixpoint) : bool :=
   let signatures := map (map_def annotation_skeleton id) defs in
   match recover_fixpoint_block Σ signatures with
@@ -718,6 +733,7 @@ Definition check_annotated_block (Σ : global_env) (defs : mfixpoint) : bool :=
         check_uniform_arguments #|prefix.(prefix_uniform)| prefix.(prefix_nfixed) d &&
         match fix_telescope_propositional (S d.(rarg)) d.(dtype) with
         | Some propositional =>
+            check_entry_lifts (S d.(rarg)) d.(dbody) &&
             check_annotated_definition #|defs| defs prefix.(prefix_nfixed)
               propositional Σ (mkInd kn i) [] (S d.(rarg)) d.(dbody)
         | None => false

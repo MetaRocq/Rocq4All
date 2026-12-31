@@ -2591,7 +2591,7 @@ Section TranslateStructuralArguments.
 Context (Σ : global_env_ext).
 Local Abbreviation translate := (translate_term encode_fix Σ).
 
-Local Lemma translate_strip_up t t' :
+Lemma translate_strip_up t t' :
   translate t = Some t' ->
   translate (strip_up t) = Some (strip_up t').
 Proof.
@@ -2612,7 +2612,7 @@ Proof.
   destruct t'; try discriminate; exact translated.
 Qed.
 
-Local Lemma translate_product_inv t na sA sB A' B' :
+Lemma translate_product_inv t na sA sB A' B' :
   translate t = Some (tProd na sA sB A' B') ->
   exists A B, t = tProd na sA sB A B /\
     translate A = Some A' /\ translate B = Some B'.
@@ -3008,7 +3008,8 @@ Proof.
   - destruct source. exact shape.
   - split; [exact uniform|].
     destruct (fix_telescope_propositional (S source.(rarg)) source.(dtype)) as [propositional|];
-      [now exists propositional|discriminate].
+      [|discriminate].
+    move/andP: body => [_ body]. now exists propositional.
 Qed.
 
 Local Lemma guarded_prefix_member_layout Σ defs kn mib u prefix j source component :
@@ -3791,7 +3792,7 @@ Proof.
     now eapply IHt2.
 Qed.
 
-Local Lemma typing_strip_up Γ t T :
+Lemma typing_strip_up Γ t T :
   typing Σ Γ t T -> ∑ U, typing Σ Γ (strip_up t) U.
 Proof.
   induction t in T |- *; intro typed; cbn [strip_up];
@@ -11050,6 +11051,692 @@ Definition compatible_encoding_sorts {Σ' left right focus t t'}
     (l : encoding_layout Σ' left focus t) (r : encoding_layout Σ' right focus t') :=
   eq_sort Σ' (layout_sort _ _ _ _ l) (layout_sort _ _ _ _ r).
 
+(** * Generation of the encoding *)
+
+Lemma strip_prods_s_prefix ty s n ctx result rs k :
+  strip_prods_s n ty s = Some (ctx, result, rs) ->
+  k <= n ->
+  ∑ prefix residual residual_sort,
+    strip_prods_s k ty s = Some (prefix, residual, residual_sort).
+Proof.
+  induction n in ty, s, ctx, result, rs, k |- *.
+  - intros _ bound. assert (k = 0) by lia. subst k. do 3 eexists. reflexivity.
+  - destruct k; [intros; do 3 eexists; reflexivity|].
+    cbn [strip_prods_s].
+    destruct (strip_up ty); cbn [obind]; try discriminate.
+    match goal with |- context [strip_prods_s n ?tail ?sort] => destruct (strip_prods_s n tail sort) as [[[rest res] rss]|] eqn:read end;
+      cbn [obind]; [|discriminate].
+    intros _ bound.
+    destruct (IHn _ _ _ _ _ k read ltac:(lia)) as (prefix & residual & residual_sort & found).
+    rw found. do 3 eexists. reflexivity.
+Qed.
+
+Lemma fix_result_sort_read_source_type d s :
+  PCUICFixPremGuard.fix_result_sort d.(rarg) d.(dtype) = Some s ->
+  ∑ ctx result, read_source_type d = Some (ctx, result, s).
+Proof.
+  destruct d as [na ty body rarg ds]. unfold read_source_type. cbn.
+  revert ds.
+  induction ty in rarg, s |- *; intros ds;
+    cbn [PCUICFixPremGuard.fix_result_sort strip_prods_s strip_up]; try discriminate.
+  - intros found. specialize (IHty _ _ ds found).
+    destruct IHty as (ctx & result & read).
+    cbn [strip_prods_s] in read. now exists ctx, result.
+  - destruct rarg; cbn [strip_prods_s obind].
+    + intros [= <-]. do 2 eexists. reflexivity.
+    + intros found. destruct (IHty2 _ _ sB found) as (ctx & result & read).
+      rw read. do 2 eexists. reflexivity.
+Qed.
+
+Lemma encode_methods_success mfix nfixed s open_methods branches values :
+  #|open_methods| = #|branches| ->
+  ∑ methods,
+    (encode_methods mfix nfixed s open_methods branches values = Some methods) ×
+    (#|methods| = #|open_methods|).
+Proof.
+  induction open_methods in branches, values |- *;
+    destruct branches; cbn [encode_methods length]; try discriminate.
+  - intros _. exists []. split; reflexivity.
+  - intros [= count]. destruct (IHopen_methods branches (encode_method mfix nfixed s a values p :: values) count) as (methods & read & size).
+    rw read. eexists. split; [reflexivity|cbn; now rw size].
+Qed.
+
+Local Lemma apply_arguments_from_type_empty_success ty f values :
+  apply_arguments_from_type ty f values [] = Some f.
+Proof.
+  induction ty in f, values |- *; cbn [apply_arguments_from_type]; auto.
+Qed.
+
+Lemma apply_arguments_from_type_success ctx result s f values args :
+  #|args| = context_assumptions ctx ->
+  ∑ t, apply_arguments_from_type (it_mkProd_or_LetIn ctx s result) f values args = Some t.
+Proof.
+  revert f values args. induction ctx as [|d ctx ih] using rev_ind; intros f values args.
+  - destruct args; [|discriminate]. intros _. exists f.
+    apply apply_arguments_from_type_empty_success.
+  - intros count. rw context_assumptions_app in count.
+    rw it_mkProd_or_LetIn_app.
+    destruct d as [na [value|] ty sd]; cbn [it_mkProd_or_LetIn apply_arguments_from_type].
+    + apply ih. cbn in count. lia.
+    + destruct args; cbn in count; [lia|]. apply ih. lia.
+Qed.
+
+Section EntryWithLifts.
+Import EncodingSourceLayout.
+
+Lemma guarded_entry_success_with_lifts Σ nfix mfix fixed class ind Δ remaining t :
+  PCUICFixPremGuard.check_annotated_definition nfix mfix fixed class Σ ind Δ remaining t ->
+  PCUICFixPremGuard.check_entry_lifts remaining t ->
+  ∑ ci p branches lifts,
+    decompose_entry remaining t = Some (tCase ci p (tRel 0) branches, lifts).
+Proof.
+  induction t in Δ, remaining |- *; destruct remaining;
+    intros checked fit;
+    cbn [PCUICFixPremGuard.check_annotated_definition PCUICFixPremGuard.check_entry_lifts
+      decompose_entry] in *; try discriminate.
+  - destruct (IHt _ 0 checked ltac:(destruct t; reflexivity)) as (ci & p & branches & lifts & read).
+    rw read. repeat eexists.
+  - move/andP: checked => [_ next]. exact (IHt3 _ _ next fit).
+  - unfold PCUICFixPremGuard.check_entry_case in checked.
+    destruct t; try discriminate. destruct n; try discriminate. repeat eexists.
+  - move/andP: checked => [_ next].
+    destruct (IHt2 _ 0 next ltac:(destruct t2; reflexivity)) as (ci & p & branches & lifts & read).
+    cbn [strip_prods obind]. rw read. repeat eexists.
+  - move/andP: checked => [_ next].
+    destruct (strip_prods (S remaining) t1) as [[ctx result]|] eqn:arity;
+      cbn [obind isSome] in *; [|discriminate].
+    destruct (IHt2 _ (S remaining) next fit) as (ci & p & branches & lifts & read).
+    rw read. repeat eexists.
+Qed.
+
+Local Lemma translate_strip_prods_success Σ n t t' ctx tail :
+  strip_prods n t = Some (ctx,tail) ->
+  translate_term encode_fix Σ t = Some t' ->
+  ∑ ctx' tail', strip_prods n t' = Some (ctx',tail').
+Proof.
+  induction n in t, t', ctx, tail |- *; cbn [strip_prods].
+  - intros. repeat eexists.
+  - have h := translate_strip_up Σ t t'.
+    destruct (strip_up t) eqn:prod; cbn [obind]; try discriminate.
+    destruct (strip_prods n t0_2) as [[rest residual]|] eqn:read; cbn [obind]; [|discriminate].
+    intros _ translated. specialize (h translated). cbn [translate_term] in h.
+    destruct (translate_term encode_fix Σ t0_1); cbn [bind] in h; [|discriminate].
+    destruct (translate_term encode_fix Σ t0_2) eqn:body_at; cbn [option_map] in h; [|discriminate].
+    destruct (IHn _ _ _ _ read body_at) as (ctx' & tail' & stripped).
+    injection h as product. rw -product stripped. repeat eexists.
+Qed.
+
+Lemma translate_entry_with_lifts Σ remaining t t' ci p branches lifts :
+  decompose_entry remaining t = Some (tCase ci p (tRel 0) branches, lifts) ->
+  translate_term encode_fix Σ t = Some t' ->
+  ∑ p' branches' lifts',
+    decompose_entry remaining t' = Some (tCase ci p' (tRel 0) branches', lifts').
+Proof.
+  induction t in remaining, t', lifts |- *; cbn [decompose_entry];
+    try solve [destruct remaining; discriminate].
+  - destruct remaining; [|discriminate].
+    destruct (decompose_entry 0 t) as [[core pending]|] eqn:read; cbn [obind]; [|discriminate].
+    intros [= -> <-]. cbn [translate_term].
+    destruct (translate_term encode_fix Σ t) as [inner|]; cbn [option_map]; [|discriminate].
+    intros [= <-]. cbn [decompose_entry].
+    destruct (IHt _ _ _ read eq_refl) as (p' & branches' & lifts' & opened).
+    rw opened. repeat eexists.
+  - destruct remaining; [discriminate|].
+    intros entry. cbn [translate_term].
+    destruct (translate_term encode_fix Σ t1); cbn [bind]; [|discriminate].
+    destruct (translate_term encode_fix Σ t2); cbn [bind]; [|discriminate].
+    destruct (translate_term encode_fix Σ t3) as [body|]; cbn [option_map]; [|discriminate].
+    intros [= <-]. exact (IHt3 _ _ _ entry eq_refl).
+  - destruct remaining; [|discriminate].
+    intros equal. inversion equal; subst. cbn [translate_term].
+    destruct (translate_predicate (translate_term encode_fix Σ) p); cbn [bind]; [|discriminate].
+    destruct (translate_branches (translate_term encode_fix Σ) branches);
+      cbn [bind option_map]; [|discriminate].
+    intros [= <-]. repeat eexists.
+  - destruct (strip_prods remaining t1) as [[ctx result]|] eqn:arity; cbn [obind]; [|discriminate].
+    destruct (decompose_entry remaining t2) as [[core pending]|] eqn:read;
+      cbn [obind]; [|discriminate].
+    intros [= -> <-]. cbn [translate_term].
+    destruct (translate_term encode_fix Σ t1) as [arity'|] eqn:translated; cbn [bind]; [|discriminate].
+    destruct (translate_term encode_fix Σ t2) as [inner|]; cbn [option_map]; [|discriminate].
+    intros [= <-]. cbn [decompose_entry].
+    destruct (translate_strip_prods_success _ _ _ _ _ _ arity translated) as (ctx' & result' & read_arity).
+    destruct (IHt2 _ _ _ read eq_refl) as (p' & branches' & lifts' & opened).
+    rw read_arity opened. repeat eexists.
+Qed.
+End EntryWithLifts.
+
+Lemma prepared_eliminator_success {cf : checker_flags} {gc : GuardChecker} {gcc : @GuardCheckerCorrect cf gc}
+    (Σ : global_env_ext) kn mib u s focus :
+  @wf syntactic_positivity_criterion cf gc Σ.1 ->
+  declared_minductive Σ.1 kn mib ->
+  focus < #|mib.(ind_bodies)| ->
+  ∑ params open_methods components,
+    (prepare_eliminator (fun ms m => m :: ms) [] kn u mib s = Some (params, open_methods)) ×
+    (gen_elim_components_prepared mib kn u s params = Some components).
+Proof.
+  intros wfΣ declared focus_at.
+  pose proof (on_declared_minductive wfΣ declared) as formed.
+  destruct (PCUICSyntacticPositivityEliminatorsCorrect.Generation.eliminator_body_generation_success_with_lets
+    Σ mib (mkInd kn focus) u s wfΣ declared formed focus_at) as [block generated].
+  unfold gen_elim_term, gen_elim_block, gen_elim_components in generated.
+  cbn [inductive_ind inductive_mind] in generated.
+  destruct (nth_error mib.(ind_bodies) focus); cbn [bind obind] in generated; [|discriminate].
+  unfold make_eliminator_parameters in generated.
+  destruct (prepare_eliminator (fun (_ : unit) _ => tt) tt kn u mib s)
+    as [[params []]|] eqn:plain; cbn [fst bind option_map obind] in generated; [|discriminate].
+  destruct (gen_elim_components_prepared mib kn u s params) as [components|] eqn:built;
+    cbn [fst bind option_map obind] in generated; [|discriminate].
+  have same := prepare_eliminator_parameters (fun ms m => m :: ms) [] kn u mib s.
+  rewrite -make_eliminator_parameters_equation /make_eliminator_parameters plain in same.
+  destruct (prepare_eliminator (fun ms m => m :: ms) [] kn u mib s)
+    as [[params' methods]|] eqn:collected; cbn [option_map] in same; [|discriminate].
+  injection same as <-. exists params', methods, components. split; [reflexivity|exact built].
+Qed.
+
+
+Local Lemma collected_methods_counts kn u mib s uniform nonuniform preds ctors
+    previous ctx acc result methods :
+  fold_eliminator_methods (fun ms m => m :: ms) kn u mib s uniform nonuniform preds
+    ctors previous ctx acc = Some (result, methods) ->
+  (context_assumptions result = #|ctors| + context_assumptions ctx)%nat /\
+  (#|methods| = #|ctors| + #|acc|)%nat.
+Proof.
+  induction ctors as [|[[i j] ctor] ctors ih] in previous, ctx, acc |- *;
+    cbn [fold_eliminator_methods].
+  - intros [= <- <-]. auto.
+  - destruct (make_eliminator_method _ _ _ _ _ _ _ _ _ _ _) as [method|];
+      cbn [bind obind]; [|discriminate].
+    intros made. destruct (ih _ _ _ made) as [contexts methods_count].
+    cbn [context_assumptions decl_body vass length] in *. lia.
+Qed.
+
+Lemma prepared_eliminator_counts kn u mib s params open_methods :
+  context_assumptions mib.(ind_params) = mib.(ind_npars) ->
+  prepare_eliminator (fun ms m => m :: ms) [] kn u mib s = Some (params, open_methods) ->
+  (context_assumptions params.(elim_uniform) = count_uniform_parameters kn mib) /\
+  (context_assumptions params.(elim_motives) = #|mib.(ind_bodies)|) /\
+  (context_assumptions params.(elim_methods) = #|constructors mib|) /\
+  (#|open_methods| = #|constructors mib|).
+Proof.
+  intros npars. unfold prepare_eliminator.
+  destruct (get_params_sep (count_uniform_parameters kn mib) mib u)
+    as [uniform nonuniform] eqn:split_params.
+  destruct (fold_eliminator_methods _ _ _ _ _ _ _ _ _ _ _ _)
+    as [[methods reversed]|] eqn:collected; cbn [bind obind]; [|discriminate].
+  intros [= <- <-]. cbn [elim_uniform elim_motives elim_methods].
+  destruct (get_params_sep_counts _ _ _ _ _ npars (count_uniform_parameters_bound kn mib)
+    split_params) as [count _].
+  destruct (collected_methods_counts _ _ _ _ _ _ _ _ _ _ _ _ _ collected) as [mc rc].
+  split; [exact count|]. split.
+  - rewrite (PCUICSyntacticPositivityEliminatorsCorrect.assumption_context_length _
+      (PCUICSyntacticPositivityEliminatorsCorrect.make_pred_context_assumptions _ _ _ _ _ _)).
+    apply PCUICSyntacticPositivityEliminatorsCorrect.make_pred_context_length.
+  - cbn [context_assumptions length] in mc, rc. lia.
+Qed.
+
+Local Lemma map_option_out_nth {A} (xs : list (option A)) ys n y :
+  map_option_out xs = Some ys -> nth_error ys n = Some y ->
+  nth_error xs n = Some (Some y).
+Proof.
+  induction xs in ys, n |- *; cbn [map_option_out].
+  - intros [= <-]. now destruct n.
+  - destruct a as [x|]; [|discriminate].
+    destruct (map_option_out xs) as [rest|] eqn:filtered; [|discriminate].
+    intros [= <-] selected. destruct n; cbn in *.
+    + now injection selected as <-.
+    + now apply (IHxs rest).
+Qed.
+
+
+Lemma generated_components_length mib kn u s params components :
+  gen_elim_components_prepared mib kn u s params = Some components ->
+  #|components| = #|mib.(ind_bodies)|.
+Proof.
+  unfold gen_elim_components_prepared.
+  destruct (map_option_out (mapi _ _)); cbn [bind obind]; [|discriminate].
+  intros generated. now have <- := map_option_out_length _ _ generated; rw mapi_length.
+Qed.
+
+Lemma generated_component_inputs mib kn u s params components focus component :
+  gen_elim_components_prepared mib kn u s params = Some components ->
+  nth_error components focus = Some component ->
+  ∑ locals, component.(component_signature).(elim_inputs) = locals ++ shared_inputs params.
+Proof.
+  unfold gen_elim_components_prepared.
+  destruct (map_option_out (mapi _ _)) as [signatures|] eqn:sigs;
+    cbn [bind obind]; [|discriminate].
+  intros generated selected.
+  have at_x := map_option_out_nth _ _ _ _ generated selected.
+  rw nth_error_mapi in at_x.
+  destruct (nth_error mib.(ind_bodies) focus) as [member|] eqn:member_at;
+    cbn [option_map bind obind] in at_x; [|discriminate].
+  destruct (nth_error signatures focus) as [sg|] eqn:at_sg; cbn [bind obind] in at_x;
+    [|discriminate].
+  destruct (make_case _ _ _ _ _ _ _ _ _ _) as [c|]; cbn [bind obind] in at_x; [|discriminate].
+  injection at_x as <-.
+  have signature_at := map_option_out_nth _ _ _ _ sigs at_sg.
+  rw nth_error_mapi member_at in signature_at. cbn in signature_at.
+  unfold make_signature in signature_at.
+  match type of signature_at with context [make_pred ?ctx ?i ?args] => destruct (make_pred ctx i args) eqn:pred end; cbn [bind obind] in signature_at; [|discriminate].
+  injection signature_at as <-. exists (make_return_context kn u focus member params.(elim_uniform) params.(elim_nonuniform) (#|mib.(ind_bodies)| + #|params.(elim_methods)|)). reflexivity.
+Qed.
+
+Lemma encode_fix_success_from_sources {cf : checker_flags} {gc : GuardChecker}
+    {gcc : @GuardCheckerCorrect cf gc} Σ mfix focus member kn mib u fixed uniform s sources :
+  @wf syntactic_positivity_criterion cf gc Σ.1 ->
+  common_encoding_sort mfix ->
+  recover_encoding_inputs Σ.1 mfix = Some (kn,mib,u,fixed,uniform,s) ->
+  nth_error mfix focus = Some member ->
+  #|mfix| = #|mib.(ind_bodies)| ->
+  #|uniform| = count_uniform_parameters kn mib ->
+  #|fixed| <= S member.(rarg) ->
+  map_option_out (map2i (fun _ idecl source =>
+    let* (ctx, result, rs) := read_source_type source in
+    prepare_source #|fixed| idecl source (firstn (S source.(rarg) - #|fixed|) ctx) result rs)
+    mib.(ind_bodies) mfix) = Some sources ->
+  #|sources| = #|mib.(ind_bodies)| ->
+  #|concat (map source_branches sources)| = #|constructors mib| ->
+  ∑ t, encode_fix Σ mfix focus = Some t.
+Proof.
+  intros wfΣ common recovered at_member block_count uniform_count fixed_bound
+    collected source_count branch_count.
+  have declared := recovered_inductive_declared _ _ _ _ _ _ _ _ recovered.
+  have focus_bound := nth_error_Some_length at_member.
+  rw block_count in focus_bound.
+  destruct (prepared_eliminator_success Σ kn mib u s focus wfΣ declared focus_bound)
+    as (params & open_methods & components & prepared & generated).
+  have formed := on_declared_minductive (gcc := gcc) (positivity_stable := syntactic_positivity_stable) wfΣ declared.
+  destruct (prepared_eliminator_counts _ _ _ _ _ _
+    (PCUICSyntacticPositivityEliminatorsCorrect.local_parameter_count formed) prepared)
+      as (uniform_assum & motive_assum & method_assum & open_count).
+  set (motives := map source_motive sources).
+  have motive_count : #|motives| = #|mib.(ind_bodies)| by unfold motives; now rw length_map.
+  destruct (make_context_subst_context_assumptions
+    (List.rev (params.(elim_motives) ++ params.(elim_uniform))) (uniform ++ motives) [])
+    as [values substituted].
+  { rewrite context_assumptions_rev context_assumptions_app length_app. lia. }
+  destruct (encode_methods_success mfix #|fixed| s (List.rev open_methods)
+    (concat (map source_branches sources)) values ltac:(now rw List.length_rev open_count branch_count))
+    as (methods & methods_at & methods_count).
+  rewrite List.length_rev open_count in methods_count.
+  have components_count := generated_components_length _ _ _ _ _ _ generated.
+  destruct (nth_error components focus) as [component|] eqn:component_at.
+  2: { apply nth_error_None in component_at. lia. }
+  destruct (generated_component_inputs _ _ _ _ _ _ _ _ generated component_at) as [locals inputs].
+  set (block := map (close_component #|mib.(ind_bodies)| s) components).
+  set (selected := close_component #|mib.(ind_bodies)| s component).
+  assert (selected_at : nth_error block focus = Some selected)
+    by (unfold block, selected; now rw nth_error_map component_at).
+  have arg_count : #|uniform ++ motives ++ methods| = context_assumptions (shared_inputs params).
+  { unfold shared_inputs. rewrite !context_assumptions_app !length_app. lia. }
+  assert (applied : ∑ out, apply_arguments_from_type selected.(dtype) (tFix block focus) []
+    (uniform ++ motives ++ methods) = Some out).
+  { unfold selected, close_component, close_signature, close_prods.
+    cbn [dtype fst]. rewrite inputs it_mkProd_or_LetIn_app.
+    apply apply_arguments_from_type_success. exact arg_count. }
+  destruct applied as [out applied].
+  assert (read : ∑ ctx result rs, strip_prods_s (S member.(rarg)) member.(dtype) member.(dsort)
+    = Some (ctx,result,rs)).
+  { unfold common_encoding_sort, PCUICFixPremGuard.check_common_result_sort in common.
+    destruct mfix as [|first mfix]; [discriminate|].
+    destruct (PCUICFixPremGuard.fix_result_sort first.(rarg) first.(dtype)); [|discriminate].
+    apply forallb_forall with (x := member) in common; [|eapply nth_error_In; eassumption].
+    apply eqb_eq in common.
+    destruct (fix_result_sort_read_source_type _ _ common) as (ctx & result & found).
+    exists ctx, result. now eexists. }
+  destruct read as (ctx & result & rs & read).
+  destruct (strip_prods_s_prefix _ _ _ _ _ _ _ read fixed_bound) as (prefix & residual & sort & stripped).
+  eexists. apply encode_fix_of_layout.
+  exact (Build_encoding_layout Σ mfix focus _ kn mib u fixed uniform s params open_methods
+    sources values methods components selected out member prefix residual sort
+    common recovered prepared collected substituted methods_at generated selected_at applied
+    at_member stripped eq_refl).
+Qed.
+
+
+Lemma prepare_sources_success nfixed mib mfix :
+  #|mib.(ind_bodies)| = #|mfix| ->
+  common_encoding_sort mfix ->
+  (forall i idecl member,
+    nth_error mib.(ind_bodies) i = Some idecl ->
+    nth_error mfix i = Some member ->
+    ∑ ci p branches lifts,
+      (decompose_entry (S member.(rarg)) member.(dbody) =
+        Some (tCase ci p (tRel 0) branches, lifts)) ×
+      (#|branches| = #|idecl.(ind_ctors)|)) ->
+  ∑ sources,
+    (map_option_out (map2i (fun _ idecl source =>
+      let* (ctx, result, rs) := read_source_type source in
+      prepare_source nfixed idecl source (firstn (S source.(rarg) - nfixed) ctx) result rs)
+      mib.(ind_bodies) mfix) = Some sources) ×
+    (#|sources| = #|mib.(ind_bodies)|) ×
+    (#|concat (map source_branches sources)| = #|constructors mib|).
+Proof.
+  intros counts common entries.
+  assert (read : forall member, In member mfix ->
+    ∑ ctx result s, read_source_type member = Some (ctx,result,s)).
+  { unfold common_encoding_sort, PCUICFixPremGuard.check_common_result_sort in common.
+    destruct mfix as [|first mfix]; [discriminate|].
+    destruct (PCUICFixPremGuard.fix_result_sort first.(rarg) first.(dtype)); [|discriminate].
+    intros member present. apply forallb_forall with (x := member) in common; [|exact present].
+    apply eqb_eq in common.
+    destruct (fix_result_sort_read_source_type _ _ common) as (ctx & result & found).
+    do 3 eexists. exact found. }
+  set (prepare := fun (_ : nat) idecl source =>
+    let* (ctx, result, rs) := read_source_type source in
+    prepare_source nfixed idecl source (firstn (S source.(rarg) - nfixed) ctx) result rs).
+  assert (made : ∑ sources, map_option_out (map2i prepare mib.(ind_bodies) mfix) = Some sources).
+  { unfold map2i.
+    revert counts entries read. generalize 0 at 2.
+    generalize mib.(ind_bodies). clear common.
+    intros components start. revert start mfix.
+    induction components as [|idecl components ih]; intros start mfix counts entries read;
+      destruct mfix as [|member mfix]; try discriminate.
+    - exists []. reflexivity.
+    - destruct (entries 0 idecl member eq_refl eq_refl) as (ci & p & branches & lifts & entry & _).
+      destruct (read member (or_introl eq_refl)) as (ctx & result & s & type_at).
+      cbn [map2i_rec]. unfold prepare at 1. rw type_at. cbn [bind obind].
+      unfold prepare_source. rw entry. cbn [bind obind map_option_out].
+      destruct (ih (S start) mfix ltac:(now injection counts)
+        (fun i a b => entries (S i) a b)
+        (fun d present => read d (or_intror present))) as [sources prepared].
+      rw prepared. eexists. reflexivity. }
+  destruct made as [sources made]. exists sources. split; [exact made|].
+  have origins := prepare_sources_method_branch_origins _ _ _ _ counts
+    (fun i idecl member ci p branches lifts at_ind at_member entry =>
+      ltac:(destruct (entries i idecl member at_ind at_member) as (ci' & p' & branches' & lifts' & equal & size);
+        rewrite entry in equal; now injection equal as <- <-)) made.
+  split; [|symmetry; exact (All2_length origins)].
+  have size := map_option_out_length _ _ made.
+  rewrite /map2i in size.
+  assert (length_map2 : forall (components : list one_inductive_body) (members : mfixpoint) start,
+    #|components| = #|members| ->
+    #|map2i_rec prepare start components members| = #|components|).
+  { induction components; intros [|d ds] k equal; cbn in *; try discriminate; auto. f_equal. apply IHcomponents. now injection equal. }
+  rewrite (length_map2 _ _ _ counts) in size. symmetry. exact size.
+Qed.
+
+
+Section GuardedGeneration.
+Import EncodingSourceLayout.
+Local Existing Instance PCUICFixPremGuardCorrect.prem_guard_checker_correct.
+Lemma prem_to_elim_generation_from_recovery {cf : checker_flags} Σ Σ' Γ mfix translated_mfix
+    kn mib u fixed uniform s :
+  @wf syntactic_positivity_criterion cf PCUICFixElimGuard.elim_guard_checker Σ'.1 ->
+  translated_declarations (translate_term encode_fix) Σ Σ' ->
+  PCUICFixPremGuard.check_fix Σ Γ mfix ->
+  @typed_fixpoint_block cf PCUICFixPremGuard.prem_guard_checker Σ Γ mfix ->
+  @wf syntactic_positivity_criterion cf PCUICFixPremGuard.prem_guard_checker Σ.1 ->
+  translate_mfixpoint (translate_term encode_fix Σ') mfix = Some translated_mfix ->
+  common_encoding_sort translated_mfix ->
+  recover_encoding_inputs Σ'.1 translated_mfix = Some (kn,mib,u,fixed,uniform,s) ->
+  (forall i member, nth_error translated_mfix i = Some member ->
+    ∑ ci p branches lifts, decompose_entry (S member.(rarg)) member.(dbody) =
+      Some (tCase ci p (tRel 0) branches, lifts)) ->
+  forall focus member, nth_error translated_mfix focus = Some member ->
+  ∑ t, encode_fix Σ' translated_mfix focus = Some t.
+Proof.
+  intros wf_target env guarded typed wf_source translated common recovered entry focus member selected.
+  suffices success : exists t, encode_fix Σ' translated_mfix focus = Some t.
+  { destruct (encode_fix Σ' translated_mfix focus) as [t|]; [now exists t|].
+    exfalso. destruct success as [? impossible]. discriminate. }
+  destruct mfix as [|source source_tail].
+  { cbn in translated. injection translated as <-. now destruct focus. }
+  destruct translated_mfix as [|target target_tail]; [discriminate recovered|].
+  assert (translated_head : translate_def (translate_term encode_fix Σ') source = Some target).
+  { unfold translate_mfixpoint in translated. apply translate_list_as_All2 in translated.
+    now inversion translated. }
+  destruct (recovered_guarded_layout _ _ _ _ _ _ _ _ _ _ _ _ _
+    env guarded translated_head recovered)
+    as [mib_source [prefix [source_recovered [block [fixed_count uniform_count]]]]].
+  have shape : PCUICFixPremGuard.check_annotated_block Σ.1 (source :: source_tail) by exact guarded.
+  have members_count : #|mib.(ind_bodies)| = #|target :: target_tail|.
+  { have original_count : #|source :: source_tail| = #|mib_source.(ind_bodies)|.
+    { unfold PCUICFixPremGuard.check_annotated_block in shape.
+      have recovery :
+        PCUICFixPremGuard.recover_fixpoint_block Σ.1
+          (map (map_def annotation_skeleton id) (source :: source_tail)) =
+        PCUICFixPremGuard.recover_fixpoint_block Σ.1 (map skeleton_def (source :: source_tail)) by reflexivity.
+      rw recovery source_recovered in shape.
+      move/andP: shape => [_ shape].
+      have len := forallb2_length _ _ _ shape. now rw mapi_length in len. }
+    destruct (translate_inductive_layout _ _ _ block) as [_ [_ components]].
+    unfold translate_mfixpoint in translated.
+    rw -(translate_list_length _ _ _ translated) original_count.
+    symmetry. exact (All2_length components). }
+  destruct (prepare_sources_success #|fixed| mib _ members_count common) as
+    (sources & collected & source_count & branch_count).
+  { intros i idecl d idecl_at d_at.
+    destruct (entry i d d_at) as (ci & p & branches & lifts & opened).
+    exists ci, p, branches, lifts. split; [exact opened|].
+    exact (translated_guarded_branch_count wf_source Σ' Γ _ _ kn mib_source mib u prefix
+      i d idecl ci p (tRel 0) branches lifts source_recovered shape typed translated block
+      d_at idecl_at opened). }
+  enough (success : ∑ t, encode_fix Σ' (target :: target_tail) focus = Some t) by (destruct success as [t success]; now exists t).
+  eapply (encode_fix_success_from_sources (gcc := PCUICFixElimGuardCorrect.elim_guard_checker_correct)); try eassumption; try (symmetry; eassumption).
+  rw fixed_count.
+  have arities := guarded_target_arities _ _ _ _ _ _ _ _ _ source_recovered shape translated block.
+  exact (proj1 (Forall_forall _ _) arities member (nth_error_In _ _ selected)).
+Qed.
+End GuardedGeneration.
+
+
+Section GuardedEntry.
+Import EncodingSourceLayout.
+
+Lemma translated_guarded_entry_with_lifts {cf : checker_flags} Σ Σ' Γ mfix translated_mfix
+    kn mib u prefix :
+  @typed_fixpoint_block cf PCUICFixPremGuard.prem_guard_checker Σ Γ mfix ->
+  PCUICFixPremGuard.recover_fixpoint_block Σ.1 (map skeleton_def mfix) = Some (kn,mib,u,prefix) ->
+  translate_mfixpoint (translate_term encode_fix Σ') mfix = Some translated_mfix ->
+  forall i member, nth_error translated_mfix i = Some member ->
+  ∑ ci p branches lifts, decompose_entry (S member.(rarg)) member.(dbody) =
+    Some (tCase ci p (tRel 0) branches, lifts).
+Proof.
+  intros typed recovered translated i member at_member.
+  have shape : PCUICFixPremGuard.check_annotated_block Σ.1 mfix :=
+    typed_fixpoint_block_guard _ _ _ typed.
+  unfold translate_mfixpoint in translated. apply translate_list_as_All2 in translated.
+  destruct (All2_nth_error_Some_r i member translated at_member) as [source [at_source step]].
+  have count : #|mfix| = #|mib.(ind_bodies)|.
+  { unfold PCUICFixPremGuard.check_annotated_block in shape.
+    have recovery :
+      PCUICFixPremGuard.recover_fixpoint_block Σ.1 (map (map_def annotation_skeleton id) mfix) =
+      PCUICFixPremGuard.recover_fixpoint_block Σ.1 (map skeleton_def mfix) by destruct mfix as [|[]].
+    rw recovery recovered in shape. move/andP: shape => [_ checked].
+    have len := forallb2_length _ _ _ checked. now rw mapi_length in len. }
+  destruct (nth_error mib.(ind_bodies) i) as [idecl|] eqn:idecl_at.
+  2: { apply nth_error_None in idecl_at. pose proof (nth_error_Some_length at_source). lia. }
+  destruct (checked_annotated_block_member _ _ _ _ _ _ _ _ _ recovered shape at_source idecl_at)
+    as [_ [_ [class checked]]].
+  have fit := PCUICFixPremGuardCorrect.guarded_entry_lifts Σ Γ mfix source
+    (typed_fixpoint_block_guard _ _ _ typed) (nth_error_In _ _ at_source).
+  destruct (guarded_entry_success_with_lifts _ _ _ _ _ _ _ _ _ checked fit)
+    as (ci & p & branches & lifts & opened).
+  destruct (translate_def_layout _ _ _ step) as [rarg body_translated].
+  destruct (translate_entry_with_lifts _ _ _ _ _ _ _ _ opened body_translated)
+    as (p' & branches' & lifts' & opened').
+  rw -rarg. now exists ci, p', branches', lifts'.
+Qed.
+End GuardedEntry.
+
+
+Local Lemma check_one_fix_structural_domain n ty ctx tail kn :
+  strip_prods n ty = Some (ctx, tail) ->
+  (let '(tele, _) := decompose_prod_assum_up [] ty in
+   let* arg := nth_error (List.rev (smash_context [] tele)) n in
+   let* (ind, _) := destInd (strip_up arg.(decl_type)) in
+   Some ind.(inductive_mind)) = Some kn ->
+  forall na sa sb domain codomain,
+    strip_up tail = tProd na sa sb domain codomain ->
+    ∑ ind u args, destInd (strip_up domain) = Some (ind,u) ×
+      (strip_up domain = tInd ind u args) × (ind.(inductive_mind) = kn).
+Proof.
+  induction ty in n, ctx, tail |- *;
+    try solve [destruct n; cbn [strip_prods strip_up]; intros e; try discriminate;
+      injection e as <- <-; intros _ * e'; discriminate].
+  - intros read check na sa sb domain codomain shape.
+    destruct n.
+    + injection read as <- <-.
+      eapply (IHty 0 [] ty); [reflexivity|exact check|exact shape].
+    + eapply (IHty (S n) ctx tail); eassumption.
+  - intros read.
+    cbn [decompose_prod_assum_up]. rw decompose_prod_assum_up_ctx.
+    destruct (decompose_prod_assum_up [] ty2) as [tele rhs] eqn:tele_at.
+    change ([vass na sA ty1] ,,, tele) with (tele ++ [vass na sA ty1]).
+    rewrite smash_context_app. cbn [smash_context subst_context].
+    rewrite List.rev_app_distr. cbn [List.rev app].
+    destruct n as [|n].
+    + injection read as <- <-. intros match_result * shape. injection shape as <- <- <- <- <-.
+      cbn [nth_error bind obind decl_type vass] in match_result.
+      destruct (strip_up ty1) eqn:head; cbn [destInd bind obind] in match_result; try discriminate.
+      injection match_result as <-. do 3 eexists. repeat split; reflexivity.
+    + cbn [strip_prods strip_up] in read.
+      destruct (strip_prods n ty2) as [[ctx' tail']|] eqn:inner; cbn [obind] in read; [|discriminate].
+      injection read as <- <-. intros check na' sa sb domain codomain shape.
+      eapply (IHty2 n ctx' tail'); [exact inner|exact check|exact shape].
+Qed.
+
+
+Section RecoverGenerationInputs.
+Import EncodingSourceLayout RecursiveCallScope.
+
+Local Lemma strip_prods_s_structural_product n ty ds ctx result rs :
+  strip_prods_s (S n) ty ds = Some (ctx,result,rs) ->
+  ∑ prefix tail na sa sb domain codomain,
+    (strip_prods n ty = Some (prefix,tail)) ×
+    (strip_up tail = tProd na sa sb domain codomain).
+Proof.
+  induction n in ty, ds, ctx, result, rs |- *.
+  - cbn [strip_prods_s strip_prods].
+    destruct (strip_up ty) eqn:head; cbn [obind]; try discriminate.
+    intros _. repeat eexists; eassumption || reflexivity.
+  - change ((match strip_up ty with
+      | tProd na sA sB A B => obind (strip_prods_s (S n) B sB)
+          (fun '(Δ,T,s') => Some (Δ ++ [vass na sA A],T,s'))
+      | _ => None end) = Some (ctx,result,rs) ->
+      ∑ prefix tail na sa sb domain codomain,
+        (strip_prods (S n) ty = Some (prefix,tail)) ×
+        (strip_up tail = tProd na sa sb domain codomain)).
+    destruct (strip_up ty) eqn:head; try discriminate.
+    destruct (strip_prods_s (S n) t2 sB) as [[[rest res] rss]|] eqn:read;
+      cbn [obind]; [|discriminate].
+    intros _. destruct (IHn _ _ _ _ _ read) as
+      (pre & tail & na' & sa & sb & domain & codomain & strip & product).
+    cbn [strip_prods]. rw head strip. repeat eexists; eassumption || reflexivity.
+Qed.
+
+Local Lemma typed_stripped_domain {cf : checker_flags} {gc : GuardChecker} Σ Γ ty T n ctx tail
+    na sa sb domain codomain :
+  typing Σ Γ ty T ->
+  strip_prods n ty = Some (ctx,tail) ->
+  strip_up tail = tProd na sa sb domain codomain ->
+  ∑ Δ U, typing Σ Δ (strip_up domain) U.
+Proof.
+  induction n in Γ, ty, T, ctx, tail |- *; intros typed read shape.
+  - injection read as <- <-.
+    destruct (typing_strip_up _ _ _ typed) as [U stripped].
+    rewrite shape in stripped.
+    destruct (inversion_tProd stripped) as [[_ [sd [domain_typed _]]] _].
+    destruct (typing_strip_up _ _ _ domain_typed) as [V domain_stripped].
+    now exists Γ, V.
+  - destruct (typing_strip_up _ _ _ typed) as [U stripped].
+    cbn [strip_prods] in read.
+    destruct (strip_up ty); cbn [obind] in read; try discriminate.
+    destruct (inversion_tProd stripped) as [_ body_typed].
+    match type of read with context [strip_prods n ?cod] =>
+      destruct (strip_prods n cod) as [[pre residual]|] eqn:next end;
+      cbn [obind] in read; [|discriminate].
+    injection read as <- <-. eapply IHn; eassumption.
+Qed.
+
+Lemma recover_encoding_inputs_from_typed_block {cf : checker_flags} {gc_source gc_target : GuardChecker}
+    Σ Σ' Γ Γ' mfix translated_mfix :
+  @wf syntactic_positivity_criterion cf gc_target Σ'.1 ->
+  @typed_fixpoint_block cf gc_source Σ Γ mfix ->
+  @translated_fixpoint_block cf gc_target Σ' Γ' translated_mfix ->
+  translate_mfixpoint (translate_term encode_fix Σ') mfix = Some translated_mfix ->
+  common_encoding_sort translated_mfix ->
+  ∑ kn mib u fixed uniform s,
+    recover_encoding_inputs Σ'.1 translated_mfix = Some (kn,mib,u,fixed,uniform,s).
+Proof.
+  intros wf_target source_block target_block translated common.
+  destruct mfix as [|source rest].
+  { cbn in translated. injection translated as <-. discriminate common. }
+  destruct translated_mfix as [|target rest']; [discriminate common|].
+  assert (head : translate_def (translate_term encode_fix Σ') source = Some target).
+  { unfold translate_mfixpoint in translated. apply translate_list_as_All2 in translated.
+    now inversion translated. }
+  destruct (translate_def_layout _ _ _ head) as [args_equal _].
+  assert (ty_at : translate_term encode_fix Σ' source.(dtype) = Some target.(dtype)).
+  { unfold translate_def in head.
+    destruct (translate_term encode_fix Σ' source.(dtype)); [|discriminate].
+    destruct (translate_term encode_fix Σ' source.(dbody)); [|discriminate].
+    now injection head as <-. }
+  have shape := typed_fixpoint_block_shape _ _ _ source_block.
+  unfold wf_fixpoint, wf_fixpoint_gen in shape. cbv zeta in shape.
+  move/andP: shape => [_ checks].
+  destruct (check_one_fix source) as [kn|] eqn:check;
+    [|cbn [map] in checks; rw check in checks; discriminate].
+  assert (sort_at : ∑ s, PCUICFixPremGuard.fix_result_sort target.(rarg) target.(dtype) = Some s).
+  { unfold common_encoding_sort, PCUICFixPremGuard.check_common_result_sort in common.
+    destruct (PCUICFixPremGuard.fix_result_sort target.(rarg) target.(dtype)); [|discriminate].
+    eexists. reflexivity. }
+  destruct sort_at as [s sort_at].
+  destruct (fix_result_sort_read_source_type _ _ sort_at) as (ctx & result & read).
+  unfold read_source_type in read.
+  destruct (strip_prods_s_structural_product _ _ _ _ _ _ read) as
+    (prefix & tail & na & sa & sb & domain & codomain & stripped & product).
+  assert (domain_view : ∑ ind u args, strip_up domain = tInd ind u args).
+  { enough (exists ind u args, strip_up domain = tInd ind u args) as exists_view.
+    { destruct (strip_up domain); try solve [exfalso; destruct exists_view as (? & ? & ? & bad); discriminate].
+      do 3 eexists. reflexivity. }
+    destruct (translate_strip_prods_inv _ _ _ _ _ _ ty_at stripped)
+      as [source_prefix [source_tail [source_strip [_ translated_tail]]]].
+    have translated_product := translate_strip_up _ _ _ translated_tail.
+    rw product in translated_product.
+    destruct (translate_product_inv _ _ _ _ _ _ _ translated_product)
+      as [source_domain [source_codomain [source_product [translated_domain _]]]].
+    rw -args_equal in source_strip.
+    assert (source_view : ∑ ind u args, destInd (strip_up source_domain) = Some (ind,u) ×
+      (strip_up source_domain = tInd ind u args) × (ind.(inductive_mind) = kn)).
+    { eapply check_one_fix_structural_domain; [exact source_strip| |exact source_product].
+      destruct source as [name ty body rarg ds]. unfold check_one_fix in check. cbn in *.
+      destruct (decompose_prod_assum_up [] ty) as [tele rhs].
+      destruct (nth_error (List.rev (smash_context [] tele)) rarg); cbn [obind bind] in *; [|discriminate].
+      destruct (destInd (strip_up (decl_type c))) as [[i u]|]; [|discriminate].
+      destruct i. exact check. }
+    destruct source_view as (ind & u & args & _ & raw & _).
+    have translated_node := translate_strip_up _ _ _ translated_domain.
+    rw raw in translated_node. cbn [translate_term] in translated_node.
+    destruct (translate_list _ _); cbn [option_map] in translated_node; [|discriminate].
+    injection translated_node as <-. do 3 eexists. reflexivity. }
+  destruct domain_view as (ind & u & args & raw).
+  have target_types := translated_block_types _ _ _ target_block.
+  have target_type := nth_error_all (eq_refl : nth_error (target :: rest') 0 = Some target) (All_def_type_of_c target_types).
+  pose proof (unlift_TypUniv target_type) as typed_target.
+  destruct (typed_stripped_domain _ _ _ _ _ _ _ _ _ _ _ _ typed_target stripped product)
+    as (Δ & U & typed_domain).
+  rw raw in typed_domain.
+  destruct (inversion_tInd typed_domain) as (mib & idecl & _ & declared & _).
+  apply (declared_inductive_to_gen (wfΣ := wf_target)) in declared.
+  destruct declared as [declared component].
+  destruct (strip_prods_s_prefix _ _ _ _ _ _
+    (target.(rarg) - (mib.(ind_npars) - count_uniform_parameters ind.(inductive_mind) mib +
+      context_assumptions idecl.(ind_indices))) read ltac:(lia))
+    as (fixed & residual & rs & fixed_read).
+  have fixed_at := strip_prods_s_to_strip_prods _ _ _ _ _ _ fixed_read.
+  unfold recover_encoding_inputs. cbn [nth_error bind obind].
+  rw stripped. cbn [bind obind]. rw product.
+  assert (stripped_domain : strip_lifts domain = tInd ind u args).
+  { clear -raw. induction domain; cbn [strip_up] in raw; cbn [strip_lifts]; try discriminate;
+      try exact raw. exact (IHdomain raw). }
+  rw stripped_domain. cbn [PCUICFixPremGuard.view_appplied_tInd bind obind].
+  rw declared component fixed_at. cbn [bind obind]. do 6 eexists. reflexivity.
+Qed.
+End RecoverGenerationInputs.
+
 Section LocalCorrectness.
 Context {cf : checker_flags} (Σ Σ' : global_env_ext).
 Local Abbreviation prem := PCUICFixPremGuard.prem_guard_checker.
@@ -11075,14 +11762,40 @@ Definition encoding_block_inputs (P : Type) : Type :=
 
 End Block.
 
+Theorem prem_to_elim_generation Γ Γ' mfix translated_mfix :
+  @wf syntactic_positivity_criterion cf PCUICFixPremGuard.prem_guard_checker Σ.1 ->
+  @wf syntactic_positivity_criterion cf PCUICFixElimGuard.elim_guard_checker Σ'.1 ->
+  translated_declarations (translate_term encode_fix) Σ Σ' ->
+  encoding_block_inputs Γ Γ' mfix translated_mfix
+    (common_encoding_sort translated_mfix ->
+     forall focus member, nth_error translated_mfix focus = Some member ->
+     ∑ t, encode_fix Σ' translated_mfix focus = Some t).
+Proof.
+  intros wf_source wf_target env ctx translated source target common focus member selected.
+  have guarded := typed_fixpoint_block_guard _ _ _ source.
+  destruct (recover_encoding_inputs_from_typed_block _ _ _ _ _ _
+    wf_target source target translated common) as (kn & mib & u & fixed & uniform & s & recovered).
+  refine (prem_to_elim_generation_from_recovery Σ Σ' Γ mfix translated_mfix kn mib u fixed uniform s
+    wf_target env guarded source wf_source translated common recovered _ focus member selected).
+  have shape : PCUICFixPremGuard.check_annotated_block Σ.1 mfix := guarded.
+  unfold PCUICFixPremGuard.check_annotated_block in shape.
+  have recovery :
+    PCUICFixPremGuard.recover_fixpoint_block Σ.1 (map (map_def annotation_skeleton id) mfix) =
+    PCUICFixPremGuard.recover_fixpoint_block Σ.1 (map skeleton_def mfix) by destruct mfix as [|[]].
+  rw recovery in shape.
+  destruct (PCUICFixPremGuard.recover_fixpoint_block Σ.1 (map skeleton_def mfix))
+    as [[[[kn0 mib0] u0] prefix]|] eqn:source_recovered; [|discriminate].
+  exact (translated_guarded_entry_with_lifts _ _ _ _ _ _ _ _ _
+    source source_recovered translated).
+Qed.
+
+
 Lemma prem_to_elim_typing_of_generation
     (sorts : forall Γ Γ' mfix translated_mfix,
       encoding_block_inputs Γ Γ' mfix translated_mfix (common_encoding_sort translated_mfix))
-    (generate : forall Γ Γ' mfix translated_mfix,
-      encoding_block_inputs Γ Γ' mfix translated_mfix
-        (common_encoding_sort translated_mfix ->
-         forall focus member, nth_error translated_mfix focus = Some member ->
-         ∑ t, encode_fix Σ' translated_mfix focus = Some t))
+    (wf_source : @wf syntactic_positivity_criterion cf prem Σ.1)
+    (wf_target : @wf syntactic_positivity_criterion cf elim Σ'.1)
+    (env : translated_declarations (translate_term encode_fix) Σ Σ')
     (check : forall Γ Γ' mfix translated_mfix,
       encoding_block_inputs Γ Γ' mfix translated_mfix
         (forall focus member t, nth_error translated_mfix focus = Some member ->
@@ -11094,7 +11807,8 @@ Proof.
   intros Γ Γ' mfix translated_mfix ctx translated source target.
   apply forall_nth_error_Alli. intros focus member at_focus.
   have common := sorts _ _ _ _ ctx translated source target.
-  destruct (generate _ _ _ _ ctx translated source target common focus member at_focus)
+  destruct (prem_to_elim_generation _ _ _ _ wf_source wf_target env
+    ctx translated source target common focus member at_focus)
     as [t encoded].
   exists t. split; [exact encoded|].
   exact (check _ _ _ _ ctx translated source target focus member t at_focus encoded

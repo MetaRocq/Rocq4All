@@ -2774,7 +2774,7 @@ Lemma check_uniform_arguments_raise nuniform nfixed upper d :
 Proof. destruct d as [na ty body r s]. destruct r; reflexivity. Qed.
 
 (* This transport of the residual type also appears in legacy RPremGuard. *)
-Local Lemma strip_prods_names n t t' tele result :
+Lemma strip_prods_names n t t' tele result :
   upto_names t t' ->
   strip_prods n t = Some (tele, result) ->
   ∑ tele' result', strip_prods n t' = Some (tele', result') ×
@@ -3397,3 +3397,44 @@ Proof.
     + eapply IHt2; eauto.
 Qed.
 End AnnotatedBody.
+
+
+(** The entry-lift check depends on the lambda and product prefixes. *)
+Import PCUICEnvironment RecursionSyntax PCUICFixPremGuard.
+
+Lemma check_entry_lifts_inst remaining body σ :
+  check_entry_lifts remaining body = true ->
+  check_entry_lifts remaining (inst σ body) = true.
+Proof.
+  induction body in remaining, σ |- *; destruct remaining as [|remaining_binders];
+    cbn [check_entry_lifts inst]; try discriminate; auto.
+  - intros _. destruct (σ n); reflexivity.
+  - move/andP => [arity_checked entry_checked].
+    destruct (strip_prods (S remaining_binders) body1) as [[tele result]|] eqn:prefix;
+      [|discriminate].
+    destruct (Prefix.strip_prods_inst _ _ _ _ σ prefix) as [translated _].
+    rw translated. cbn. now apply IHbody2.
+Qed.
+
+Lemma check_entry_lifts_instance remaining body u :
+  check_entry_lifts remaining (subst_instance u body) = check_entry_lifts remaining body.
+Proof.
+  induction body in remaining |- *; destruct remaining as [|remaining_binders];
+    cbn [check_entry_lifts subst_instance subst_instance_constr]; try reflexivity; auto.
+  rw Prefix.strip_prods_instance.
+  destruct (strip_prods (S remaining_binders) body1) as [[tele result]|]; cbn;
+    now rw ?IHbody2.
+Qed.
+
+Lemma check_entry_lifts_names remaining t t' :
+  upto_names t t' -> check_entry_lifts remaining t -> check_entry_lifts remaining t'.
+Proof.
+  induction t in remaining, t' |- * using term_forall_list_ind;
+    intros names; inversion names; subst; destruct remaining;
+    cbn [check_entry_lifts]; try discriminate; try reflexivity; try assumption.
+  all: try solve [eauto].
+  move/andP=> [arity inner]. apply/andP; split.
+  - destruct (strip_prods (S remaining) t1) as [[tele result]|] eqn:found; cbn in arity; [|discriminate].
+    edestruct UniformScopes.strip_prods_names as (tele' & result' & -> & same); eassumption.
+  - eapply IHt2; eassumption.
+Qed.

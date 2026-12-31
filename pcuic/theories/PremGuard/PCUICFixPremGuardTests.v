@@ -652,6 +652,51 @@ Example nested_entry_lifts_accepted :
       (test_case (tRel 0) (test_app (tRel 2) (tRel 0)))))) d] = true.
 Proof. reflexivity. Qed.
 
+(** Initial arity lifts must expose enough cached products for the remaining
+    entry lambdas. Ordinary lifts are accepted after those lambdas. *)
+Module EntryLiftCaches.
+
+Definition two_argument_body :=
+  test_lambda (test_lambda
+    (test_case (tRel 0) (test_app (test_app (tRel 3) (tRel 2)) (tRel 0)))).
+
+Definition two_argument_definition body : def sort term :=
+  {| dname := test_name; dtype := fixture_type 2 two_argument_body;
+     dbody := body; rarg := 1; dsort := test_sort |}.
+
+Example ordinary_lift_before_first_lambda_rejected :
+  let d := test_definition direct_body in
+  let defs := [map_def id (tUp test_sort test_sort) d] in
+  check_fix_shape test_env defs = true /\
+  check_fix test_env [] defs = false.
+Proof. split; reflexivity. Qed.
+
+Example ordinary_lift_between_entry_lambdas_rejected :
+  let body := test_lambda (tUp test_sort test_sort
+    (test_lambda (test_case (tRel 0)
+      (test_app (test_app (tRel 3) (tRel 2)) (tRel 0))))) in
+  let defs := [two_argument_definition body] in
+  check_fix_shape test_env defs = true /\
+  check_fix test_env [] defs = false.
+Proof. split; reflexivity. Qed.
+
+Example short_arity_lift_cache_before_two_lambdas_rejected :
+  let cache := fixture_type 1 direct_body in
+  let defs := [two_argument_definition (tUpA cache test_sort two_argument_body)] in
+  check_fix_shape test_env defs = true /\
+  check_fix test_env [] defs = false.
+Proof. split; reflexivity. Qed.
+
+Example extra_arity_lift_cache_products_accepted :
+  let cache := tProd test_name test_sort test_sort nat_type
+    (fixture_type 2 two_argument_body) in
+  let defs := [two_argument_definition (tUpA cache test_sort two_argument_body)] in
+  check_fix_shape test_env defs = true /\
+  check_fix test_env [] defs = true.
+Proof. split; reflexivity. Qed.
+
+End EntryLiftCaches.
+
 Example unguarded_call_in_entry_lift_arity_rejected :
   let d := test_definition direct_body in
   check_fix test_env [] [map_def id (fun _ => test_lambda

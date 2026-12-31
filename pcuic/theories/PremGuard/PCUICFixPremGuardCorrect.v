@@ -340,6 +340,29 @@ Proof.
   - move/andP=> [_ accepted]. now apply IHbody2 in accepted.
 Qed.
 
+Lemma guarded_entry_lifts Σ Γ defs d :
+  check_fix Σ Γ defs ->
+  In d defs ->
+  check_entry_lifts (S d.(rarg)) d.(dbody).
+Proof.
+  unfold check_fix, check_annotated_block.
+  destruct (recover_fixpoint_block _ _) as [[[[kn mib] u] prefix]|]; [|discriminate].
+  move/andP=> [_ checked].
+  set (size := #|defs|) in checked. clearbody size.
+  set (block := defs) in checked at 1. clearbody block.
+  unfold mapi in checked.
+  move: checked. generalize 0 at 1.
+  generalize mib.(ind_bodies) as components. intros components.
+  induction defs as [|head rest ih] in components |- *;
+    intros offset; destruct components; cbn [mapi_rec forallb2]; try discriminate.
+  - contradiction.
+  - move/andP=> [head_ok tail_ok] [<-|member].
+    + move/andP: head_ok=> [_ body].
+      destruct (fix_telescope_propositional _ _) as [class|]; [|discriminate].
+      now move/andP: body=> [entry _].
+    + now eapply ih.
+Qed.
+
 Lemma guarded_entry_match Σ Γ defs d :
   check_fix Σ Γ defs ->
   In d defs ->
@@ -361,6 +384,7 @@ Proof.
   - move/andP=> [head_ok tail_ok] [<-|member].
     + move/andP: head_ok=> [_ body].
       destruct (fix_telescope_propositional _ _) as [class|]; [|discriminate].
+      move/andP: body=> [_ body].
       now eapply checked_definition_entry.
     + now eapply ih.
 Qed.
@@ -901,8 +925,11 @@ Proof.
     + now apply check_uniform_arguments_inst.
     + destruct (fix_telescope_propositional (S x.(rarg)) x.(dtype)) as [result|] eqn:read;
         [|discriminate].
+      move/andP: body=> [entry_lifts body].
       unfold transform at 1 2. cbn [map_def map_def_su rarg dtype dbody].
       rw (T.fix_telescope_propositional_inst _ _ _ _ read).
+      apply/andP; split.
+      { eapply check_entry_lifts_inst. exact entry_lifts. }
       have same : map rarg block = map rarg (map transform block) by now rw map_map.
       (* The recursive binder positions are preserved by substitution. *)
       rw -(check_annotated_definition_signature _ _ _ _ _ _ _ _ _ _ same).
@@ -974,6 +1001,7 @@ Proof.
   rw (read_prefix_environment _ _ _ _ _ _ blocks head).
   apply Descent.andb_preserves; [tauto|].
   destruct (fix_telescope_propositional _ _) as [propositional|]; [|auto].
+  apply Descent.andb_preserves; [tauto|].
   now apply check_annotated_definition_environment.
 Qed.
 
@@ -1098,6 +1126,7 @@ Proof.
       destruct (fix_telescope_propositional (S entry.(rarg)) entry.(dtype)) as [propositional|]; [|discriminate].
       have args : map rarg defs = map rarg (map transform defs)
         by now rw map_map.
+      rw check_entry_lifts_instance.
       rw -(check_annotated_definition_signature _ _ _ _ _ _ _ _ _ _ args).
       now rw -(annotated_definition_instance _ _ _ _ _ _ _ _ _ _ _ eq_refl).
 Qed.
@@ -1134,6 +1163,8 @@ Proof.
     { apply/andP; split; [exact shape|]. now apply (PCUICFixPremGuardLemmas.UniformScopes.check_uniform_arguments_names _ _ _ _ ty recarg). }
     rw -recarg -(T.fix_telescope_propositional_names _ _ _ _ ty).
     destruct (fix_telescope_propositional _ _) as [propositional|]; [|discriminate].
+    move/andP: checked=> [entry_lifts checked]. apply/andP; split.
+    { eapply check_entry_lifts_names; eassumption. }
     rw -(check_annotated_definition_signature Σ _ _ _ prefix.(prefix_nfixed) propositional _ _ _ _ signature).
     now rw -(annotated_definition_names Σ _ defs prefix.(prefix_nfixed) propositional _ _ _ _ [] [] eq_refl body).
 Qed.

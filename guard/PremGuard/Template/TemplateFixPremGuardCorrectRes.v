@@ -2513,6 +2513,7 @@ Local Definition premguard_members_guarded (Σ : global_env) (defs : mfixpoint) 
       P.check_uniform_arguments #|prefix.(P.prefix_uniform)| prefix.(P.prefix_nfixed) d = true /\
       exists result_class,
         P.fix_telescope_propositional (S d.(rarg)) d.(dtype) = Some result_class /\
+        P.check_entry_lifts (S d.(rarg)) d.(dbody) = true /\
         P.check_annotated_definition #|defs| defs prefix.(P.prefix_nfixed) result_class
           Σ (mkInd kn i) [] (S d.(rarg)) d.(dbody) = true)
       (mapi (fun i d => (i,d)) defs).
@@ -2548,9 +2549,9 @@ Proof.
     try discriminate; try reflexivity.
   move/andP: shape => [/andP [prefix_ok _] tail_ok].
   inversion annotated as [|first tail first_ok tail_ok']; subst first tail.
-  destruct first_ok as [uniform [class [telescope checked]]].
+  destruct first_ok as [uniform [class [telescope [entry checked]]]].
   apply/andP. split.
-  - rw telescope checked uniform !andb_true_r.
+  - rw telescope entry checked uniform !andb_true_r.
     destruct head. exact prefix_ok.
   - now apply IH.
 Qed.
@@ -10825,7 +10826,11 @@ Proof.
   - exists (Sort.is_propositional selected.(dsort)). split.
     + eapply typed_signature_result_class; [exact types|exact shape|].
       now eapply nth_error_In.
-    + eapply reconstructed_entry_guarded; eassumption.
+    + have guarded_body := reconstructed_entry_guarded Γ raw defs kn mib u prefix i r selected component
+        local formed types typed_body member erased cast_scope raw_at selected_at recovered
+        component_at prefix_ok body_ok shape placed_body classes.
+      split; [|exact guarded_body].
+      eapply TemplateFixPremGuardCorrect.typed_checked_entry_lifts_from_kernel; [exact wfΣ|exact assumptions|exact typed_body.1|exact guarded_body].
 Qed.
 
 End GuardedAnnotations.

@@ -2664,6 +2664,7 @@ Local Definition premguard_members_guarded (Σ : global_env) (defs : mfixpoint) 
       P.check_uniform_arguments #|prefix.(P.prefix_uniform)| prefix.(P.prefix_nfixed) d = true /\
       exists result_class,
         P.fix_telescope_propositional (S d.(rarg)) d.(dtype) = Some result_class /\
+        P.check_entry_lifts (S d.(rarg)) d.(dbody) = true /\
         P.check_annotated_definition #|defs| defs prefix.(P.prefix_nfixed) result_class
           Σ (mkInd kn i) [] (S d.(rarg)) d.(dbody) = true)
       (mapi (fun i d => (i,d)) defs).
@@ -2699,9 +2700,9 @@ Proof.
     try discriminate; try reflexivity.
   move/andP: shape => [/andP [prefix_ok _] tail_ok].
   inversion annotated as [|first tail first_ok tail_ok']; subst first tail.
-  destruct first_ok as [uniform [class [telescope checked]]].
+  destruct first_ok as [uniform [class [telescope [entry checked]]]].
   apply/andP. split.
-  - rw telescope checked uniform !andb_true_r.
+  - rw telescope entry checked uniform !andb_true_r.
     destruct head. exact prefix_ok.
   - now apply IH.
 Qed.
@@ -5787,6 +5788,116 @@ Proof.
     + exact motive_evars.
 Qed.
 
+Section TypedEntryLifts.
+Import RecursionSyntax TypingCertificates.
+Context {pc : PositivityCriterion} {pst : @PositivityStable pc}
+  {cf : checker_flags} {gc : GuardChecker} {gcc : @GuardCheckerCorrect cf gc}
+  {Σ : global_env_ext} (wfΣ : @wf pc cf gc Σ.1)
+  (norm : DeepNormalizationIn Σ) (injectivity : DeepTypeCtorInjStatement Σ).
+Local Lemma chain_arity_product_prefix n : forall Γ A A' r s s',
+  Σ ⨾ Γ ⊢ A : tSort r ->
+  arity_concl A = Some s -> arity_concl A' = Some s' ->
+  Chain Σ Γ A A' -> isSome (strip_prods n A) = true ->
+  isSome (strip_prods n A') = true.
+Proof.
+  induction n as [|n ih]; intros Γ A A' r s s' typed arity arity' compared exposed;
+    [reflexivity|].
+  destruct A; cbn [arity_concl] in arity; try discriminate.
+  destruct A'; cbn [arity_concl] in arity'; try discriminate.
+  - exfalso. exact (PCUICChainCollapse.chain_prod_sort_absurd wfΣ norm injectivity typed compared).
+  - cbn [strip_prods strip_up] in exposed |- *.
+    destruct (strip_prods n A2) as [[ctx rest]|] eqn:prefix; [|discriminate].
+    pose proof (PCUICChainCollapse.chain_product_codomains wfΣ norm injectivity typed compared) as codomains.
+    pose proof (PCUICAlphaAdmissible.inversion_tProd typed).2 as sorted_body.
+    specialize (ih _ _ _ _ _ _ sorted_body arity arity' codomains ltac:(now rw prefix)).
+    destruct (strip_prods n A'2) as [[ctx' rest']|]; exact ih.
+Qed.
+Local Lemma arity_up_conclusion A target : arity_concl (arity_up A target) = Some target.
+Proof. induction A; cbn [arity_up arity_concl]; auto. Qed.
+
+Local Lemma arity_up_product_prefix n : forall A s target,
+  arity_concl A = Some s -> isSome (strip_prods n A) = true ->
+  isSome (strip_prods n (arity_up A target)) = true.
+Proof.
+  induction n as [|n ih]; intros A s target arity exposed; [reflexivity|].
+  destruct A; cbn [arity_concl] in arity; try discriminate.
+  cbn [strip_prods strip_up arity_up] in exposed |- *.
+  destruct (strip_prods n A2) as [[ctx rest]|] eqn:prefix; [|discriminate].
+  pose proof (ih A2 s target arity ltac:(now rw prefix)) as ready.
+  destruct (strip_prods n (arity_up A2 target)) as [[ctx' rest']|]; exact ready.
+Qed.
+Local Lemma typed_checked_entry_lifts_aux :
+  forall body nfix defs fixed class expected tags remaining Γ T,
+  Σ ⨾ Γ ⊢ body : T ->
+  P.check_annotated_definition nfix defs fixed class Σ.1 expected tags remaining body = true ->
+  P.check_entry_lifts remaining body = true ×
+  (forall s, arity_concl T = Some s -> isSome (strip_prods remaining T) = true).
+Proof.
+  fix IH 1.
+  intros body nfix defs fixed class expected tags remaining Γ T typed checked.
+  destruct remaining as [|remaining].
+  { split; [destruct body; reflexivity|intros; reflexivity]. }
+  destruct body; cbn [P.check_annotated_definition] in checked; try discriminate.
+  - destruct (PCUICConversionBoundary.inversion_tUp typed) as [code _].
+    destruct (IH body _ _ _ _ _ _ _ _ _ code checked) as [_ count].
+    specialize (count _ eq_refl). discriminate count.
+  - move/andP: checked => [_ tail].
+    destruct (PCUICAlphaAdmissible.inversion_tLambda typed) as [domain [codomain inner]].
+    destruct (IH body3 _ _ _ _ _ _ _ _ _ inner tail) as [entry _].
+    split; [exact entry|]. intros result arity.
+    assert (canonical : Σ ⨾ Γ ⊢ tLambda na sA sB body1 body2 body3 :
+      tProd na sA sB body1 body2).
+    { eapply type_Lambda; eassumption. }
+    assert (sorted : Σ ⨾ Γ ⊢ tProd na sA sB body1 body2 : tSort (Sort.sort_of_product sA sB)).
+    { eapply type_Prod; eassumption. }
+    pose proof (PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _ canonical typed) as compared.
+    destruct T; cbn [arity_concl] in arity; try discriminate.
+    + exfalso. exact (PCUICChainCollapse.chain_prod_sort_absurd wfΣ norm injectivity sorted compared).
+    + pose proof (PCUICChainCollapse.chain_product_codomains wfΣ norm injectivity sorted compared) as codomains.
+      pose proof (PCUICChainCollapse.chain_retype wfΣ codomains inner) as retyped.
+      destruct (IH body3 _ _ _ _ _ _ _ _ _ retyped tail) as [_ count].
+      specialize (count _ arity).
+      cbn [strip_prods strip_up]. destruct (strip_prods remaining T2) as [[ctx rest]|]; exact count.
+  - move/andP: checked => [_ tail].
+    destruct (PCUICAlphaAdmissible.inversion_tUpA typed) as
+      [na [sa [sb [A [B [s [sT [sU [cache [inner [sorted [arity [target_sort [order raised_sorted]]]]]]]]]]]]]].
+    subst body1.
+    destruct (IH body2 _ _ _ _ _ _ _ _ _ inner tail) as [entry count].
+    specialize (count s arity).
+    split.
+    + cbn [P.check_entry_lifts]. now rw count entry.
+    + intros result result_arity.
+      assert (canonical : Σ ⨾ Γ ⊢ tUpA (tProd na sa sb A B) s' body2 :
+        arity_up (tProd na sa sb A B) s').
+      { eapply type_UpA; eauto using typing_tUpA_cumulative, typing_tUpA_relevant. }
+      pose proof (PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _ canonical typed) as compared.
+      eapply (chain_arity_product_prefix (S remaining));
+        [exact raised_sorted|apply arity_up_conclusion|exact result_arity|exact compared|].
+      eapply arity_up_product_prefix; [exact arity|exact count].
+Qed.
+
+Lemma typed_checked_entry_lifts nfix defs fixed class expected tags remaining Γ body T :
+  Σ ⨾ Γ ⊢ body : T ->
+  P.check_annotated_definition nfix defs fixed class Σ.1 expected tags remaining body = true ->
+  P.check_entry_lifts remaining body = true.
+Proof. intros typed checked. exact (typed_checked_entry_lifts_aux _ _ _ _ _ _ _ _ _ _ typed checked).1. Qed.
+End TypedEntryLifts.
+
+Lemma typed_checked_entry_lifts_from_kernel
+    {pc : PositivityCriterion} {pst : @PositivityStable pc}
+    {cf : checker_flags} {gc : GuardChecker} {gcc : @GuardCheckerCorrect cf gc}
+    {Σ : global_env_ext} (wfΣ : wf Σ) (assumptions : direct_kernel_assumptions)
+    nfix defs fixed class expected tags remaining Γ body T :
+  Σ ⨾ Γ ⊢ body : T ->
+  P.check_annotated_definition nfix defs fixed class Σ.1 expected tags remaining body = true ->
+  P.check_entry_lifts remaining body = true.
+Proof.
+  intros typed checked.
+  destruct (kernel_normalization assumptions Σ wfΣ) as [normalization].
+  destruct (kernel_injectivity assumptions Σ wfΣ) as [injectivity].
+  eapply (typed_checked_entry_lifts wfΣ normalization injectivity); eassumption.
+Qed.
+
 Section Soundness.
 Context {cf : checker_flags} {pc : PositivityCriterion} {pst : PositivityStable}.
 Local Existing Instance pst.
@@ -7818,6 +7929,7 @@ Proof.
     as [component [_ [checked]]].
   move/andP: checked => [_ accepted].
   destruct (P.fix_telescope_propositional (S d.(rarg)) d.(dtype)) as [class|]; [|discriminate].
+  move/andP: accepted => [_ accepted].
   exact (guarded_definition_spines_plain defs prefix.(P.prefix_nfixed) class
     (mkInd kn i) d.(dbody) [] (S d.(rarg)) ltac:(discriminate) accepted).
 Qed.
@@ -10583,6 +10695,7 @@ Local Definition nested_member_guards original chosen kn prefix index (d d' : de
 Local Lemma repair_nested_guard Γ_old Γ original chosen :
   All (on_def_type (lift_typing1 (typing Σ)) Γ_old) original ->
   All (on_def_type (lift_typing1 (typing Σ)) Γ) chosen ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context chosen) Γ) chosen ->
   All2 nested_signature_view original chosen ->
   map skeleton_def chosen = map skeleton_def original ->
   (forall kn mib u prefix index d d',
@@ -10592,7 +10705,7 @@ Local Lemma repair_nested_guard Γ_old Γ original chosen :
   P.check_fix Σ Γ_old original = true ->
   P.check_fix Σ Γ chosen = true.
 Proof.
-  intros types types' signatures skeleton guards.
+  intros types types' bodies' signatures skeleton guards.
   unfold P.check_fix, P.check_annotated_block.
   have recovered_members (defs0 : mfixpoint) :
     P.recover_fixpoint_block Σ.1 (map (map_def annotation_skeleton id) defs0) =
@@ -10644,7 +10757,12 @@ Proof.
       constructor. cbn -[P.check_uniform_arguments P.check_fixpoint_prefix].
       unfold nested_member_class in old_class, new_class.
       rw shape' (scoped uniform) new_class view.2.1.
-      rw old_class in old_body. exact (checked _ old_body).
+      rw old_class in old_body.
+      move/andP: old_body => [_ old_body].
+      have body_ok := checked _ old_body.
+      have body_typed := All_nth_error _ _ _ _ _ bodies' chosen_at.
+      cbn [andb]. apply/andP. split; [|exact body_ok].
+      eapply typed_checked_entry_lifts_from_kernel; [exact wfΣ|exact assumptions|exact body_typed.1|exact body_ok].
 Qed.
 End RepairNestedGuard.
 
@@ -10900,7 +11018,7 @@ Proof.
       cbn; [reflexivity|now rw same_arg ih]. }
   have [erased skeleton] := repaired_nested_views Γ tags _ _ _ paired.
   have preserved : P.check_fix Σ Γ_old nested = true -> P.check_fix Σ Γ chosen = true.
-  { eapply repair_nested_guard; [exact types|exact new_types|exact view|exact skeleton|].
+  { eapply repair_nested_guard; [exact types|exact new_types|exact new_bodies|exact view|exact skeleton|].
     intros kn mib u prefix i d d' recovered old_at new_at.
     have pair := All2_nth_error i d d' members old_at new_at.
     destruct pair as [_ [_ [_ [_ [_ [post]]]]]].
@@ -14438,7 +14556,11 @@ Proof.
   - exists (Sort.is_propositional selected.(dsort)). split.
     + eapply typed_signature_result_class; [exact types|exact shape|].
       now eapply nth_error_In.
-    + eapply reconstructed_entry_guarded; eassumption.
+    + have guarded_body := reconstructed_entry_guarded Γ raw defs kn mib u prefix i r selected component
+        local formed types typed_body member erased cast_scope raw_at selected_at recovered
+        component_at prefix_ok body_ok shape placed_body classes.
+      split; [|exact guarded_body].
+      eapply typed_checked_entry_lifts_from_kernel; [exact wfΣ|exact assumptions|exact typed_body.1|exact guarded_body].
 Qed.
 
 End GuardedAnnotations.
