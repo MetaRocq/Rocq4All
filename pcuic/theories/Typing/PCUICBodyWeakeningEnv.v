@@ -460,8 +460,12 @@ Section Helpers.
     exact (subrel_lookup_agree_eq_universe Σ0 Σa φ exta).
   Qed.
 
-  Lemma wffix_bk mfix : wf_fixpoint Σ mfix -> wf_fixpoint Σx mfix.
-  Proof. apply (body_agree_wf_fixpoint Σ Σx); tea. Qed.
+  Lemma wffix_bk mfix : wf_fixpoint_typing Σ mfix -> wf_fixpoint_typing Σx mfix.
+  Proof.
+    intros [shape sorts]. split.
+    - apply (body_agree_wf_fixpoint Σ Σx); tea.
+    - intros disabled. apply (common_fix_result_sort_env Σ Σx mfix); [exact csort_bk|now apply sorts].
+  Qed.
 
   Lemma wfcofix_bk mfix : wf_cofixpoint Σ mfix -> wf_cofixpoint Σx mfix.
   Proof. apply (body_agree_wf_cofixpoint Σ Σx); tea. Qed.

@@ -19,3 +19,10 @@ Entry points and principal proofs:
   the structural and nested guard for Lean recursors in both executables.
 - [GuardChecker/PCUICUncheckedGuard.v](GuardChecker/PCUICUncheckedGuard.v)
   supplies the PCUIC guard used in tests and in the Rocq self-check specification.
+
+For noncumulative mutual fixpoints, signature inference retains the codomain
+sort immediately after each definition's structural argument. All members
+must have equal retained sorts under the environment's universe constraints.
+Leading local definitions do not consume an argument position. The direct
+and encoded LN checkers enforce this condition before checking the bodies.
+Cumulative fixpoints and cofixpoints use ordinary signature inference.

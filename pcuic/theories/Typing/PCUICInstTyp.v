@@ -972,7 +972,7 @@ Proof.
         relativize (lift0 _ _).
         1: exact (lt_inst Hx wffc hsubf).
         len. rw lift0_inst. now sigma.
-      * now eapply inst_wf_fixpoint.
+      * now eapply inst_wf_fixpoint_typing.
       * eapply (fix_obligations_All_inst Σ wfΣ Γ mfix σ guard hobs); [|obligations_typed].
         intros ob [[_ ih] [_ ihs]]. cbv beta delta [on_obligation]. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst.
         exact (ih _ _ hΔ hσ, ihs _ _ hΔ hσ).
@@ -1355,8 +1355,8 @@ Proof.
       relativize (lift0 _ _).
       1: exact (lt_inst Hx wffc' hsubf').
       len. rw lift0_inst. now sigma.
-    + now eapply inst_wf_fixpoint.
-    + now eapply inst_wf_fixpoint.
+    + now eapply inst_wf_fixpoint_typing.
+    + now eapply inst_wf_fixpoint_typing.
     + unfold conv_mfixpoint. apply All2_map.
       eapply All2_impl; [exact hmf|].
       (* a definition records the sort of its type, so the comparison shares

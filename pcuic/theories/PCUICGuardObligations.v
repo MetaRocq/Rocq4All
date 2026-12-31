@@ -102,6 +102,21 @@ Proof.
   now rw (raised_mfix_map _ _ _ check_one_fix_up r).
 Qed.
 
+Lemma wf_fixpoint_typing_raised {cf : checker_flags} Σ mfix mfix' :
+  wf_fixpoint_typing Σ mfix -> raised_mfix mfix mfix' ->
+  wf_fixpoint_typing Σ mfix'.
+Proof.
+  intros [shape sorts] raised. split.
+  - eapply wf_fixpoint_raised; eassumption.
+  - intros disabled. destruct (sorts disabled) as [s common]. exists s.
+    clear shape sorts.
+    induction raised as [|d d' ds ds' same rest ih].
+    + constructor.
+    + inversion common as [|? ? hd tail]; subst.
+      constructor; [|exact (ih tail)].
+      destruct same as [->|[u ->]]; exact hd.
+Qed.
+
 Lemma wf_cofixpoint_raised Σ mfix mfix' :
   wf_cofixpoint Σ mfix -> raised_mfix mfix mfix' -> wf_cofixpoint Σ mfix'.
 Proof.

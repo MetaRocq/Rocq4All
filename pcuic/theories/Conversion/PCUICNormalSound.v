@@ -6087,7 +6087,7 @@ Lemma normal_derivation_neutral_fix_inv {cf : checker_flags} {gc : GuardChecker}
     fix_guard Σ Γ mfix ×
     All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ×
     All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ×
-    wf_fixpoint Σ mfix ×
+    wf_fixpoint_typing Σ mfix ×
     All (fun ob => Σ ⨾ Γ ⊢ ob_lambda ob : ob_pi ob × Σ ⨾ Γ ⊢ ob_pi ob : tSort (ob_pi_sort ob)) (guard_obligations Σ mfix) ×
     deep_mfix Σ Γ (fix_context mfix) mfix nds ×
     deep_spine Σ Γ (tFix mfix idx) decl.(dtype) args nargs A'.
@@ -6498,7 +6498,7 @@ Lemma fix_up_assembly Γ mfix mfix' idx decl :
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
   All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix' ->
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix') Γ) mfix' ->
-  wf_fixpoint Σ mfix -> wf_fixpoint Σ mfix' ->
+  wf_fixpoint_typing Σ mfix -> wf_fixpoint_typing Σ mfix' ->
   All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix) ->
   All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix') ->
   All2 (mfix_types_up Γ) mfix mfix' ->
@@ -6514,8 +6514,8 @@ Proof.
   destruct (raised_block Γ mfix' RU hwΓ htyR hbodR rR) as [hwRU [hmR [htyRU hbodRU]]].
   destruct (fix_guard_raise (P := on_obligation (typing Σ) Γ) Σ Γ mfix LU (raises_raised_mfix rL) hgL hobL) as [hgLU hobLU].
   destruct (fix_guard_raise (P := on_obligation (typing Σ) Γ) Σ Γ mfix' RU (raises_raised_mfix rR) hgR hobR) as [hgRU hobRU].
-  pose proof (hwfLU := wf_fixpoint_raised Σ mfix LU hwfL (raises_raised_mfix rL)).
-  pose proof (hwfRU := wf_fixpoint_raised Σ mfix' RU hwfR (raises_raised_mfix rR)).
+  pose proof (hwfLU := wf_fixpoint_typing_raised Σ mfix LU hwfL (raises_raised_mfix rL)).
+  pose proof (hwfRU := wf_fixpoint_typing_raised Σ mfix' RU hwfR (raises_raised_mfix rR)).
   pose proof (hlenL := raises_fix_context_length rL).
   set (U0 := Sort.sup decl.(dsort) decl'.(dsort)) in *.
   pose proof (hnthL := nth_error_raise_left hnth hnth').
@@ -6696,7 +6696,7 @@ Lemma fix_comparison_assembly {cf : checker_flags} {gc : GuardChecker}
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
   All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix' ->
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix') Γ) mfix' ->
-  wf_fixpoint Σ mfix -> wf_fixpoint Σ mfix' ->
+  wf_fixpoint_typing Σ mfix -> wf_fixpoint_typing Σ mfix' ->
   All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix) ->
   All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix') ->
   All2 (mfix_type_comparison Σ Γ) mfix mfix' ->
@@ -7687,7 +7687,7 @@ Lemma typing_fix_block {cf : checker_flags} {gc : GuardChecker} {Σ : global_env
   fix_guard Σ Γ mfix ×
   All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ×
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ×
-  wf_fixpoint Σ mfix ×
+  wf_fixpoint_typing Σ mfix ×
   All (fun ob => Σ ⨾ Γ ⊢ ob_lambda ob : ob_pi ob × Σ ⨾ Γ ⊢ ob_pi ob : tSort (ob_pi_sort ob)) (guard_obligations Σ mfix).
 Proof.
   intro h. depind h.

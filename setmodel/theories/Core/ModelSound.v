@@ -3427,7 +3427,7 @@ Section Sound.
       intros Γ mfix n decl hwf hgd hn hty hbod hwfl hwff hobs.
       have hpty := def_types_pabs hty. have hpbod := def_bodies_pabs hbod.
       apply wfl_tp in hwf, hwfl. apply def_types_tp in hty. apply def_bodies_tp in hbod.
-      destruct (hfix Γ mfix (hwf, (hgd, (hty, (hbod, (hwff, hobs)))))) as [hfu].
+      destruct (hfix Γ mfix (hwf, (hgd, (hty, (hbod, (proj1 hwff, hobs)))))) as [hfu].
       ptyx_atom_tac; [|exact (pabs_fix Γ mfix n hwfl hpty hpbod)].
       split.
       + cbn. apply All_forallb. eapply All_impl; [exact (All_mix hty hbod)|].
@@ -3599,8 +3599,8 @@ Section Sound.
     - (* conv_Fix *)
       intros Γ  mfix mfix' idx decl hn hwf hgd hgd' hty hbod hty' hbod' hwfl _ hwff hwff' hcm hobs hobs'.
       apply wfl_tp in hwf, hwfl. apply def_types_tp in hty, hty'. apply def_bodies_tp in hbod, hbod'.
-      destruct (hfix Γ mfix (hwf, (hgd, (hty, (hbod, (hwff, hobs)))))) as [hfu].
-      destruct (hfix Γ mfix' (hwf, (hgd', (hty', (hbod', (hwff', hobs')))))) as [hfu'].
+      destruct (hfix Γ mfix (hwf, (hgd, (hty, (hbod, (proj1 hwff, hobs)))))) as [hfu].
+      destruct (hfix Γ mfix' (hwf, (hgd', (hty', (hbod', (proj1 hwff', hobs')))))) as [hfu'].
       have hlen := All2_length hcm.
       have hi := nth_error_Some_length hn.
       constructor. intros v γ hv hγ.
@@ -4264,7 +4264,7 @@ Section Sound.
         have hPty := def_types_par hty. have hPbod := def_bodies_par hbod.
         apply wfl_pp in hwf, hwfl. apply def_types_pp in hty. apply def_bodies_pp in hbod.
         have hobs' := All_impl hobs (fun ob h => (tpp_tpx h.1, tpp_tpx h.2)).
-        destruct (hfix Γ mfix (hwf, (hgd, (hty, (hbod, (hwff, hobs')))))) as [hfu].
+        destruct (hfix Γ mfix (hwf, (hgd, (hty, (hbod, (proj1 hwff, hobs')))))) as [hfu].
         have hi := nth_error_Some_length hn.
         constructor. intros w w' γ ha hw hw' hf hγ hγ'. cbn [irr_free] in hf.
         pose proof (proj1 (forallb_forall _ _) hf) as hf_all; clear hf; rename hf_all into hf.

@@ -5216,11 +5216,11 @@ Lemma fix_typing_parts {Γ mfix idx U} :
   wf_local Σ Γ × fix_guard Σ Γ mfix ×
   All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ×
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ×
-  wf_fixpoint Σ mfix × All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix).
+  wf_fixpoint_typing Σ mfix × All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix).
 Proof using.
   intro h. clear hHeads headInjectivity hInj hNorm wfΣ. remember (tFix mfix idx) as t eqn:et.
   induction h; try discriminate et; try solve [match goal with ih : _ = _ -> _ |- _ => exact (ih et) end].
-  injection et as <- <-. repeat split; first [assumption|auto].
+  injection et as <- <-. refine (_, (_, (_, (_, (_, _))))); first [assumption|auto].
 Qed.
 
 Lemma neutral_fix_erasure {Γ mfix idx decl args A nds nargs s nA} :

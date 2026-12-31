@@ -82,6 +82,16 @@ Proof.
   destruct agr as [_ hl _ _]. specialize (hl _ _ Heq). now rw hl.
 Qed.
 
+Lemma common_fix_result_sort_env (Σ Σ' : global_env_ext) mfix :
+  (forall r s, eq_sort Σ r s -> eq_sort Σ' r s) ->
+  common_fix_result_sort Σ mfix -> common_fix_result_sort Σ' mfix.
+Proof.
+  intros eq_env [s hs]. exists s.
+  apply List.Forall_forall. intros d hd.
+  destruct (proj1 (List.Forall_forall _ _) hs d hd) as [r [read eq]].
+  exists r. split; [exact read|now apply eq_env].
+Qed.
+
 Lemma lookup_agree_wf_cofixpoint `{cf : checker_flags} (Σ Σ' : global_env_ext) mfix :
   lookup_agree Σ.1 Σ'.1 ->
   wf_cofixpoint Σ mfix -> wf_cofixpoint Σ' mfix.
@@ -632,8 +642,12 @@ Section Helpers.
     all: now eapply subrel_lookup_agree_eq_universe.
   Qed.
 
-  Lemma wffix_wk mfix : wf_fixpoint Σ mfix -> wf_fixpoint Σx mfix.
-  Proof using cf Σ0 φ Σ' ext. apply (lookup_agree_wf_fixpoint Σ Σx); tea. Qed.
+  Lemma wffix_wk mfix : wf_fixpoint_typing Σ mfix -> wf_fixpoint_typing Σx mfix.
+  Proof using cf Σ0 φ Σ' ext.
+    intros [shape sorts]. split.
+    - apply (lookup_agree_wf_fixpoint Σ Σx); tea.
+    - intros disabled. apply (common_fix_result_sort_env Σ Σx mfix); [exact csort_wk|now apply sorts].
+  Qed.
 
   Lemma wfcofix_wk mfix : wf_cofixpoint Σ mfix -> wf_cofixpoint Σx mfix.
   Proof using cf Σ0 φ Σ' ext. apply (lookup_agree_wf_cofixpoint Σ Σx); tea. Qed.

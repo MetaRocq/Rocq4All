@@ -26732,8 +26732,10 @@ Proof.
       (declared_inductive_to_gen (wfΣ := wfΣ) declared)
       (declared_inductive_to_gen (wfΣ := wfΣ) d1)) as [_ same].
     congruence.
-  - generalize (PCUICCertifiedComparisonOrder.certified_derivation_size _ (TypingCertificates.dn_neutral_fix Σ Γ mfix idx decl args A nds nargs
-      s e t t0 f a a0 i a1 d1 d2 d3)).
+  - lazymatch goal with
+    | |- context [PCUICCertifiedComparisonOrder.certified_derivation_size ?j ?certificate] =>
+        generalize (PCUICCertifiedComparisonOrder.certified_derivation_size j certificate)
+    end.
     intro size. destruct args using rev_ind; [exact I|].
     rewrite PCUICAstUtils.mkApps_app. exact I.
   - destruct t; try exact I. intros md id declared relevant.

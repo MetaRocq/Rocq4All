@@ -204,10 +204,11 @@ Lemma inversion_tFix {Γ mfix n T} :
   ∑ decl, wf_local Σ Γ × fix_guard Σ Γ mfix × nth_error mfix n = Some decl
     × All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix
     × All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix
-    × wf_fixpoint Σ mfix
+    × wf_fixpoint_typing Σ mfix
     × All (fun ob => (Σ ⨾ Γ ⊢ ob_lambda ob : ob_pi ob) × (Σ ⨾ Γ ⊢ ob_pi ob : tSort (ob_pi_sort ob))) (guard_obligations Σ mfix).
 Proof using All.
-  intro h. depind h; [|eauto..]. eexists; repeat split; first [eassumption|eauto].
+  intro h. depind h; [|eauto..].
+  eexists. refine (_, (_, (_, (_, (_, (_, _)))))); first [eassumption|eauto].
 Qed.
 
 Lemma inversion_tCoFix {Γ mfix n T} :
@@ -739,7 +740,7 @@ Qed.
 
     Both congruences mirror their typing rule on BOTH blocks, so every premise
     but the comparison is read off one side's own typing: the guard condition
-    and [wf_fixpoint] are not transportable along conversion, which is why the
+    and [wf_fixpoint_typing] are not transportable along conversion, which is why the
     rules ask for them twice. *)
 
 Lemma alpha_Fix {Γ  mfix mfix' idx T T'} :

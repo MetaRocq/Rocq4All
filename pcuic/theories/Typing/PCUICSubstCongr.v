@@ -878,8 +878,8 @@ Proof using All.
                      wfcR' hsubR)
                   (fun t T ht => context_conversion_typing ccR wfcR ht)).
       len. rw lift0_inst. now sigma.
-    + now eapply inst_wf_fixpoint.
-    + now eapply inst_wf_fixpoint.
+    + now eapply inst_wf_fixpoint_typing.
+    + now eapply inst_wf_fixpoint_typing.
     + unfold conv_mfixpoint. apply All2_map.
       eapply All_All2; [exact (All_prod _ _ _ _ hmfixt hmfixb)|].
       intros d [Hdt Hdb]. unfold on_def_type, on_def_body in Hdt, Hdb.

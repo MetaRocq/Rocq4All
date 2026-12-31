@@ -18,7 +18,7 @@ From Stdlib Require ssreflect ssrbool Lia.
     completeness of the structural checker. *)
 Import utils.
 Import config BasicAst Universes.
-Import PCUICAst PCUICTyping PCUICNatLiteralTyping PCUICCtxInst PCUICContextSubst PCUICConversionBoundary PCUICAnnotatedTypingBoundary PCUICAnnotatedCumulTyping PCUICWfUniverses PCUICAlphaAdmissible.
+Import PCUICAst PCUICTyping PCUICNatLiteralTyping PCUICCtxInst PCUICContextSubst PCUICConversionBoundary PCUICAnnotatedTypingBoundary PCUICAnnotatedCumulTyping PCUICWfUniverses PCUICAlphaAdmissible PCUICCumulativitySpec.
 Import PCUICClosedTyp.
 Import PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComparisonInduction PCUICNormalComplete PCUICComputationalNormalSound.
 Import PCUICToTemplate.
@@ -32,7 +32,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICChainCollapse PCUICRaiseJoin 
 From MetaRocq.SafeChecker Require Import TemplateConversionSimulations.
 From MetaRocq.SafeChecker Require PCUICRaiseInterpolation PCUICRaiseLift.
 From MetaRocq.PCUIC.Conversion Require PCUICUniverseComparison.
-From MetaRocq.SafeChecker Require TemplateConversionSplitInferred.
+From MetaRocq.SafeChecker Require TemplateConversionSplitInferred TemplateConversionLazyDeltaCorrectness.
 From MetaRocq.PCUIC Require Import PCUICConversionChain.
 From MetaRocq.PCUIC.Conversion Require PCUICArityRaise.
 Set Default Goal Selector "!".
@@ -50,6 +50,19 @@ Definition direct_inference_accepts {cf : checker_flags} {gc : GuardChecker} {pc
 Definition direct_check_accepted {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} Σ Γ t
     (checker : Ast.term -> partial (option unit)) : Prop :=
   forall A s, Σ ⨾ Γ ⊢ t : A -> Σ ⨾ Γ ⊢ A : tSort s -> checker (trans A) ↦ Some tt.
+
+Local Lemma direct_sort_result declarations universes
+    `{backend : template_split_driver declarations universes} Γ inferred T r :
+  inferred ↦ Some T ->
+  direct_sort declarations universes Γ inferred ↦ Some r ->
+  direct_sort declarations universes Γ (p_ret (Some T)) ↦ Some r.
+Proof.
+  unfold direct_sort, direct_bind. intros run sorted.
+  destruct (TemplateConversionLazyDeltaCorrectness.TemplateLazyDeltaCorrectness.hasdef_bind_inv _ _ _ sorted)
+    as [out [actual continued]].
+  pose proof (same := direct_hasdef_unique _ _ _ run actual). subst out.
+  eapply hasdef_bind; [apply hasdef_ret|exact continued].
+Qed.
 
 Section Acceptance.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
@@ -825,21 +838,51 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   (conversion : direct_conversion_contract Σ declarations backend).
 Local Abbreviation universes := (template_universes Σ).
 
-Lemma direct_recursive_types_accepts Γ inputs ds
+Definition direct_recursive_signature_accepts Γ require_sort (d : def sort term)
+    (input : partial (option (Ast.term * option sort))) : Prop :=
+  exists T residual,
+    input ↦ Some (T, residual) /\
+    direct_inference_accepts Σ Γ d.(dtype) (p_ret (Some T)) /\
+    (require_sort = true ->
+      exists r s, residual = Some r /\
+        fix_result_sort d.(rarg) d.(dtype) = Some s /\ eq_sort Σ r s).
+
+Lemma direct_recursive_types_accepts Γ inputs ds require_sort reference
     (same : All2 direct_recursive_signature (direct_recursive_definitions inputs) ds)
     (types : All (on_def_type (lift_typing1 (typing Σ)) Γ) ds)
-    (accepted : All2 (fun i d => direct_inference_accepts Σ Γ d.(dtype) (i.2.1 tt)) inputs ds) :
-  direct_recursive_types declarations universes (trans_local Γ) inputs ↦ Some tt.
+    (accepted : All2 (fun i d => direct_recursive_signature_accepts Γ require_sort d (i.2.1 tt)) inputs ds)
+    (agreement : require_sort = true -> exists s,
+      (forall r, reference = Some r -> eq_sort Σ r s) /\
+      Forall (fun d => exists r, fix_result_sort d.(rarg) d.(dtype) = Some r /\ eq_sort Σ r s) ds) :
+  direct_recursive_types declarations universes (trans_local Γ) require_sort reference inputs ↦ Some tt.
 Proof using All.
-  induction inputs as [|[raw [infer body]] inputs ih] in ds, same, types, accepted |- *.
+  induction inputs as [|[raw [infer body]] inputs ih] in ds, reference, same, types, accepted, agreement |- *.
   - apply hasdef_ret.
   - depelim same. depelim types. depelim accepted.
     destruct d as [[names [erased argument]]].
+    destruct d0 as [T [residual [run [typed result]]]].
     destruct (direct_sort_accepts wfΣ hInj hHeads hNorm hComparison translated conversion _ _ _ _
-      (recursive_declaration_type o) d0) as [s [read [sorted sorts]]].
-    cbn [direct_recursive_types]. eapply direct_bind_some; [exact read|].
+      (recursive_declaration_type o) typed) as [s [read [sorted sorts]]].
+    cbn [direct_recursive_types]. eapply direct_bind_some; [exact run|].
+    cbn beta iota. eapply direct_bind_some; [exact read|].
     rw names (leq_relevance_eq sorted) (recursive_declaration_relevance o) eqb_refl.
-    exact (ih _ same types accepted).
+    destruct require_sort.
+    + destruct (agreement eq_refl) as [common [reference_ok block]].
+      destruct (Forall_inv block) as [declared [found equal]].
+      destruct (result eq_refl) as [actual [observed [res [seen equivalent]]]].
+      rewrite found in seen. injection seen as <-. subst residual.
+      assert (agrees : eq_sort Σ actual common) by (transitivity declared; assumption).
+      destruct reference as [first|].
+      * cbn [template_check_fix_result_sort].
+        assert (compare : universes.(template_sort_compare) first actual = Some true).
+        { apply TemplateConversionSplitInferred.TemplateConversionTwoContextsInferredTotal.template_sort_compare_complete.
+          transitivity common; [exact (reference_ok first eq_refl)|now symmetry]. }
+        rw compare. apply (ih _ _ same types accepted).
+        intros _. exists common. split; [exact reference_ok|exact (Forall_inv_tail block)].
+      * cbn [template_check_fix_result_sort]. apply (ih _ _ same types accepted).
+        intros _. exists common. split; [|exact (Forall_inv_tail block)].
+        intros r same_sort. injection same_sort as <-. exact agrees.
+    + apply (ih _ _ same types accepted). discriminate.
 Qed.
 
 Lemma direct_recursive_bodies_accepts Γ Ξ inputs ds
@@ -869,9 +912,10 @@ Lemma direct_recursive_accepts guard
     (types : All (on_def_type (lift_typing1 (typing Σ)) Γ) ds)
     (bodies : All (on_def_body (lift_typing1 (typing Σ)) (fix_context ds) Γ) ds)
     (guarded : if is_cofix then cofix_guard Σ Γ ds /\ wf_cofixpoint Σ ds
-      else fix_guard Σ Γ ds /\ wf_fixpoint Σ ds)
+      else fix_guard Σ Γ ds /\ wf_fixpoint_typing Σ ds)
     (selected : nth_error ds n = Some d)
-    (types_ready : All2 (fun i d => direct_inference_accepts Σ Γ d.(dtype) (i.2.1 tt)) inputs ds)
+    (types_ready : All2 (fun i d => direct_recursive_signature_accepts Γ
+      (negb is_cofix && negb universes.(template_use_cumulativity)) d (i.2.1 tt)) inputs ds)
     (bodies_ready : All2 (fun i d => direct_check_accepted Σ (Γ ,,, fix_context ds) d.(dbody)
       (i.2.2 (trans_local (Γ ,,, fix_context ds)))) inputs ds) :
   direct_recursive declarations universes guard (trans_local Γ) is_cofix inputs n ↦ Some (trans d.(dtype)).
@@ -879,11 +923,19 @@ Proof using All.
   assert (same : All2 direct_recursive_signature (direct_recursive_definitions inputs) ds).
   { rw erased. apply All2_map_left, All2_refl. intro x. apply box. repeat split; reflexivity. }
   unfold direct_recursive. eapply direct_bind_some.
-  - exact (direct_recursive_types_accepts _ _ _ same types types_ready).
+  - eapply direct_recursive_types_accepts; [exact same|exact types|exact types_ready|].
+    destruct is_cofix; [discriminate|].
+    cbn [negb andb].
+    intro enabled. change (negb use_cumulativity = true) in enabled. apply negb_true_iff in enabled.
+    destruct (proj2 (proj2 guarded) enabled) as [s shared].
+    exists s. split; [discriminate|exact shared].
   - rw (direct_recursive_context _ _ same). eapply direct_bind_some.
     + exact (direct_recursive_bodies_accepts _ _ _ _
         (recursive_context_certificate wfΣ Γ ds types wfΓ) same types bodies bodies_ready).
-    + rw erased (complete_guard is_cofix Γ ds wfΓ types bodies guarded).
+    + assert (structural : if is_cofix then cofix_guard Σ Γ ds /\ wf_cofixpoint Σ ds
+      else fix_guard Σ Γ ds /\ wf_fixpoint Σ ds).
+      { destruct is_cofix; [exact guarded|exact (conj (proj1 guarded) (proj1 (proj2 guarded)))]. }
+      rw erased (complete_guard is_cofix Γ ds wfΓ types bodies structural).
       rw nth_error_map selected. apply hasdef_ret.
 Qed.
 End RecursiveAcceptance.
@@ -1077,6 +1129,17 @@ Definition direct_check_term (settings : direct_complete_settings Σ) :=
     settings.(direct_complete_signatures) settings.(direct_complete_backend)
     settings.(direct_complete_instance) (direct_infer_with settings).
 
+Definition direct_signature_ready (settings : direct_complete_settings Σ) Γ t : Prop :=
+  forall k s depth, use_cumulativity = false ->
+    fix_result_sort k t = Some s ->
+    exists T r,
+      direct_infer_with settings (trans t) (trans_local Γ) ↦ Some T /\
+      @direct_infer_signature settings.(direct_complete_declarations) (template_universes Σ) settings.(direct_complete_backend)
+        (fun _ => @direct_cast_view settings.(direct_complete_declarations)
+          settings.(direct_complete_signatures) settings.(direct_complete_instance))
+        (fun _ => direct_infer_with settings) (trans t) (trans_local Γ) k depth ↦ Some (T, r) /\
+      eq_sort Σ r s.
+
 (** The readiness of a typed term at its type [A] (note 105): inference
     returns a sorted [B] raising to [A]. *)
 Definition direct_ready_spec (settings : direct_complete_settings Σ) Γ t A : Prop :=
@@ -1088,12 +1151,12 @@ Definition direct_ready_at (settings : direct_complete_settings Σ) Γ t A : Typ
   (Σ ⨾ Γ ⊢ t : A) *
   (@direct_cast_view settings.(direct_complete_declarations) settings.(direct_complete_signatures)
     settings.(direct_complete_instance) (trans t) = trans t) *
-  direct_ready_spec settings Γ t A.
+  (direct_ready_spec settings Γ t A * direct_signature_ready settings Γ t).
 
 Lemma direct_ready_at_ready settings Γ t A :
   direct_ready_at settings Γ t A -> direct_ready settings Γ t.
 Proof.
-  intros [[typed view] spec].
+  intros [[typed view] [spec _]].
   split; [exact view|]. destruct spec as [B [sB [[[hB raised]] run]]]. exists A, B, sB. split; [|exact run].
   constructor. split; [split; [exact typed|exact hB]|exact raised].
 Qed.
@@ -1111,7 +1174,7 @@ Proof.
   pose proof (hHeads := comparison_neutral_injectivity hComparison).
   pose proof (translated := settings.(direct_complete_translation)).
   pose proof (conversion := settings.(direct_complete_conversion)).
-  intros [[typed _] [B [sB [[[hB raised]] run]]]] A' s typed' sorted.
+  intros [[typed _] [[B [sB [[[hB raised]] run]]] _]] A' s typed' sorted.
   pose proof (c := typing_unique wfΣ _ _ _ _ typed typed').
   unfold direct_check_term, direct_check_with.
   exact (direct_check_raise_accepts wfΣ hInj hHeads hNorm hComparison translated conversion
@@ -1205,7 +1268,8 @@ Ltac ready_fields settings :=
 Lemma direct_ready_chain (settings : direct_complete_settings Σ) Γ t A B (typed : Σ ⨾ Γ ⊢ t : B) (c : Chain Σ Γ A B) :
   direct_ready_at settings Γ t A -> direct_ready_at settings Γ t B.
 Proof.
-  intros [[_ view] spec]. split; [split; [exact typed|exact view]|].
+  intros [[_ view] [spec signature]]. split; [split; [exact typed|exact view]|].
+  split; [|exact signature].
   destruct spec as [X [sX [[[hX raised]] run]]].
   exists X, sX. split; [|exact run].
   constructor. split; [exact hX|exact (raise_chain_right Σ raised c)].
@@ -1216,11 +1280,13 @@ Lemma direct_ready_up (settings : direct_complete_settings Σ) Γ A s s' (ws' : 
   direct_ready_at settings Γ A (tSort s) -> direct_ready_at settings Γ (tUp s s' A) (tSort s').
 Proof.
   ready_fields settings.
-  intros [[typed view] spec].
+  intros [[typed view] [spec _]].
   pose proof (wΓ := typing_wf_local typed).
   destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [ss hs].
   pose proof (ws := typing_sort_wf wfΣ hs).
   split; [split; [exact typedUp|exact view]|].
+  split; [|intros k candidate depth disabled found;
+    discriminate (eq_trans (eq_sym disabled) (typing_tUp_cumulative typedUp))].
   destruct spec as [X [sX [[[hX raised]] run]]].
   exists X, sX. split; [|exact run].
   constructor. split; [exact hX|].
@@ -1237,8 +1303,9 @@ Lemma direct_ready_upA (settings : direct_complete_settings Σ) Γ T s s' f sT s
   direct_ready_at settings Γ f T -> direct_ready_at settings Γ (tUpA T s' f) (arity_up T s').
 Proof.
   ready_fields settings.
-  intros [[typed view] spec].
+  intros [[typed view] [spec _]].
   split; [split; [exact typedUp|exact view]|].
+  split; [|intros ? ? ? ? observed_sort; discriminate observed_sort].
   destruct spec as [X [sX [[[hX raised]] run]]].
   exists X, sX. split; [|exact run].
   constructor. split; [exact hX|].
@@ -1248,12 +1315,13 @@ Qed.
 Lemma direct_ready_typed (settings : direct_complete_settings Σ) Γ t A (typed : Σ ⨾ Γ ⊢ t : A)
     (view : direct_view_with settings (trans t) = trans t)
     (inferred : exists B, ∥ Σ ⨾ Γ ⊢ t : B ∥ /\
-      direct_infer_with settings (trans t) (trans_local Γ) ↦ Some (trans B)) :
+      direct_infer_with settings (trans t) (trans_local Γ) ↦ Some (trans B))
+    (signature : direct_signature_ready settings Γ t) :
   direct_ready_at settings Γ t A.
 Proof.
   pose proof (wfΣ := settings.(direct_complete_environment)).
   split; [split; [exact typed|exact view]|].
-  destruct inferred as [B [[typedB] run]].
+  split; [|exact signature]. destruct inferred as [B [[typedB] run]].
   destruct (annotated_typing_boundary (wfΣ := wfΣ) typedB) as [sB hB].
   pose proof (c := typing_unique wfΣ _ _ _ _ typedB typed).
   exact (direct_ready_raised settings Γ t A B sB typed hB run (raise_chain _ _ _ _ c)).
@@ -1261,11 +1329,12 @@ Qed.
 
 Lemma direct_ready_sorted_at (settings : direct_complete_settings Σ) Γ t A (typed : Σ ⨾ Γ ⊢ t : A)
     (view : direct_view_with settings (trans t) = trans t)
-    (accepted : direct_inference_accepts Σ Γ t (direct_infer_with settings (trans t) (trans_local Γ))) :
+    (accepted : direct_inference_accepts Σ Γ t (direct_infer_with settings (trans t) (trans_local Γ)))
+    (signature : direct_signature_ready settings Γ t) :
   direct_ready_at settings Γ t A.
 Proof.
   split; [split; [exact typed|exact view]|].
-  exact (direct_ready_accepted settings Γ t A typed accepted).
+  split; [exact (direct_ready_accepted settings Γ t A typed accepted)|exact signature].
 Qed.
 
 Lemma direct_ready_lambda (settings : direct_complete_settings Σ) Γ na A b B sa sb
@@ -1284,9 +1353,10 @@ Proof.
   assert (wΓA : wf_local Σ (Γ ,, vass na sa A)) by (constructor; [exact wΓ|exact lt]).
   pose proof (acceptedA := (direct_ready_at_ready settings _ _ _ readyA).2).
   pose proof (viewA := readyA.1.2).
-  destruct readyb as [[typedb viewb] specb].
+  destruct readyb as [[typedb viewb] [specb _]].
   split; [split; [exact typed|]|].
   { cbn [trans]. unfold direct_view_with in *. cbn [direct_cast_view]. now rw viewA viewb. }
+  split; [|intros ? ? ? ? observed_sort; discriminate observed_sort].
   destruct (direct_sort_accepts wfΣ hInj hHeads hNorm hComparison translated conversion _ _ _ _ typedA acceptedA)
     as [sa' [readA [la wa]]].
   assert (relevance : eqb (relevance_of_sort sa') na.(binder_relevance) = true).
@@ -1320,23 +1390,40 @@ Proof.
   pose proof (acceptedA := (direct_ready_at_ready settings _ _ _ readyA).2).
   pose proof (acceptedb := direct_ready_at_accepted settings _ _ _ readyb).
   pose proof (viewA := readyA.1.2). pose proof (viewb := readyb.1.2).
-  destruct readyt as [[typedt viewt] spect].
+  destruct readyt as [[typedt viewt] [spect signaturet]].
   split; [split; [exact typed|]|].
   { cbn [trans]. unfold direct_view_with in *. cbn [direct_cast_view]. now rw viewA viewb viewt. }
   destruct (direct_sort_accepts wfΣ hInj hHeads hNorm hComparison translated conversion _ _ _ _ typedA acceptedA)
     as [sa' [readA [la wa]]].
   assert (relevance : eqb (relevance_of_sort sa') na.(binder_relevance) = true).
   { now rw (leq_relevance_eq la) rel eqb_refl. }
-  destruct spect as [Bt [sBt [[[hBt raisedt]] runt]]].
-  exists (Bt {0 := b}), sBt.
   split.
-  - constructor. split; [exact (PCUICSubstitution.substitution_let hBt)|].
-    exact (raise_substitution wfΣ (Γ' := [vdef na sa b A]) (Δ := []) (PCUICSubslet.subslet_def_tip typedb) raisedt).
-  - unfold direct_infer_with in *. cbn [trans template_direct_infer_terms]. unfold direct_view_with in viewA, viewb.
-    rw viewA viewb.
-    unfold direct_let. eapply direct_bind_some; [exact readA|]. rw relevance.
-    eapply direct_bind_some; [exact (acceptedb _ _ typedb typedA)|].
-    eapply direct_bind_some; [exact runt|]. cbn [trans]. rw trans_subst. apply hasdef_ret.
+  - destruct spect as [Bt [sBt [[[hBt raisedt]] runt]]].
+    exists (Bt {0 := b}), sBt.
+    split.
+    + constructor. split; [exact (PCUICSubstitution.substitution_let hBt)|].
+      exact (raise_substitution wfΣ (Γ' := [vdef na sa b A]) (Δ := []) (PCUICSubslet.subslet_def_tip typedb) raisedt).
+    + unfold direct_infer_with in *. cbn [trans template_direct_infer_terms]. unfold direct_view_with in viewA, viewb.
+      rw viewA viewb.
+      unfold direct_let. eapply direct_bind_some; [exact readA|]. rw relevance.
+      eapply direct_bind_some; [exact (acceptedb _ _ typedb typedA)|].
+      eapply direct_bind_some; [exact runt|]. cbn [trans]. rw trans_subst. apply hasdef_ret.
+  - intros k target depth disabled found.
+    cbn [fix_result_sort] in found.
+    destruct (signaturet k target (S depth) disabled found) as [T [r [run [selected equal]]]].
+    exists (TemplateSyntaxSharing.shared_subst0 [trans b] T), r.
+    split.
+    + unfold direct_infer_with in *. cbn [trans template_direct_infer_terms].
+      unfold direct_view_with in viewA, viewb. rw viewA viewb.
+      unfold direct_let. eapply direct_bind_some; [exact readA|]. rw relevance.
+      eapply direct_bind_some; [exact (acceptedb _ _ typedb typedA)|].
+      eapply direct_bind_some; [exact run|apply hasdef_ret].
+    + split; [|exact equal]. unfold direct_infer_with in *. cbn [trans direct_infer_signature].
+      unfold direct_view_with in viewA, viewb. rw viewA viewb.
+      eapply direct_bind_some; [exact readA|]. rw relevance.
+      eapply direct_bind_some; [exact (acceptedb _ _ typedb typedA)|].
+      eapply direct_bind_some; [exact selected|apply hasdef_ret].
+
 Qed.
 
 Lemma direct_ready_app (settings : direct_complete_settings Σ) Γ f na A B sA sB a
@@ -1352,11 +1439,12 @@ Proof.
   pose proof (shape := erased_application_shape f).
   pose proof (accepteda := direct_ready_at_accepted settings _ _ _ readya).
   pose proof (viewa := readya.1.2).
-  destruct readyf as [[_ viewf] specf].
+  destruct readyf as [[_ viewf] [specf _]].
   assert (eapp : trans (tApp na sA sB A B f a) = Ast.mkApps (trans f) [trans a]) by reflexivity.
   split; [split; [exact typed|]|].
   { rw eapp. unfold direct_view_with in *.
     rw (direct_view_application _ _ _ _ shape ordinary) viewf viewa. reflexivity. }
+  split; [|intros ? ? ? ? observed_sort; discriminate observed_sort].
   destruct specf as [Bf [sBf [[[hBf raisedf]] runf]]].
   destruct (annotated_typing_boundary (wfΣ := wfΣ) hf) as [sP hP].
   destruct (direct_product_view_accepts wfΣ hInj hHeads hNorm hComparison translated conversion
@@ -1413,25 +1501,59 @@ Proof.
   - eapply All_impl; [exact bodies|]. intros d [unused ready]. exact (_; ready settings).
 Qed.
 
-Definition direct_complete_recursive_inputs {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ}
-    (settings : direct_complete_settings Σ) Γ (ds : list (TemplateBasicAst.def Ast.term)) : list direct_recursive_input :=
+Definition direct_complete_recursive_inputs {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {Σ}
+    (settings : direct_complete_settings Σ) Γ require_sort (ds : list (TemplateBasicAst.def Ast.term)) : list direct_recursive_input :=
   map (fun d => (TemplateBasicAst.map_def (direct_view_with settings) (direct_view_with settings) d,
-    ((fun _ : unit => direct_infer_with settings d.(TemplateBasicAst.dtype) (trans_local Γ)),
+    ((fun _ : unit => @direct_infer_recursive_signature settings.(direct_complete_declarations) (template_universes Σ) settings.(direct_complete_backend)
+       (fun _ => direct_view_with settings) (fun _ => direct_infer_with settings)
+       require_sort d.(TemplateBasicAst.dtype) (trans_local Γ) d.(TemplateBasicAst.rarg) 0),
      (fun Ξ => direct_check_term settings d.(TemplateBasicAst.dbody) Ξ)))) ds.
 
+Local Lemma direct_recursive_input_ready {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+    {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ Γ d}
+    (settings : direct_complete_settings Σ) A require_sort
+    (ready : direct_ready_at settings Γ d.(dtype) A)
+    (required : require_sort = true -> use_cumulativity = false /\
+      exists s, fix_result_sort d.(rarg) d.(dtype) = Some s) :
+  direct_recursive_signature_accepts (Σ := Σ) Γ require_sort d
+    (@direct_infer_recursive_signature settings.(direct_complete_declarations) (template_universes Σ) settings.(direct_complete_backend)
+      (fun _ => direct_view_with settings) (fun _ => direct_infer_with settings)
+      require_sort (trans d.(dtype)) (trans_local Γ) d.(rarg) 0).
+Proof.
+  pose proof (ordinary := (direct_ready_at_ready settings _ _ _ ready).2).
+  destruct ordinary as [U [B [sB [accepted run]]]].
+  assert (returned : direct_inference_accepts Σ Γ d.(dtype) (p_ret (Some (trans B)))).
+  { exists U, B, sB. split; [exact accepted|apply hasdef_ret]. }
+  destruct require_sort.
+  - destruct (required eq_refl) as [disabled [s found]].
+    destruct (ready.2.2 _ _ 0 disabled found) as [T [r [run' [selected agrees]]]].
+    pose proof (same := direct_hasdef_unique _ _ _ run run'). injection same as <-.
+    exists (trans B), (Some r). split.
+    + unfold direct_infer_recursive_signature. eapply direct_bind_some; [exact selected|apply hasdef_ret].
+    + split; [exact returned|]. intros _. exists r, s. now repeat split.
+  - exists (trans B), None. split.
+    + unfold direct_infer_recursive_signature. eapply direct_bind_some; [exact run|apply hasdef_ret].
+    + split; [exact returned|discriminate].
+Qed.
+
 Lemma direct_recursive_inputs_ready {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ Γ Ξ ds}
-    (settings : direct_complete_settings Σ)
+    (settings : direct_complete_settings Σ) require_sort
     (types : All (fun d => {A & direct_ready_at settings Γ d.(dtype) A}) ds)
-    (bodies : All (fun d => {A & direct_ready_at settings (Γ ,,, Ξ) d.(dbody) A}) ds) :
-  let inputs := direct_complete_recursive_inputs settings Γ (map template_erased_definition ds) in
+    (bodies : All (fun d => {A & direct_ready_at settings (Γ ,,, Ξ) d.(dbody) A}) ds)
+    (required : require_sort = true -> use_cumulativity = false /\ common_fix_result_sort Σ ds) :
+  let inputs := direct_complete_recursive_inputs settings Γ require_sort (map template_erased_definition ds) in
   (direct_recursive_definitions inputs = map template_erased_definition ds) *
-  (All2 (fun i d => direct_inference_accepts Σ Γ d.(dtype) (i.2.1 tt)) inputs ds *
+  (All2 (fun i d => direct_recursive_signature_accepts (Σ := Σ) Γ require_sort d (i.2.1 tt)) inputs ds *
    All2 (fun i d => direct_check_accepted Σ (Γ ,,, Ξ) d.(dbody)
      (i.2.2 (trans_local (Γ ,,, Ξ)))) inputs ds).
 Proof.
-  induction ds as [|d ds ih] in types, bodies |- *.
+  induction ds as [|d ds ih] in types, bodies, required |- *.
   - split; [reflexivity|]. split; constructor.
-  - depelim types. depelim bodies. destruct (ih types bodies) as [erased [type_ready body_ready]].
+  - depelim types. depelim bodies.
+    assert (tail : require_sort = true -> use_cumulativity = false /\ common_fix_result_sort Σ ds).
+    { intro yes. destruct (required yes) as [disabled [r all]].
+      split; [exact disabled|]. exists r. exact (Forall_inv_tail all). }
+    destruct (ih types bodies tail) as [erased [type_ready body_ready]].
     destruct s as [T readyT]. destruct s0 as [U readyU].
     split.
     + cbn [direct_complete_recursive_inputs direct_recursive_definitions map fst].
@@ -1440,7 +1562,10 @@ Proof.
       unfold TemplateBasicAst.map_def, template_erased_definition. cbn [TemplateBasicAst.dtype TemplateBasicAst.dbody
         TemplateBasicAst.dname TemplateBasicAst.rarg]. unfold direct_view_with. now rw readyT.1.2 readyU.1.2.
     + split; constructor; try assumption.
-      * exact (direct_ready_at_ready settings _ _ _ readyT).2.
+      * apply (direct_recursive_input_ready settings T require_sort readyT).
+        intro yes. destruct (required yes) as [disabled [r all]].
+        destruct (Forall_inv all) as [s [found _]].
+        split; [exact disabled|now exists s].
       * exact (direct_ready_at_accepted settings _ _ _ readyU).
 Qed.
 
@@ -1474,7 +1599,8 @@ Proof.
   - intros Σ wfΣ Γ hw n decl lookup ready.
     assert (typed : typing Σ Γ (tRel n) (lift0 (S n) decl.(decl_type))) by now apply type_Rel.
     direct_settings.
-    apply (direct_ready_typed config Γ _ _ typed eq_refl).
+    apply (direct_ready_typed config Γ _ _ typed eq_refl);
+      [|intros ? ? ? ? observed_sort; discriminate observed_sort].
     exists (lift0 (S n) decl.(decl_type)). split; [exact (sq typed)|]. ready_unfold.
     cbn [config direct_complete_model direct_model_declarations direct_model_signatures direct_model_backend direct_complete_declarations direct_complete_signatures direct_complete_backend direct_complete_sort direct_complete_instance direct_complete_guard trans template_direct_infer_terms template_direct_infer].
     rw nth_error_map lookup. cbn [option_map trans_decl TemplateBasicAst.decl_type].
@@ -1482,7 +1608,8 @@ Proof.
   - intros Σ wfΣ Γ hw s ready valid.
     assert (typed : typing Σ Γ (tSort s) (tSort (Sort.super s))) by now apply type_Sort.
     direct_settings.
-    apply (direct_ready_typed config Γ _ _ typed eq_refl).
+    apply (direct_ready_typed config Γ _ _ typed eq_refl);
+      [|intros ? ? ? ? observed_sort; discriminate observed_sort].
     exists (tSort (Sort.super s)). split; [exact (sq typed)|]. ready_unfold.
     cbn [config direct_complete_model direct_model_declarations direct_model_signatures direct_model_backend direct_complete_declarations direct_complete_signatures direct_complete_backend direct_complete_sort direct_complete_instance direct_complete_guard trans template_direct_infer_terms template_direct_infer]. cbn [direct_complete_sort]. rw (proj2 (sorts s) valid). apply hasdef_ret.
   - intros Σ wfΣ Γ hw na A B sa sb ready hdecl [[u [hu domain]] unused] hB codomain.
@@ -1491,10 +1618,40 @@ Proof.
     direct_settings.
     destruct (direct_ready_at_ready config _ _ _ (domain config)) as [viewA acceptA].
     destruct (direct_ready_at_ready config _ _ _ (codomain config)) as [viewB acceptB].
-    refine (direct_ready_sorted_at config Γ _ _ typed _ _).
+    refine (direct_ready_sorted_at config Γ _ _ typed _ _ _).
     + ready_unfold. cbn [config direct_complete_model direct_model_declarations direct_model_signatures direct_model_backend direct_complete_declarations direct_complete_signatures direct_complete_backend direct_complete_sort direct_complete_instance direct_complete_guard trans direct_cast_view]. now rw viewA viewB.
     + ready_unfold. cbn [config direct_complete_model direct_model_declarations direct_model_signatures direct_model_backend direct_complete_declarations direct_complete_signatures direct_complete_backend direct_complete_sort direct_complete_instance direct_complete_guard trans template_direct_infer_terms]. rw viewA.
       eapply (direct_product_accepts wfΣ' hInj hHeads hNorm hComparison translated conversion Γ na A B sa sb _ _); eassumption.
+    + intros k target depth disabled found.
+      destruct (direct_sort_accepts wfΣ' hInj hHeads hNorm hComparison translated conversion
+        _ _ _ _ hA acceptA) as [ra [readA [belowA validA]]].
+      destruct (direct_sort_accepts_with_mode wfΣ' hInj hHeads hNorm hComparison translated conversion
+        _ _ _ _ hB acceptB) as [rb [readB [belowB [validB eqB]]]].
+      assert (relevant : eqb (relevance_of_sort ra) na.(binder_relevance) = true).
+      { now rw (leq_relevance_eq belowA) rel eqb_refl. }
+      assert (whole : direct_infer_with config (trans (tProd na sa sb A B)) (trans_local Γ)
+        ↦ Some (Ast.tSort (Sort.sort_of_product ra rb))).
+      { cbn [direct_infer_with config direct_complete_model direct_model_declarations direct_model_signatures
+          direct_model_backend direct_complete_sort direct_complete_instance direct_complete_guard
+          trans template_direct_infer_terms]. unfold direct_product. rw viewA.
+        eapply direct_bind_some; [exact readA|]. rw relevant.
+        eapply direct_bind_some; [exact readB|apply hasdef_ret]. }
+      exists (Ast.tSort (Sort.sort_of_product ra rb)).
+      destruct k as [|k].
+      * cbn [fix_result_sort] in found. injection found as <-.
+        exists rb. split; [exact whole|]. split; [|exact (eqB disabled)].
+        cbn [trans direct_infer_signature]. rw viewA.
+        eapply direct_bind_some; [exact readA|]. rw relevant.
+        eapply direct_bind_some; [exact readB|apply hasdef_ret].
+      * cbn [fix_result_sort] in found.
+        destruct ((codomain config).2.2 k target (S depth) disabled found)
+          as [T [r [run [selected equal]]]].
+        exists r. split; [exact whole|]. split; [|exact equal].
+        cbn [trans direct_infer_signature]. rw viewA.
+        eapply direct_bind_some; [exact readA|]. rw relevant.
+        eapply direct_bind_some; [exact selected|].
+        cbn beta iota. eapply direct_bind_some;
+          [exact (direct_sort_result _ _ _ _ _ _ run readB)|apply hasdef_ret].
   - intros Σ wfΣ Γ hw na A b B sa sb ready hdecl [[u [hu domain]] unused] hB codomain hb bodies settings.
     pose proof hdecl as declaration. destruct hdecl as [unused' [sd [hA [[equal rel]]]]]. cbn in equal, rel. subst sd.
     exact (direct_ready_lambda settings Γ na A b B sa sb (type_Lambda Σ Γ na A b B sa sb declaration hB hb) hA hB rel
@@ -1509,7 +1666,8 @@ Proof.
   - intros Σ wfΣ Γ hw kn u decl global ready declared instance.
     assert (typed : typing Σ Γ (tConst kn u) (decl.(cst_type)@[u])) by (eapply type_Const; first [eassumption|eauto]).
     direct_settings.
-    apply (direct_ready_typed config Γ _ _ typed eq_refl).
+    apply (direct_ready_typed config Γ _ _ typed eq_refl);
+      [|intros ? ? ? ? observed_sort; discriminate observed_sort].
     exists (decl.(cst_type)@[u]). split; [exact (sq typed)|]. ready_unfold.
     cbn [config direct_complete_model direct_model_declarations direct_model_signatures direct_model_backend direct_complete_declarations direct_complete_signatures direct_complete_backend direct_complete_sort direct_complete_instance direct_complete_guard trans template_direct_infer_terms template_direct_infer].
     exact (direct_constant_complete translated valid_instance instances kn u decl declared instance).
@@ -1522,7 +1680,8 @@ Proof.
     pose proof (accepted := direct_inductive_application_accepts wfΣ' hInj hHeads hNorm hComparison translated conversion
       valid_instance instances _ _ _ _ _ _ _ hw declared instance typedargs (direct_ready_arguments config readyargs)).
     pose proof (typedI := type_Ind Σ Γ ind u args md id hw declared instance typedargs).
-    apply (direct_ready_typed config Γ _ _ typedI).
+    apply (direct_ready_typed config Γ _ _ typedI);
+      [| |intros ? ? ? ? observed_sort; discriminate observed_sort].
     + ready_unfold. destruct args; cbn [config direct_complete_model direct_model_declarations direct_model_signatures direct_model_backend direct_complete_declarations direct_complete_signatures direct_complete_backend direct_complete_sort direct_complete_instance direct_complete_guard trans map length Ast.mkApps direct_cast_view Ast.isApp direct_global_checked_view];
         cbn [map length] in saturated; unfold direct_global_checked_view; rw saturated; [reflexivity|].
       f_equal. exact views.
@@ -1538,7 +1697,8 @@ Proof.
     pose proof (accepted := direct_constructor_application_accepts wfΣ' hInj hHeads hNorm hComparison translated conversion
       valid_instance instances _ _ _ _ _ _ _ _ _ hw declared instance typedargs (direct_ready_arguments config readyargs)).
     pose proof (typedC := type_Construct Σ Γ ind k u args md id cd hw declared instance typedargs).
-    apply (direct_ready_typed config Γ _ _ typedC).
+    apply (direct_ready_typed config Γ _ _ typedC);
+      [| |intros ? ? ? ? observed_sort; discriminate observed_sort].
     + ready_unfold. destruct args; cbn [config direct_complete_model direct_model_declarations direct_model_signatures direct_model_backend direct_complete_declarations direct_complete_signatures direct_complete_backend direct_complete_sort direct_complete_instance direct_complete_guard trans map length Ast.mkApps direct_cast_view Ast.isApp direct_global_checked_view];
         cbn [map length] in saturated; unfold direct_global_checked_view; rw saturated; [reflexivity|].
       f_equal. exact views.
@@ -1574,7 +1734,8 @@ Proof.
     assert (source : typing Σ Γ (tCase ci p c brs)
       (case_type (case_predicate_context ci.(ci_ind) md id p) p p.(pindices) c)).
     { eapply type_Case; first [eassumption|eauto]. }
-    apply (direct_ready_typed config Γ _ _ source).
+    apply (direct_ready_typed config Γ _ _ source);
+      [| |intros ? ? ? ? observed_sort; discriminate observed_sort].
     + ready_unfold. cbn [config direct_complete_model direct_model_declarations direct_model_signatures direct_model_backend direct_complete_declarations direct_complete_instance trans direct_cast_view
         Ast.map_predicate Ast.pparams Ast.pinvert Ast.pcontext Ast.preturn Ast.puinst].
       unfold Ast.map_predicate. cbn [Ast.pparams Ast.pinvert Ast.pcontext Ast.preturn Ast.puinst option_map].
@@ -1599,7 +1760,8 @@ Proof.
     destruct (direct_ready_at_ready config _ _ _ (scrutinees config)) as [viewc acceptc].
     pose proof (typedP := type_Proj Σ Γ p c u md id cd pd args s declared instance hc count
       ltac:(eapply ctx_inst_impl; [exact typed_args|]; intros t A pair; exact pair.1) hT sorts_equal).
-    apply (direct_ready_typed config Γ _ _ typedP).
+    apply (direct_ready_typed config Γ _ _ typedP);
+      [| |intros ? ? ? ? observed_sort; discriminate observed_sort].
     + ready_unfold. cbn [config direct_complete_model direct_model_declarations direct_model_signatures direct_model_backend direct_complete_declarations direct_complete_instance trans direct_cast_view]. now rw viewc.
     + ready_unfold. cbn [config direct_complete_model direct_model_declarations direct_model_signatures direct_model_backend direct_complete_declarations direct_complete_signatures direct_complete_backend direct_complete_sort direct_complete_instance direct_complete_guard
         trans template_direct_infer_terms]. rw viewc.
@@ -1608,30 +1770,36 @@ Proof.
       obligations obligations_ready.
     direct_settings.
     destruct (direct_recursive_ready type_ready body_ready config) as [readyTypes readyBodies].
-    destruct (direct_recursive_inputs_ready config readyTypes readyBodies) as [erased [acceptedTypes acceptedBodies]].
+    assert (required : negb use_cumulativity = true -> use_cumulativity = false /\ common_fix_result_sort Σ ds).
+    { intro test. apply negb_true_iff in test. split; [exact test|exact (proj2 checked test)]. }
+    destruct (direct_recursive_inputs_ready config (negb use_cumulativity) readyTypes readyBodies required)
+      as [erased [acceptedTypes acceptedBodies]].
     pose proof (typedF := type_Fix Σ Γ ds n decl hw guarded lookup types bodies checked obligations).
-    apply (direct_ready_typed config Γ _ _ typedF).
+    apply (direct_ready_typed config Γ _ _ typedF);
+      [| |intros ? ? ? ? observed_sort; discriminate observed_sort].
     + ready_unfold. cbn [config direct_complete_model direct_model_declarations direct_model_signatures direct_model_backend direct_complete_declarations direct_complete_instance trans direct_cast_view].
       f_equal. unfold direct_recursive_definitions, direct_complete_recursive_inputs, direct_view_with in erased.
       rw map_map in erased. exact erased.
     + exists decl.(dtype). split; [exact (sq typedF)|].
       change (direct_recursive declarations (template_universes Σ) guard (trans_local Γ) false
-        (direct_complete_recursive_inputs config Γ (map template_erased_definition ds)) n ↦ Some (trans decl.(dtype))).
+        (direct_complete_recursive_inputs config Γ (negb use_cumulativity) (map template_erased_definition ds)) n ↦ Some (trans decl.(dtype))).
       eapply (direct_recursive_accepts wfΣ' hInj hHeads hNorm hComparison translated conversion guard complete Γ false _ ds n decl);
         try eassumption.
       split; assumption.
   - intros Σ wfΣ Γ hw ds n decl Ξ guarded lookup ready types type_ready bodies body_ready checked.
     direct_settings.
     destruct (direct_recursive_ready type_ready body_ready config) as [readyTypes readyBodies].
-    destruct (direct_recursive_inputs_ready config readyTypes readyBodies) as [erased [acceptedTypes acceptedBodies]].
+    destruct (direct_recursive_inputs_ready config false readyTypes readyBodies ltac:(discriminate))
+      as [erased [acceptedTypes acceptedBodies]].
     pose proof (typedF := type_CoFix Σ Γ ds n decl hw guarded lookup types bodies checked).
-    apply (direct_ready_typed config Γ _ _ typedF).
+    apply (direct_ready_typed config Γ _ _ typedF);
+      [| |intros ? ? ? ? observed_sort; discriminate observed_sort].
     + ready_unfold. cbn [config direct_complete_model direct_model_declarations direct_model_signatures direct_model_backend direct_complete_declarations direct_complete_instance trans direct_cast_view].
       f_equal. unfold direct_recursive_definitions, direct_complete_recursive_inputs, direct_view_with in erased.
       rw map_map in erased. exact erased.
     + exists decl.(dtype). split; [exact (sq typedF)|].
       change (direct_recursive declarations (template_universes Σ) guard (trans_local Γ) true
-        (direct_complete_recursive_inputs config Γ (map template_erased_definition ds)) n ↦ Some (trans decl.(dtype))).
+        (direct_complete_recursive_inputs config Γ false (map template_erased_definition ds)) n ↦ Some (trans decl.(dtype))).
       eapply (direct_recursive_accepts wfΣ' hInj hHeads hNorm hComparison translated conversion guard complete Γ true _ ds n decl);
         try eassumption.
       split; assumption.
@@ -1639,19 +1807,22 @@ Proof.
     pose proof (hc' := hc). unfold primitive_constant in hc'.
     pose proof (typedP := type_Prim Σ Γ p c cd wfΓ hc hd hinv hyps).
     destruct p as [tag m]; destruct m as [i|fl|st|a]; cbn in hc'.
-    1: { apply (direct_ready_typed config Γ _ _ typedP eq_refl).
+    1: { apply (direct_ready_typed config Γ _ _ typedP eq_refl);
+      [|intros ? ? ? ? observed_sort; discriminate observed_sort].
       exists (prim_type (primInt; primIntModel i) c). split; [exact (sq typedP)|]. ready_unfold.
       cbn [config direct_complete_model direct_model_declarations direct_model_signatures direct_model_backend direct_complete_declarations direct_complete_signatures direct_complete_backend direct_complete_sort direct_complete_instance direct_complete_guard trans template_direct_infer_terms template_direct_infer].
       try change (trans (tPrim (primInt; primIntModel i))) with (Ast.tInt i). try change (trans_prim trans (primInt; primIntModel i)) with (Ast.tInt i).
       cbn [template_direct_infer_terms template_direct_infer]. unfold direct_scalar_literal.
       try rw template_universes_retroknowledge. rw hc'. rw (template_view_constant _ _ (@direct_environment_view cf Σ declarations _ translated) _ _ hd). rw prim_type_equation_1. apply hasdef_ret. }
-    1: { apply (direct_ready_typed config Γ _ _ typedP eq_refl).
+    1: { apply (direct_ready_typed config Γ _ _ typedP eq_refl);
+      [|intros ? ? ? ? observed_sort; discriminate observed_sort].
       exists (prim_type (primFloat; primFloatModel fl) c). split; [exact (sq typedP)|]. ready_unfold.
       cbn [config direct_complete_model direct_model_declarations direct_model_signatures direct_model_backend direct_complete_declarations direct_complete_signatures direct_complete_backend direct_complete_sort direct_complete_instance direct_complete_guard trans template_direct_infer_terms template_direct_infer].
       try change (trans (tPrim (primFloat; primFloatModel fl))) with (Ast.tFloat fl). try change (trans_prim trans (primFloat; primFloatModel fl)) with (Ast.tFloat fl).
       cbn [template_direct_infer_terms template_direct_infer]. unfold direct_scalar_literal.
       try rw template_universes_retroknowledge. rw hc'. rw (template_view_constant _ _ (@direct_environment_view cf Σ declarations _ translated) _ _ hd). rw prim_type_equation_2. apply hasdef_ret. }
-    1: { apply (direct_ready_typed config Γ _ _ typedP eq_refl).
+    1: { apply (direct_ready_typed config Γ _ _ typedP eq_refl);
+      [|intros ? ? ? ? observed_sort; discriminate observed_sort].
       exists (prim_type (primString; primStringModel st) c). split; [exact (sq typedP)|]. ready_unfold.
       cbn [config direct_complete_model direct_model_declarations direct_model_signatures direct_model_backend direct_complete_declarations direct_complete_signatures direct_complete_backend direct_complete_sort direct_complete_instance direct_complete_guard trans template_direct_infer_terms template_direct_infer].
       try change (trans (tPrim (primString; primStringModel st))) with (Ast.tString st). try change (trans_prim trans (primString; primStringModel st)) with (Ast.tString st).
@@ -1667,7 +1838,8 @@ Proof.
     match type of viewA with ?view _ = _ => assert (viewxs : map view (map trans a.(array_value)) = map trans a.(array_value)) end.
     { induction hvalue as [|x xs px pxs IH]; cbn [map]; [reflexivity|].
       pose proof (e := (px config).1.2). unfold direct_view_with in e. cbn [config direct_complete_model direct_model_declarations direct_complete_declarations direct_complete_instance] in e. rw e IH. reflexivity. }
-    apply (direct_ready_typed config Γ _ _ typedP).
+    apply (direct_ready_typed config Γ _ _ typedP);
+      [| |intros ? ? ? ? observed_sort; discriminate observed_sort].
     + ready_unfold. cbn [config direct_complete_model direct_model_declarations direct_model_signatures direct_model_backend direct_complete_declarations direct_complete_signatures direct_complete_backend direct_complete_sort direct_complete_instance direct_complete_guard trans].
       change (trans_prim trans (primArray; primArrayModel a)) with (Ast.tArray a.(array_universe) (List.map trans a.(array_value)) (trans a.(array_default)) (trans a.(array_type))).
       cbn [direct_cast_view]. rw viewA viewd viewxs. reflexivity.
@@ -1695,7 +1867,8 @@ Proof.
   - intros Σ wfΣ Γ hw key value md view globals ready found.
     direct_settings.
     pose proof (typedN := type_Nat Σ Γ key value md view hw found).
-    apply (direct_ready_typed config Γ _ _ typedN eq_refl).
+    apply (direct_ready_typed config Γ _ _ typedN eq_refl);
+      [|intros ? ? ? ? observed_sort; discriminate observed_sort].
     exists (tInd (mkInd key 0) [] []). split; [exact (sq typedN)|]. ready_unfold.
     cbn [config direct_complete_model direct_model_declarations direct_model_signatures
       direct_model_backend direct_complete_declarations direct_complete_signatures
@@ -1755,7 +1928,8 @@ Proof.
     pose proof (sortS0 := direct_sort_accepts wfΣ' hInj hHeads hNorm hComparison translated conversion
       Γ _ _ _ (type_Ind Σ Γ n.(sn_string) [] [] md id hw declared instance typedargs) inferS).
     pose proof (check := direct_ready_at_accepted config Γ e _ (ready config) _ s typed sorted).
-    apply (direct_ready_typed config Γ _ _ typedS).
+    apply (direct_ready_typed config Γ _ _ typedS);
+      [| |intros ? ? ? ? observed_sort; discriminate observed_sort].
     { ready_unfold. reflexivity. }
     exists (string_type n). split; [exact (sq typedS)|]. ready_unfold.
     destruct sortS0 as [r [sortS _]].
@@ -1808,7 +1982,7 @@ Corollary template_direct_infer_terms_complete_conversion {cf : checker_flags} {
       (trans t) (trans_local Γ) ↦ Some (trans T) /\
     ∥ Σ ⨾ Γ ⊢ T : tSort s ∥ /\ ∥ Raise Σ Γ T A ∥.
 Proof.
-  destruct (template_direct_terms_ready settings typed) as [_ [T [s [[[sorted raised]] computed]]]].
+  destruct (template_direct_terms_ready settings typed) as [_ [[T [s [[[sorted raised]] computed]]] _]].
   exists T, s. split; [exact computed|]. split; [exact (sq sorted)|exact (sq raised)].
 Qed.
 

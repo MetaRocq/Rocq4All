@@ -368,6 +368,32 @@ Proof using Type.
   rw map_map_compose. now rw subst_instance_check_one_fix.
 Qed.
 
+Lemma fix_result_sort_subst_instance (t : term) u k s :
+  fix_result_sort k t = Some s ->
+  fix_result_sort k t@[u] = Some (subst_instance_sort u s).
+Proof using Type.
+  revert k s.
+  induction t; intros [|position] result_sort read; cbn in read |- *;
+    try discriminate; eauto.
+  now inversion read.
+Qed.
+
+Lemma wf_fixpoint_typing_ui {mfix u univs}
+    (cu : consistent_instance_ext (Σ.1, univs) Σ.2 u) :
+  wf_fixpoint_typing Σ mfix -> wf_fixpoint_typing (Σ.1, univs) mfix@[u].
+Proof.
+  intros [shape sorts]. split.
+  - now apply wf_fixpoint_ui.
+  - intros disabled. destruct (sorts disabled) as [s hs].
+    exists (subst_instance_sort u s).
+    apply List.Forall_map, List.Forall_forall. intros d hd.
+    destruct (proj1 (List.Forall_forall _ _) hs d hd) as [r [read eq]].
+    exists (subst_instance_sort u r). split.
+    + now apply fix_result_sort_subst_instance.
+    + eapply eq_sort_subst_instance; [|exact eq].
+      exact (consistent_instance_valid_constraints Σ.1 Σ.2 u univs wfΣ cu).
+Qed.
+
 Lemma wf_cofixpoint_ui {Σ0 : global_env} {mfix u} :
   wf_cofixpoint Σ0 mfix -> wf_cofixpoint Σ0 mfix@[u].
 Proof using Type.
@@ -608,10 +634,7 @@ Proof using All.
         rw subst_instance_app_ctx fix_context_subst_instance in h.
         rw subst_instance_lift fix_context_length in h.
         rw fix_context_length length_map. exact h.
-      * red. rw -wffix. unfold wf_fixpoint, wf_fixpoint_gen.
-        f_equal.
-        { rw forallb_map. solve_all. cbn. apply isLambda_up_subst_instance. }
-        rw map_map_compose. now rw subst_instance_check_one_fix.
+      * exact (wf_fixpoint_typing_ui cu wffix).
       * eapply (fix_obligations_All_si Σ Γ mfix u univs guard hobs); [|obligations_typed].
         intros ob [[_ ih] [_ ihs]]. cbv beta delta [on_obligation]. rw ob_lambda_si ob_pi_si ob_pi_sort_si. exact (ih _ _ cu, ihs _ _ cu).
     + reflexivity.
@@ -960,14 +983,8 @@ Proof using All.
       rw subst_instance_app_ctx fix_context_subst_instance in h.
       rw subst_instance_lift fix_context_length in h.
       rw fix_context_length length_map. exact h.
-    + red. rw -wf1. unfold wf_fixpoint, wf_fixpoint_gen.
-      f_equal.
-      { rw forallb_map. solve_all. cbn. apply isLambda_up_subst_instance. }
-      rw map_map_compose. now rw subst_instance_check_one_fix.
-    + red. rw -wf2. unfold wf_fixpoint, wf_fixpoint_gen.
-      f_equal.
-      { rw forallb_map. solve_all. cbn. apply isLambda_up_subst_instance. }
-      rw map_map_compose. now rw subst_instance_check_one_fix.
+    + exact (wf_fixpoint_typing_ui cu wf1).
+    + exact (wf_fixpoint_typing_ui cu wf2).
     + unfold conv_mfixpoint. apply All2_map.
       eapply All2_impl; [exact hmf|].
       (* a definition RECORDS the sort its type is compared at, so nothing is

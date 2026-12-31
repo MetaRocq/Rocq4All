@@ -347,6 +347,27 @@ Proof.
   now rw hmap.
 Qed.
 
+Lemma fix_result_sort_rename t f k s :
+  fix_result_sort k t = Some s ->
+  fix_result_sort k (rename f t) = Some s.
+Proof.
+  revert f k s.
+  induction t; intros renaming [|position] result_sort read; cbn in read |- *;
+    try discriminate; eauto.
+Qed.
+
+Lemma rename_wf_fixpoint_typing (Σ : global_env_ext) f mfix :
+  wf_fixpoint_typing Σ mfix ->
+  wf_fixpoint_typing Σ (map (map_def (rename f) (rename (shiftn #|mfix| f))) mfix).
+Proof.
+  intros [shape sorts]. split.
+  - now apply rename_wf_fixpoint.
+  - intros disabled. destruct (sorts disabled) as [s hs]. exists s.
+    apply List.Forall_map, List.Forall_forall. intros d hd.
+    destruct (proj1 (List.Forall_forall _ _) hs d hd) as [r [read eq]].
+    exists r. split; [now apply fix_result_sort_rename|exact eq].
+Qed.
+
 Lemma rename_wf_cofixpoint (Σ : global_env) f mfix :
   wf_cofixpoint Σ mfix ->
   wf_cofixpoint Σ (map (map_def (rename f) (rename (shiftn #|mfix| f))) mfix).
@@ -1299,7 +1320,7 @@ Proof.
         { now rw length_app -shiftnP_add. }
         { reflexivity. }
         apply urenaming_context. apply hf.
-      * now eapply rename_wf_fixpoint.
+      * now eapply rename_wf_fixpoint_typing.
       * eapply (fix_obligations_All_rename Σ wfΣ Γ mfix f guard hobs); [|obligations_typed].
         intros ob [[_ ih] [_ ihs]]. cbv beta delta [on_obligation]. rw ob_lambda_rename ob_pi_rename ob_pi_sort_inst.
         exact (ih _ _ _ hf, ihs _ _ _ hf).
@@ -1711,8 +1732,8 @@ Proof.
       2:{ len. rw -{1}(Nat.add_0_r #|mfix'|) rename_shiftnk.
           f_equal. apply (rename_ext _ _ (shiftn0 f)). }
       rw rename_fix_context. exact hren'.
-    + now eapply rename_wf_fixpoint.
-    + now eapply rename_wf_fixpoint.
+    + now eapply rename_wf_fixpoint_typing.
+    + now eapply rename_wf_fixpoint_typing.
     + unfold conv_mfixpoint. apply All2_map.
       eapply All2_impl; [exact hmf|].
       (* a definition records the sort of its type, so the comparison shares

@@ -17,7 +17,7 @@ From MetaRocq.UntypedSafeChecker Require UntypedCompletenessSteps UntypedNeutral
 From MetaRocq.SafeChecker Require Import TemplateAnnotationSearch TemplateConversionAgreements TemplateBidirectional TemplateRecursiveTyping.
 From MetaRocq.SafeChecker Require Import TemplateDirectCheckApplication
   TemplateDirectCheckEliminations TemplateDirectConversionModel.
-From MetaRocq.SafeChecker Require TemplateCheckCompleteness TemplateRecovery TemplateDirectCheckCompleteness.
+From MetaRocq.SafeChecker Require TemplateCheckCompleteness TemplateRecovery TemplateDirectCheckCompleteness TemplateConversionSplitInferred.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICCumulativitySpec PCUICPrimitive PCUICPrimitiveFree
   PCUICAnnotatedTypingBoundary PCUICAnnotatedCumulTyping PCUICWfUniverses.
@@ -35,7 +35,8 @@ From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp.
 From MetaRocq.SafeChecker Require Import TemplateNestedPositivitySoundness.
 From MetaRocq.PCUIC Require Import PCUICContextSubst PCUICCtxInst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICContextSelfInstantiation.
-From MetaRocq.SafeChecker Require Import TemplateDirectCheck TemplateConversionAgreements TemplateAnnotationSearch.
+From MetaRocq.SafeChecker Require Import TemplateDirectCheck TemplateConversionAgreements TemplateAnnotationSearch
+  TemplateConversionCumulSound.
 From MetaRocq.PCUIC Require Import PCUICCases PCUICEquality PCUICAnnotatedSpine PCUICSubstitution PCUICAnnotatedTypingUnique.
 From MetaRocq.Utils Require Import All_Forall.
 From MetaRocq.Utils Require MRList.
@@ -714,13 +715,30 @@ Local Definition infer_spine locals f inputs inferred :=
 Local Definition recursive_guard :=
   bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool.
 
-Local Fixpoint check_recursive_types locals (defs : TemplateBasicAst.mfixpoint Ast.term) types : partial (option unit) :=
+(** A signature provides the sort at its structural product in
+    noncumulative mode. The normal inferred type still determines the
+    relevance of the whole definition. *)
+Local Fixpoint check_recursive_types locals (require_result_sort : bool)
+    (defs : TemplateBasicAst.mfixpoint Ast.term)
+    (types : list (partial (option (K.term * option sort)))) (reference : option sort)
+    : partial (option unit) :=
   match defs, types with
   | [], [] => p_ret (Some tt)
   | d :: ds, inferred :: rest =>
-      bind_some (infer_sort locals inferred) (fun s =>
-        if ReflectEq.eqb (relevance_of_sort s) d.(TemplateBasicAst.dname).(binder_relevance)
-        then check_recursive_types locals ds rest else p_ret None)
+      bind_some inferred (fun '(ty, residual) =>
+        bind_some (infer_sort locals (p_ret (Some ty))) (fun s =>
+          if ReflectEq.eqb (relevance_of_sort s) d.(TemplateBasicAst.dname).(binder_relevance) then
+            if require_result_sort then
+              match residual with
+              | Some r =>
+                  match template_check_fix_result_sort universes reference r with
+                  | Some common => check_recursive_types locals require_result_sort ds rest (Some common)
+                  | None => p_ret None
+                  end
+              | None => p_ret None
+              end
+            else check_recursive_types locals require_result_sort ds rest reference
+          else p_ret None))
   | _, _ => p_ret None
   end.
 
@@ -739,7 +757,8 @@ Local Definition finish_recursive (guard : recursive_guard) locals cofix_flag (d
   else p_ret None.
 
 Local Definition infer_recursive guard locals cofix_flag defs original index types bodies :=
-  bind_some (check_recursive_types locals (defs : TemplateBasicAst.mfixpoint Ast.term) types) (fun _ =>
+  let require_result_sort := negb (cofix_flag || universes.(template_use_cumulativity)) in
+  bind_some (check_recursive_types locals require_result_sort defs types None) (fun _ =>
   bind_some (check_recursive_bodies (K.recursive_context locals defs) (length locals)
     (length defs) defs bodies) (fun _ =>
     finish_recursive guard locals cofix_flag defs original index)).
@@ -822,6 +841,63 @@ Local Definition infer_string locals names payload expansion inferred :=
       bind_some (check locals inferred expected) (fun _ => p_ret (Some expected)))
   else p_ret None.
 
+(** Infer the signature and retain the codomain sort already computed at
+    the structural product. The callbacks infer ordinary subterms and open
+    their syntax in the current locals. Only the original-syntax path
+    enables the cast branch. *)
+Local Fixpoint infer_signature
+    (infer : nat -> Ast.term -> K.context -> partial (option K.term))
+    (read : nat -> K.context -> Ast.term -> K.term)
+    (with_casts : bool) depth (raw : Ast.term) (locals : K.context) rarg
+    {struct raw} : partial (option (K.term * sort)) :=
+  let here subject := infer depth subject locals in
+  match raw with
+  | Ast.tProd name A B =>
+      bind_some (infer_sort locals (here A)) (fun sa =>
+        if ReflectEq.eqb (relevance_of_sort sa) (binder_relevance name) then
+          let inner := extend locals name None (read depth locals A) in
+          let finish sb residual :=
+            p_ret (Some (K.encode (Ast.tSort (Sort.sort_of_product sa sb)), residual)) in
+          match rarg with
+          | 0 => bind_some (infer_sort inner (infer (S depth) B inner)) (fun sb => finish sb sb)
+          | S k =>
+              bind_some (infer_signature infer read with_casts (S depth) B inner k)
+                (fun '(body_type, residual) =>
+                   bind_some (infer_sort inner (p_ret (Some body_type)))
+                     (fun sb => finish sb residual))
+          end
+        else p_ret None)
+  | Ast.tLetIn name b A t =>
+      bind_some (infer_sort locals (here A)) (fun sa =>
+        if ReflectEq.eqb (relevance_of_sort sa) (binder_relevance name) then
+          let domain := read depth locals A in
+          let value := read depth locals b in
+          bind_some (check locals (here b) domain) (fun _ =>
+            let inner := extend locals name (Some value) domain in
+            bind_some (infer_signature infer read with_casts (S depth) t inner rarg)
+              (fun '(ty, residual) =>
+                p_ret (Some (TemplateLNKernelSubstitution.instantiate [value] (K.abstract_binder (length locals) ty), residual))))
+        else p_ret None)
+  | Ast.tCast subject _ target =>
+      if with_casts then
+        bind_some (infer_sort locals (here target)) (fun _ =>
+          let expected := read depth locals target in
+          bind_some (infer_signature infer read with_casts depth subject locals rarg)
+            (fun '(ty, residual) =>
+              bind_some (check locals (p_ret (Some ty)) expected)
+                (fun _ => p_ret (Some (expected, residual)))))
+      else p_ret None
+  | _ => p_ret None
+  end.
+
+Local Definition infer_recursive_signature cofix_flag
+    (ordinary : unit -> partial (option K.term)) infer read with_casts
+    depth raw locals rarg : partial (option (K.term * option sort)) :=
+  if cofix_flag || universes.(template_use_cumulativity) then
+    bind_some (ordinary tt) (fun ty => p_ret (Some (ty, None)))
+  else bind_some (infer_signature infer read with_casts depth raw locals rarg)
+    (fun '(ty, residual) => p_ret (Some (ty, Some residual))).
+
 Fixpoint infer_at size depth (raw : Ast.term) (locals : K.context) {struct raw}
     : partial (option K.term) :=
   let here subject := infer_at size depth subject locals in
@@ -844,14 +920,20 @@ Fixpoint infer_at size depth (raw : Ast.term) (locals : K.context) {struct raw}
   | Ast.tConst name instance => infer_constant locals name instance
   | Ast.tFix defs index =>
       let opened_defs := open_signatures size depth defs in
-      let types := map (fun d => here d.(TemplateBasicAst.dtype)) defs in
+      let types := map (fun d => infer_recursive_signature false
+        (fun _ => here d.(TemplateBasicAst.dtype))
+        (infer_at size) (fun k _ t => K.open_binders size k (K.encode t))
+        false depth d.(TemplateBasicAst.dtype) locals d.(TemplateBasicAst.rarg)) defs in
       let inner := K.recursive_context locals opened_defs in
       let bodies := map (fun d => infer_at size (length defs + depth)
         d.(TemplateBasicAst.dbody) inner) defs in
       infer_recursive guard locals false opened_defs (guard_definitions size depth defs) index types bodies
   | Ast.tCoFix defs index =>
       let opened_defs := open_signatures size depth defs in
-      let types := map (fun d => here d.(TemplateBasicAst.dtype)) defs in
+      let types := map (fun d => infer_recursive_signature true
+        (fun _ => here d.(TemplateBasicAst.dtype))
+        (infer_at size) (fun k _ t => K.open_binders size k (K.encode t))
+        false depth d.(TemplateBasicAst.dtype) locals d.(TemplateBasicAst.rarg)) defs in
       let inner := K.recursive_context locals opened_defs in
       let bodies := map (fun d => infer_at size (length defs + depth)
         d.(TemplateBasicAst.dbody) inner) defs in
@@ -883,6 +965,49 @@ Fixpoint infer_at size depth (raw : Ast.term) (locals : K.context) {struct raw}
       infer_spine locals f (map (fun arg => (opened arg, here arg)) args) (here f)
   | _ => p_ret None
   end.
+
+(** The extra observation on the signature preserves the inferred type. *)
+Local Lemma infer_at_signature_projects size :
+  forall raw depth locals position ty residual,
+    infer_signature (infer_at size)
+      (fun k _ t => K.open_binders size k (K.encode t))
+      false depth raw locals position ↦ Some (ty, residual) ->
+    infer_at size depth raw locals ↦ Some ty.
+Proof.
+  fix IH 1.
+  intros raw depth locals position ty residual observed.
+  destruct raw as [i|name|key args|s|subject kind A|na A B|na A body|na value A body|f args
+    |kn u|ind u|ind ctor u|ci p c branches|p c|defs idx|defs idx|w|x|str|u values default A|ind idx|names payload expansion];
+    cbn [infer_signature] in observed;
+    try solve [apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed; discriminate].
+  - cbn [infer_at]. unfold infer_product.
+    destruct (bind_some_split _ _ _ observed) as [sa [domain rest]].
+    eapply bind_some_join; [exact domain|].
+    destruct (ReflectEq.eqb (relevance_of_sort sa) na.(binder_relevance));
+      [|apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in rest; discriminate].
+    destruct position as [|position].
+    + destruct (bind_some_split _ _ _ rest) as [sb [body returned]].
+      apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. injection returned as <- <-.
+      eapply bind_some_join; [exact body|apply hasdef_ret].
+    + destruct (bind_some_split _ _ _ rest) as [[B_type r] [body rest']].
+      destruct (bind_some_split _ _ _ rest') as [sb [sorted returned]].
+      apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. injection returned as <- <-.
+      eapply bind_some_join; [|apply hasdef_ret].
+      unfold infer_sort in sorted |- *.
+      destruct (bind_some_split _ _ _ sorted) as [result [read exposed]].
+      apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in read. injection read as <-.
+      eapply bind_some_join; [exact (IH B _ _ _ _ _ body)|exact exposed].
+  - cbn [infer_at]. unfold infer_let.
+    destruct (bind_some_split _ _ _ observed) as [sa [domain rest]].
+    eapply bind_some_join; [exact domain|].
+    destruct (ReflectEq.eqb (relevance_of_sort sa) na.(binder_relevance));
+      [|apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in rest; discriminate].
+    destruct (bind_some_split _ _ _ rest) as [[] [checked rest']].
+    destruct (bind_some_split _ _ _ rest') as [[body_type r] [body_run returned]].
+    apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. injection returned as <- <-.
+    eapply bind_some_join; [exact checked|].
+    eapply bind_some_join; [exact (IH body _ _ _ _ _ body_run)|apply hasdef_ret].
+Qed.
 
 (** * The closed context kept along the inference
 
@@ -1083,14 +1208,22 @@ Fixpoint infer_open size depth (raw : Ast.term) (carried : option Ast.term)
   | Ast.tConst name instance => infer_constant locals name instance
   | Ast.tFix defs index =>
       let opened_defs := open_signatures size depth defs in
-      let types := map (fun d => here d.(TemplateBasicAst.dtype) None) defs in
+      let types := map (fun d => infer_recursive_signature false
+        (fun _ => here d.(TemplateBasicAst.dtype) None)
+        (fun k t inner => infer_open size k t None inner None)
+        (fun k _ t => K.open_binders size k (K.encode t))
+        false depth d.(TemplateBasicAst.dtype) locals d.(TemplateBasicAst.rarg)) defs in
       let inner := K.recursive_context locals opened_defs in
       let bodies := map (fun d => infer_open size (length defs + depth)
         d.(TemplateBasicAst.dbody) None inner None) defs in
       infer_recursive guard locals false opened_defs (guard_definitions size depth defs) index types bodies
   | Ast.tCoFix defs index =>
       let opened_defs := open_signatures size depth defs in
-      let types := map (fun d => here d.(TemplateBasicAst.dtype) None) defs in
+      let types := map (fun d => infer_recursive_signature true
+        (fun _ => here d.(TemplateBasicAst.dtype) None)
+        (fun k t inner => infer_open size k t None inner None)
+        (fun k _ t => K.open_binders size k (K.encode t))
+        false depth d.(TemplateBasicAst.dtype) locals d.(TemplateBasicAst.rarg)) defs in
       let inner := K.recursive_context locals opened_defs in
       let bodies := map (fun d => infer_open size (length defs + depth)
         d.(TemplateBasicAst.dbody) None inner None) defs in
@@ -1360,14 +1493,42 @@ Proof.
   - (* tFix *)
     cbn [infer_open infer_at share_ln_inference].
     f_equal.
-    + exact ((fix types (l : list (TemplateBasicAst.def Ast.term)) :
-        map (fun d => infer_open size depth (TemplateBasicAst.dtype d) None locals closed) l =
-        map (fun d => infer_at size depth (TemplateBasicAst.dtype d) locals) l :=
+    + refine ((fix types (l : list (TemplateBasicAst.def Ast.term)) :
+        map (fun d => infer_recursive_signature false
+          (fun _ => infer_open size depth d.(TemplateBasicAst.dtype) None locals closed)
+          (fun k subject inner => infer_open size k subject None inner None)
+          (fun k _ subject => K.open_binders size k (K.encode subject))
+          false depth d.(TemplateBasicAst.dtype) locals d.(TemplateBasicAst.rarg)) l =
+        map (fun d => infer_recursive_signature false
+          (fun _ => infer_at size depth d.(TemplateBasicAst.dtype) locals)
+          (infer_at size) (fun k _ subject => K.open_binders size k (K.encode subject))
+          false depth d.(TemplateBasicAst.dtype) locals d.(TemplateBasicAst.rarg)) l :=
         match l with
         | [] => eq_refl
-        | d :: rest => f_equal2 cons
-            (IH (TemplateBasicAst.dtype d) size depth None locals closed (or_introl eq_refl)) (types rest)
+        | d :: rest => f_equal2 cons _ (types rest)
         end) defs).
+      unfold infer_recursive_signature. cbn [orb].
+      destruct (template_use_cumulativity universes).
+      { now rewrite (IH (TemplateBasicAst.dtype d) size depth None locals closed (or_introl eq_refl)). }
+      f_equal.
+      generalize depth, locals, (TemplateBasicAst.rarg d).
+      refine ((fix signature_exact (raw : Ast.term) (depth : nat)
+          (locals : K.context) (position : nat) {struct raw} :
+          infer_signature (fun k subject inner => infer_open size k subject None inner None)
+            (fun k _ subject => K.open_binders size k (K.encode subject)) false depth raw locals position =
+          infer_signature (infer_at size)
+            (fun k _ subject => K.open_binders size k (K.encode subject)) false depth raw locals position
+          := _) (TemplateBasicAst.dtype d)).
+      destruct raw as [i|name|key args|s|subject kind A|na A B|na A body|na value A body|f args
+        |kn u|ind u|ind ctor u|ci p c branches|p c|defs' n'|defs' n'|w|x|str|u values default A|ind n'|names payload expansion];
+        cbn [infer_signature]; try reflexivity.
+      * rewrite (IH A size depth None locals None (or_introl eq_refl)).
+        destruct position as [|position].
+        -- now rewrite (IH B size (S depth) None _ None (or_introl eq_refl)).
+        -- now rewrite (signature_exact B (S depth) _ position).
+      * rewrite (IH A size depth None locals None (or_introl eq_refl)),
+          (IH value size depth None locals None (or_introl eq_refl)).
+        now rewrite (signature_exact body (S depth) _ position).
     + generalize (K.recursive_context locals (open_signatures size depth defs)).
       generalize (length defs + depth). intros inner_depth inner.
       exact ((fix bodies (l : list (TemplateBasicAst.def Ast.term)) :
@@ -1381,14 +1542,22 @@ Proof.
   - (* tCoFix *)
     cbn [infer_open infer_at share_ln_inference].
     f_equal.
-    + exact ((fix types (l : list (TemplateBasicAst.def Ast.term)) :
-        map (fun d => infer_open size depth (TemplateBasicAst.dtype d) None locals closed) l =
-        map (fun d => infer_at size depth (TemplateBasicAst.dtype d) locals) l :=
+    + refine ((fix types (l : list (TemplateBasicAst.def Ast.term)) :
+        map (fun d => infer_recursive_signature true
+          (fun _ => infer_open size depth d.(TemplateBasicAst.dtype) None locals closed)
+          (fun k subject inner => infer_open size k subject None inner None)
+          (fun k _ subject => K.open_binders size k (K.encode subject))
+          false depth d.(TemplateBasicAst.dtype) locals d.(TemplateBasicAst.rarg)) l =
+        map (fun d => infer_recursive_signature true
+          (fun _ => infer_at size depth d.(TemplateBasicAst.dtype) locals)
+          (infer_at size) (fun k _ subject => K.open_binders size k (K.encode subject))
+          false depth d.(TemplateBasicAst.dtype) locals d.(TemplateBasicAst.rarg)) l :=
         match l with
         | [] => eq_refl
-        | d :: rest => f_equal2 cons
-            (IH (TemplateBasicAst.dtype d) size depth None locals closed (or_introl eq_refl)) (types rest)
+        | d :: rest => f_equal2 cons _ (types rest)
         end) defs).
+      unfold infer_recursive_signature. cbn [orb].
+      now rewrite (IH (TemplateBasicAst.dtype d) size depth None locals closed (or_introl eq_refl)).
     + generalize (K.recursive_context locals (open_signatures size depth defs)).
       generalize (length defs + depth). intros inner_depth inner.
       exact ((fix bodies (l : list (TemplateBasicAst.def Ast.term)) :
@@ -1499,14 +1668,22 @@ Local Fixpoint infer_casts locals (raw : Ast.term) : partial (option K.term) :=
       let signatures := map (TemplateBasicAst.map_def
         (fun ty => K.syntax (K.read (length locals) ty)) (fun _ => Ast.tRel 0)) adapted in
       infer_recursive guard locals false signatures adapted index
-        (map (fun d => here d.(TemplateBasicAst.dtype)) defs)
+        (map (fun d => infer_recursive_signature false
+          (fun _ => here d.(TemplateBasicAst.dtype))
+          (fun _ t inner => infer_casts inner t)
+          (fun _ inner t => K.read (length inner) (cast_view t))
+          true 0 d.(TemplateBasicAst.dtype) locals d.(TemplateBasicAst.rarg)) defs)
         (map (fun d => infer_casts (K.recursive_context locals signatures) d.(TemplateBasicAst.dbody)) defs)
   | Ast.tCoFix defs index =>
       let adapted := map (TemplateBasicAst.map_def cast_view cast_view) defs in
       let signatures := map (TemplateBasicAst.map_def
         (fun ty => K.syntax (K.read (length locals) ty)) (fun _ => Ast.tRel 0)) adapted in
       infer_recursive guard locals true signatures adapted index
-        (map (fun d => here d.(TemplateBasicAst.dtype)) defs)
+        (map (fun d => infer_recursive_signature true
+          (fun _ => here d.(TemplateBasicAst.dtype))
+          (fun _ t inner => infer_casts inner t)
+          (fun _ inner t => K.read (length inner) (cast_view t))
+          true 0 d.(TemplateBasicAst.dtype) locals d.(TemplateBasicAst.rarg)) defs)
         (map (fun d => infer_casts (K.recursive_context locals signatures) d.(TemplateBasicAst.dbody)) defs)
   | Ast.tProj p t => infer_projection locals p (read_view t) (here t)
   | Ast.tArray u values default A =>
@@ -1604,6 +1781,38 @@ Proof.
   destruct chain as [chain]. exact (sq (PCUICArityRaise.raise_chain _ _ _ _ chain)).
 Qed.
 
+Local Lemma check_returned_type_sound valid_sort valid_instance
+    (valid_instance_spec : forall univs inst,
+       valid_instance univs inst = true <-> consistent_instance_ext Σ univs inst)
+    (valid_sort_spec : forall s, valid_sort s = true <-> wf_sort Σ s)
+    Γ B A sB s :
+  Σ ⨾ Γ ⊢ B : tSort sB ->
+  Σ ⨾ Γ ⊢ A : tSort s ->
+  check declarations universes unfolds valid_sort valid_instance (encoded_context Γ)
+    (p_ret (Some (quoted Γ B))) (quoted Γ A) ↦ Some tt ->
+  ∥ PCUICArityRaise.Raise Σ Γ B A ∥.
+Proof.
+  intros sortedB sorted observation. unfold check in observation.
+  destruct (bind_some_observation _ _ _ observation) as [encoded [computed compared]].
+  apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in computed. injection computed as <-.
+  destruct (compare_local_types declarations universes unfolds (encoded_context Γ)
+      (quoted Γ B) (quoted Γ A)) eqn:early.
+    { exact (compare_local_types_sound Γ B A sB s sortedB sorted early). }
+    destruct (TemplateLazyDeltaCorrectness.hasdef_bind_inv _ _ _ compared)
+      as [[accepted|] [observed returned]]; try (destruct accepted);
+      apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned; try discriminate.
+    destruct unfolds as [policy|leaf_guard|leaf_guard].
+    - exact (TemplateLNNatShortcut.TemplateLNNatShortcut.run_short_sorted_cumul_sound TemplateLNNatShortcut.TemplateLNNatShortcut.shortcut_guard wfΣ hInj hHeads hNorm
+        hComparison translated policy _ valid_sort valid_instance valid_sort_spec valid_instance_spec
+        Γ B A sB s sortedB sorted observed).
+    - exact (TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.cumulative_sound wfΣ hInj hHeads hNorm hComparison translated
+        valid_sort valid_instance valid_sort_spec valid_instance_spec (TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.reference_leaves leaf_guard)
+        Γ B A sB s unfolds_valid sortedB sorted observed).
+    - exact (TemplateLNNatShortcut.TemplateLNNatShortcut.run_short_sorted_cumul_sound leaf_guard wfΣ hInj hHeads hNorm
+        hComparison translated (fun _ => true) _ valid_sort valid_instance valid_sort_spec valid_instance_spec
+        Γ B A sB s sortedB sorted observed).
+Qed.
+
 Lemma check_sound valid_sort valid_instance
     (valid_instance_spec : forall univs inst,
        valid_instance univs inst = true <-> consistent_instance_ext Σ univs inst)
@@ -1620,22 +1829,8 @@ Proof.
   destruct (inference _ computed) as [[t [B [typed [erased ->]]]]].
   destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [sB sortedB].
   assert (lifted : ∥ PCUICArityRaise.Raise Σ Γ B A ∥).
-  { destruct (compare_local_types declarations universes unfolds (encoded_context Γ)
-      (quoted Γ B) (quoted Γ A)) eqn:early.
-    { exact (compare_local_types_sound Γ B A sB s sortedB sorted early). }
-    destruct (TemplateLazyDeltaCorrectness.hasdef_bind_inv _ _ _ compared)
-      as [[accepted|] [observed returned]]; try (destruct accepted);
-      apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned; try discriminate.
-    destruct unfolds as [policy|leaf_guard|leaf_guard].
-    - exact (TemplateLNNatShortcut.TemplateLNNatShortcut.run_short_sorted_cumul_sound TemplateLNNatShortcut.TemplateLNNatShortcut.shortcut_guard wfΣ hInj hHeads hNorm
-        hComparison translated policy _ valid_sort valid_instance valid_sort_spec valid_instance_spec
-        Γ B A sB s sortedB sorted observed).
-    - exact (TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.cumulative_sound wfΣ hInj hHeads hNorm hComparison translated
-        valid_sort valid_instance valid_sort_spec valid_instance_spec (TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.reference_leaves leaf_guard)
-        Γ B A sB s unfolds_valid sortedB sorted observed).
-    - exact (TemplateLNNatShortcut.TemplateLNNatShortcut.run_short_sorted_cumul_sound leaf_guard wfΣ hInj hHeads hNorm
-        hComparison translated (fun _ => true) _ valid_sort valid_instance valid_sort_spec valid_instance_spec
-        Γ B A sB s sortedB sorted observed). }
+  { eapply check_returned_type_sound; [exact valid_instance_spec|exact valid_sort_spec|exact sortedB|exact sorted|].
+    unfold check. eapply bind_some_join; [apply hasdef_ret|exact compared]. }
   destruct lifted as [raised].
   destruct (PCUICRaiseLift.raise_lift wfΣ hNorm hInj hComparison typed sorted raised)
     as [t' [typed' same]].
@@ -1673,15 +1868,15 @@ Proof.
   apply sq. exists source. split; [reflexivity|]. now apply conv_Refl.
 Qed.
 
-Lemma infer_sort_sound Γ raw inferred s :
-  positive_inference Γ raw inferred ->
-  infer_sort declarations universes unfolds (encoded_context Γ) inferred ↦ Some s ->
-  ∥ { t : term & (Σ ⨾ Γ ⊢ t : tSort s) × (trans t = raw) } ∥.
+Local Lemma exposed_sort_retype Γ t A s :
+  Σ ⨾ Γ ⊢ t : A ->
+  infer_sort declarations universes unfolds (encoded_context Γ)
+    (p_ret (Some (quoted Γ A))) ↦ Some s ->
+  ∥ Σ ⨾ Γ ⊢ t : tSort s ∥.
 Proof.
-  intros inference observation.
-  unfold infer_sort in observation.
+  intros typed observation. unfold infer_sort in observation.
   destruct (bind_some_observation _ _ _ observation) as [encoded [computed exposed]].
-  destruct (inference _ computed) as [[t [A [typed [erased ->]]]]].
+  apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in computed. injection computed as <-.
   destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [sA sorted].
   destruct (TemplateLazyDeltaCorrectness.hasdef_bind_inv _ _ _ exposed)
     as [residual [observed returned]].
@@ -1696,13 +1891,27 @@ Proof.
   destruct (trans head) eqn:shape; try discriminate.
   injection returned as <-.
   apply TemplateConversionSimulation.template_trans_sort_inv in shape.
-  apply sq. exists t. split; [|exact erased].
-  rewrite <- shape.
+  apply sq. rewrite <- shape.
   eapply (TemplateConversionSimulation.typing_source_surface_core wfΣ hInj hNorm).
   - eapply type_Conv; [exact typed|exact (snd (conv_typing wfΣ _ _ _ _ converted))|exact converted].
   - exact (snd (conv_typing wfΣ _ _ _ _ converted)).
 Qed.
 
+
+Lemma infer_sort_sound Γ raw inferred s :
+  positive_inference Γ raw inferred ->
+  infer_sort declarations universes unfolds (encoded_context Γ) inferred ↦ Some s ->
+  ∥ { t : term & (Σ ⨾ Γ ⊢ t : tSort s) × (trans t = raw) } ∥.
+Proof.
+  intros inference observation.
+  unfold infer_sort in observation.
+  destruct (bind_some_observation _ _ _ observation) as [encoded [computed exposed]].
+  destruct (inference _ computed) as [[t [A [typed [erased ->]]]]].
+  assert (retyped : ∥ Σ ⨾ Γ ⊢ t : tSort s ∥).
+  { eapply exposed_sort_retype; [exact typed|].
+    unfold infer_sort. eapply bind_some_join; [apply hasdef_ret|exact exposed]. }
+  destruct retyped as [retyped]. apply sq. now exists t.
+Qed.
 
 Local Lemma closed_lookup_type (Γ : context) :
   PCUICAst.closed_ctx Γ = true ->
@@ -2462,33 +2671,251 @@ Proof.
   - exact (infer_constructor_sound _ valid_instance_spec _ valid_sort_spec Γ ind idx u (a :: rest) inputs wfΓ args_sound).
 Qed.
 
+Local Definition signature_subterm_sound (ready : nat -> context -> Prop)
+    (view : Ast.term -> Ast.term) (encode : nat -> Ast.term -> Ast.term) infer raw :=
+  forall Γ depth, ready depth Γ -> wf_local Σ Γ ->
+  positive_inference Γ (view raw) (infer depth (encode depth raw) (encoded_context Γ)).
+
+Local Fixpoint signature_subterms_sound ready view encode infer (raw : Ast.term) : Prop :=
+  let sound := signature_subterm_sound ready view encode infer in
+  match raw with
+  | Ast.tProd _ A B => sound A /\ sound B /\ signature_subterms_sound ready view encode infer B
+  | Ast.tLetIn _ b A t => sound A /\ sound b /\ signature_subterms_sound ready view encode infer t
+  | Ast.tCast t _ A => sound A /\ signature_subterms_sound ready view encode infer t
+  | _ => True
+  end.
+
+Local Definition signature_inference_sound Γ raw position inferred :=
+  forall result residual, inferred ↦ Some (result, residual) ->
+  ∥ { t : term & { A : term & (Σ ⨾ Γ ⊢ t : A) × (trans t = raw) ×
+      (result = quoted Γ A) × (fix_result_sort position t = Some residual) } } ∥.
+
+Local Lemma infer_signature_sound valid_sort valid_instance
+    (valid_instance_spec : forall univs inst,
+       valid_instance univs inst = true <-> consistent_instance_ext Σ univs inst)
+    (valid_sort_spec : forall s, valid_sort s = true <-> wf_sort Σ s)
+    (disabled : use_cumulativity = false)
+    (ready : nat -> context -> Prop)
+    (ready_under : forall depth Γ d, ready depth Γ -> ready (S depth) (d :: Γ))
+    (view : Ast.term -> Ast.term) (encode : nat -> Ast.term -> Ast.term)
+    infer read with_casts
+    (read_ok : forall depth Γ t, ready depth Γ ->
+      read depth (encoded_context Γ) (encode depth t) = K.read (length (trans_local Γ)) (view t))
+    (encode_prod : forall depth na A B,
+      encode depth (Ast.tProd na A B) = Ast.tProd na (encode depth A) (encode (S depth) B))
+    (encode_let : forall depth na b A t,
+      encode depth (Ast.tLetIn na b A t) = Ast.tLetIn na (encode depth b) (encode depth A) (encode (S depth) t))
+    (encode_cast : forall depth t kind A,
+      encode depth (Ast.tCast t kind A) = Ast.tCast (encode depth t) kind (encode depth A))
+    (encode_other : forall depth t,
+      (match t with Ast.tProd _ _ _ | Ast.tLetIn _ _ _ _ | Ast.tCast _ _ _ => False | _ => True end) ->
+      match encode depth t with Ast.tProd _ _ _ | Ast.tLetIn _ _ _ _ | Ast.tCast _ _ _ => False | _ => True end)
+    (view_prod : forall na A B, view (Ast.tProd na A B) = Ast.tProd na (view A) (view B))
+    (view_let : forall na b A t, view (Ast.tLetIn na b A t) = Ast.tLetIn na (view b) (view A) (view t))
+    (view_cast : with_casts = true -> forall t kind A, view (Ast.tCast t kind A) = view t) :
+  forall raw Γ depth position,
+  ready depth Γ -> wf_local Σ Γ ->
+  signature_subterms_sound ready view encode infer raw ->
+  signature_inference_sound Γ (view raw) position
+    (infer_signature declarations universes unfolds valid_sort valid_instance infer read with_casts
+      depth (encode depth raw) (encoded_context Γ) position).
+Proof.
+  fix IH 1. intros raw Γ depth position scope wfΓ subterms result residual observed.
+  destruct raw as [i|name|key args|s|subject kind A|na A B|na A body|na value A body|f args
+    |kn u|ind u|ind ctor u|ci p c branches|p c|defs idx|defs idx|w|x|str|u values default A|ind idx|names payload expansion].
+  all: try solve [
+    lazymatch type of observed with context [infer_signature _ _ _ _ _ _ _ _ _ (?encoding ?depth_arg ?node) _ _] =>
+      pose proof (encode_other depth node I) as shape;
+      destruct (encode depth node) eqn:encoded in observed;
+      rewrite encoded in shape; cbn in shape; try contradiction;
+      cbn [infer_signature] in observed;
+      apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed; discriminate
+    end].
+  - rewrite encode_cast in observed. cbn [infer_signature] in observed.
+    destruct with_casts eqn:enabled in observed;
+      [|apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed; discriminate].
+    destruct subterms as [target_sound operand_sound].
+    destruct (bind_some_observation _ _ _ observed) as [s [sorted next]].
+    destruct (infer_sort_sound _ _ _ _ (target_sound Γ depth scope wfΓ) sorted) as [[U [typedU erasedU]]].
+    destruct (bind_some_observation _ _ _ next) as [[ty r] [computed continued]].
+    rewrite <- enabled in computed.
+    destruct (IH subject Γ depth position scope wfΓ operand_sound _ _ computed)
+      as [[t [T [typed [erased [-> read_sort]]]]]].
+    destruct (bind_some_observation _ _ _ continued) as [[] [checked returned]].
+    rewrite (read_ok depth Γ A scope), <- erasedU in checked, returned.
+    pose proof (sortedT := annotated_typing_boundary (wfΣ := wfΣ) typed).
+    destruct sortedT as [sT sortedT].
+    destruct (check_returned_type_sound _ _ valid_instance_spec valid_sort_spec _ _ _ _ _
+      sortedT typedU checked) as [raised].
+    apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. injection returned as <- <-.
+    apply sq. exists t, U. split.
+    + exact (chain_retype wfΣ (PCUICRaiseLift.raise_noncumulative_chain wfΣ hNorm hInj hComparison
+        disabled sortedT typedU raised) typed).
+    + rewrite (view_cast enabled). repeat split; assumption || reflexivity.
+  - rewrite encode_prod in observed. cbn [infer_signature] in observed.
+    destruct subterms as [domain_sound [body_sound prefix_sound]].
+    destruct (bind_some_observation _ _ _ observed) as [sa [sorted next]].
+    destruct (infer_sort_sound _ _ _ _ (domain_sound Γ depth scope wfΓ) sorted) as [[X [typedX erasedX]]].
+    destruct (ReflectEq.eqb (relevance_of_sort sa) na.(binder_relevance)) eqn:rel in next;
+      [|apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in next; discriminate].
+    apply ReflectEq.eqb_eq in rel.
+    assert (decl : lift_typing typing Σ Γ (j_vass_s na X sa)).
+    { split; [exact tt|]. exists sa. split; [exact typedX|]. constructor. now split. }
+    assert (wf_inner : wf_local Σ (vass na sa X :: Γ)) by (now apply All_local_env_snoc).
+    pose proof (inner_scope := ready_under depth Γ (vass na sa X) scope).
+    rewrite (read_ok depth Γ A scope), <- erasedX in next.
+    replace (extend (encoded_context Γ) na None (quoted Γ X)) with (encoded_context (vass na sa X :: Γ)) in next by reflexivity.
+    destruct position as [|position].
+    + destruct (bind_some_observation _ _ _ next) as [sb [sortedB returned]].
+      destruct (infer_sort_sound _ _ _ _ (body_sound _ _ inner_scope wf_inner) sortedB) as [[Y [typedY erasedY]]].
+      apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. injection returned as <- <-.
+      apply sq. exists (tProd na sa sb X Y), (tSort (Sort.sort_of_product sa sb)).
+      split; [now apply type_Prod|].
+      rewrite view_prod. cbn [trans fix_result_sort]. now rewrite erasedX, erasedY.
+    + destruct (bind_some_observation _ _ _ next) as [[ty r] [computed continued]].
+      destruct (IH B _ _ _ inner_scope wf_inner prefix_sound _ _ computed)
+        as [[Y [T [typedY [erasedY [-> read_sort]]]]]].
+      destruct (bind_some_observation _ _ _ continued) as [sb [sortedB returned]].
+      destruct (exposed_sort_retype _ _ _ _ typedY sortedB) as [typedY'].
+      apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. injection returned as <- <-.
+      apply sq. exists (tProd na sa sb X Y), (tSort (Sort.sort_of_product sa sb)).
+      split; [now apply type_Prod|].
+      rewrite view_prod. cbn [trans fix_result_sort]. now rewrite erasedX, erasedY, read_sort.
+  - rewrite encode_let in observed. cbn [infer_signature] in observed.
+    destruct subterms as [domain_sound [value_sound body_sound]].
+    destruct (bind_some_observation _ _ _ observed) as [sa [sorted next]].
+    destruct (infer_sort_sound _ _ _ _ (domain_sound Γ depth scope wfΓ) sorted) as [[X [typedX erasedX]]].
+    destruct (ReflectEq.eqb (relevance_of_sort sa) na.(binder_relevance)) eqn:rel in next;
+      [|apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in next; discriminate].
+    apply ReflectEq.eqb_eq in rel.
+    rewrite (read_ok depth Γ A scope), <- erasedX in next.
+    destruct (bind_some_observation _ _ _ next) as [[] [checked continued]].
+    destruct (check_sound _ _ valid_instance_spec valid_sort_spec _ _ _ _ _
+      (value_sound Γ depth scope wfΓ) typedX checked) as [[v [typedv erasedv]]].
+    assert (decl : lift_typing typing Σ Γ (Judge (Some v) X (Some sa) (Some na.(binder_relevance)))).
+    { split; [exact typedv|]. exists sa. split; [exact typedX|]. constructor. now split. }
+    assert (wf_inner : wf_local Σ (vdef na sa v X :: Γ)) by (now apply All_local_env_snoc).
+    pose proof (inner_scope := ready_under depth Γ (vdef na sa v X) scope).
+    rewrite (read_ok depth Γ value scope), <- erasedv in continued.
+    replace (extend (encoded_context Γ) na (Some (quoted Γ v)) (quoted Γ X))
+      with (encoded_context (vdef na sa v X :: Γ)) in continued by reflexivity.
+    destruct (bind_some_observation _ _ _ continued) as [[ty r] [computed returned]].
+    destruct (IH body _ _ _ inner_scope wf_inner body_sound _ _ computed)
+      as [[t [B [typed [erased [-> read_sort]]]]]].
+    destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [sb sortedB].
+    apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. injection returned as <- <-.
+    apply sq. exists (tLetIn na sa v X t B), (subst0 [v] B).
+    split; [eapply type_LetIn; eassumption|].
+    rewrite view_let. cbn [trans fix_result_sort]. rewrite erasedX, erasedv, erased, read_sort.
+    repeat split; try reflexivity.
+    rewrite K.read_context_length, K.abstract_binder_read, <- erasedv.
+    etransitivity; [exact (H.instantiate_read _ [trans v] (trans B))|].
+    now rewrite trans_subst.
+Qed.
+
 Local Definition read_signatures Γ :=
   map (TemplateBasicAst.map_def (fun ty => K.syntax (K.read (length (trans_local Γ)) ty)) (fun _ => Ast.tRel 0)).
 
-Local Lemma check_recursive_types_sound Γ defs types :
-  Forall2 (fun d inferred => positive_inference Γ d.(TemplateBasicAst.dtype) inferred) defs types ->
-  check_recursive_types declarations universes unfolds (encoded_context Γ)
-    (read_signatures Γ defs) types ↦ Some tt ->
-  ∥ { ds : mfixpoint & All_Forall.All2 direct_recursive_signature defs ds ×
-        All_Forall.All (on_def_type (lift_typing1 (typing Σ)) Γ) ds } ∥.
+Local Definition recursive_signature_inference_sound Γ (d : TemplateBasicAst.def Ast.term)
+    require_result_sort inferred :=
+  forall ty residual, inferred ↦ Some (ty, residual) ->
+  ∥ { t : term & { A : term & (Σ ⨾ Γ ⊢ t : A) × (trans t = d.(TemplateBasicAst.dtype)) ×
+      (ty = quoted Γ A) × (require_result_sort = true ->
+        exists r, residual = Some r /\ fix_result_sort d.(TemplateBasicAst.rarg) t = Some r) } } ∥.
+
+Local Lemma infer_recursive_signature_sound valid_sort valid_instance Γ d is_cofix
+    ordinary infer read with_casts depth raw :
+  positive_inference Γ d.(TemplateBasicAst.dtype) (ordinary tt) ->
+  (is_cofix = false -> use_cumulativity = false ->
+    signature_inference_sound Γ d.(TemplateBasicAst.dtype) d.(TemplateBasicAst.rarg)
+      (infer_signature declarations universes unfolds valid_sort valid_instance infer read with_casts
+        depth raw (encoded_context Γ) d.(TemplateBasicAst.rarg))) ->
+  recursive_signature_inference_sound Γ d (negb (is_cofix || use_cumulativity))
+    (infer_recursive_signature declarations universes unfolds valid_sort valid_instance
+      is_cofix ordinary infer read with_casts depth raw (encoded_context Γ) d.(TemplateBasicAst.rarg)).
 Proof.
-  intro aligned. induction aligned as [|d inferred ds rest typed aligned IH]; intro checked.
-  - apply sq. exists []; split; constructor.
+  intros ordinary_sound signature_sound ty residual observed.
+  unfold infer_recursive_signature in observed.
+  change (template_use_cumulativity universes) with (@use_cumulativity cf) in observed.
+  destruct (is_cofix || use_cumulativity) eqn:mode in observed |- *.
+  - destruct (bind_some_observation _ _ _ observed) as [inferred [computed returned]].
+    destruct (ordinary_sound _ computed) as [[t [A [typed [erased ->]]]]].
+    apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. injection returned as <- <-.
+    apply sq. exists t, A. repeat split; try assumption; discriminate.
+  - apply orb_false_iff in mode as [fix_mode disabled].
+    destruct (bind_some_observation _ _ _ observed) as [[inferred r] [computed returned]].
+    destruct (signature_sound fix_mode disabled _ _ computed) as [[t [A [typed [erased [-> read_result]]]]]].
+    apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. injection returned as <- <-.
+    apply sq. exists t, A. repeat split; try assumption.
+    intros _. now exists r.
+Qed.
+
+Local Definition result_sort_reference (required : bool) (reference : option sort) ds :=
+  required = true ->
+  exists s, (forall r, reference = Some r -> s = r) /\
+    List.Forall (fun (d : def sort term) => exists r,
+      fix_result_sort d.(rarg) d.(dtype) = Some r /\ eq_sort Σ r s) ds.
+
+Local Lemma check_recursive_types_sound Γ defs types required reference :
+  Forall2 (fun d inferred => recursive_signature_inference_sound Γ d required inferred) defs types ->
+  check_recursive_types declarations universes unfolds (encoded_context Γ) required
+    (read_signatures Γ defs) types reference ↦ Some tt ->
+  ∥ { ds : mfixpoint & All_Forall.All2 direct_recursive_signature defs ds ×
+        All_Forall.All (on_def_type (lift_typing1 (typing Σ)) Γ) ds ×
+        result_sort_reference required reference ds } ∥.
+Proof.
+  intro aligned. revert reference.
+  induction aligned as [|d inferred ds rest typed aligned IH]; intros reference checked.
+  - apply sq. exists []; split; [constructor|split; [constructor|]].
+    intros _. exists (match reference with Some r => r | None => sProp end).
+    split; [destruct reference; congruence|constructor].
   - cbn [read_signatures map check_recursive_types] in checked.
-    destruct (bind_some_observation _ _ _ checked) as [s [sorted continued]].
-    destruct (infer_sort_sound _ _ _ _ typed sorted) as [[A [typedA erased]]].
-    change ((if ReflectEq.eqb (relevance_of_sort s) d.(TemplateBasicAst.dname).(binder_relevance)
-      then check_recursive_types declarations universes unfolds
-        (encoded_context Γ) (read_signatures Γ ds) rest else p_ret None) ↦ Some tt) in continued.
+    destruct (bind_some_observation _ _ _ checked) as [[ty residual] [inferred_type next]].
+    destruct (typed _ _ inferred_type) as [[A [T [typedA [erased [-> result_sort]]]]]].
+    destruct (bind_some_observation _ _ _ next) as [s [sorted continued]].
+    destruct (exposed_sort_retype _ _ _ _ typedA sorted) as [sortedA].
+    cbn [TemplateBasicAst.map_def TemplateBasicAst.dname] in continued.
     destruct (ReflectEq.eqb (relevance_of_sort s) d.(TemplateBasicAst.dname).(binder_relevance))
-      eqn:relevance; [|apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in continued; discriminate].
+      eqn:relevance in continued; [|apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in continued; discriminate].
     apply ReflectEq.eqb_eq in relevance.
-    destruct (IH continued) as [[out [aligned_out types]]].
+    assert (can_continue : ∥ { out : mfixpoint & All_Forall.All2 direct_recursive_signature ds out ×
+      All_Forall.All (on_def_type (lift_typing1 (typing Σ)) Γ) out ×
+      (required = true -> exists common r,
+        (forall expected, reference = Some expected -> common = expected) /\
+        fix_result_sort d.(TemplateBasicAst.rarg) A = Some r /\ eq_sort Σ r common /\
+        List.Forall (fun (x : def sort term) => exists r',
+          fix_result_sort x.(rarg) x.(dtype) = Some r' /\ eq_sort Σ r' common) out) } ∥).
+    { destruct required.
+      - destruct (result_sort eq_refl) as [r [-> read]].
+        unfold template_check_fix_result_sort in continued.
+        destruct reference as [expected|].
+        + destruct (template_sort_compare universes expected r) as [[|]|] eqn:compared in continued;
+            try solve [apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in continued; discriminate].
+          destruct (IH _ continued) as [[out [same [types common]]]].
+          destruct (common eq_refl) as [s' [reference' sorts]].
+          specialize (reference' expected eq_refl). subst s'.
+          apply sq. exists out. split; [exact same|split; [exact types|]].
+          intros _. exists expected, r. repeat split; try assumption.
+          * congruence.
+          * symmetry. exact (template_sort_compare_sound Σ _ _ compared).
+        + destruct (IH _ continued) as [[out [same [types common]]]].
+          destruct (common eq_refl) as [s' [reference' sorts]].
+          specialize (reference' r eq_refl). subst s'.
+          apply sq. exists out. split; [exact same|split; [exact types|]].
+          intros _. exists r, r. repeat split; try assumption.
+          * discriminate.
+          * apply eq_sort_refl.
+      - destruct (IH _ continued) as [[out [same [types _]]]].
+        apply sq. exists out. split; [exact same|split; [exact types|congruence]]. }
+    destruct can_continue as [[out [same [types common]]]].
     apply sq. exists ({| dname := d.(TemplateBasicAst.dname); dtype := A; dsort := s;
       dbody := tRel 0; rarg := d.(TemplateBasicAst.rarg) |} :: out).
-    split; constructor; try assumption.
-    + apply box. split; [reflexivity|]. split; [symmetry; exact erased|reflexivity].
-    + exact (recovered_assumption typedA relevance).
+    split; [|split].
+    + constructor; [|exact same].
+      apply box. split; [reflexivity|]. split; [symmetry; exact erased|reflexivity].
+    + constructor; [exact (recovered_assumption sortedA relevance)|exact types].
+    + intros enabled. destruct (common enabled) as [r [a [reference' [read [eq sorts]]]]].
+      exists r. split; [exact reference'|]. constructor; [now exists a|exact sorts].
 Qed.
 
 Local Lemma check_recursive_bodies_sound valid_sort valid_instance
@@ -2552,7 +2979,8 @@ Local Lemma infer_recursive_sound valid_sort valid_instance
    
     Γ (wfΓ : wf_local Σ Γ) (is_cofix : bool) raw index types
     (bodies : K.context -> list (partial (option K.term))) :
-  Forall2 (fun d inferred => positive_inference Γ d.(TemplateBasicAst.dtype) inferred) raw types ->
+  Forall2 (fun d inferred => recursive_signature_inference_sound Γ d
+    (negb (is_cofix || use_cumulativity)) inferred) raw types ->
   (forall Ξ, wf_local Σ (Γ ,,, Ξ) -> length Ξ = length raw ->
     Forall2 (fun d inferred => positive_inference (Γ ,,, Ξ) d.(TemplateBasicAst.dbody) inferred)
       raw (bodies (encoded_context (Γ ,,, Ξ)))) ->
@@ -2564,7 +2992,9 @@ Proof.
   intros typed_signatures typed_bodies result observed.
   unfold infer_recursive in observed.
   destruct (bind_some_observation _ _ _ observed) as [[] [sorted continued]].
-  destruct (check_recursive_types_sound _ _ _ typed_signatures sorted) as [[defs [same def_types]]].
+  change (template_use_cumulativity universes) with (@use_cumulativity cf) in sorted.
+  destruct (check_recursive_types_sound _ _ _ _ _ typed_signatures sorted)
+    as [[defs [same [def_types result_sorts]]]].
   pose proof (wfΞ := recursive_context_certificate wfΣ Γ defs def_types wfΓ).
   assert (rec_context : K.recursive_context (encoded_context Γ) (read_signatures Γ raw) =
     encoded_context (Γ ,,, fix_context defs)).
@@ -2596,7 +3026,12 @@ Proof.
     apply sq.
   - exists (tCoFix out index), d.(dtype). split; [eapply type_CoFix; first [eassumption|eauto]|].
     split; reflexivity.
-  - exists (tFix out index), d.(dtype). split; [eapply type_Fix; first [eassumption|eauto]|].
+  - assert (wellformed' : wf_fixpoint_typing Σ out).
+    { split; [exact wellformed|]. intros disabled.
+      assert (enabled : negb (false || use_cumulativity) = true) by now rewrite disabled.
+      destruct (result_sorts enabled) as [s [_ sorts]].
+      eapply recursive_signature_result_sort; [exact out_sig|now exists s]. }
+    exists (tFix out index), d.(dtype). split; [eapply type_Fix; first [eassumption|eauto]|].
     split; reflexivity.
 Qed.
 
@@ -3147,14 +3582,50 @@ Proof.
     change (positive_inference Γ (if false then Ast.tCoFix defs n else Ast.tFix defs n)
       (infer_recursive declarations universes unfolds valid_sort valid_instance guard (encoded_context Γ) false
         (read_signatures Γ defs) defs n
-        (map (fun d => infer_at declarations universes unfolds valid_sort valid_instance guard size depth
-          (K.syntax (K.read_at size depth d.(TemplateBasicAst.dtype))) (encoded_context Γ)) defs)
+        (map (fun d => infer_recursive_signature declarations universes unfolds valid_sort valid_instance false
+          (fun _ => infer_at declarations universes unfolds valid_sort valid_instance guard size depth
+            (K.syntax (K.read_at size depth d.(TemplateBasicAst.dtype))) (encoded_context Γ))
+          (infer_at declarations universes unfolds valid_sort valid_instance guard size)
+          (fun k _ t => K.open_binders size k (K.encode t))
+          false depth (K.syntax (K.read_at size depth d.(TemplateBasicAst.dtype)))
+          (encoded_context Γ) d.(TemplateBasicAst.rarg)) defs)
         ((fun locals => map (fun d =>
           infer_at declarations universes unfolds valid_sort valid_instance guard size (length defs + depth)
             (K.syntax (K.read_at size (length defs + depth) d.(TemplateBasicAst.dbody))) locals)
           defs) (K.recursive_context (encoded_context Γ) (read_signatures Γ defs))))).
     apply (infer_recursive_sound _ _ valid_instance_spec valid_sort_spec Γ wfΓ false).
-    + induction defs as [|d rest IHrest]; cbn [map]; constructor; [now apply IH|exact IHrest].
+    + induction defs as [|d rest IHrest]; cbn [map]; constructor; [|exact IHrest].
+      apply infer_recursive_signature_sound; [now apply IH|].
+      intros _ disabled.
+      assert (extend_length : forall k Ξ (decl : context_decl),
+          k + size = length (trans_local Ξ) ->
+          S k + size = length (trans_local (decl :: Ξ))).
+      { intros k Ξ decl len.
+        change (S (k + size) = S (length (trans_local Ξ))). now rewrite len. }
+      eapply (infer_signature_sound _ _ valid_instance_spec valid_sort_spec disabled
+        (fun k Ξ => k + size = length (trans_local Ξ)) extend_length (fun t => t)
+        (fun k t => K.syntax (K.read_at size k t))); try exact lengths; try exact wfΓ.
+      * intros k Ξ t len.
+        change (K.open_binders size k (K.read_at size k t) = K.read (length (trans_local Ξ)) t).
+        now rewrite K.open_binders_read, len.
+      * reflexivity.
+      * reflexivity.
+      * reflexivity.
+      * intros k t ok. now destruct t.
+      * reflexivity.
+      * reflexivity.
+      * discriminate.
+      * refine ((fix subterms (t : Ast.term) :
+          signature_subterms_sound (fun k Ξ => k + size = length (trans_local Ξ))
+            (fun t => t) (fun k t => K.syntax (K.read_at size k t))
+            (infer_at declarations universes unfolds valid_sort valid_instance guard size) t
+          := _) d.(TemplateBasicAst.dtype)).
+        destruct t; cbn [signature_subterms_sound]; try exact I.
+        -- split; [intros Ξ k aligned local; now apply IH|apply subterms].
+        -- split; [intros Ξ k aligned local; now apply IH|].
+           split; [intros Ξ k aligned local; now apply IH|apply subterms].
+        -- split; [intros Ξ k aligned local; now apply IH|].
+           split; [intros Ξ k aligned local; now apply IH|apply subterms].
     + intros Ξ wfΞ align.
       remember (length defs) as block_size in *.
       assert (inner_lengths : block_size + depth + size = length (trans_local (Γ ,,, Ξ))).
@@ -3169,14 +3640,21 @@ Proof.
     change (positive_inference Γ (if true then Ast.tCoFix defs n else Ast.tFix defs n)
       (infer_recursive declarations universes unfolds valid_sort valid_instance guard (encoded_context Γ) true
         (read_signatures Γ defs) defs n
-        (map (fun d => infer_at declarations universes unfolds valid_sort valid_instance guard size depth
-          (K.syntax (K.read_at size depth d.(TemplateBasicAst.dtype))) (encoded_context Γ)) defs)
+        (map (fun d => infer_recursive_signature declarations universes unfolds valid_sort valid_instance true
+          (fun _ => infer_at declarations universes unfolds valid_sort valid_instance guard size depth
+            (K.syntax (K.read_at size depth d.(TemplateBasicAst.dtype))) (encoded_context Γ))
+          (infer_at declarations universes unfolds valid_sort valid_instance guard size)
+          (fun k _ t => K.open_binders size k (K.encode t))
+          false depth (K.syntax (K.read_at size depth d.(TemplateBasicAst.dtype)))
+          (encoded_context Γ) d.(TemplateBasicAst.rarg)) defs)
         ((fun locals => map (fun d =>
           infer_at declarations universes unfolds valid_sort valid_instance guard size (length defs + depth)
             (K.syntax (K.read_at size (length defs + depth) d.(TemplateBasicAst.dbody))) locals)
           defs) (K.recursive_context (encoded_context Γ) (read_signatures Γ defs))))).
     apply (infer_recursive_sound _ _ valid_instance_spec valid_sort_spec Γ wfΓ true).
-    + induction defs as [|d rest IHrest]; cbn [map]; constructor; [now apply IH|exact IHrest].
+    + induction defs as [|d rest IHrest]; cbn [map]; constructor; [|exact IHrest].
+      apply infer_recursive_signature_sound; [now apply IH|].
+      discriminate.
     + intros Ξ wfΞ align.
       remember (length defs) as block_size in *.
       assert (inner_lengths : block_size + depth + size = length (trans_local (Γ ,,, Ξ))).
@@ -3435,12 +3913,34 @@ Proof.
     change (positive_inference Γ (if false then Ast.tCoFix (map adapt defs) n else Ast.tFix (map adapt defs) n)
       (infer_recursive declarations universes unfolds valid_sort valid_instance guard (encoded_context Γ) false
         (read_signatures Γ (map adapt defs)) (map adapt defs) n
-        (map (fun d => infer_in (encoded_context Γ) d.(TemplateBasicAst.dtype)) defs)
+        (map (fun d => infer_recursive_signature declarations universes unfolds valid_sort valid_instance false
+          (fun _ => infer_in (encoded_context Γ) d.(TemplateBasicAst.dtype))
+          (fun _ t inner => infer_in inner t)
+          (fun _ inner t => K.read (length inner) (direct_cast_view declarations valid_instance t))
+          true 0 d.(TemplateBasicAst.dtype) (encoded_context Γ) d.(TemplateBasicAst.rarg)) defs)
         ((fun inner => map (fun d => infer_in inner d.(TemplateBasicAst.dbody)) defs)
           (K.recursive_context (encoded_context Γ) (read_signatures Γ (map adapt defs)))))).
     apply (infer_recursive_sound _ _ valid_instance_spec valid_sort_spec Γ wfΓ false (map adapt defs) n _
       (fun inner => map (fun d => infer_in inner d.(TemplateBasicAst.dbody)) defs)).
-    + induction defs as [|d rest IHrest]; cbn [map]; constructor; [now apply IH|exact IHrest].
+    + induction defs as [|d rest IHrest]; cbn [map]; constructor; [|exact IHrest].
+      eapply (infer_recursive_signature_sound _ _ _ (adapt d));
+        [exact (IH d.(TemplateBasicAst.dtype) Γ wfΓ)|].
+      intros _ disabled. cbn [adapt TemplateBasicAst.map_def TemplateBasicAst.dtype TemplateBasicAst.rarg].
+      eapply (infer_signature_sound _ _ valid_instance_spec valid_sort_spec disabled
+        (fun _ _ => True) (fun _ _ _ _ => I) (direct_cast_view declarations valid_instance) (fun _ t => t));
+        try exact I; try exact wfΓ; try reflexivity.
+      * intros. now rewrite K.read_context_length.
+      * intros k t ok. exact ok.
+      * refine ((fix subterms (t : Ast.term) :
+          signature_subterms_sound (fun _ _ => True) (direct_cast_view declarations valid_instance)
+            (fun _ t => t) (fun _ t inner => infer_in inner t) t
+          := _) d.(TemplateBasicAst.dtype)).
+        destruct t; cbn [signature_subterms_sound]; try exact I.
+        -- split; [intros Ξ k aligned local; now apply IH|apply subterms].
+        -- split; [intros Ξ k aligned local; now apply IH|].
+           split; [intros Ξ k aligned local; now apply IH|apply subterms].
+        -- split; [intros Ξ k aligned local; now apply IH|].
+           split; [intros Ξ k aligned local; now apply IH|apply subterms].
     + intros Ξ wfΞ _. induction defs as [|d rest IHrest]; cbn [map]; constructor;
         [now apply IH|exact IHrest].
   - cbn [direct_cast_view]. rewrite K.read_context_length.
@@ -3450,12 +3950,19 @@ Proof.
     change (positive_inference Γ (if true then Ast.tCoFix (map adapt defs) n else Ast.tFix (map adapt defs) n)
       (infer_recursive declarations universes unfolds valid_sort valid_instance guard (encoded_context Γ) true
         (read_signatures Γ (map adapt defs)) (map adapt defs) n
-        (map (fun d => infer_in (encoded_context Γ) d.(TemplateBasicAst.dtype)) defs)
+        (map (fun d => infer_recursive_signature declarations universes unfolds valid_sort valid_instance true
+          (fun _ => infer_in (encoded_context Γ) d.(TemplateBasicAst.dtype))
+          (fun _ t inner => infer_in inner t)
+          (fun _ inner t => K.read (length inner) (direct_cast_view declarations valid_instance t))
+          true 0 d.(TemplateBasicAst.dtype) (encoded_context Γ) d.(TemplateBasicAst.rarg)) defs)
         ((fun inner => map (fun d => infer_in inner d.(TemplateBasicAst.dbody)) defs)
           (K.recursive_context (encoded_context Γ) (read_signatures Γ (map adapt defs)))))).
     apply (infer_recursive_sound _ _ valid_instance_spec valid_sort_spec Γ wfΓ true (map adapt defs) n _
       (fun inner => map (fun d => infer_in inner d.(TemplateBasicAst.dbody)) defs)).
-    + induction defs as [|d rest IHrest]; cbn [map]; constructor; [now apply IH|exact IHrest].
+    + induction defs as [|d rest IHrest]; cbn [map]; constructor; [|exact IHrest].
+      eapply (infer_recursive_signature_sound _ _ _ (adapt d));
+        [exact (IH d.(TemplateBasicAst.dtype) Γ wfΓ)|].
+      discriminate.
     + intros Ξ wfΞ _. induction defs as [|d rest IHrest]; cbn [map]; constructor;
         [now apply IH|exact IHrest].
   - cbn [direct_cast_view]. rewrite K.read_context_length.
@@ -5009,29 +5516,54 @@ Proof.
     typedc typed sorted sortedX raised observed).
 Qed.
 
-Local Lemma check_recursive_types_accepts Γ (defs : mfixpoint) inputs :
+Local Definition recursive_type_ready Γ required (d : def sort term) input :=
+  exists A r (residual : option sort),
+    ∥ typing Σ Γ A (tSort r) × Raise Σ Γ A (tSort d.(dsort)) ∥ /\
+    input ↦ Some (quote Γ A, residual) /\
+    (required = true -> exists expected actual,
+      fix_result_sort d.(rarg) d.(dtype) = Some expected /\ residual = Some actual /\
+      eq_sort Σ actual expected).
+
+Local Lemma check_recursive_types_accepts Γ (defs : mfixpoint) inputs required reference :
   All (on_def_type (lift_typing1 (typing Σ)) Γ) defs ->
-  Forall2 (fun d input => exists A r, ∥ typing Σ Γ A (tSort r) × Raise Σ Γ A (tSort d.(dsort)) ∥ /\
-    input ↦ Some (quote Γ A)) defs inputs ->
-  check_recursive_types declarations universes transparent (locals Γ)
-    (read_signatures Γ (map template_erased_definition defs)) inputs ↦ Some tt.
+  Forall2 (recursive_type_ready Γ required) defs inputs ->
+  (required = true -> exists s, (forall r, reference = Some r -> eq_sort Σ r s) /\
+    List.Forall (fun (d : def sort term) => exists r,
+      fix_result_sort d.(rarg) d.(dtype) = Some r /\ eq_sort Σ r s) defs) ->
+  check_recursive_types declarations universes transparent (locals Γ) required
+    (read_signatures Γ (map template_erased_definition defs)) inputs reference ↦ Some tt.
 Proof.
-  intros types ready. induction ready as [|d input defs inputs [A [r [[witness] observed]]] ready earlier].
+  intros types ready. revert reference.
+  induction ready as [|d input defs inputs [A [r [residual [[witness] [observed residual_sound]]]]] ready earlier];
+    intros reference agreement.
   - apply hasdef_ret.
   - inversion types as [|? ? declared types']; subst.
     pose proof (sorted := recursive_declaration_type declared).
     pose proof (relevance := recursive_declaration_relevance declared).
     destruct witness as [sortedA raised].
-    destruct (infer_sort_accepts_from_raise Γ input A r d.(dsort)
-      sortedA (typing_wf_sort wfΣ sorted) raised observed)
+    assert (returned : p_ret (Some (quote Γ A)) ↦ Some (quote Γ A)) by apply hasdef_ret.
+    destruct (infer_sort_accepts_from_raise Γ _ A r d.(dsort)
+      sortedA (typing_wf_sort wfΣ sorted) raised returned)
       as [actual [_ [same [_ exposed]]]].
     cbn [map read_signatures check_recursive_types].
+    eapply bind_some_accepts; [exact observed|].
     eapply bind_some_accepts; [exact exposed|].
-    change ((if ReflectEq.eqb (relevance_of_sort actual) d.(dname).(binder_relevance)
-      then check_recursive_types declarations universes transparent (locals Γ)
-        (read_signatures Γ (map template_erased_definition defs)) inputs
-      else p_ret None) ↦ Some tt).
-    rewrite same, <- relevance, ReflectEq.eqb_refl. now apply earlier.
+    cbn [template_erased_definition TemplateBasicAst.map_def TemplateBasicAst.dname].
+    rewrite same, <- relevance, ReflectEq.eqb_refl. cbn beta.
+    destruct required.
+    + destruct (agreement eq_refl) as [s [related certified]].
+      inversion certified as [|? ? [expected [read same_expected]] tail]; subst.
+      destruct (residual_sound eq_refl) as [expected' [candidate [read' [-> same_candidate]]]].
+      rewrite read in read'. injection read' as ->.
+      assert (candidate_rel : eq_sort Σ candidate s) by (etransitivity; eassumption).
+      destruct reference as [earlier_sort|].
+      * unfold template_check_fix_result_sort.
+        assert (compare : template_sort_compare universes earlier_sort candidate = Some true).
+        { apply TemplateConversionSplitInferred.TemplateConversionTwoContextsInferredTotal.template_sort_compare_complete. etransitivity; [exact (related _ eq_refl)|].
+          symmetry. exact candidate_rel. }
+        rewrite compare. apply (earlier types'). now exists s.
+      * apply (earlier types'). intros _. exists s. split; [intros r' [= <-]; exact candidate_rel|exact tail].
+    + apply (earlier types'). discriminate.
 Qed.
 
 Local Lemma check_recursive_bodies_accepts valid_sort valid_instance
@@ -5076,8 +5608,8 @@ Lemma infer_recursive_accepts_from_subterms valid_sort valid_instance
   guard is_cofix (trans_local Γ) (map template_erased_definition defs) = true ->
   wf_local Σ (Γ ,,, fix_context defs) ->
   All (on_def_type (lift_typing1 (typing Σ)) Γ) defs ->
-  Forall2 (fun d input => exists A r, ∥ typing Σ Γ A (tSort r) × Raise Σ Γ A (tSort d.(dsort)) ∥ /\
-    input ↦ Some (quote Γ A)) defs types ->
+  (negb (is_cofix || use_cumulativity) = true -> common_fix_result_sort Σ defs) ->
+  Forall2 (recursive_type_ready Γ (negb (is_cofix || use_cumulativity))) defs types ->
   Forall2 (fun d input => exists A r, ∥ typing Σ (Γ ,,, fix_context defs) A (tSort r) ×
     Raise Σ (Γ ,,, fix_context defs) A (lift0 (length defs) d.(dtype)) ∥ /\
     input ↦ Some (quote (Γ ,,, fix_context defs) A)) defs (bodies (locals (Γ ,,, fix_context defs))) ->
@@ -5087,7 +5619,7 @@ Lemma infer_recursive_accepts_from_subterms valid_sort valid_instance
     (bodies (K.recursive_context (locals Γ) (read_signatures Γ (map template_erased_definition defs))))
     ↦ Some (quote Γ d.(dtype)).
 Proof.
-  intros selected guarded wfΞ decl_types type_inputs body_inputs.
+  intros selected guarded wfΞ decl_types common type_inputs body_inputs.
   assert (scope : K.recursive_context (locals Γ) (read_signatures Γ (map template_erased_definition defs)) =
       locals (Γ ,,, fix_context defs)).
   { unfold read_signatures. rewrite K.recursive_context_read, <- trans_fix_context.
@@ -5095,7 +5627,9 @@ Proof.
   assert (len : length (fix_context defs) = length defs).
   { unfold fix_context. now rewrite length_rev, MRList.mapi_length. }
   unfold infer_recursive. eapply bind_some_accepts.
-  - now apply check_recursive_types_accepts.
+  - change (template_use_cumulativity universes) with (@use_cumulativity cf).
+    apply check_recursive_types_accepts; [exact decl_types|exact type_inputs|].
+    intro mode. destruct (common mode) as [s sorts]. exists s. now split.
   - rewrite scope, K.read_context_length, trans_local_length.
     assert (signatures : length (read_signatures Γ (map template_erased_definition defs)) = length defs).
     { unfold read_signatures. now rewrite !length_map. }
@@ -5120,9 +5654,14 @@ Lemma infer_casted_recursive_accepts_from_subterms valid_sort valid_instance gua
   guard is_cofix (trans_local Γ) (map template_erased_definition defs) = true ->
   wf_local Σ (Γ ,,, fix_context defs) ->
   All (on_def_type (lift_typing1 (typing Σ)) Γ) defs ->
-  Forall2 (fun d raw => exists A r, ∥ typing Σ Γ A (tSort r) × Raise Σ Γ A (tSort d.(dsort)) ∥ /\
-    infer_casts declarations universes transparent valid_sort valid_instance guard (locals Γ)
-      raw.(TemplateBasicAst.dtype) ↦ Some (quote Γ A)) defs original ->
+  (negb (is_cofix || use_cumulativity) = true -> common_fix_result_sort Σ defs) ->
+  Forall2 (fun d raw => recursive_type_ready Γ (negb (is_cofix || use_cumulativity)) d
+    (infer_recursive_signature declarations universes transparent valid_sort valid_instance is_cofix
+      (fun _ => infer_casts declarations universes transparent valid_sort valid_instance guard (locals Γ)
+        raw.(TemplateBasicAst.dtype))
+      (fun _ t inner => infer_casts declarations universes transparent valid_sort valid_instance guard inner t)
+      (fun _ inner t => K.read (length inner) (direct_cast_view declarations valid_instance t))
+      true 0 raw.(TemplateBasicAst.dtype) (locals Γ) raw.(TemplateBasicAst.rarg))) defs original ->
   Forall2 (fun d raw => exists A r, ∥ typing Σ (Γ ,,, fix_context defs) A (tSort r) ×
     Raise Σ (Γ ,,, fix_context defs) A (lift0 (length defs) d.(dtype)) ∥ /\
     infer_casts declarations universes transparent valid_sort valid_instance guard
@@ -5132,16 +5671,19 @@ Lemma infer_casted_recursive_accepts_from_subterms valid_sort valid_instance gua
     (if is_cofix then Ast.tCoFix original index else Ast.tFix original index)
     ↦ Some (quote Γ selected.(dtype)).
 Proof.
-  intros erased selected_def guarded wfΞ decl_types type_inputs body_inputs.
+  intros erased selected_def guarded wfΞ decl_types common type_inputs body_inputs.
   pose (read_types := fun d : TemplateBasicAst.def Ast.term =>
-    infer_casts declarations universes transparent valid_sort valid_instance guard (locals Γ)
-      d.(TemplateBasicAst.dtype)).
+    infer_recursive_signature declarations universes transparent valid_sort valid_instance is_cofix
+      (fun _ => infer_casts declarations universes transparent valid_sort valid_instance guard (locals Γ)
+        d.(TemplateBasicAst.dtype))
+      (fun _ t inner => infer_casts declarations universes transparent valid_sort valid_instance guard inner t)
+      (fun _ inner t => K.read (length inner) (direct_cast_view declarations valid_instance t))
+      true 0 d.(TemplateBasicAst.dtype) (locals Γ) d.(TemplateBasicAst.rarg)).
   pose (read_bodies := fun inner (d : TemplateBasicAst.def Ast.term) =>
     infer_casts declarations universes transparent valid_sort valid_instance guard inner
       d.(TemplateBasicAst.dbody)).
-  assert (types : Forall2 (fun (d : def sort term) input => exists A r,
-      ∥ typing Σ Γ A (tSort r) × Raise Σ Γ A (tSort d.(dsort)) ∥ /\
-      input ↦ Some (quote Γ A)) defs (map read_types original)).
+  assert (types : Forall2 (recursive_type_ready Γ (negb (is_cofix || use_cumulativity)))
+      defs (map read_types original)).
   { clear -type_inputs. induction type_inputs; cbn [map]; constructor; assumption. }
   assert (bodies : Forall2 (fun (d : def sort term) input => exists A r,
       ∥ typing Σ (Γ ,,, fix_context defs) A (tSort r) ×
@@ -5154,7 +5696,7 @@ Proof.
     fold (read_signatures Γ (map template_erased_definition defs));
     apply (infer_recursive_accepts_from_subterms _ _ valid_instance_spec valid_sort_spec Γ defs index selected guard _
       (map read_types original) (fun inner => map (read_bodies inner) original)
-      selected_def guarded wfΞ decl_types types bodies).
+      selected_def guarded wfΞ decl_types common types bodies).
 Qed.
 
 Lemma infer_at_recursive_accepts_from_subterms valid_sort valid_instance guard
@@ -5168,9 +5710,13 @@ Lemma infer_at_recursive_accepts_from_subterms valid_sort valid_instance guard
   guard is_cofix (trans_local Γ) (map template_erased_definition defs) = true ->
   wf_local Σ (Γ ,,, fix_context defs) ->
   All (on_def_type (lift_typing1 (typing Σ)) Γ) defs ->
-  Forall (fun d => exists A r,
-    ∥ typing Σ Γ A (tSort r) × Raise Σ Γ A (tSort d.(dsort)) ∥ /\
-    infer_read valid_sort valid_instance guard Γ size depth (trans d.(dtype)) ↦ Some (quote Γ A)) defs ->
+  (negb (is_cofix || use_cumulativity) = true -> common_fix_result_sort Σ defs) ->
+  Forall (fun d => recursive_type_ready Γ (negb (is_cofix || use_cumulativity)) d
+    (infer_recursive_signature declarations universes transparent valid_sort valid_instance is_cofix
+      (fun _ => infer_read valid_sort valid_instance guard Γ size depth (trans d.(dtype)))
+      (infer_at declarations universes transparent valid_sort valid_instance guard size)
+      (fun k _ t => K.open_binders size k (K.encode t))
+      false depth (K.syntax (K.read_at size depth (trans d.(dtype)))) (locals Γ) d.(rarg))) defs ->
   Forall (fun d => exists A r,
     ∥ typing Σ (Γ ,,, fix_context defs) A (tSort r) ×
       Raise Σ (Γ ,,, fix_context defs) A (lift0 (length defs) d.(dtype)) ∥ /\
@@ -5180,20 +5726,22 @@ Lemma infer_at_recursive_accepts_from_subterms valid_sort valid_instance guard
     (if is_cofix then trans (tCoFix defs index) else trans (tFix defs index))
     ↦ Some (quote Γ selected.(dtype)).
 Proof.
-  intros lengths selected_def guarded wfΞ decl_types type_ready body_ready.
+  intros lengths selected_def guarded wfΞ decl_types common type_ready body_ready.
   set (raw := map template_erased_definition defs).
   pose (read_types := fun d : TemplateBasicAst.def Ast.term =>
-    infer_read valid_sort valid_instance guard Γ size depth d.(TemplateBasicAst.dtype)).
+    infer_recursive_signature declarations universes transparent valid_sort valid_instance is_cofix
+      (fun _ => infer_read valid_sort valid_instance guard Γ size depth d.(TemplateBasicAst.dtype))
+      (infer_at declarations universes transparent valid_sort valid_instance guard size)
+      (fun k _ t => K.open_binders size k (K.encode t))
+      false depth (K.syntax (K.read_at size depth d.(TemplateBasicAst.dtype)))
+      (locals Γ) d.(TemplateBasicAst.rarg)).
   pose (read_bodies := fun inner (d : TemplateBasicAst.def Ast.term) =>
     infer_at declarations universes transparent valid_sort valid_instance guard size (length defs + depth)
       (K.syntax (K.read_at size (length defs + depth) d.(TemplateBasicAst.dbody))) inner).
-  assert (types : Forall2 (fun (d : def sort term) input => exists A r,
-      ∥ typing Σ Γ A (tSort r) × Raise Σ Γ A (tSort d.(dsort)) ∥ /\
-      input ↦ Some (quote Γ A)) defs (map read_types raw)).
+  assert (types : Forall2 (recursive_type_ready Γ (negb (is_cofix || use_cumulativity)))
+      defs (map read_types raw)).
   { unfold raw, read_types. rewrite map_map. clear -type_ready.
-    induction type_ready; cbn [map].
-    - apply Forall2_nil.
-    - apply Forall2_cons; assumption. }
+    induction type_ready; cbn [map]; constructor; assumption. }
   assert (bodies : Forall2 (fun (d : def sort term) input => exists A r,
       ∥ typing Σ (Γ ,,, fix_context defs) A (tSort r) ×
         Raise Σ (Γ ,,, fix_context defs) A (lift0 (length defs) d.(dtype)) ∥ /\
@@ -5217,7 +5765,7 @@ Proof.
     fold (read_signatures Γ raw);
     apply (infer_recursive_accepts_from_subterms _ _ valid_instance_spec valid_sort_spec Γ defs index selected guard _
       (map read_types raw) (fun inner => map (read_bodies inner) raw)
-      selected_def guarded wfΞ decl_types types bodies).
+      selected_def guarded wfΞ decl_types common types bodies).
 Qed.
 
 Local Definition case_branch_ready Γ p (br : branch term) input :=
@@ -5591,6 +6139,105 @@ Proof.
   eapply bind_some_accepts; [exact inferS|].
   eapply bind_some_accepts; [exact (accepted s sorted)|apply hasdef_ret].
 Qed.
+Local Definition infer_read_signature valid_sort valid_instance guard Γ size depth p raw :=
+  infer_signature declarations universes transparent valid_sort valid_instance
+    (infer_at declarations universes transparent valid_sort valid_instance guard size)
+    (fun k _ t => K.open_binders size k (K.encode t))
+    false depth (K.syntax (K.read_at size depth raw)) (locals Γ) p.
+
+Local Lemma infer_signature_product_accepts valid_sort valid_instance guard
+    Γ size depth name A B sA sB kindA rA kindB rB position suffix expected :
+  use_cumulativity = false ->
+  depth + size = length (trans_local Γ) ->
+  wf_sort Σ sA -> wf_sort Σ sB ->
+  relevance_of_sort sA = binder_relevance name ->
+  typing Σ Γ kindA (tSort rA) -> Raise Σ Γ kindA (tSort sA) ->
+  typing Σ (Γ ,, vass name sA A) kindB (tSort rB) ->
+  Raise Σ (Γ ,, vass name sA A) kindB (tSort sB) ->
+  infer_read valid_sort valid_instance guard Γ size depth (trans A) ↦ Some (quote Γ kindA) ->
+  (match position with
+   | 0 => expected = sB /\
+       infer_read valid_sort valid_instance guard (Γ ,, vass name sA A) size (S depth) (trans B)
+         ↦ Some (quote (Γ ,, vass name sA A) kindB)
+   | S k => eq_sort Σ suffix expected /\
+       infer_read_signature valid_sort valid_instance guard (Γ ,, vass name sA A) size (S depth) k (trans B)
+         ↦ Some (quote (Γ ,, vass name sA A) kindB, suffix)
+   end) ->
+  exists inferred residual, eq_sort Σ residual expected /\
+    infer_read_signature valid_sort valid_instance guard Γ size depth position (Ast.tProd name (trans A) (trans B))
+      ↦ Some (inferred, residual).
+Proof.
+  intros disabled lengths wfA wfB relevant sortedA raisedA sortedB raisedB ranA ranB.
+  destruct (infer_sort_accepts_from_raise Γ _ kindA rA sA sortedA wfA raisedA ranA)
+    as [a [_ [relA [_ exposedA]]]].
+  destruct position as [|position].
+  - destruct ranB as [-> ranB].
+    destruct (infer_sort_accepts_from_raise (Γ ,, vass name sA A) _ kindB rB sB
+      sortedB wfB raisedB ranB) as [b [[_ strictB] [_ [_ exposedB]]]].
+    exists (quote Γ (tSort (Sort.sort_of_product a b))), b.
+    split; [exact (strictB disabled)|].
+    unfold infer_read_signature at 1.
+    cbn [K.read_at K.syntax K.map_free_shared syntax_equal K.map_free K.map_free_step infer_signature].
+    eapply bind_some_accepts; [exact exposedA|].
+    rewrite relA, relevant, ReflectEq.eqb_refl. cbn beta.
+    change (K.open_binders size depth {| K.syntax := K.map_free (K.name_index size) depth (trans A) |})
+      with (opened_read size depth (trans A)).
+    rewrite (opened_assumption Γ size depth name sA A lengths).
+    eapply bind_some_accepts; [exact exposedB|apply hasdef_ret].
+  - destruct ranB as [same ranB].
+    assert (returned : p_ret (Some (quote (Γ ,, vass name sA A) kindB))
+      ↦ Some (quote (Γ ,, vass name sA A) kindB)) by apply hasdef_ret.
+    destruct (infer_sort_accepts_from_raise (Γ ,, vass name sA A) _ kindB rB sB
+      sortedB wfB raisedB returned) as [b [_ [_ [_ exposedB]]]].
+    exists (quote Γ (tSort (Sort.sort_of_product a b))), suffix.
+    split; [exact same|].
+    unfold infer_read_signature at 1.
+    cbn [K.read_at K.syntax K.map_free_shared syntax_equal K.map_free K.map_free_step infer_signature].
+    eapply bind_some_accepts; [exact exposedA|].
+    rewrite relA, relevant, ReflectEq.eqb_refl. cbn beta.
+    change (K.open_binders size depth {| K.syntax := K.map_free (K.name_index size) depth (trans A) |})
+      with (opened_read size depth (trans A)).
+    rewrite (opened_assumption Γ size depth name sA A lengths).
+    eapply bind_some_accepts; [exact ranB|].
+    eapply bind_some_accepts; [exact exposedB|apply hasdef_ret].
+Qed.
+
+Local Lemma infer_signature_let_accepts valid_sort valid_instance guard
+    (valid_instance_spec : forall univs inst,
+       valid_instance univs inst = true <-> consistent_instance_ext Σ univs inst)
+    (valid_sort_spec : forall s, valid_sort s = true <-> wf_sort Σ s)
+    Γ size depth name v A s body body_type kind r V q position residual :
+  depth + size = length (trans_local Γ) ->
+  typing Σ Γ A (tSort s) -> relevance_of_sort s = binder_relevance name ->
+  typing Σ Γ kind (tSort r) -> Raise Σ Γ kind (tSort s) ->
+  typing Σ Γ V (tSort q) -> Raise Σ Γ V A ->
+  infer_read valid_sort valid_instance guard Γ size depth (trans A) ↦ Some (quote Γ kind) ->
+  infer_read valid_sort valid_instance guard Γ size depth (trans v) ↦ Some (quote Γ V) ->
+  infer_read_signature valid_sort valid_instance guard (Γ ,, vdef name s v A) size (S depth) position (trans body)
+    ↦ Some (body_type, residual) ->
+  exists inferred, infer_read_signature valid_sort valid_instance guard Γ size depth position
+    (Ast.tLetIn name (trans v) (trans A) (trans body))
+    ↦ Some (inferred, residual).
+Proof.
+  intros lengths sortedA relevant sortedK raisedK sortedV raisedV ranA ranV ranB.
+  exists (H.instantiate [quote Γ v] (K.abstract_binder (length (locals Γ)) body_type)).
+  destruct (infer_sort_accepts_from_raise Γ _ kind r s sortedK
+    (typing_wf_sort wfΣ sortedA) raisedK ranA) as [actual [_ [rel [_ exposed]]]].
+  unfold infer_read_signature at 1.
+  cbn [K.read_at K.syntax K.map_free_shared syntax_equal K.map_free K.map_free_step infer_signature].
+  eapply bind_some_accepts; [exact exposed|].
+  rewrite rel, relevant, ReflectEq.eqb_refl. cbn beta.
+  change (K.open_binders size depth {| K.syntax := K.map_free (K.name_index size) depth (trans A) |})
+    with (opened_read size depth (trans A)).
+  change (K.open_binders size depth {| K.syntax := K.map_free (K.name_index size) depth (trans v) |})
+    with (opened_read size depth (trans v)).
+  rewrite (opened_definition Γ size depth name s v A lengths).
+  rewrite !K.open_binders_read, lengths.
+  eapply bind_some_accepts.
+  - exact (check_accepts_from_raise _ _ valid_instance_spec valid_sort_spec Γ _ V A q s sortedV sortedA raisedV ranV).
+  - eapply bind_some_accepts; [exact ranB|apply hasdef_ret].
+Qed.
+
 End DeclarationAcceptance.
 
 Section InferenceCompleteness.
@@ -5634,10 +6281,30 @@ Local Definition inference_ready {Σ} (resources : inference_resources Σ) Γ t 
   exists B s, ∥ typing Σ Γ B (tSort s) × Raise Σ Γ B A ∥ /\
     run resources Γ size depth t ↦ Some (quote Γ B).
 
-Local Definition inference_complete Σ Γ t A : Type :=
-  forall (resources : inference_resources Σ) size depth,
+Local Definition run_signature {Σ} (resources : inference_resources Σ) Γ size depth p t :=
+  infer_read_signature (Σ := Σ) (declarations := resources.(inference_declarations))
+    resources.(inference_guard)
+    resources.(inference_valid_sort) resources.(inference_valid_instance) resources.(inference_guard)
+    Γ size depth p (trans t).
+
+Local Definition inference_signature_ready {Σ} (resources : inference_resources Σ)
+    Γ t size depth p expected : Prop :=
+  exists inferred actual, eq_sort Σ actual expected /\
+    run_signature resources Γ size depth p t ↦ Some (inferred, actual).
+
+Record inference_complete Σ Γ t A : Type := {
+  inference_complete_at : forall (resources : inference_resources Σ) size depth,
     depth + size = length (trans_local Γ) ->
-    inference_ready resources Γ t A size depth.
+    inference_ready resources Γ t A size depth;
+  inference_signature_at : forall (resources : inference_resources Σ) size depth p expected,
+    depth + size = length (trans_local Γ) ->
+    use_cumulativity = false ->
+    fix_result_sort p t = Some expected ->
+    inference_signature_ready resources Γ t size depth p expected
+}.
+
+Local Coercion inference_complete_at : inference_complete >-> Funclass.
+Arguments inference_signature_at {Σ Γ t A} _ _ _ _ _ _ _ _ _.
 
 Local Definition inference_judgment Σ Γ (j : judgment) : Type :=
   {s : sort & typing Σ Γ j.(j_typ) (tSort s) * inference_complete Σ Γ j.(j_typ) (tSort s)} *
@@ -5688,12 +6355,23 @@ Proof.
 Qed.
 
 Local Lemma inference_recursive_inputs {Σ} (resources : inference_resources Σ)
-    Γ ds size depth
+    Γ ds size depth (is_cofix : bool)
     (decl_types : All (on_def_type (lift_typing1 (typing Σ)) Γ) ds)
+    (common : negb (is_cofix || use_cumulativity) = true -> common_fix_result_sort Σ ds)
     (types : All (on_def_type (inference_judgment Σ) Γ) ds)
     (bodies : All (on_def_body (inference_judgment Σ) (fix_context ds) Γ) ds)
     (lengths : depth + size = length (trans_local Γ)) :
-  Forall (fun (d : def sort term) => inference_ready resources Γ d.(dtype) (tSort d.(dsort)) size depth) ds /\
+  Forall (fun (d : def sort term) => recursive_type_ready (Σ := Σ) Γ (negb (is_cofix || use_cumulativity)) d
+    (infer_recursive_signature resources.(inference_declarations) (template_universes Σ)
+      (TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.ln_only resources.(inference_guard))
+      resources.(inference_valid_sort) resources.(inference_valid_instance) is_cofix
+      (fun _ => run resources Γ size depth d.(dtype))
+      (infer_at resources.(inference_declarations) (template_universes Σ)
+        (TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.ln_only resources.(inference_guard))
+        resources.(inference_valid_sort) resources.(inference_valid_instance) resources.(inference_guard) size)
+      (fun k _ t => K.open_binders size k (K.encode t))
+      false depth (K.syntax (K.read_at size depth (trans d.(dtype))))
+      (K.read_context (trans_local Γ)) d.(rarg))) ds /\
   Forall (fun (d : def sort term) => inference_ready resources (Γ ,,, fix_context ds) d.(dbody)
     (lift0 (length ds) d.(dtype)) size (length ds + depth)) ds.
 Proof.
@@ -5701,17 +6379,40 @@ Proof.
   - clear bodies.
     induction types as [|d ds [[s [sorted ready]] unused] rest IH]; [constructor|].
     depelim decl_types.
+    assert (tail_common : negb (is_cofix || use_cumulativity) = true -> common_fix_result_sort Σ ds).
+    { intro mode. destruct (common mode) as [shared together].
+      exists shared. now inversion together. }
     constructor; [|now apply IH].
     pose proof (wellformed := inference_wf _ resources).
-    eapply inference_ready_chain; [|exact (ready resources size depth lengths)].
-    eapply typing_unique; [exact wellformed|exact sorted|].
-    now apply TemplateRecursiveTyping.recursive_declaration_type.
+    assert (chain : Chain Σ Γ (tSort s) (tSort d.(dsort))).
+    { eapply typing_unique; [exact wellformed|exact sorted|].
+      now apply TemplateRecursiveTyping.recursive_declaration_type. }
+    destruct (inference_ready_chain resources Γ d.(dtype) _ _ _ _ chain
+      (ready resources size depth lengths)) as [T [r [spec ran]]].
+    unfold infer_recursive_signature.
+    change (template_use_cumulativity (template_universes Σ)) with (@use_cumulativity cf).
+    destruct (is_cofix || use_cumulativity) eqn:mode.
+    + exists T, r, None. split; [exact spec|]. split; [|discriminate].
+      eapply bind_some_accepts; [exact ran|apply hasdef_ret].
+    + assert (shared_sorts : common_fix_result_sort Σ (d :: ds)).
+      { apply common. now rewrite ?mode. }
+      destruct shared_sorts as [shared together].
+      inversion together as [|? ? [expected [read _]] tail]; subst.
+      apply orb_false_iff in mode as [_ disabled].
+      destruct (inference_signature_at ready resources size depth d.(rarg) expected lengths disabled read)
+        as [inferred [actual [related observed]]].
+      assert (projected : run resources Γ size depth d.(dtype) ↦ Some inferred).
+      { eapply infer_at_signature_projects; exact observed. }
+      pose proof (same := direct_hasdef_unique _ _ _ projected ran). injection same as ->.
+      exists T, r, (Some actual). split; [exact spec|]. split.
+      * eapply bind_some_accepts; [exact observed|apply hasdef_ret].
+      * intros _. exists expected, actual. now repeat split.
   - pose proof (inner_length := inference_under_context Γ (fix_context ds) size depth lengths).
     rewrite fix_context_length in inner_length.
     remember (fix_context ds) as inner in *.
     remember (length ds) as block_size in *.
     assert (context_size : length inner = block_size) by (subst; apply fix_context_length).
-    clear Heqinner Heqblock_size types decl_types.
+    clear Heqinner Heqblock_size types decl_types common.
     induction bodies as [|d ds [unused ready] rest IH]; [constructor|].
     constructor; [|exact IH]. cbn in ready. rewrite context_size in ready.
     exact (ready resources size (block_size + depth) inner_length).
@@ -5738,14 +6439,51 @@ Proof.
     destruct raw; split; try exact tt; try exact term_info.2;
       exists u; exact type_info.
   - intros. exact tt.
-  - intros Σ wfΣ Γ hw n decl lookup ready resources size depth lengths.
+  - intros Σ wfΣ Γ hw n decl lookup ready.
+    split.
+    2:{ intros resources size depth position expected lengths disabled read.
+      solve [discriminate read|congruence]. }
+    intros resources size depth lengths.
     eapply inference_ready_exact; [now apply type_Rel|].
     now apply infer_at_relative_accepts.
-  - intros Σ wfΣ Γ hw s ready valid resources size depth lengths.
+  - intros Σ wfΣ Γ hw s ready valid.
+    split.
+    2:{ intros resources size depth position expected lengths disabled read.
+      solve [discriminate read|congruence]. }
+    intros resources size depth lengths.
     eapply inference_ready_exact; [now apply type_Sort|].
     apply infer_at_sort_accepts. now apply (inference_sorts _ resources).
-  - intros Σ wfΣ Γ hw na A B sa sb ready hdecl [[u [hu domain]] unused] hB codomain
-      resources size depth lengths.
+  - intros Σ wfΣ Γ hw na A B sa sb ready hdecl [[u [hu domain]] unused] hB codomain.
+    split.
+    2:{ intros resources size depth position expected lengths disabled read.
+      destruct hdecl as [unused' [sd [hA [[equal rel]]]]]. cbn in equal, rel. subst sd.
+      inference_facts resources.
+      destruct (domain resources size depth lengths) as [kindA [rA [[[sortedA raiseA]] runA]]].
+      pose proof (raiseA' := raise_chain_right Σ raiseA (typing_unique wfΣ _ _ _ _ hu hA)).
+      pose proof (inner_lengths := inference_under_binder Γ (vass na sa A) size depth lengths).
+      destruct (codomain resources size (S depth) inner_lengths)
+        as [kindB [rB [[[sortedB raisedB]] runB]]].
+      assert (suffix_ready : exists suffix,
+        match position with
+        | 0 => expected = sb /\ run resources (Γ ,, vass na sa A) size (S depth) B
+            ↦ Some (quote (Γ ,, vass na sa A) kindB)
+        | S k => eq_sort Σ suffix expected /\ run_signature resources (Γ ,, vass na sa A) size (S depth) k B
+            ↦ Some (quote (Γ ,, vass na sa A) kindB, suffix)
+        end).
+      { destruct position as [|k]; cbn [fix_result_sort] in read.
+        - injection read as <-. exists sb. now split.
+        - destruct (inference_signature_at codomain resources size (S depth) k expected inner_lengths disabled read)
+            as [inferred [actual [related observed]]].
+          assert (projected : run resources (Γ ,, vass na sa A) size (S depth) B ↦ Some inferred).
+          { eapply infer_at_signature_projects; exact observed. }
+          pose proof (same := direct_hasdef_unique _ _ _ projected runB). injection same as ->.
+          now exists actual. }
+      destruct suffix_ready as [suffix accepted].
+      exact (infer_signature_product_accepts wellformed injectivity normalization comparison certificates
+        resources.(inference_guard) _ _ _ Γ size depth na A B sa sb kindA rA kindB rB position
+        suffix expected disabled lengths (typing_wf_sort wfΣ hA) (typing_wf_sort wfΣ hB)
+        rel sortedA raiseA' sortedB raisedB runA accepted). }
+    intros resources size depth lengths.
     destruct hdecl as [unused' [sd [hA [[equal rel]]]]]. cbn in equal, rel. subst sd.
     inference_facts resources.
     destruct (domain resources size depth lengths) as [kindA [rA [[[sortedA raiseA]] runA]]].
@@ -5764,8 +6502,11 @@ Proof.
     destruct use_cumulativity eqn:mode.
     + eapply raise_sort; [exact mode|apply chain_nil|apply chain_nil|exact target_wf|exact lower].
     + apply raise_chain. exact (PCUICRaiseInterpolation.chain_sort_eq hw valid target_wf (strict eq_refl)).
-  - intros Σ wfΣ Γ hw na A b B sa sb ready hdecl [[u [hu domain]] unused] hB codomain hb bodies
-      resources size depth lengths.
+  - intros Σ wfΣ Γ hw na A b B sa sb ready hdecl [[u [hu domain]] unused] hB codomain hb bodies.
+    split.
+    2:{ intros resources size depth position expected lengths disabled read.
+      discriminate read. }
+    intros resources size depth lengths.
     pose proof (declaration := hdecl).
     destruct hdecl as [unused' [sd [hA [[equal rel]]]]]. cbn in equal, rel. subst sd.
     inference_facts resources.
@@ -5778,8 +6519,24 @@ Proof.
       eapply raise_prod; try apply chain_nil. exact raisedT.
     + eapply (infer_at_lambda_accepts_from_subterms wellformed injectivity normalization comparison certificates); try eassumption.
       exact (typing_wf_sort wfΣ hA).
-  - intros Σ wfΣ Γ hw na v A t B sa sb ready hdecl [[u [hu domain]] values] hB codomain hb bodies
-      resources size depth lengths.
+  - intros Σ wfΣ Γ hw na v A t B sa sb ready hdecl [[u [hu domain]] values] hB codomain hb bodies.
+    split.
+    2:{ intros resources size depth position expected lengths disabled read.
+      destruct hdecl as [hv [sd [hA [[equal rel]]]]]. cbn in equal, rel. subst sd.
+      inference_facts resources.
+      destruct (domain resources size depth lengths) as [kindA [rA [[[sortedA raiseA]] runA]]].
+      pose proof (raiseA' := raise_chain_right Σ raiseA (typing_unique wfΣ _ _ _ _ hu hA)).
+      destruct (values resources size depth lengths) as [V [sV [[[sortedV raisedV]] runV]]].
+      cbn [fix_result_sort] in read.
+      destruct (inference_signature_at bodies resources size (S depth)
+        position expected (inference_under_binder Γ (vdef na sa v A) size depth lengths) disabled read)
+        as [body_type [actual [related observed]]].
+      destruct (infer_signature_let_accepts wellformed injectivity heads normalization comparison translated certificates resources.(inference_guard)
+        (inference_guard_sound _ resources) _ _ _ vispec vsspec
+        Γ size depth na v A sa t body_type kindA rA V sV position actual
+        lengths hA rel sortedA raiseA' sortedV raisedV runA runV observed) as [inferred accepted].
+      now exists inferred, actual. }
+    intros resources size depth lengths.
     destruct hdecl as [hv [sd [hA [[equal rel]]]]]. cbn in equal, rel. subst sd.
     inference_facts resources.
     destruct (domain resources size depth lengths) as [kindA [rA [[[sortedA raiseA]] runA]]].
@@ -5794,8 +6551,11 @@ Proof.
     + exact (infer_at_let_accepts_from_subterms wellformed injectivity heads normalization comparison translated certificates resources.(inference_guard) (inference_guard_sound _ resources) resources.(inference_valid_sort) resources.(inference_valid_instance) resources.(inference_guard) vispec vsspec
         Γ size depth na v A sa t T kindA rA V sV
         lengths hA rel sortedA raiseA' sortedV raisedV runA runV runT).
-  - intros Σ wfΣ Γ hw f na A B sa sb a ready hdecl domain hB codomain hf hhead ha arguments
-      resources size depth lengths.
+  - intros Σ wfΣ Γ hw f na A B sa sb a ready hdecl domain hB codomain hf hhead ha arguments.
+    split.
+    2:{ intros resources size depth position expected lengths disabled read.
+      solve [discriminate read|congruence]. }
+    intros resources size depth lengths.
     inference_facts resources.
     destruct (hhead resources size depth lengths) as [X [x [[[sortedX raisedX]] runX]]].
     destruct (arguments resources size depth lengths) as [Y [y [[[sortedY raisedY]] runY]]].
@@ -5803,12 +6563,19 @@ Proof.
       lengths hf sortedX sortedY (type_Prod Σ Γ na A B sa sb hdecl hB) ha raisedX raisedY runX runY)
       as [T [observed [[s [sorted raised]]]]].
     exists T, s. exact (conj (sq (sorted, raised)) observed).
-  - intros Σ wfΣ Γ hw kn u decl global ready declared instance resources size depth lengths.
+  - intros Σ wfΣ Γ hw kn u decl global ready declared instance.
+    split.
+    2:{ intros resources size depth position expected lengths disabled read.
+      solve [discriminate read|congruence]. }
+    intros resources size depth lengths.
     eapply inference_ready_exact; [now apply type_Const|].
     eapply (infer_at_constant_accepts wfΣ (inference_translation _ resources)); [exact declared|].
     now apply (inference_instances _ resources).
-  - intros Σ wfΣ Γ hw ind u args md id declared global ready instance typed
-      resources size depth lengths.
+  - intros Σ wfΣ Γ hw ind u args md id declared global ready instance typed.
+    split.
+    2:{ intros resources size depth position expected lengths disabled read.
+      solve [discriminate read|congruence]. }
+    intros resources size depth lengths.
     assert (typedargs : ctx_inst (typing Σ) Γ args (List.rev (ind_telescope md id u))).
     { eapply ctx_inst_impl; [exact typed|]. intros t A pair. exact pair.1. }
     inference_facts resources.
@@ -5818,8 +6585,11 @@ Proof.
       Γ size depth ind u md id args hw declared instance (inference_instances _ resources _ _ instance) typedargs).
     eapply (infer_at_arguments_accept wellformed injectivity heads normalization comparison translated certificates resources.(inference_guard) (inference_guard_sound _ resources) _ _ _ vispec vsspec); [exact lengths|].
     exact (inference_argument_readiness resources _ _ _ _ _ lengths typed).
-  - intros Σ wfΣ Γ hw ind k u args md id cd declared global ready instance typed
-      resources size depth lengths.
+  - intros Σ wfΣ Γ hw ind k u args md id cd declared global ready instance typed.
+    split.
+    2:{ intros resources size depth position expected lengths disabled read.
+      solve [discriminate read|congruence]. }
+    intros resources size depth lengths.
     assert (typedargs : ctx_inst (typing Σ) Γ args (List.rev (cstr_telescope ind md cd u))).
     { eapply ctx_inst_impl; [exact typed|]. intros t A pair. exact pair.1. }
     inference_facts resources.
@@ -5831,7 +6601,11 @@ Proof.
     exact (inference_argument_readiness resources _ _ _ _ _ lengths typed).
   - intros Σ wfΣ Γ hw ci p c brs indices ps md id declared global ready npars names predctx
       predicate instance hwPred hret returns pred_ready elimination relevance typed_args hc scrutinees
-      finite ptm wfBrs typed_brs eta index_equal sort_equal hresult results resources size depth lengths.
+      finite ptm wfBrs typed_brs eta index_equal sort_equal hresult results.
+    split.
+    2:{ intros resources size depth position expected lengths disabled read.
+      solve [discriminate read|congruence]. }
+    intros resources size depth lengths.
     subst indices ps. inference_facts resources.
     assert (typedargs : ctx_inst (typing Σ) Γ (p.(pparams) ++ p.(pindices))
       (List.rev (ind_telescope md id p.(puinst)))).
@@ -5878,7 +6652,11 @@ Proof.
         constructor. split; [exact sortedV|]. intros B typed.
         exact (raise_chain_right Σ raisedV (typing_unique wfΣ _ _ _ _ hb typed)).
   - intros Σ wfΣ Γ hw p c u md id cd pd declared args s global ready instance hc scrutinees
-      count typed_args hT types sorts_equal resources size depth lengths.
+      count typed_args hT types sorts_equal.
+    split.
+    2:{ intros resources size depth position expected lengths disabled read.
+      solve [discriminate read|congruence]. }
+    intros resources size depth lengths.
     inference_facts resources.
     pose proof (typedP := type_Proj Σ Γ p c u md id cd pd args s declared instance hc count
       ltac:(eapply ctx_inst_impl; [exact typed_args|]; intros t A pair; exact pair.1) hT sorts_equal).
@@ -5888,26 +6666,40 @@ Proof.
       as [result [observed [[sorted raised]]]].
     exists result, s. exact (conj (sq (sorted, raised)) observed).
   - intros Σ wfΣ Γ hw ds n decl Ξ guarded lookup ready types type_ready bodies body_ready checked
-      obligations obligations_ready resources size depth lengths.
+      obligations obligations_ready.
+    split.
+    2:{ intros resources size depth position expected lengths disabled read.
+      solve [discriminate read|congruence]. }
+    intros resources size depth lengths.
     inference_facts resources.
-    destruct (inference_recursive_inputs resources Γ ds size depth types type_ready body_ready lengths)
+    assert (common : negb (false || use_cumulativity) = true -> common_fix_result_sort Σ ds).
+    { cbn [orb]. intros enabled. apply negb_true_iff in enabled. exact (proj2 checked enabled). }
+    destruct (inference_recursive_inputs resources Γ ds size depth false types common type_ready body_ready lengths)
       as [readyTypes readyBodies].
-    pose proof (guarded' := inference_guards _ resources false Γ ds hw types bodies (conj guarded checked)).
+    pose proof (guarded' := inference_guards _ resources false Γ ds hw types bodies (conj guarded (proj1 checked))).
     pose proof (local := recursive_context_certificate wfΣ Γ ds types hw).
     eapply inference_ready_exact; [eapply type_Fix; first [eassumption|eauto]|].
     exact (infer_at_recursive_accepts_from_subterms wellformed injectivity heads normalization comparison translated certificates resources.(inference_guard) (inference_guard_sound _ resources) _ _ _ vispec vsspec Γ size depth false ds n decl
-      lengths lookup guarded' local types readyTypes readyBodies).
-  - intros Σ wfΣ Γ hw ds n decl Ξ guarded lookup ready types type_ready bodies body_ready checked
-      resources size depth lengths.
+      lengths lookup guarded' local types common readyTypes readyBodies).
+  - intros Σ wfΣ Γ hw ds n decl Ξ guarded lookup ready types type_ready bodies body_ready checked.
+    split.
+    2:{ intros resources size depth position expected lengths disabled read.
+      solve [discriminate read|congruence]. }
+    intros resources size depth lengths.
     inference_facts resources.
-    destruct (inference_recursive_inputs resources Γ ds size depth types type_ready body_ready lengths)
+    assert (common : negb (true || use_cumulativity) = true -> common_fix_result_sort Σ ds) by discriminate.
+    destruct (inference_recursive_inputs resources Γ ds size depth true types common type_ready body_ready lengths)
       as [readyTypes readyBodies].
     pose proof (guarded' := inference_guards _ resources true Γ ds hw types bodies (conj guarded checked)).
     pose proof (local := recursive_context_certificate wfΣ Γ ds types hw).
     eapply inference_ready_exact; [eapply type_CoFix; first [eassumption|eauto]|].
     exact (infer_at_recursive_accepts_from_subterms wellformed injectivity heads normalization comparison translated certificates resources.(inference_guard) (inference_guard_sound _ resources) _ _ _ vispec vsspec Γ size depth true ds n decl
-      lengths lookup guarded' local types readyTypes readyBodies).
-  - intros Σ wfΣ Γ wfΓ p c cd _ hc hd hinv hyps hypsP resources size depth lengths.
+      lengths lookup guarded' local types common readyTypes readyBodies).
+  - intros Σ wfΣ Γ wfΓ p c cd _ hc hd hinv hyps hypsP.
+    split.
+    2:{ intros resources size depth position expected lengths disabled read.
+      solve [discriminate read|congruence]. }
+    intros resources size depth lengths.
     pose proof (typedP := type_Prim Σ Γ p c cd wfΓ hc hd hinv hyps).
     inference_facts resources. apply (inference_ready_exact resources _ _ _ _ _ typedP).
     destruct p as [tag payload]; destruct payload as [i|fl|st|a].
@@ -5927,35 +6719,62 @@ Proof.
       typed_array_type sortedB sortedD raisedB raisedD runB runD).
     clear -hvalue resources lengths. induction hvalue as [|x xs ready rest IH]; [constructor|].
     constructor; [exact (ready resources size depth lengths)|exact IH].
-  - intros Σ wfΣ Γ hw t A B s ready ht accepted hB types conv resources size depth lengths.
+  - intros Σ wfΣ Γ hw t A B s ready ht accepted hB types conv.
+    split.
+    2:{ intros resources size depth position expected lengths disabled read.
+      exact (inference_signature_at accepted resources size depth position expected lengths disabled read). }
+    intros resources size depth lengths.
     apply (inference_ready_chain resources Γ t A B size depth (chain_cons (s; conv) (chain_nil _ _ _))).
     exact (accepted resources size depth lengths).
-  - intros Σ wfΣ Γ hw A s s' cumulative ready hA accepted ws' l resources size depth lengths.
+  - intros Σ wfΣ Γ hw A s s' cumulative ready hA accepted ws' l.
+    split.
+    2:{ intros resources size depth position expected lengths disabled read.
+      solve [discriminate read|congruence]. }
+    intros resources size depth lengths.
     inference_facts resources.
     destruct (accepted resources size depth lengths) as [T [r [[[sorted raised]] observed]]].
     exists T, r. split; [|exact observed].
     constructor. split; [exact sorted|].
     exact (PCUICArityRaise.raise_up wellformed normalization injectivity hw
       (typing_wf_sort wfΣ hA) ws' cumulative l (chain_nil _ _ _) raised).
-  - intros Σ wfΣ Γ hw t A s s' cumulative ready ht accepted hA readyA ws' l resources size depth lengths.
+  - intros Σ wfΣ Γ hw t A s s' cumulative ready ht accepted hA readyA ws' l.
+    split.
+    2:{ intros resources size depth position expected lengths disabled read.
+      solve [discriminate read|congruence]. }
+    intros resources size depth lengths.
     exact (inference_ready_chain resources Γ t A (tUp s s' A) size depth
       (chain_raise cumulative hA ws' l (chain_nil _ _ _)) (accepted resources size depth lengths)).
-  - intros Σ wfΣ Γ hw t A s s' cumulative ready ht accepted hA readyA ws' l resources size depth lengths.
+  - intros Σ wfΣ Γ hw t A s s' cumulative ready ht accepted hA readyA ws' l.
+    split.
+    2:{ intros resources size depth position expected lengths disabled read.
+      solve [discriminate read|congruence]. }
+    intros resources size depth lengths.
     exact (inference_ready_chain resources Γ t (tUp s s' A) A size depth
       (chain_lower cumulative hA ws' l (chain_nil _ _ _)) (accepted resources size depth lengths)).
-  - intros Σ wfΣ Γ hw na sA sB A B s s' sT sU f cumulative ready hf readyf hT readyT concl hrel ws' l hU readyU
-      resources size depth lengths.
+  - intros Σ wfΣ Γ hw na sA sB A B s s' sT sU f cumulative ready hf readyf hT readyT concl hrel ws' l hU readyU.
+    split.
+    2:{ intros resources size depth position expected lengths disabled read.
+      solve [discriminate read|congruence]. }
+    intros resources size depth lengths.
     inference_facts resources.
     destruct (readyf resources size depth lengths) as [T [r [[[sorted raised]] observed]]].
     exists T, r. split; [|exact observed].
     constructor. split; [exact sorted|].
     exact (PCUICRaiseLift.raise_arity_up wellformed normalization injectivity (tProd na sA sB A B)
       Γ T s s' r sT sorted hT concl ws' cumulative l raised).
-  - intros Σ wfΣ Γ hw key value md view globals ready found resources size depth lengths.
+  - intros Σ wfΣ Γ hw key value md view globals ready found.
+    split.
+    2:{ intros resources size depth position expected lengths disabled read.
+      solve [discriminate read|congruence]. }
+    intros resources size depth lengths.
     pose proof (typedN := type_Nat Σ Γ key value md view hw found).
     apply (inference_ready_exact resources _ _ _ _ _ typedN).
     eapply infer_at_nat_accepts; [exact (inference_translation _ resources)|exact typedN].
-  - intros Σ wfΣ Γ hw names payload expansion local_ready typed ready registered shape resources size depth lengths.
+  - intros Σ wfΣ Γ hw names payload expansion local_ready typed ready registered shape.
+    split.
+    2:{ intros resources size depth position expected lengths disabled read.
+      solve [discriminate read|congruence]. }
+    intros resources size depth lengths.
     inference_facts resources.
     eapply inference_ready_exact; [eapply type_Str; eassumption|].
     eapply infer_at_string_accepts;

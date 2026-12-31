@@ -264,7 +264,7 @@ Inductive annotation_derivation : elaboration_judgment -> Type :=
 | annotate_Fix Γ raw ds n d :
     annotation_derivation (ej_context Γ (fix_context ds)) ->
     annotation_derivation (ej_mfix Γ (fix_context ds) raw ds) ->
-    fix_guard Σ Γ ds -> nth_error ds n = Some d -> wf_fixpoint Σ ds ->
+    fix_guard Σ Γ ds -> nth_error ds n = Some d -> wf_fixpoint_typing Σ ds ->
     (* The obligations of the block are PCUIC terms computed from the
        annotated definitions, which is why they are checked as annotated
        terms rather than elaborated. *)

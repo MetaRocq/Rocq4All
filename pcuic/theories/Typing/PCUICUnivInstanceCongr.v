@@ -870,8 +870,8 @@ Proof using All.
       rw fix_context_length length_map. exact h.
     + exact (on_def_type_ui cu cu' hcmp wfΓ hmfixt).
     + exact (on_def_body_ui cu cu' hcmp wfΓ wffixctx hmfixb).
-    + exact (wf_fixpoint_ui wffix).
-    + exact (wf_fixpoint_ui wffix).
+    + exact (wf_fixpoint_typing_ui (wfΣ := wfΣ) cu wffix).
+    + exact (wf_fixpoint_typing_ui (wfΣ := wfΣ) cu' wffix).
     + exact (mfix_uic cu cu' hcmp wfΓ hmfixt hmfixb).
     + eapply (fix_obligations_All_si Σ Γ mfix u univs guard hobs); [|obligations_typed].
       intros ob [[ht _] [hs _]]. cbv beta delta [on_obligation]. rw ob_lambda_si ob_pi_si ob_pi_sort_si.

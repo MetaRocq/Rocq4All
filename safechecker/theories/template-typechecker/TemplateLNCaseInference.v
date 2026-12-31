@@ -10,6 +10,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity
   PCUICNormalCertificate PCUICNormalComparisonInduction.
 From MetaRocq.Template Require Ast TemplateBasicAst.
+From MetaRocq.Export Require TemplateContract.
 From MetaRocq.SafeChecker Require TemplateConversionFoundations.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTwoContexts
@@ -102,15 +103,28 @@ Definition infer_application check context next delta head args :=
   infer_checked_spine (fun raw => infer_child check raw context next delta)
     context head args.
 
-Definition recursive_callbacks check next delta (d : TemplateBasicAst.def Ast.term) :
-    direct_recursive_input :=
-  (d, ((fun _ : unit => infer_here next delta d.(TemplateBasicAst.dtype)),
+Definition recursive_callbacks check context next delta (require_common_sort : bool)
+    (d : TemplateBasicAst.def Ast.term) : direct_recursive_input :=
+  let infer_signature_subterm raw extended :=
+    infer_branch (fun raw _ last extension => infer_here last extension raw)
+      next delta raw extended in
+  (d, ((fun _ : unit =>
+    if require_common_sort then
+      if TemplateContract.cast_free d.(TemplateBasicAst.dtype) then
+        direct_infer_recursive_signature declarations universes (fun _ raw => raw)
+          (fun _ => infer_signature_subterm) true d.(TemplateBasicAst.dtype)
+          context d.(TemplateBasicAst.rarg) 0
+      else p_ret None
+    else
+      direct_bind (infer_here next delta d.(TemplateBasicAst.dtype))
+        (fun ty => p_ret (Some (ty, None)))),
     (fun extended => direct_check declarations universes extended
       (infer_branch (infer_child check) next delta d.(TemplateBasicAst.dbody) extended)))).
 
 Definition infer_block guard check context next delta kind defs index :=
+  let require_common_sort := negb (kind || template_use_cumulativity universes) in
   direct_recursive declarations universes guard context kind
-    (map (recursive_callbacks check next delta) defs) index.
+    (map (recursive_callbacks check context next delta require_common_sort) defs) index.
 
 Definition infer_open_step guard recurse (raw : Ast.term) context next delta :
     partial (option Ast.term) :=
@@ -442,6 +456,68 @@ Proof.
   apply infer_checked_spine_correct. intros raw. now apply infer_child_correct.
 Qed.
 
+Local Lemma infer_signature_callbacks fuel next delta Gamma raw :
+  TemplateLNTyping.realizes Sigma delta Gamma -> C.above next delta ->
+  TemplateContract.cast_free raw = true ->
+  direct_signature_callbacks (Σ := Sigma)
+    (fun _ subject => subject)
+    (fun _ subject extended =>
+      infer_branch (fun raw _ last extension =>
+        infer_here declarations valid_sort valid_instance fuel last extension raw)
+        next delta subject extended)
+    (fun Ξ => exists Δ, Ξ = Gamma ,,, Δ) raw.
+Proof.
+  intros realized fresh.
+  assert (sound : checked_in_context (fun raw _ last extension =>
+    infer_here declarations valid_sort valid_instance fuel last extension raw)).
+  { intros Γ last extended subject realizes above.
+    exact (infer_here_correct fuel last extended Γ subject realizes above). }
+  revert raw. fix IH 1. intros raw cast_free.
+  assert (here : forall (depth : nat) Ξ, (exists Δ, Ξ = Gamma ,,, Δ) ->
+    wf_local Sigma Ξ ->
+    direct_inference_correct (Σ := Sigma) Ξ raw
+      (infer_branch (fun raw _ last extension =>
+        infer_here declarations valid_sort valid_instance fuel last extension raw)
+        next delta raw (trans_local Ξ))).
+  { intros depth Ξ [Δ ->] wfΞ.
+    exact (infer_branch_correct _ next delta Gamma Δ raw sound realized fresh wfΞ). }
+  destruct raw; cbn [direct_signature_callbacks] in *;
+    try solve [cbn [TemplateContract.cast_free TemplateContract.term_forall] in cast_free; discriminate].
+  all: split; [exact here|try exact I].
+  all: cbn [TemplateContract.cast_free TemplateContract.term_forall] in cast_free.
+  all: repeat rewrite Bool.andb_true_iff in cast_free.
+  all: repeat split; try reflexivity; apply IH; tauto.
+
+Qed.
+
+Local Lemma recursive_callbacks_signature_correct fuel check Gamma next delta required d :
+  TemplateLNTyping.realizes Sigma delta Gamma -> C.above next delta ->
+  wf_local Sigma Gamma ->
+  (required = true -> use_cumulativity = false) ->
+  direct_signature_correct (Σ := Sigma) Gamma d.(TemplateBasicAst.dtype)
+    d.(TemplateBasicAst.rarg) required
+    ((recursive_callbacks declarations universes valid_sort valid_instance fuel
+      check (trans_local Gamma) next delta required d).2.1 tt).
+Proof.
+  intros realized fresh local mode. unfold recursive_callbacks. cbn [fst snd].
+  destruct required.
+  - destruct (TemplateContract.cast_free d.(TemplateBasicAst.dtype)) eqn:free.
+    2:{ exists None. split; [apply hasdef_ret|exact I]. }
+    eapply direct_infer_recursive_signature_correct with (reachable := fun Ξ => exists Δ, Ξ = Gamma ,,, Δ);
+      try eassumption.
+    + intros Ξ na s A [Δ ->]. now exists (vass na s A :: Δ).
+    + intros Ξ na s b A [Δ ->]. now exists (vdef na s b A :: Δ).
+    + now apply infer_signature_callbacks.
+    + now exists (@nil context_decl).
+  - destruct (infer_here_correct fuel next delta Gamma d.(TemplateBasicAst.dtype) realized fresh)
+      as [[ty|] [computed sound]].
+    + exists (Some (ty, None)). split.
+      * eapply direct_bind_some; [exact computed|apply hasdef_ret].
+      * destruct sound as [[t [T [[typed erase] type_erase]]]].
+        apply sq. exists t, T. split; [now repeat split|]. exact I.
+    + exists None. split; [now apply direct_bind_none|exact I].
+Qed.
+
 Lemma infer_block_correct fuel check guard
     (guard_sound : direct_recursive_guard_spec (Σ := Sigma) guard) (kind : bool) Gamma next delta defs index :
   checked_in_context check ->
@@ -453,18 +529,24 @@ Lemma infer_block_correct fuel check guard
 Proof.
   intros correct realized fresh. unfold infer_block.
   pose proof (TemplateLNTyping.wellformed_context _ _ _ realized) as local.
-  assert (same : direct_recursive_definitions
+  assert (same : forall required, direct_recursive_definitions
     (map (recursive_callbacks declarations universes valid_sort valid_instance fuel
-      check next delta) defs) = defs).
-  { unfold direct_recursive_definitions. rewrite map_map. apply map_id. }
-  destruct kind; rewrite <- same at 1.
+      check (trans_local Gamma) next delta required) defs) = defs).
+  { intros required. unfold direct_recursive_definitions. rewrite map_map. apply map_id. }
+  destruct kind; [rewrite <- (same false) at 1|
+    rewrite <- (same (negb (template_use_cumulativity universes))) at 1].
   all: apply (direct_recursive_correct wfSigma hInj hNorm hComparison environment conversion
     guard guard_sound); [exact local| |].
   all: clear same.
-  all: try (induction defs as [|d defs IH]; cbn [map]; constructor; auto;
-    eapply infer_here_correct; eassumption).
+  all: try solve [
+    apply All_map; induction defs as [|d defs IH]; [constructor|];
+    constructor; [|exact IH];
+    apply recursive_callbacks_signature_correct; [exact realized|exact fresh|exact local|];
+    intros enabled; try discriminate;
+    change (negb use_cumulativity = true) in enabled;
+    now apply negb_true_iff in enabled].
   all: intros extension extended.
-  all: induction defs as [|d defs IH]; cbn [map]; constructor; auto.
+  all: apply All_map; induction defs as [|d defs IH]; [constructor|constructor; [|exact IH]].
   all: apply (direct_check_contract_of wfSigma hInj hNorm hComparison environment conversion).
   all: eapply infer_branch_correct; [|exact realized|exact fresh|exact extended].
   all: now apply infer_child_correct.

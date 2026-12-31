@@ -246,7 +246,7 @@ Proof.
   - now apply types.
   - apply bodies; [exact local|]. intros Δ wfΔ.
     apply empty_match_typed; [exact empty_sorted|apply wf_sort_type0|reflexivity|exact wfΔ].
-  - vm_compute. reflexivity.
+  - split; [vm_compute; reflexivity|discriminate].
   - assert (obs : guard_obligations Σ [helper] = []).
     { rewrite structural_obligations_spec. vm_compute. reflexivity. }
     rewrite obs. constructor.

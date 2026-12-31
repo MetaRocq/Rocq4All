@@ -136,6 +136,7 @@ Qed.
     [generated] is a certificate on the original PCUIC terms. *)
 Theorem nested_structural_fix_with_certificate univs udecl retro
     n decl obs :
+  (use_cumulativity = false -> common_fix_result_sort Σ defs) ->
   wf_local Σ Γ ->
   nth_error defs n = Some decl ->
   @template_recursive_guard (nested_guard_mode list_steps) univs udecl retro ds
@@ -144,7 +145,7 @@ Theorem nested_structural_fix_with_certificate univs udecl retro
   All (on_obligation (typing Σ) Γ) obs ->
   Σ ⨾ Γ ⊢ tFix defs n : decl.(dtype).
 Proof.
-  intros local member accepted generated checked.
+  intros sorts local member accepted generated checked.
   assert (shape : wf_fixpoint Σ defs).
   { exact (proj1 (nested_structural_fix_guard_characterization _ _ _ accepted)). }
   apply (type_Fix Σ Γ defs n decl).
@@ -153,7 +154,7 @@ Proof.
   - exact member.
   - exact (All_def_type_c_of types).
   - exact (All_def_body_c_of bodies).
-  - exact shape.
+  - exact (conj shape sorts).
   - rewrite structural_obligations_spec.
     change (All (on_obligation (typing Σ) Γ) (FixShape.fix_obligation_list Σ.1 defs)).
     unfold FixShape.fix_obligation_list. now rewrite generated.
@@ -161,6 +162,7 @@ Qed.
 (** Among accepted blocks with well-typed definitions, checking the
     generated minor premises is both necessary and sufficient. *)
 Theorem nested_structural_fix_typable_iff univs udecl retro n decl :
+  (use_cumulativity = false -> common_fix_result_sort Σ defs) ->
   wf_local Σ Γ ->
   nth_error defs n = Some decl ->
   @template_recursive_guard (nested_guard_mode list_steps) univs udecl retro ds
@@ -169,7 +171,7 @@ Theorem nested_structural_fix_typable_iff univs udecl retro n decl :
     exists obs, FixShape.fix_obligations Σ.1 defs = Some obs /\
       ∥ All (on_obligation (typing Σ) Γ) obs ∥).
 Proof.
-  intros local member accepted. split.
+  intros sorts local member accepted. split.
   - intros [typed].
     destruct (structural_fix_typing_premises _ _ _ _ _ typed) as [_ [_ [_ [checked]]]].
     rewrite structural_obligations_spec in checked.
@@ -180,7 +182,7 @@ Proof.
     + inversion checked as [| ? ? [body _] _].
       destruct (typing_annotation_mismatch body).
   - intros [obs [generated [checked]]].
-    exact (sq (nested_structural_fix_with_certificate _ _ _ _ _ _ local member
+    exact (sq (nested_structural_fix_with_certificate _ _ _ _ _ _ sorts local member
       accepted generated checked)).
 Qed.
 

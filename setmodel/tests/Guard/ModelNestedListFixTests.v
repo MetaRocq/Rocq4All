@@ -893,7 +893,7 @@ Theorem callback_type_Fix Δ defs n d :
   nth_error defs n = Some d ->
   All_def_type_c P Δ defs ->
   All_def_body_c P (fix_context defs) Δ defs ->
-  wf_fixpoint Σ defs = true ->
+  wf_fixpoint_typing Σe defs ->
   P Δ (tFix defs n) d.(dtype).
 Proof.
   intros P ctx check nth types bodies wf.
@@ -1094,7 +1094,7 @@ Theorem tree_type_Fix {cf : checker_flags} Σ Γ defs n d :
   nth_error defs n = Some d ->
   All_def_type_c P Γ defs ->
   All_def_body_c P (fix_context defs) Γ defs ->
-  wf_fixpoint Σ defs = true ->
+  wf_fixpoint_typing Σ defs ->
   All (@open_minor cf tree_checker Σ Γ) (@guard_obligations tree_checker Σ defs) ->
   P Γ (tFix defs n) d.(dtype).
 Proof.

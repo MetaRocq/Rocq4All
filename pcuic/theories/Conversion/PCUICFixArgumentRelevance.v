@@ -130,7 +130,7 @@ Proof using Type.
   match goal with
   | hn : nth_error mfix _ = Some ?decl, hall : All_def_type_c _ _ mfix |- _ =>
     exists decl, decl.(dsort); split; [exact hn|]; split; [now eapply type_Fix|];
-    split; [|assumption];
+    split; [|match goal with H : wf_fixpoint_typing Σ mfix |- _ => exact (proj1 H) end];
     destruct (nth_error_all hn (All_def_type_of_c hall)) as [_ [s' [typed [[equal _]]]]]; cbn in equal; now subst s'
   end.
 Qed.

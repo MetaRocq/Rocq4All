@@ -226,7 +226,7 @@ Proof.
  - apply All_def_type_c_of. constructor;[exact(loop_type_judgment _ localenv_nil)|constructor].
  - apply All_def_body_c_of. constructor;[|constructor]. split;[exact loop_body_typed|]. exists sSProp.
    split;[exact(loop_type_typed _ loop_fix_local)|]. constructor;split;[exact I|reflexivity].
- - reflexivity.
+ - split; [reflexivity|discriminate].
  - rw obligations. constructor.
 Qed.
 Lemma loop_value_typed : cycle_env ⨾ [] ⊢ cycle_value : cycle_B.

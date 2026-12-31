@@ -714,7 +714,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     nth_error mfix idx = Some decl ->
 
     fix_guard Σ Γ mfix ->
-    wf_fixpoint Σ mfix ->
+    wf_fixpoint_typing Σ mfix ->
     normal_derivation (nj_whne Γ (mkApps (tFix mfix idx) args)) ->
     normal_derivation (nj_mfix Γ (fix_context mfix) mfix nds) ->
     normal_derivation (nj_spine Γ (tFix mfix idx) decl.(dtype) args nargs A) ->

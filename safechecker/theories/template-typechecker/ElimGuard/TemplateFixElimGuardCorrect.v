@@ -4668,7 +4668,7 @@ Proof.
   intros components Γ T typed. cbn [align_binder_names].
   pose proof (same := align_binder_names_upto_names (tFix defs i)).
   eapply rebuild_fix_names; [exact wfΣ|exact same| |constructor| |exact typed].
-  - now rw (wf_fixpoint_names (cf := cf) Σ.1 _ _ i same).
+  - now apply (wf_fixpoint_typing_names Σ _ _ i same).
   - exact (align_fix_components defs components).
 Qed.
 

@@ -1728,9 +1728,36 @@ Proof.
   exact structural.
 Qed.
 
-(** Closing the shared assumptions shifts the structural argument and
-    preserves the block name recovered by the structural checker. *)
-Theorem gen_elim_term_wf_fixpoint {cf : checker_flags} {gc : GuardChecker}
+Local Lemma fix_result_sort_close_prods outer ty s k :
+  fix_result_sort (context_assumptions outer + k) (close_prods outer s ty).1 =
+  fix_result_sort k ty.
+Proof.
+  unfold close_prods; cbn [fst].
+  induction outer using rev_ind; [reflexivity|].
+  rewrite it_mkProd_or_LetIn_app context_assumptions_app.
+  destruct x as [na [b|] A sa]; cbn.
+  - now rewrite Nat.add_0_r.
+  - now rewrite Nat.add_1_r.
+Qed.
+
+Local Lemma fix_result_sort_close_last ctx ty s k :
+  is_assumption_context ctx = true ->
+  #|ctx| = S k ->
+  fix_result_sort k (close_prods ctx s ty).1 = Some s.
+Proof.
+  destruct ctx as [|[na [b|] A sa] rest]; cbn [length is_assumption_context decl_body];
+    try discriminate.
+  intros assumptions size. injection size as size. subst k.
+  rewrite <- (assumption_context_length _ assumptions).
+  rewrite <- (Nat.add_0_r (context_assumptions rest)) at 1.
+  change (fix_result_sort (context_assumptions rest + 0)
+    (close_prods rest (Sort.sort_of_product sa s) (tProd na sa s A ty)).1 = Some s).
+  rewrite fix_result_sort_close_prods. reflexivity.
+Qed.
+
+(** Closing the shared assumptions shifts the structural argument. The
+    codomain of each member's scrutinee product has the target sort. *)
+Theorem gen_elim_term_fixpoint_sorts {cf : checker_flags} {gc : GuardChecker}
     (Σ : global_env_ext) mib ind u s defs :
   lookup_env Σ ind.(inductive_mind) = Some (InductiveDecl mib) ->
   context_assumptions mib.(ind_params) = mib.(ind_npars) ->
@@ -1740,7 +1767,7 @@ Theorem gen_elim_term_wf_fixpoint {cf : checker_flags} {gc : GuardChecker}
   forallb (fun component => negb (eta_record component)) mib.(ind_bodies) = true ->
   All (fun component => component.(ind_kelim) <> None) mib.(ind_bodies) ->
   P.gen_elim_term mib ind u s = Some (tFix defs ind.(inductive_ind)) ->
-  wf_fixpoint Σ defs = true.
+  wf_fixpoint Σ defs = true /\ Forall (fun d => fix_result_sort d.(rarg) d.(dtype) = Some s) defs.
 Proof.
   intros lookup count parameter_lets index_lets finite no_eta completed.
   unfold P.gen_elim_term.
@@ -1767,10 +1794,10 @@ Proof.
   destruct (sequence_options_spec _ _ components) as [defs_length defs_at].
   destruct (sequence_options_spec _ _ returns) as [_ types_at].
   rw mapi_length in defs_length.
-  eapply wf_fixpoint_of_components; [exact lookup|exact finite|exact completed|exact no_eta| |].
-  - intro empty. rw empty in defs_length. cbn in defs_length.
-    pose proof (nth_error_Some_length selected_at). lia.
-  - intros d member. apply In_nth_error in member as [i definition_at].
+  have checked :
+    forall d, In d generated -> isLambda d.(dbody) = true /\ check_one_fix d = Some ind.(inductive_mind) /\
+      fix_result_sort d.(rarg) d.(dtype) = Some s.
+  { intros d member. apply In_nth_error in member as [i definition_at].
     specialize (defs_at i). rw nth_error_mapi definition_at in defs_at.
     destruct (nth_error mib.(ind_bodies) i) as [component|] eqn:component_at;
       [|discriminate defs_at].
@@ -1792,12 +1819,48 @@ Proof.
         { unfold shared, outer. rw lift_context_length !length_app make_pred_context_length.
           pose proof (nth_error_Some_length selected_at). lia. }
         intro empty. now rw empty in nonempty.
-    + apply check_one_fix_shared_products; [exact assumptions|].
-      eapply (make_return_type_check_one_fix ind.(inductive_mind) u i component s uniform nonuniform);
-        try eassumption.
-      destruct (get_params_sep_shape _ _ _ _ _ count
+    + destruct (get_params_sep_shape _ _ _ _ _ count
         (parameters_without_lets_weaken _ _ parameter_lets) params) as [_ size].
-      rw context_arguments_length (assumption_context_length _ index_assumptions) size. reflexivity.
+      have arg : mib.(ind_npars) - count_uniform_parameters ind.(inductive_mind) mib +
+          #|context_arguments component.(ind_indices) 0| =
+          #|nonuniform| + #|component.(ind_indices)|.
+      { rw context_arguments_length (assumption_context_length _ index_assumptions) size.
+        reflexivity. }
+      split.
+      * apply check_one_fix_shared_products; [exact assumptions|].
+        eapply (make_return_type_check_one_fix ind.(inductive_mind) u i component s uniform nonuniform);
+          eassumption.
+      * cbn [rarg dtype]. rewrite fix_result_sort_close_prods arg.
+        unfold P.make_return_type in returned.
+        destruct (P.make_pred _ _ _ _ _) as [result|]; [|discriminate].
+        injection returned as <-.
+        apply fix_result_sort_close_last.
+        -- exact (proj1 (make_return_context_shape _ _ _ _ _ _ _ nonuniform_assumptions index_assumptions)).
+        -- exact (proj2 (make_return_context_shape _ _ _ _ _ _ _ nonuniform_assumptions index_assumptions)). }
+  split.
+  - eapply wf_fixpoint_of_components; [exact lookup|exact finite|exact completed|exact no_eta| |].
+    + intro empty. rw empty in defs_length. cbn in defs_length.
+      pose proof (nth_error_Some_length selected_at). lia.
+    + intros d member. destruct (checked d member) as [lambda [rec _]].
+      exact (conj lambda rec).
+  - apply Forall_forall. intros d member. exact (proj2 (proj2 (checked d member))).
+Qed.
+
+Theorem gen_elim_term_wf_fixpoint {cf : checker_flags} {gc : GuardChecker}
+    (Σ : global_env_ext) mib ind u s defs :
+  lookup_env Σ ind.(inductive_mind) = Some (InductiveDecl mib) ->
+  context_assumptions mib.(ind_params) = mib.(ind_npars) ->
+  parameters_without_lets 0 (List.rev mib.(ind_params)) = true ->
+  indices_without_lets mib = true ->
+  mib.(ind_finite) = Finite ->
+  forallb (fun component => negb (eta_record component)) mib.(ind_bodies) = true ->
+  All (fun component => component.(ind_kelim) <> None) mib.(ind_bodies) ->
+  P.gen_elim_term mib ind u s = Some (tFix defs ind.(inductive_ind)) ->
+  wf_fixpoint Σ defs = true.
+Proof.
+  intros lookup count parameters indices finite eta completed generated.
+  exact (proj1 (gen_elim_term_fixpoint_sorts Σ mib ind u s defs
+    lookup count parameters indices finite eta completed generated)).
 Qed.
 
 End FixpointWellformed.
@@ -10608,11 +10671,17 @@ Proof.
     ind.(inductive_ind) component result definitions selected result_at) as [out [_ chosen]].
   have lookup : lookup_env Σ.1 kn = Some (InductiveDecl mib).
   { exact (declared_minductive_to_gen (wfΣ := wfΣ) declared). }
-  have structural : wf_fixpoint Σ defs = true.
-  { eapply FixpointWellformed.gen_elim_term_wf_fixpoint; try eassumption.
+  have generated_sorts : wf_fixpoint Σ defs = true /\
+      Forall (fun d => fix_result_sort d.(rarg) d.(dtype) = Some s) defs.
+  { eapply FixpointWellformed.gen_elim_term_fixpoint_sorts; try eassumption.
     - exact (onNpars formed).
     - exact (elimination_permissions_completed mib s permitted).
     - now rw -body_eq. }
+  have structural : wf_fixpoint_typing Σ defs.
+  { destruct generated_sorts as [shape sorts].
+    split; [exact shape|]. intros _. exists s.
+    apply Forall_forall. intros d member. exists s.
+    split; [exact (proj1 (Forall_forall _ _) sorts d member)|apply eq_sort_refl]. }
   have closed : closedn 0 (tFix defs 0).
   { cbn [closedn]. apply All_forallb, forall_nth_error_All.
     intros i d found.

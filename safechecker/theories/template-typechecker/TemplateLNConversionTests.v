@@ -1688,6 +1688,8 @@ Ltac ln_case_fixture :=
     | |- template_direct_infer_terms _ _ _ _ _ ?raw _ ↦ _ =>
         let shape := eval hnf in raw in
         progress change raw with shape; ln_case_fixture
+    | |- direct_infer_recursive_signature _ _ _ _ _ _ _ _ _ ↦ _ =>
+        unfold direct_infer_recursive_signature; ln_case_fixture
     | |- direct_bind _ _ ↦ _ =>
         unfold direct_bind; eapply hasdef_bind;
           [ln_case_fixture| cbv beta iota; ln_case_fixture]
@@ -5350,8 +5352,10 @@ Local Ltac observe_kernel_fix_typing :=
   unfold kernel_fix_typing_fixture, complete_identity, identity, ty, KTyping.infer; rewrite ?KTyping.infer_with_policy_exact;
   cbn [length KFull.read_context KFull.read KFull.read_at KFull.syntax KFull.map_free_shared
     TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step KTyping.infer_at];
-  unfold KTyping.infer_recursive, KTyping.infer_product, KTyping.infer_lambda,
-    KTyping.infer_sort, KTyping.check, KTyping.bind_some;
+  cbn [KTyping.infer_recursive KTyping.infer_recursive_signature KTyping.check_recursive_types
+    KTyping.check_recursive_bodies KTyping.finish_recursive template_exact_universes
+    template_use_cumulativity];
+  unfold KTyping.infer_product, KTyping.infer_lambda, KTyping.infer_sort, KTyping.check, KTyping.bind_some;
   observe_encoded_typing.
 
 Example kernel_typing_checks_a_fixpoint_with_the_original_guard :
@@ -5368,6 +5372,40 @@ Proof. observe_kernel_fix_typing. Qed.
 Example kernel_typing_rejects_a_recursive_guard_decline :
   kernel_fix_typing_fixture (fun _ _ _ => false) ↦ None.
 Proof. observe_kernel_fix_typing. Qed.
+
+Local Definition ln_residual_universes :=
+  template_environment_universes_with false UnivConstraintSet.empty
+    MetaRocq.Common.Environment.Retroknowledge.empty template_empty_summary.
+
+Local Definition ln_member_signature s :=
+  Ast.tProd label (Ast.tSort Sort.type1) (Ast.tSort s).
+
+Local Definition ln_residual_member s i : TemplateBasicAst.def Ast.term :=
+  {| TemplateBasicAst.dname := label; TemplateBasicAst.dtype := ln_member_signature s;
+     TemplateBasicAst.dbody := Ast.tRel i; TemplateBasicAst.rarg := 0 |}.
+
+Local Definition ln_infer_residual_block second :=
+  KTyping.infer [] ln_residual_universes
+    (fun _ => false) (fun _ => true) (fun _ _ => true) (fun _ _ _ => true) []
+    (KFull.read 0 (Ast.tFix [ln_residual_member Sort.type0 1; ln_residual_member second 0] 0)).
+
+Local Ltac observe_ln_residual_block :=
+  unfold ln_infer_residual_block, ln_residual_member, ln_member_signature;
+  rewrite KTyping.infer_exact;
+  cbn [length KFull.read KFull.read_at KFull.syntax KFull.map_free_shared
+    TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step KTyping.infer_at];
+  unfold KTyping.infer_recursive, KTyping.infer_recursive_signature,
+    KTyping.check_recursive_types, KTyping.infer_signature, KTyping.bind_some;
+  cbn beta iota zeta;
+  observe_encoded_typing.
+
+Example kernel_typing_accepts_equal_noncumulative_fixpoint_result_sorts :
+  ln_infer_residual_block Sort.type0 ↦ Some (KFull.read 0 (ln_member_signature Sort.type0)).
+Proof. observe_ln_residual_block. Qed.
+
+Example kernel_typing_rejects_unequal_noncumulative_fixpoint_result_sorts :
+  ln_infer_residual_block Sort.type1 ↦ None.
+Proof. observe_ln_residual_block. Qed.
 
 Local Definition kernel_bool_case_for_typing indices :=
   Ast.tCase ln_case_info

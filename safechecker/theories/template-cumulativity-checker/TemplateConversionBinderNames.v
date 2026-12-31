@@ -541,7 +541,7 @@ Qed.
     obligations along changes of names. *)
 Lemma rebuild_fix_names Γ ds es i T :
   upto_names (tFix ds i) (tFix es i) ->
-  (wf_fixpoint Σ ds -> wf_fixpoint Σ es) ->
+  (wf_fixpoint_typing Σ ds -> wf_fixpoint_typing Σ es) ->
   All (on_obligation (typing Σ) Γ) (guard_obligations Σ es) ->
   All2 recursive_name_component ds es ->
   Σ ⨾ Γ ⊢ tFix ds i : T ->
@@ -679,6 +679,36 @@ Proof.
         isLambda_up e.(dbody) && forallb (isLambda_up ∘ dbody) es).
       now rw (lambda_names _ _ (upto_names_shape _ _ body)) lambdas. }
   destruct view as [checks lambdas]. now rw checks lambdas.
+Qed.
+
+Lemma fix_result_sort_names t u n : upto_names t u ->
+  fix_result_sort n t = fix_result_sort n u.
+Proof.
+  induction t in u, n |- *; intro same; depelim same;
+    cbn [fix_result_sort]; try reflexivity; eauto.
+  destruct n; [now subst|eauto].
+Qed.
+Lemma common_fix_result_sort_names (Σ : global_env_ext) ds es i :
+  upto_names (tFix ds i) (tFix es i) ->
+  common_fix_result_sort Σ ds -> common_fix_result_sort Σ es.
+Proof.
+  unfold upto_names at 1. intros same [s common]. depelim same.
+  match goal with H : eq_mfixpoint _ _ _ _ |- _ => rename H into paired end.
+  exists s. induction paired as [|d e ds es [type [body [[arg] sorts]]] rest ih].
+  - constructor.
+  - inversion common as [|? ? [r [read eq]] tail]; subst.
+    constructor; [|exact (ih tail)]. exists r. split; [|exact eq].
+    rw -arg -(fix_result_sort_names _ _ _ type). exact read.
+Qed.
+
+Lemma wf_fixpoint_typing_names (Σ : global_env_ext) ds es i :
+  upto_names (tFix ds i) (tFix es i) ->
+  wf_fixpoint_typing Σ ds -> wf_fixpoint_typing Σ es.
+Proof.
+  intros same [shape sorts]. split.
+  - now rw -(wf_fixpoint_names Σ.1 ds es i same).
+  - intros disabled. eapply common_fix_result_sort_names;
+      [exact same|now apply sorts].
 Qed.
 
 End WellformednessNames.
