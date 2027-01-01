@@ -1,6 +1,7 @@
 -R theories MetaRocq.PCUIC
 -R ../utils/theories MetaRocq.Utils
 -R ../common/theories MetaRocq.Common
+-R ../guard/PremGuardNoCumul/PCUIC MetaRocq.PCUIC.PremGuardNoCumul
 
 theories/PCUICAst.v
 theories/PCUICUniformParameters.v
@@ -229,3 +230,9 @@ theories/SyntacticPositivity/PCUICSyntacticPositivityUniformParametersLemmas.v
 theories/ElimGuard/PCUICFixElimGuard.v
 theories/ElimGuard/PCUICFixElimGuardCorrect.v
 theories/ElimGuard/PCUICFixElimGuardTests.v
+
+# PremGuardNoCumul
+../guard/PremGuardNoCumul/PCUIC/PCUICFixPremGuardNoCumul.v
+../guard/PremGuardNoCumul/PCUIC/PCUICFixPremGuardNoCumulLemmas.v
+../guard/PremGuardNoCumul/PCUIC/PCUICFixPremGuardNoCumulCorrect.v
+../guard/PremGuardNoCumul/PCUIC/PCUICFixPremGuardNoCumulTests.v

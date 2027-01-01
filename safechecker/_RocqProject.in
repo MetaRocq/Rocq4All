@@ -11,6 +11,8 @@
 -R ../template/theories MetaRocq.Template
 -R ../template/translation MetaRocq.TemplatePCUIC
 -R ../export/theories MetaRocq.Export
+-R ../guard/PremGuardNoCumul/Template MetaRocq.SafeChecker.PremGuardNoCumul
+-R ../guard/PremGuardNoCumul/PCUIC MetaRocq.PCUIC.PremGuardNoCumul
 
 
 # pcuic-typechecker
@@ -565,3 +567,10 @@ theories/template-typechecker/TemplateRecursiveInstancesTests.v
 theories/template-typechecker/ElimGuard/TemplateFixElimGuard.v
 theories/template-typechecker/ElimGuard/TemplateFixElimGuardCorrect.v
 theories/template-typechecker/ElimGuard/TemplateFixElimGuardTests.v
+
+# PremGuardNoCumul
+../guard/PremGuardNoCumul/Template/TemplateFixPremGuardNoCumul.v
+../guard/PremGuardNoCumul/Template/TemplateFixPremGuardNoCumulLemmas.v
+../guard/PremGuardNoCumul/Template/TemplateFixPremGuardNoCumulCorrect.v
+../guard/PremGuardNoCumul/Template/TemplateFixPremGuardNoCumulInstance.v
+../guard/PremGuardNoCumul/Template/TemplateFixPremGuardNoCumulTests.v

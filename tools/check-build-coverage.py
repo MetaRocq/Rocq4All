@@ -4,6 +4,7 @@
 import argparse
 from collections import defaultdict
 import hashlib
+import os
 from pathlib import Path
 import re
 import shlex
@@ -269,7 +270,7 @@ def inspect(root, built=False, local=False):
                 errors.append(f"project absent from make all: {manifest.relative_to(root)}")
             for token in shlex.split(manifest.read_text(), comments=True):
                 if token.endswith(".v"):
-                    source = (directory / token).relative_to(root).as_posix()
+                    source = Path(os.path.normpath(directory / token)).relative_to(root).as_posix()
                     registrations[source].append(manifest.relative_to(root).as_posix())
     for source, manifests in sorted(registrations.items()):
         if len(manifests) != 1:

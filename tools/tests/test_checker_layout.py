@@ -41,6 +41,22 @@ class CheckerLayoutTests(unittest.TestCase):
             "-R", "../safechecker/theories/pcuic-typechecker", "MetaRocq.SafeChecker",
             "-R", "../safechecker/theories/almost-untyped-template-checker", "MetaRocq.UntypedSafeChecker"])
 
+    def test_guard_roots_from_manifest(self):
+        self.write("safechecker/_RocqProject.in",
+                   "-R theories MetaRocq.SafeChecker\n"
+                   "-R ../guard/PremGuardNoCumul/PCUIC MetaRocq.PCUIC.PremGuardNoCumul\n"
+                   "-R ../guard/PremGuardNoCumul/Template MetaRocq.SafeChecker.PremGuardNoCumul\n"
+                   "../guard/PremGuardNoCumul/Template/Guard.v\n")
+        guard = self.write("guard/PremGuardNoCumul/Template/Guard.v", "")
+        self.assertEqual(LAYOUT.checker_source(self.root, "Guard"), guard)
+        for prefix, root in [(None, str(self.root)), ("../safechecker/theories", "..")]:
+            base = Path(root)
+            self.assertEqual(LAYOUT.checker_flags(self.root, prefix), [
+                "-R", str(base / "safechecker/theories"), "MetaRocq.SafeChecker",
+                "-R", str(base / "guard/PremGuardNoCumul/PCUIC"), "MetaRocq.PCUIC.PremGuardNoCumul",
+                "-R", str(base / "guard/PremGuardNoCumul/Template"), "MetaRocq.SafeChecker.PremGuardNoCumul",
+            ])
+
     def test_source_lookup_requires_unique_module(self):
         expected = self.write("safechecker/theories/template-typechecker/GuardChecker/Guard.v", "")
         self.assertEqual(LAYOUT.checker_source(self.root, "Guard"), expected)
