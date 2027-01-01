@@ -40,9 +40,9 @@ Local Abbreviation view := (direct_cast_view declarations valid_instance).
 Local Abbreviation run :=
   (template_direct_infer_terms declarations (template_universes Σ) valid_sort valid_instance guard).
 Local Abbreviation reconstruct :=
-  (@annotation_derivation reconstruction_flags gc Σ declarations signatures backend valid_sort valid_instance guard).
+  (@annotation_derivation reconstruction_flags gc Σ declarations signatures valid_instance).
 Local Abbreviation castfree :=
-  (@cast_free_guard_spec reconstruction_flags gc Σ declarations signatures backend valid_sort valid_instance guard).
+  (@cast_free_guard_spec reconstruction_flags gc Σ declarations signatures valid_instance guard).
 
 (** Both corollaries apply under either value of [cumulative]. The same
     annotated term and type witness typing, both erasure equalities, and
@@ -95,7 +95,7 @@ Example residual_sort_on_reconstructed_signature Γ raw ty pos depth residual :
 Proof.
   intros disabled callbacks local accepted.
   assert (mode : true = true -> use_cumulativity = false) by (intros _; exact disabled).
-  assert (correct : signature_correct valid_sort valid_instance guard Γ raw pos true
+  assert (correct : signature_correct (Σ := Σ) (signature_backend := signatures) valid_instance Γ raw pos true
     (direct_infer_recursive_signature declarations (template_universes Σ)
       (fun _ => view) (fun _ => run) true raw (trans_local Γ) pos depth)).
   { eapply traced_infer_recursive_signature_correct; eassumption. }

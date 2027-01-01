@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateDirectTermSoundness TemplateGuardSoundness TemplateDirectReconstruction.
 (* Distributed under the terms of the MIT license. *)
 
 (** * TemplateNestedPositivityEvidence *)
@@ -157,9 +158,11 @@ Context {cf:checker_flags} {gc:GuardChecker} {pc:PositivityCriterion} {pst:Posit
   (hComparison:DeclarativeComparisonInjectivity(arities_env Σ kn md))
   ds (translated:staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds)
   (valid_sort:sort->bool) (sorts:forall s,valid_sort s=true <-> wf_sort(arities_env Σ kn md) s)
-  guard (guarded:direct_recursive_guard_spec (Σ:=arities_env Σ kn md) (@direct_cast_view (staged_completed_view ds) (staged_direct_signatures ds) (direct_instanceb (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md))) guard).
+  guard (term_sound : @direct_terms_soundness cf gc (arities_env Σ kn md) (staged_completed_view ds)
+    (staged_direct_signatures ds) (staged_split_backend ds (template_universes (arities_env Σ kn md)))
+    valid_sort (direct_instanceb (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md)) guard).
 
-Theorem nested_inductive_body_sound i body raw checked
+Theorem nested_inductive_body_sound_using i body raw checked
   (bodyValid:on_ind_body (lift_typing typing) Σ kn (arities_decl md) i (arities_body body))
   (declared:declared_inductive (arities_env Σ kn md) (mkInd kn i) (arities_decl md) (arities_body body))
   (consistent:consistent_instance_ext (arities_env Σ kn md) md.(ind_universes) (abstract_ind_instance md))
@@ -181,11 +184,11 @@ Proof.
   cbv beta iota zeta delta [trans_mutual_signature trans_inductive_signature signature_bodies signature_params
     signature_universes signature_indices] in typed.
   rw length_map in typed.
-  pose proof (contract:=staged_direct_environment_contract wfAr ds translated).
-  destruct (direct_block_constructors_correct wfAr hInj hNorm hComparison contract
+  destruct (direct_block_constructors_correct_with_terms wfAr hInj hNorm hComparison
+    (staged_direct_environment_contract wfAr ds translated)
     (staged_direct_conversion_contract wfAr hInj (comparison_neutral_injectivity hComparison) hNorm hComparison ds translated)
     valid_sort (direct_instanceb (global_ext_levels(arities_env Σ kn md)) (arities_env Σ kn md))
-    sorts (direct_instanceb_spec _ _) guard guarded kn #|md.(ind_bodies)| i (abstract_ind_instance md)
+    (direct_instanceb_spec _ _) guard term_sound kn #|md.(ind_bodies)| i (abstract_ind_instance md)
     md.(ind_params) body.(ind_indices) (arities_decl md) (arities_body body) raw.(Ast.Env.ind_ctors)
     declared consistent params_identity indices_identity wfparams wfindices) as [result [computed sound]].
   unfold staged_block_constructors_with_cumulativity, staged_prepared_block_constructors_with_cumulativity in typed.
@@ -211,9 +214,11 @@ Context {cf:checker_flags} {gc:GuardChecker} {pc:PositivityCriterion} {pst:Posit
   (hComparison:DeclarativeComparisonInjectivity(arities_env Σ kn md))
   ds (translated:staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds)
   (valid_sort:sort->bool) (sorts:forall s,valid_sort s=true <-> wf_sort(arities_env Σ kn md) s)
-  guard (guarded:direct_recursive_guard_spec (Σ:=arities_env Σ kn md) (@direct_cast_view (staged_completed_view ds) (staged_direct_signatures ds) (direct_instanceb (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md))) guard).
+  guard (term_sound : @direct_terms_soundness cf gc (arities_env Σ kn md) (staged_completed_view ds)
+    (staged_direct_signatures ds) (staged_split_backend ds (template_universes (arities_env Σ kn md)))
+    valid_sort (direct_instanceb (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md)) guard).
 
-Theorem nested_inductive_bodies_sound i bodies raws checked
+Theorem nested_inductive_bodies_sound_using i bodies raws checked
   (selected:Alli (fun j body=>nth_error md.(ind_bodies) j=Some body) i bodies)
   (execution : check_inductive_bodies ds (template_positivity_environment_of Σ.1) (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md)
     valid_sort guard kn (trans_mutual_signature md) i (map trans_inductive_signature bodies) raws ↦ Some checked) :
@@ -237,8 +242,8 @@ Proof.
     injection finished as <-.
     destruct (direct_pending_metadata Σ kn md wfΣ wfAr own i body found)
       as [[valid declared consistent parameters indices sort wfparams wfindices]].
-    destruct (nested_inductive_body_sound Σ kn md wfAr hInj hNorm hComparison
-      ds translated valid_sort sorts guard guarded
+    destruct (nested_inductive_body_sound_using Σ kn md wfAr hInj hNorm hComparison
+      ds translated valid_sort guard term_sound
       i body raw head valid declared consistent parameters indices sort wfparams wfindices executed)
       as [[source [[[same formed] erased] readback]]].
     destruct (ih raws tail executed_tail) as [[sources [[[same_tail formed_tail] erased_tail] readback_tail]]].
@@ -297,9 +302,9 @@ Proof.
 Qed.
 
 (** Formation of the checked block before its positivity decision. *)
-Lemma nested_checked_bodies_formation
+Lemma nested_checked_bodies_formation_using
     {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
-    {gcc : GuardCheckerCorrect} guard (resources : direct_inductive_resources guard)
+    {gcc : GuardCheckerCorrect} guard (kernel : direct_kernel_assumptions) (guarded : staged_terms_soundness_for guard)
     (Σ : global_env_ext) {hretroW : RetroknowledgeWellformed Σ} decls (wfΣ : wf Σ)
     (translated : trans_global_decls Σ.1.(declarations) = Some decls)
     kn raw signature bodies
@@ -324,20 +329,23 @@ Lemma nested_checked_bodies_formation
     inductive_surface src *
     (positive_inductive Σ kn src -> on_inductive (lift_typing typing) Σ kn src) ∥.
 Proof.
-  destruct resources as [injectivity normalization comparison guarded].
   destruct arity_formation as [rawFresh accepted].
   assert (fresh : lookup_env Σ kn = None).
   { apply fresh_global_iff_lookup_global_None. exact (proj1 (direct_freshb_spec _ _ _ translated) rawFresh). }
   destruct accepted as [[md [[[wfAr erased] sameUniverses] surfaceMd]]]. subst signature.
   pose proof (pending := stage_arities_translation Σ decls kn md translated).
-  destruct (injectivity _ wfAr) as [hInjAr],(normalization _ wfAr) as [hNormAr],
-    (comparison _ wfAr) as [hComparisonAr].
-  pose proof (guarded _ _ wfAr pending) as guardPending.
-  destruct (nested_inductive_bodies_sound Σ kn md wfΣ wfAr sameUniverses
-    hInjAr hNormAr hComparisonAr _ pending
+  destruct (kernel.(kernel_injectivity) _ wfAr) as [hInjAr],(kernel.(kernel_normalization) _ wfAr) as [hNormAr],
+    (kernel.(kernel_comparison) _ wfAr) as [hComparisonAr].
+  pose proof (guardPending := guarded _ _ wfAr pending hInjAr hNormAr hComparisonAr).
+  pose proof (term_sound := staged_direct_terms_soundness wfAr hInjAr
+    (comparison_neutral_injectivity hComparisonAr) hNormAr hComparisonAr
     (direct_sortb use_sprop (global_ext_levels (arities_env Σ kn md)))
-    (direct_sortb_spec (arities_env Σ kn md)) _ guardPending 0 md.(ind_bodies)
-    raw.(Ast.Env.ind_bodies) bodies (direct_all_bodies_selected md.(ind_bodies)) checkedBodies)
+    (direct_instanceb (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md))
+    (direct_sortb_spec _) (direct_instanceb_spec _ _) _ _ pending guardPending).
+  destruct (nested_inductive_bodies_sound_using Σ kn md wfΣ wfAr sameUniverses
+    hInjAr hNormAr hComparisonAr _ pending _ _ term_sound
+    0 md.(ind_bodies) raw.(Ast.Env.ind_bodies) bodies
+    (direct_all_bodies_selected md.(ind_bodies)) checkedBodies)
     as [[sources [[[same formed] erased] readback]]].
   pose proof (completed_erasure := direct_finished_block_erasure kn md sources bodies same erased).
   pose proof (completed_formation := Alli_impl _ formed
@@ -359,10 +367,10 @@ Qed.
 
 (** Combine arity and constructor checking with positivity soundness to recover the
     completed PCUIC declaration. *)
-Lemma nested_inductive_with_arities_sound
+Lemma nested_inductive_with_arities_sound_using
     {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
     {pst : PositivityStable} {gcc : GuardCheckerCorrect} guard
-    (resources : direct_inductive_resources guard)
+    (kernel : direct_kernel_assumptions) (guarded : staged_terms_soundness_for guard)
     positivity (psound : template_positivity_sound positivity)
     (Σ : global_env_ext) {hretroW : RetroknowledgeWellformed Σ} decls
     (wfΣ : wf Σ) (translated : trans_global_decls Σ.1.(declarations) = Some decls)
@@ -398,17 +406,31 @@ Proof.
     destruct returned as [domain finished]; specialize (finished domain);
     cbn in finished; [injection finished as <-|discriminate finished].
 
-  destruct (nested_checked_bodies_formation guard resources Σ decls wfΣ translated kn raw
+  destruct (nested_checked_bodies_formation_using guard kernel guarded Σ decls wfΣ translated kn raw
     signature bodies own (recover_arities signature arities) checkedBodies formation)
     as [[source [[[[[[wfAr fresh] erased] source_own] checked_bodies] surface] formed]]].
-  assert (kernel : direct_kernel_assumptions).
-  { destruct resources as [injectivity normalization comparison guarded].
-    exact {| kernel_injectivity := injectivity; kernel_normalization := normalization;
-      kernel_comparison := comparison |}. }
   destruct (psound Σ kn source decls _ wfΣ hretroW kernel fresh source_own wfAr
     checked_bodies translated erased accepted) as [positive].
   apply sq. exists source. exact (((formed positive, erased), source_own), surface).
 Qed.
+
+Definition nested_checked_bodies_formation
+    {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
+    {gcc : GuardCheckerCorrect} guard (resources : direct_inductive_resources guard) :=
+  nested_checked_bodies_formation_using guard
+    (kernel_assumptions_of_inductive_resources guard resources)
+    (staged_terms_soundness_for_legacy guard resources).
+
+Arguments nested_checked_bodies_formation {cf gc pc pst gcc} guard resources Σ {hretroW}.
+
+Definition nested_inductive_with_arities_sound
+    {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
+    {gcc : GuardCheckerCorrect} guard (resources : direct_inductive_resources guard) :=
+  nested_inductive_with_arities_sound_using guard
+    (kernel_assumptions_of_inductive_resources guard resources)
+    (staged_terms_soundness_for_legacy guard resources).
+
+Arguments nested_inductive_with_arities_sound {cf gc pc pst gcc} guard resources positivity psound Σ {hretroW}.
 
 Lemma nested_direct_prepared_arities_formation
   {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc:GuardCheckerCorrect}

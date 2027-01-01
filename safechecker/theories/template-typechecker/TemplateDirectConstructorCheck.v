@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateDirectTermSoundness.
 From MetaRocq.Template Require Import TemplateSyntaxSharing.
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.PCUIC Require PCUICPrimitiveFree PCUICAst PCUICTyping PCUICLiftSubst PCUICCtxInst PCUICWeakeningEnvTyp PCUICCumulativitySpec PCUICAnnotatedSpine PCUICConversionBoundary PCUICAnnotatedTypingBoundary PCUICSubstitution PCUICUnivSubst.
@@ -123,8 +124,9 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
   (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
   (instances : forall u inst, valid_instance u inst = true <-> consistent_instance_ext Σ u inst)
-  (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (guard_sound : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
+  (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool).
+Section TermSoundness.
+Context (term_sound : direct_terms_soundness (Σ := Σ) (declarations := declarations) valid_sort valid_instance guard).
 Local Abbreviation universes := (template_universes Σ).
 Local Abbreviation view := (direct_cast_view declarations valid_instance).
 Local Abbreviation context_view := (direct_context_view declarations valid_instance).
@@ -133,16 +135,14 @@ Local Abbreviation infer := (template_direct_infer_terms declarations universes 
 Local Lemma constructor_inference_correct t Γ (wfΓ : wf_local Σ Γ) :
   direct_inference_correct (Σ := Σ) Γ (view t) (infer t (trans_local Γ)).
 Proof.
-  exact (template_direct_infer_terms_view_correct wfΣ hInj hNorm hComparison translated conversion
-    valid_sort valid_instance sorts instances guard guard_sound t Γ wfΓ).
+  exact (proj1 (term_sound t Γ wfΓ)).
 Qed.
 
 Local Lemma constructor_check_correct t Γ (wfΓ : wf_local Σ Γ) :
   direct_check_contract (Σ := Σ) Γ (view t)
     (direct_check_with declarations universes valid_instance infer t (trans_local Γ)).
 Proof.
-  exact (template_direct_check_terms_view_correct wfΣ hInj hNorm hComparison translated conversion
-    valid_sort valid_instance sorts instances guard guard_sound t Γ wfΓ).
+  exact (proj2 (term_sound t Γ wfΓ)).
 Qed.
 
 Lemma direct_constructor_context_adaptation raw :
@@ -178,14 +178,14 @@ Definition direct_named_constructor_spec kn i u params indices s raw result : Pr
       constructor_adaptation template_adaptation raw data.(direct_constructor_checked) ∥
   end.
 
-Theorem direct_named_constructor_correct kn i u params indices s raw
+Theorem direct_named_constructor_correct_with_terms kn i u params indices s raw
     (wfparams : wf_local Σ params) (wfindices : wf_local Σ (params ,,, indices)) :
   exists result, direct_named_constructor declarations universes valid_sort valid_instance guard
       kn i u (trans_local params) (trans_local indices) raw ↦ result /\
     direct_named_constructor_spec kn i u params indices s raw result.
 Proof.
-  destruct (direct_context_correct wfΣ hInj hNorm hComparison translated conversion
-    valid_sort valid_instance sorts instances guard guard_sound params wfparams raw.(Ast.Env.cstr_args))
+  destruct (direct_context_correct_with_terms wfΣ hInj hNorm hComparison translated conversion
+    valid_sort valid_instance guard term_sound params wfparams raw.(Ast.Env.cstr_args))
     as [[ss|] [contexts context_sound]].
   2: { exists None. split; [now apply direct_bind_none|exact I]. }
   destruct context_sound as [[args [[wfargs erasedargs] args_sorts]]].
@@ -275,6 +275,17 @@ Proof.
   rw erasedargs erasedxs erasedtype name count.
   now destruct (direct_constructor_checked data).
 Qed.
+
+End TermSoundness.
+
+Context (guard_sound : direct_recursive_guard_spec (Σ := Σ)
+  (direct_cast_view declarations valid_instance) guard).
+
+Local Definition direct_named_constructor_correct_legacy_terms :=
+  direct_terms_soundness_of_guard valid_sort valid_instance guard wfΣ hInj hNorm hComparison
+    translated conversion sorts instances guard_sound.
+
+Definition direct_named_constructor_correct := direct_named_constructor_correct_with_terms direct_named_constructor_correct_legacy_terms.
 
 End Correctness.
 
@@ -387,10 +398,11 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
   (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
   (instances : forall u inst, valid_instance u inst = true <-> consistent_instance_ext Σ u inst)
-  (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (guard_sound : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
+  (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool).
+Section TermSoundness.
+Context (term_sound : direct_terms_soundness (Σ := Σ) (declarations := declarations) valid_sort valid_instance guard).
 
-Theorem direct_block_constructor_correct kn ninds i u params indices md id raw
+Theorem direct_block_constructor_correct_with_terms kn ninds i u params indices md id raw
     (declared : declared_inductive Σ (mkInd kn i) md id)
     (consistent : consistent_instance_ext Σ md.(ind_universes) u)
     (parameters : md.(ind_params)@[u] = params)
@@ -404,8 +416,8 @@ Theorem direct_block_constructor_correct kn ninds i u params indices md id raw
     end.
 Proof.
   unfold direct_block_constructor. rw trans_local_length.
-  destruct (direct_named_constructor_correct wfΣ hInj hNorm hComparison translated conversion
-    valid_sort valid_instance sorts instances guard guard_sound kn i u params indices id.(ind_sort)@[u]
+  destruct (direct_named_constructor_correct_with_terms wfΣ hInj hNorm hComparison translated conversion
+    valid_sort valid_instance instances guard term_sound kn i u params indices id.(ind_sort)@[u]
     (direct_name_constructor kn ninds #|params| u raw) wfparams wfindices)
     as [[data|] [computed sound]].
   2: { exists None. split; [now apply direct_bind_none|exact I]. }
@@ -422,6 +434,17 @@ Proof.
   - cbn. rw -erased. symmetry. apply direct_abstract_constructor_trans.
   - exact args_sorts.
 Qed.
+End TermSoundness.
+
+Context (guard_sound : direct_recursive_guard_spec (Σ := Σ)
+  (direct_cast_view declarations valid_instance) guard).
+
+Local Definition direct_block_constructor_correct_legacy_terms :=
+  direct_terms_soundness_of_guard valid_sort valid_instance guard wfΣ hInj hNorm hComparison
+    translated conversion sorts instances guard_sound.
+
+Definition direct_block_constructor_correct := direct_block_constructor_correct_with_terms direct_block_constructor_correct_legacy_terms.
+
 End Correctness.
 
 
@@ -449,10 +472,11 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
   (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
   (instances : forall u inst, valid_instance u inst = true <-> consistent_instance_ext Σ u inst)
-  (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (guard_sound : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
+  (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool).
+Section TermSoundness.
+Context (term_sound : direct_terms_soundness (Σ := Σ) (declarations := declarations) valid_sort valid_instance guard).
 
-Theorem direct_block_constructors_correct kn ninds i u params indices md id raws
+Theorem direct_block_constructors_correct_with_terms kn ninds i u params indices md id raws
     (declared : declared_inductive Σ (mkInd kn i) md id)
     (consistent : consistent_instance_ext Σ md.(ind_universes) u)
     (parameters : md.(ind_params)@[u] = params)
@@ -467,8 +491,8 @@ Theorem direct_block_constructors_correct kn ninds i u params indices md id raws
 Proof.
   induction raws as [|raw rest ih]; cbn [direct_block_constructors].
   - exists (Some []). split; [apply hasdef_ret|apply sq; constructor].
-  - destruct (direct_block_constructor_correct wfΣ hInj hNorm hComparison translated conversion
-      valid_sort valid_instance sorts instances guard guard_sound kn ninds i u params indices md id raw
+  - destruct (direct_block_constructor_correct_with_terms wfΣ hInj hNorm hComparison translated conversion
+      valid_sort valid_instance instances guard term_sound kn ninds i u params indices md id raw
       declared consistent parameters arity_indices wfparams wfindices) as [[data|] [computed sound]].
     2: { exists None. split; [now apply direct_bind_none|exact I]. }
     destruct ih as [[datas|] [tail tail_sound]].
@@ -477,6 +501,17 @@ Proof.
       * destruct sound as [sound], tail_sound as [tail_sound]. apply sq. now constructor.
     + exists None. split; [eapply direct_bind_some; [exact computed|now apply direct_bind_none]|exact I].
 Qed.
+End TermSoundness.
+
+Context (guard_sound : direct_recursive_guard_spec (Σ := Σ)
+  (direct_cast_view declarations valid_instance) guard).
+
+Local Definition direct_block_constructors_correct_legacy_terms :=
+  direct_terms_soundness_of_guard valid_sort valid_instance guard wfΣ hInj hNorm hComparison
+    translated conversion sorts instances guard_sound.
+
+Definition direct_block_constructors_correct := direct_block_constructors_correct_with_terms direct_block_constructors_correct_legacy_terms.
+
 End Lists.
 
 (** * TemplateDirectConstructorSortCompleteness *)

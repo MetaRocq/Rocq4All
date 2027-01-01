@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateDirectTermSoundness.
 (* Distributed under the terms of the MIT license. *)
 (** The comparison proposal of the native weak head evaluator.  On a
     comparison at the registered natural number type, it validates the
@@ -197,7 +198,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
     ∥ ∑ Γ, wf_local Σ Γ * (trans_local Γ = raw) ∥)
   (validate_total : forall raw, exists result, validate raw ↦ result)
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
+  (term_sound : completed_direct_terms_spec (Σ := Σ) declarations valid_sort valid_instance guard).
 
 (** The typed source check at the Boolean companion. *)
 Lemma oracle_guarded_boolean_check_correct boolean bmd
@@ -402,10 +403,10 @@ Proof.
    destruct (eval_literal _ _ _ (trans_local Γ) rhs) as [b|] eqn:right_literal; [|discriminate observed].
    injection observed as <-.
    destruct (arithmetic_guarded_term_accepted wfΣ hInj hHeads hNorm hComparison translated
-     valid_sort valid_instance sorts instances view found guard guard_valid Γ lhs left_result local left_checked)
+     valid_sort valid_instance view found guard term_sound Γ lhs left_result local left_checked)
      as [[left [typed_left erased_left]]].
    destruct (arithmetic_guarded_term_accepted wfΣ hInj hHeads hNorm hComparison translated
-     valid_sort valid_instance sorts instances view found guard guard_valid Γ rhs right_result local right_checked)
+     valid_sort valid_instance view found guard term_sound Γ rhs right_result local right_checked)
      as [[right [typed_right erased_right]]].
    subst lhs rhs.
    destruct (eval_literal_sound wfΣ hInj hHeads hNorm hComparison view found _ eval_sound fuel Γ left a
@@ -487,7 +488,7 @@ Proof.
    - destruct (oracle_guarded_boolean_check_correct _ bmd bview bfound Γ raw local) as [answer [ran _]].
      exists answer. exact ran.
    - destruct (arithmetic_guarded_term_check_correct wfΣ hInj hHeads hNorm hComparison translated
-       valid_sort valid_instance sorts instances view found guard guard_valid Γ raw local) as [answer [ran _]].
+       valid_sort valid_instance view found guard term_sound Γ raw local) as [answer [ran _]].
      exists answer. exact ran. }
  destruct (checks lhs) as [[left_result|] run_left].
  2: { exists None. eapply direct_bind_some; [exact run_context|]. now apply direct_bind_none. }

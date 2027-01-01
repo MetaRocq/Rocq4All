@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateDirectTermSoundness.
 (* Distributed under the terms of the MIT license. *)
 (** Constant checking with equation-validated arithmetic. Registration and
     equation checks always use the reference runner, including when constant
@@ -181,6 +182,11 @@ Definition arithmetic_direct_check_model guard
 Definition direct_arithmetic_constant_check_correct guard guard_valid :=
  TemplateNatContextStage.ProofStage8.direct_arithmetic_constant_check_correct wfΣ hInj hHeads hNorm hComparison
  declarations translated valid_sort valid_instance sorts instances guard guard_valid (context_validation := arithmetic_stage_context).
+Definition direct_arithmetic_constant_check_reconstruction_correct guard
+    (term_sound : completed_direct_terms_spec (Σ := Σ) declarations valid_sort valid_instance guard) :=
+  TemplateNatContextStage.ProofStage8.direct_arithmetic_constant_check_reconstruction_correct
+    wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance
+    sorts instances guard term_sound (context_validation := arithmetic_stage_context).
 End Correctness.
 
 Definition arithmetic_complete_settings {cf : checker_flags} {gc : GuardChecker}

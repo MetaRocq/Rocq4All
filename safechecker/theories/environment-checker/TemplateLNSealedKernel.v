@@ -1,3 +1,5 @@
+From MetaRocq.SafeChecker Require Import TemplateLNDeclarationSoundness.
+From MetaRocq.SafeChecker Require Import TemplateGuardSoundness TemplateLNKernelTyping TemplateDirectViewTyping.
 (* Distributed under the terms of the MIT license. *)
 (** * TemplateLNSealedKernel
 
@@ -51,6 +53,31 @@ Definition ln_nested_inductive := check_inductive_with_arities check_ln_prepared
 
 (** Recover a well-formed PCUIC inductive declaration from a successful locally nameless
     check. *)
+Theorem ln_nested_inductive_sound_using {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect} guard
+  (kernel : direct_kernel_assumptions) (guarded : staged_terms_soundness_for guard)
+  (declaration_sound : ln_cast_declarations_soundness (direct_completed_guard guard)) positivity (psound : template_positivity_sound positivity) (Σ : global_env_ext) {hretroW : RetroknowledgeWellformed Σ} decls
+  (wfΣ : wf Σ) (translated : trans_global_decls Σ.1.(declarations) = Some decls)
+  kn raw checked (own : raw.(Ast.Env.ind_universes) = Σ.2)
+  (rawFresh : direct_freshb kn decls = true)
+  (execution : ln_nested_inductive_with_flags cf guard positivity (direct_raw_ext Σ decls) kn raw ↦ Some checked) :
+  ∥ ∑ source,on_inductive (lift_typing typing) Σ kn source *
+    (trans_minductive_body kn source = Some checked) * (source.(ind_universes) = Σ.2) *
+    inductive_surface source ∥.
+Proof.
+  refine (nested_inductive_with_arities_sound_using guard kernel guarded positivity psound Σ decls
+    wfΣ translated kn raw checked own (check_ln_prepared_arities_with_cumulativity use_cumulativity) _ execution).
+  intros signature arities. split; [exact rawFresh|].
+  destruct (kernel.(kernel_injectivity) Σ wfΣ) as [hInj], (kernel.(kernel_normalization) Σ wfΣ) as [hNorm].
+  refine (check_ln_prepared_arities_sound_using wfΣ hInj hNorm translated
+    (direct_sortb use_sprop (direct_ext_levels Σ.1.(universes) raw.(Ast.Env.ind_universes))) _
+    (guard Σ.1.(universes) raw.(Ast.Env.ind_universes) Σ.1.(retroknowledge) (stage_completed decls))
+    _ kn raw signature own arities).
+  - rewrite own. exact (direct_sortb_spec Σ).
+  - rewrite own. exact (declaration_sound Σ decls wfΣ translated hretroW).
+Qed.
+
+(** Recover a well-formed PCUIC inductive declaration from a successful locally nameless
+    check. *)
 Theorem ln_nested_inductive_sound {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect} guard
   (resources : direct_inductive_resources guard) positivity (psound : template_positivity_sound positivity) (Σ : global_env_ext) {hretroW : RetroknowledgeWellformed Σ} decls
   (wfΣ : wf Σ) (translated : trans_global_decls Σ.1.(declarations) = Some decls)
@@ -61,21 +88,11 @@ Theorem ln_nested_inductive_sound {cf : checker_flags} {gc : GuardChecker} {pc :
     (trans_minductive_body kn source = Some checked) * (source.(ind_universes) = Σ.2) *
     inductive_surface source ∥.
 Proof.
-  refine (nested_inductive_with_arities_sound guard resources positivity psound Σ decls
-    wfΣ translated kn raw checked own (check_ln_prepared_arities_with_cumulativity use_cumulativity) _ execution).
-  intros signature arities. split; [exact rawFresh|].
-  destruct resources as [injectivity normalization comparison guarded].
-  destruct (injectivity Σ wfΣ) as [hInj],(normalization Σ wfΣ) as [hNorm],(comparison Σ wfΣ) as [hComparison].
-  pose proof(prefix := staged_translation_completed _ _ translated).
-  pose proof (guarded Σ _ wfΣ prefix) as guardPrefix.
-  apply direct_recursive_guard_spec_completed in guardPrefix.
-  refine (check_ln_prepared_arities_sound wfΣ hInj
-    (comparison_neutral_injectivity hComparison) hNorm hComparison translated
-    (direct_sortb use_sprop (direct_ext_levels Σ.1.(universes) raw.(Ast.Env.ind_universes))) _
-    (guard Σ.1.(universes) raw.(Ast.Env.ind_universes) Σ.1.(retroknowledge) (stage_completed decls))
-    _ kn raw signature own arities).
-  - rewrite own. exact (direct_sortb_spec Σ).
-  - rewrite own. exact guardPrefix.
+  exact (ln_nested_inductive_sound_using guard
+    (kernel_assumptions_of_inductive_resources guard resources)
+    (staged_terms_soundness_for_legacy guard resources)
+    (ln_cast_declarations_soundness_of_guard guard resources) positivity psound
+    Σ decls wfΣ translated kn raw checked own rawFresh execution).
 Qed.
 
 (** ** Sealing
@@ -130,14 +147,16 @@ Definition run_template_ln_sealed_kernel_environment {tgc : TemplateGuardChecker
   run_template_ln_sealed_kernel_environment_with_flags (cumulative_checker_flags sprop).
 
 (** Environments in stored form: every opaque constant is sealed. *)
-Section Correctness.
+Section CheckerSoundness.
 Context {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc:GuardCheckerCorrect} {gbs : GuardBodyStable} guard
-  (resources:direct_inductive_resources guard)
-  positivity (psound : template_positivity_sound positivity) (univs : ContextSet.t) (retro : Retroknowledge.t)
-  (hunivs:on_global_univs univs) (enabled : bool).
+  (declaration_sound : ln_cast_declarations_soundness (direct_completed_guard guard))
+  positivity (univs : ContextSet.t) (retro : Retroknowledge.t)
+  (hunivs:on_global_univs univs) (enabled : bool)
+  (reference_sound : kernel_declaration_soundness (direct_completed_guard guard)
+    (ln_nested_inductive_with_flags cf guard positivity) univs retro).
 
-Lemma ln_kernel_declaration_sound ds decls
+Lemma ln_kernel_declaration_sound_using ds decls
   (wfds:on_global_decls (lift_typing typing) univs retro ds)
   (translated:trans_global_decls ds=Some decls)
   (hretro:retroknowledge_wellformed_env (mk_global_env univs ds retro))
@@ -149,57 +168,13 @@ Lemma ln_kernel_declaration_sound ds decls
    retroknowledge_wellformed_env (mk_global_env univs ((kn,d)::ds) retro) *
    surface_inductives (mk_global_env univs ((kn,d)::ds) retro) ∥.
 Proof.
-  pose proof (reference := nested_kernel_declaration_sound_with_inductive guard resources univs retro hunivs
-   (ln_nested_inductive_with_flags cf guard positivity)
-   (fun Σ prefix formed erased hretroW name block result fresh own observed =>
-      ln_nested_inductive_sound guard resources positivity psound Σ prefix formed erased
-        name block result own (hretroW := hretroW) fresh observed)
-   ds decls wfds translated hretro surface kn raw checked).
-  unfold ln_declaration_with_flags, MetaRocq.SafeChecker.TemplateLNEnvironment.TemplateLNEnvironment.check_declaration_using_with_flags in execution. cbv zeta in execution.
-  destruct raw as [rawc|rawm]; [|exact (reference execution)].
-  destruct (direct_registered_tags retro kn) as [|tag tags] eqn:registered; [|exact (reference execution)].
-  clear reference.
-  try rw direct_declaration_universes_prepare in execution. fold (on_udecl_dec univs) in execution.
-  destruct (direct_freshb kn decls) eqn:fresh.
-  2: { apply hasdef_ret_inv in execution. discriminate. }
-  apply (direct_freshb_spec _ _ _ translated) in fresh.
-  destruct (on_udecl_dec univs (raw_universes_decl (Ast.Env.ConstantDecl rawc))) as [udecl|bad].
-  2: { apply hasdef_ret_inv in execution. discriminate. }
-  try rw (TemplateConversionEnvironment.template_summary_translated _ _ translated) in execution.
-  destruct (MetaRocq.SafeChecker.TemplateLNEnvironment.TemplateLNEnvironment.direct_bind_accepts _ _ _ execution) as [accepted [computed returned]].
-  apply hasdef_ret_inv in returned. injection returned as <-.
-  unfold MetaRocq.SafeChecker.TemplateLNEnvironment.TemplateLNEnvironment.encoded_worker in computed.
-  pose (Σ := (mk_global_env univs ds retro, raw_universes_decl (Ast.Env.ConstantDecl rawc)) : global_env_ext).
-  assert (wfΣ : wf Σ) by exact (box hunivs, wfds).
-  destruct resources as [injectivity normalization comparison guardCorrect].
-  destruct (injectivity Σ wfΣ) as [hInj].
-  pose proof (retroI := retroknowledge_wellformed_of_env Σ hretro).
-  destruct (normalization Σ wfΣ) as [hNorm].
-  destruct (comparison Σ wfΣ) as [hComparison].
-  pose proof (hHeads := comparison_neutral_injectivity hComparison).
-  pose proof (guarded := guardCorrect Σ _ wfΣ (staged_translation_completed _ _ translated)).
-  apply direct_recursive_guard_spec_completed in guarded.
-  pose proof (eq_surface := surface_inductives_quot_eq _ (Retroknowledge.retro_eq retro) surface).
-  destruct (TemplateLNConstantCheck.check_encoded_view_sound wfΣ hInj hHeads hNorm hComparison
-   decls translated
-   (direct_sortb use_sprop (global_ext_levels Σ)) (direct_instanceb (global_ext_levels Σ) Σ)
-   (direct_sortb_spec Σ) (direct_instanceb_spec _ _) _ guarded eq_surface kn rawc accepted computed)
-   as [[[d [typed erased]]] ->].
-  apply sq. exists (ConstantDecl d).
-  assert (equal : d.(cst_universes) = rawc.(Ast.Env.cst_universes)).
-  { exact (f_equal Ast.Env.cst_universes erased). }
-  split; [split; [split|]|].
-  - refine {| kn_fresh := fresh; on_udecl_udecl := _; on_global_decl_d := _ |}.
-   + cbn. now rw equal.
-   + cbn. rw equal. exact typed.
-  - cbn. now rw erased.
-  - apply (retroknowledge_wellformed_cons _ _ _ _ _ hretro). intros tag' cdecl hc _. exfalso.
-   rw direct_primitive_constant_env in hc.
-   apply (proj2 (direct_registered_tags_spec _ _ _)) in hc. rw registered in hc. exact hc.
-  - apply surface_inductives_cons; [exact surface|discriminate].
+  exact (TemplateLNEnvironment.TemplateLNEnvironment.ln_encoded_declaration_sound_using
+    (direct_completed_guard guard) (ln_nested_inductive_with_flags cf guard positivity)
+    univs retro hunivs declaration_sound reference_sound
+    ds decls wfds translated hretro surface kn raw checked execution).
 Qed.
 
-Theorem ln_nested_sealed_declarations_sound raws checked
+Theorem ln_nested_sealed_declarations_sound_using raws checked
   (execution:ln_direct_sealed_declarations_with_flags cf (direct_completed_guard guard) (ln_nested_inductive_with_flags cf guard positivity)
    univs retro enabled raws ↦ Some checked) :
   ∥ ∑ ds full, on_global_decls (lift_typing typing) univs retro ds * (trans_global_decls ds=Some checked) *
@@ -216,7 +191,7 @@ Proof.
    apply nested_direct_bind_some_inv in remaining as [head [accepted returned]].
    destruct returned as [domain finished]. specialize(finished domain). cbn in finished. injection finished as <-.
    destruct(ih decls computed) as [[ds [full [[[[wfds translated] hretro] surface] rel]]]].
-   destruct(ln_kernel_declaration_sound
+   destruct(ln_kernel_declaration_sound_using
      ds decls wfds translated hretro surface kn raw head accepted) as [[d [[[typed erased] hretro'] surface']]].
    have nd : NoDup (map fst ds) by (eapply NoDup_on_global_decls; exact wfds).
    apply sq. exists ((kn, seal_decl enabled d) :: ds).
@@ -234,11 +209,14 @@ Proof.
    + exact (seal_retroknowledge _ _ _ _ _ _ hretro hretro').
    + exact (seal_surface _ _ _ _ _ _ surface').
 Qed.
-End Correctness.
+End CheckerSoundness.
 
-Theorem ln_nested_sealed_environment_sound {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion}
+Theorem ln_nested_sealed_environment_sound_using {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion}
   {pst : PositivityStable} {gcc:GuardCheckerCorrect} {gbs : GuardBodyStable} guard
-  (resources : direct_inductive_resources guard) positivity (psound : template_positivity_sound positivity) raw checked
+  (declaration_sound : ln_cast_declarations_soundness (direct_completed_guard guard)) positivity raw checked
+  (reference_sound : on_global_univs raw.(Ast.Env.universes) ->
+    kernel_declaration_soundness (direct_completed_guard guard)
+    (ln_nested_inductive_with_flags cf guard positivity) raw.(Ast.Env.universes) raw.(Ast.Env.retroknowledge))
   (execution:ln_nested_sealed_environment_with_flags cf guard positivity raw ↦ Some checked) :
   ∥ ∑ Σ full,(wf Σ * Box (trans_global_env Σ=Some checked)) * Box (retroknowledge_wellformed_env Σ) *
    strip_rel Σ.(retroknowledge) (body_typed Σ.(universes) Σ.(retroknowledge)) Σ.(declarations) full ∥.
@@ -248,8 +226,8 @@ Proof.
   2:{ destruct execution as [domain impossible]. discriminate(impossible domain). }
   apply nested_direct_bind_some_inv in execution as [decls [computed returned]].
   destruct returned as [domain finished]. specialize(finished domain). cbn in finished. injection finished as <-.
-  destruct(ln_nested_sealed_declarations_sound guard resources positivity psound raw.(Ast.Env.universes) raw.(Ast.Env.retroknowledge)
-   univs (sealing_enabled raw.(Ast.Env.retroknowledge)) raw.(Ast.Env.declarations) decls computed) as [[sources [full [[[[wfdecls translated] hretro] _] rel]]]].
+  destruct(ln_nested_sealed_declarations_sound_using guard declaration_sound positivity raw.(Ast.Env.universes) raw.(Ast.Env.retroknowledge)
+   univs (sealing_enabled raw.(Ast.Env.retroknowledge)) (reference_sound univs) raw.(Ast.Env.declarations) decls computed) as [[sources [full [[[[wfdecls translated] hretro] _] rel]]]].
   apply sq. exists(mk_global_env raw.(Ast.Env.universes) sources raw.(Ast.Env.retroknowledge)), full.
   split; [split; [split|exact (box hretro)]|exact rel].
   - exact(box univs,wfdecls).
@@ -265,6 +243,67 @@ Qed.
     same environment with every sealed body given back is well formed; it
     needs the guard to ignore constant bodies ([GuardBodyStable], proved for
     the structural guard in [PCUICStructuralGuardBodyStable]). *)
+Section Correctness.
+Context {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
+  {gcc:GuardCheckerCorrect} {gbs : GuardBodyStable} guard
+  (resources:direct_inductive_resources guard)
+  positivity (psound : template_positivity_sound positivity) (univs : ContextSet.t) (retro : Retroknowledge.t)
+  (hunivs:on_global_univs univs) (enabled : bool).
+
+Local Lemma kernel_declaration_soundness_of_guard :
+  kernel_declaration_soundness (direct_completed_guard guard)
+    (ln_nested_inductive_with_flags cf guard positivity) univs retro.
+Proof.
+  refine (nested_kernel_declaration_sound_with_inductive guard resources univs retro hunivs
+    (ln_nested_inductive_with_flags cf guard positivity) _).
+  intros Σ prefix formed erased hretroW name block result fresh own observed.
+  exact (ln_nested_inductive_sound guard resources positivity psound Σ prefix formed erased
+    name block result own (hretroW := hretroW) fresh observed).
+Qed.
+
+Lemma ln_kernel_declaration_sound ds decls
+  (wfds:on_global_decls (lift_typing typing) univs retro ds)
+  (translated:trans_global_decls ds=Some decls)
+  (hretro:retroknowledge_wellformed_env (mk_global_env univs ds retro))
+  (surface:surface_inductives (mk_global_env univs ds retro)) kn raw checked
+  (execution:ln_declaration_with_flags cf (direct_completed_guard guard) (ln_nested_inductive_with_flags cf guard positivity)
+   univs retro decls kn raw ↦ Some checked) :
+  ∥ ∑ d,on_global_decls_data (lift_typing typing) univs retro ds kn d *
+   (trans_global_decl kn d=Some checked) *
+   retroknowledge_wellformed_env (mk_global_env univs ((kn,d)::ds) retro) *
+   surface_inductives (mk_global_env univs ((kn,d)::ds) retro) ∥.
+Proof.
+  exact (ln_kernel_declaration_sound_using guard (ln_cast_declarations_soundness_of_guard guard resources) positivity univs retro hunivs kernel_declaration_soundness_of_guard ds decls wfds translated hretro surface kn raw checked execution).
+Qed.
+
+Theorem ln_nested_sealed_declarations_sound raws checked
+  (execution:ln_direct_sealed_declarations_with_flags cf (direct_completed_guard guard) (ln_nested_inductive_with_flags cf guard positivity)
+   univs retro enabled raws ↦ Some checked) :
+  ∥ ∑ ds full, on_global_decls (lift_typing typing) univs retro ds * (trans_global_decls ds=Some checked) *
+   retroknowledge_wellformed_env (mk_global_env univs ds retro) *
+   surface_inductives (mk_global_env univs ds retro) *
+   strip_rel retro (body_typed univs retro) ds full ∥.
+Proof.
+  exact (ln_nested_sealed_declarations_sound_using guard (ln_cast_declarations_soundness_of_guard guard resources) positivity univs retro hunivs enabled kernel_declaration_soundness_of_guard raws checked execution).
+Qed.
+
+End Correctness.
+
+Theorem ln_nested_sealed_environment_sound {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc:GuardCheckerCorrect} {gbs : GuardBodyStable} guard
+  (resources : direct_inductive_resources guard) positivity (psound : template_positivity_sound positivity) raw checked
+  (execution:ln_nested_sealed_environment_with_flags cf guard positivity raw ↦ Some checked) :
+  ∥ ∑ Σ full,(wf Σ * Box (trans_global_env Σ=Some checked)) * Box (retroknowledge_wellformed_env Σ) *
+   strip_rel Σ.(retroknowledge) (body_typed Σ.(universes) Σ.(retroknowledge)) Σ.(declarations) full ∥.
+Proof.
+  refine (ln_nested_sealed_environment_sound_using guard
+    (ln_cast_declarations_soundness_of_guard guard resources) positivity raw checked
+    _ execution).
+  intro hunivs.
+  exact (kernel_declaration_soundness_of_guard guard resources positivity psound
+    raw.(Ast.Env.universes) raw.(Ast.Env.retroknowledge) hunivs).
+Qed.
+
 Theorem run_template_ln_sealed_kernel_environment_with_flags_uniform_sound {gc:GuardChecker}{tgc:TemplateGuardChecker}
   (gbs : forall cf, @GuardBodyStable cf gc)
   cf raw (certificate : direct_kernel_environment_certificate_with_flags cf) checked:

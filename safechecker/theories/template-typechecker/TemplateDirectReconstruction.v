@@ -17,7 +17,7 @@ From Partial Require Util Partial.
 From Equations Require Equations.
 
 From MetaRocq.SafeChecker Require Import TemplateDirectCheckEliminations.
-From MetaRocq.SafeChecker Require PCUICRaiseLift PCUICRaiseInterpolation TemplateLNKernelTyping TemplateConversionLazyDeltaCorrectness.
+From MetaRocq.SafeChecker Require PCUICRaiseLift PCUICRaiseInterpolation TemplateConversionLazyDeltaCorrectness.
 From MetaRocq.Export Require TemplateContract.
 From MetaRocq.PCUIC Require PCUICAnnotatedCumulTyping PCUICAlphaAdmissible.
 Import PCUICCases PCUICCtxInst PCUICEquality PCUICAnnotatedSpine PCUICRenameTyp TemplateCaseTyping Lia.
@@ -35,6 +35,9 @@ Arguments existT {A P}.
 From MetaRocq.SafeChecker Require Import TemplateDirectCheckTrace
   TemplateDirectCheckApplicationTrace TemplateDirectCheckEliminationsTrace.
 
+From MetaRocq.SafeChecker Require Export TemplateAnnotationDerivation.
+From MetaRocq.SafeChecker Require Import TemplateTranslatedCastFree.
+
 Module DirectReconstruction.
 
 Section Derivation.
@@ -49,139 +52,14 @@ Local Abbreviation run := (template_direct_infer_terms declarations (template_un
   valid_sort valid_instance guard).
 Local Abbreviation view := (direct_cast_view declarations valid_instance).
 
-(** The cached product or inductive application comes from the inferred
-    type, either directly or after head reduction. Erasure also strips
-    any universe lifts around the exposed head. *)
-Definition head_exposure Γ F P :=
-  ∑ H, TypingCertificates.whred Σ Γ F H *
-       (TemplateConversionSimulations.TemplateConversionReduction.source_surface_core H = P).
-
-Lemma product_exposure_refl Γ na sa sb A B :
-  head_exposure Γ (tProd na sa sb A B) (tProd na sa sb A B).
-Proof. exists (tProd na sa sb A B). split; [constructor|reflexivity]. Qed.
-
-Inductive annotation_derivation : elaboration_judgment -> Type :=
-| global Γ src t T :
-    run src (trans_local Γ) ↦ Some (trans T) ->
-    trans t = view src ->
-    Σ ⨾ Γ ⊢ t : T ->
-    (direct_global_eta_trace (Σ := Σ) src t T +
-      direct_global_application_trace (Σ := Σ) (fun _ _ _ => unit) src [] t T) ->
-    annotation_derivation (ej_infer Γ src t T)
-| leaf Γ src t T :
-    direct_leaf_origin (Σ := Σ) src t T ->
-    annotation_derivation (ej_infer Γ src t T)
-| relative Γ n d :
-    nth_error Γ n = Some d ->
-    annotation_derivation (ej_infer Γ (Ast.tRel n) (tRel n) (lift0 (S n) d.(decl_type)))
-| universe Γ s :
-    annotation_derivation (ej_infer Γ (Ast.tSort s) (tSort s) (tSort (Sort.super s)))
-| projection Γ p raw c F u pars s T :
-    annotation_derivation (ej_infer Γ raw c F) ->
-    head_exposure Γ F (tInd p.(proj_ind) u pars) ->
-    Σ ⨾ Γ ⊢ tProj p u pars s c : T ->
-    TemplateAnnotationSearch.principal_type Σ Γ (tProj p u pars s c) = Some T ->
-    annotation_derivation (ej_infer Γ (Ast.tProj p raw) (tProj p u pars s c) T)
-| array Γ u raw_values raw_default raw_type xs d A T :
-    annotation_derivation (ej_check Γ raw_type A (tSort (sType u))) ->
-    annotation_derivation (ej_check Γ raw_default d A) ->
-    All2 (fun r x => annotation_derivation (ej_check Γ r x A)) raw_values xs ->
-    Σ ⨾ Γ ⊢ array_node u A d xs : T ->
-    TemplateAnnotationSearch.principal_type Σ Γ (array_node u A d xs) = Some T ->
-    annotation_derivation (ej_infer Γ (Ast.tArray u raw_values raw_default raw_type)
-      (array_node u A d xs) T)
-| string Γ n p raw x T :
-    annotation_derivation (ej_infer Γ
-      (Ast.tCast raw Cast (Ast.tInd n.(sn_string) [])) x T) ->
-    view (Ast.tInd n.(sn_string) []) = Ast.tInd n.(sn_string) [] ->
-    Σ ⨾ Γ ⊢ tStr n p x : PCUICEraseAnnotations.string_type n ->
-    annotation_derivation (ej_infer Γ (Ast.tStr n p raw)
-      (tStr n p x) (PCUICEraseAnnotations.string_type n))
-| product Γ na X Y A B sa sb :
-    annotation_derivation (ej_sort Γ X A sa) ->
-    annotation_derivation (ej_sort (Γ ,, vass na sa A) Y B sb) ->
-    annotation_derivation (ej_infer Γ (Ast.tProd na X Y)
-      (tProd na sa sb A B) (tSort (Sort.sort_of_product sa sb)))
-| abstraction Γ na X y A b B sa sb :
-    annotation_derivation (ej_sort Γ X A sa) ->
-    annotation_derivation (ej_infer (Γ ,, vass na sa A) y b B) ->
-    annotation_derivation (ej_infer Γ (Ast.tLambda na X y)
-      (tLambda na sa sb A B b) (tProd na sa sb A B))
-| binding Γ na x X y a A b B sa :
-    annotation_derivation (ej_sort Γ X A sa) ->
-    annotation_derivation (ej_check Γ x a A) ->
-    annotation_derivation (ej_infer (Γ ,, vdef na sa a A) y b B) ->
-    annotation_derivation (ej_infer Γ (Ast.tLetIn na x X y)
-      (tLetIn na sa a A b B) (subst0 [a] B))
-| cast Γ x k X a A s :
-    annotation_derivation (ej_sort Γ X A s) ->
-    trans A = view X ->
-    annotation_derivation (ej_check Γ x a A) ->
-    annotation_derivation (ej_infer Γ (Ast.tCast x k X) a A)
-| application Γ x y f a F na sa sb A B :
-    annotation_derivation (ej_infer Γ x f F) ->
-    annotation_derivation (ej_check Γ y a A) ->
-    direct_product_view declarations (template_universes Σ) (trans_local Γ)
-      (trans F) ↦ Some (trans (tProd na sa sb A B)) ->
-    head_exposure Γ F (tProd na sa sb A B) ->
-    annotation_derivation (ej_infer Γ (Ast.mkApps x [y])
-      (tApp na sa sb A B f a) (subst0 [a] B))
-| saturated Γ x ys t T :
-    direct_saturated declarations x #|ys| = true ->
-    direct_global_application_trace (Σ := Σ)
-      (fun r a A => annotation_derivation (ej_check Γ r a A)) x ys t T ->
-    annotation_derivation (ej_infer Γ (Ast.tApp x ys) t T)
-| branches_nil Γ ci p ps md id ptm n :
-    annotation_derivation (ej_branches Γ ci p ps md id ptm n [] [] [])
-| branches_cons Γ ci p ps md id ptm n cd cds rb raw br brs :
-    Ast.bcontext rb = forget_types br.(bcontext) ->
-    let cbty := case_branch_type ci.(ci_ind) md id p br ptm n cd in
-    annotation_derivation (ej_check (Γ ,,, cbty.1) (Ast.bbody rb) br.(bbody) cbty.2) ->
-    annotation_derivation (ej_branches Γ ci p ps md id ptm (S n) cds raw brs) ->
-    annotation_derivation (ej_branches Γ ci p ps md id ptm n (cd :: cds) (rb :: raw) (br :: brs))
-| elimination Γ ci rawp rawc rawbrs p c brs md id :
-    declared_inductive Σ ci.(ci_ind) md id ->
-    rawp.(Ast.pcontext) = forget_types p.(pcontext) ->
-    let Δ := case_predicate_context ci.(ci_ind) md id p in
-    annotation_derivation (ej_sort (Γ ,,, Δ) rawp.(Ast.preturn) p.(preturn) p.(psort)) ->
-    annotation_derivation (ej_check Γ rawc c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))) ->
-    annotation_derivation (ej_branches Γ ci p p.(psort) md id (case_motive Δ p)
-      0 id.(ind_ctors) rawbrs brs) ->
-    direct_argument_trace (fun r a A => annotation_derivation (ej_check Γ r a A))
-      (rawp.(Ast.pparams) ++ option_default (fun xs => xs) rawp.(Ast.pinvert) [])
-      (p.(pparams) ++ p.(pindices)) (List.rev (ind_telescope md id p.(puinst))) ->
-    annotation_derivation (ej_infer Γ (Ast.tCase ci rawp rawc rawbrs) (tCase ci p c brs)
-      (case_type Δ p p.(pindices) c))
-| sorting Γ x t T s :
-    annotation_derivation (ej_infer Γ x t T) ->
-    Σ ⨾ Γ ⊢ t : tSort s ->
-    annotation_derivation (ej_sort Γ x t s)
-| checking Γ x t T t' A :
-    annotation_derivation (ej_infer Γ x t T) ->
-    ((t' = t) + (∑ P b, t' = up_at P b t)) ->
-    Σ ⨾ Γ ⊢ t' : A ->
-    annotation_derivation (ej_check Γ x t' A)
-| block_nil Γ Ξ : annotation_derivation (ej_mfix Γ Ξ [] [])
-| block_cons Γ Ξ r rs d ds :
-    TemplateBasicAst.dname r = d.(dname) ->
-    TemplateBasicAst.rarg r = d.(rarg) ->
-    annotation_derivation (ej_sort Γ (TemplateBasicAst.dtype r) d.(dtype) d.(dsort)) ->
-    annotation_derivation (ej_check (Γ ,,, Ξ) (TemplateBasicAst.dbody r) d.(dbody)
-      (lift0 #|Ξ| d.(dtype))) ->
-    annotation_derivation (ej_mfix Γ Ξ rs ds) ->
-    annotation_derivation (ej_mfix Γ Ξ (r :: rs) (d :: ds))
-| recursive Γ (co : bool) rs ds n d :
-    annotation_derivation (ej_mfix Γ (fix_context ds) rs ds) ->
-    nth_error ds n = Some d ->
-    Σ ⨾ Γ ⊢ (if co then tCoFix ds n else tFix ds n) : d.(dtype) ->
-    annotation_derivation (ej_infer Γ (if co then Ast.tCoFix rs n else Ast.tFix rs n)
-      (if co then tCoFix ds n else tFix ds n) d.(dtype)).
+Local Abbreviation reconstructs :=
+  (@annotation_derivation cf gc Σ declarations signature_backend valid_instance).
 
 Definition result_spec Γ src erased result : Prop :=
   match result with
   | None => True
   | Some A => ∥ ∑ t T, ((Σ ⨾ Γ ⊢ t : T) * (trans t = erased) * (trans T = A)) *
-      annotation_derivation (ej_infer Γ src t T) ∥
+      reconstructs (ej_infer Γ src t T) ∥
   end.
 Definition inference_spec Γ src := result_spec Γ src (view src).
 
@@ -195,7 +73,7 @@ Definition checked Γ src (check : Ast.term -> partial (option unit)) : Prop :=
       match result with
       | None => True
       | Some _ => ∥ ∑ t, ((Σ ⨾ Γ ⊢ t : A) * (trans t = view src)) *
-          annotation_derivation (ej_check Γ src t A) ∥
+          reconstructs (ej_check Γ src t A) ∥
       end.
 
 Lemma forget_inference Γ src p :
@@ -232,7 +110,7 @@ Lemma sort_correct Γ raw p
   exists result, sort_of (trans_local Γ) p ↦ result /\
     match result with
     | None => True
-    | Some s => ∥ ∑ A, (Σ ⨾ Γ ⊢ A : tSort s) * (trans A = view raw) * annotation_derivation (ej_sort Γ raw A s) ∥
+    | Some s => ∥ ∑ A, (Σ ⨾ Γ ⊢ A : tSort s) * (trans A = view raw) * reconstructs (ej_sort Γ raw A s) ∥
     end.
 Proof.
   destruct correct as [[A|] [computed sound]].
@@ -418,7 +296,7 @@ Definition block_input (i : direct_recursive_input) : direct_recursive_input :=
   (TemplateBasicAst.map_def view view i.1, i.2).
 
 Definition signature_trace Γ r (d : def sort term) :=
-  annotation_derivation (ej_sort Γ (TemplateBasicAst.dtype r) d.(dtype) d.(dsort)).
+  reconstructs (ej_sort Γ (TemplateBasicAst.dtype r) d.(dtype) d.(dsort)).
 
 (** The guard sees the original block. The reconstruction links it to
     the typed definitions checked using the adapted view. *)
@@ -428,7 +306,7 @@ Definition guard_spec_on (domain : TemplateBasicAst.mfixpoint Ast.term -> Prop) 
     wf_local Σ Γ ->
     All (on_def_type (lift_typing1 (typing Σ)) Γ) ds ->
     All (on_def_body (lift_typing1 (typing Σ)) (fix_context ds) Γ) ds ->
-    annotation_derivation (ej_mfix Γ (fix_context ds) src ds) ->
+    reconstructs (ej_mfix Γ (fix_context ds) src ds) ->
     map (TemplateBasicAst.map_def view view) src = map template_erased_definition ds ->
     guard co (trans_local Γ) src = true ->
     if co then cofix_guard Σ Γ ds /\ wf_cofixpoint Σ ds
@@ -458,7 +336,7 @@ Definition signature_correct Γ raw position (required : bool)
         ∥ ∑ t T, (Σ ⨾ Γ ⊢ t : T) * (trans t = view raw) * (trans T = ty) *
           (if required then exists r, residual = Some r /\
              fix_result_sort position t = Some r else True) *
-          annotation_derivation (ej_infer Γ raw t T) ∥
+          reconstructs (ej_infer Γ raw t T) ∥
     end.
 
 (** Signature inference follows products, let binders and casts until it
@@ -494,7 +372,7 @@ Lemma traced_infer_signature_correct raw :
     | Some (ty, r) =>
         ∥ ∑ t T, (Σ ⨾ Γ ⊢ t : T) * (trans t = view raw) *
           (trans T = ty) * (fix_result_sort position t = Some r) *
-          annotation_derivation (ej_infer Γ raw t T) ∥
+          reconstructs (ej_infer Γ raw t T) ∥
     end.
 Proof.
   revert raw. fix ih 1.
@@ -674,7 +552,7 @@ Proof.
     { apply box. split; [reflexivity|]. split; [symmetry; exact erased|reflexivity]. }
     assert (typed_member : on_def_type (lift_typing1 (typing Σ)) Γ member).
     { exact (recovered_assumption sortedA (eqb_eq _ _ rel)). }
-    have trace_member : signature_trace Γ raw member := sorting _ _ _ _ _ trace sortedA.
+    have trace_member : signature_trace Γ raw member := sorting valid_instance _ _ _ _ _ trace sortedA.
     destruct require_common_sort.
     + destruct read as [r [-> read]].
       destruct (template_check_fix_result_sort universes reference r) as [s'|] eqn:compared;
@@ -720,7 +598,7 @@ Lemma block_bodies_correct Γ Ξ inputs ds
         (All2 recursive_signature ds out *
           (All (on_def_type (lift_typing1 (typing Σ)) Γ) out *
            All (on_def_body (lift_typing1 (typing Σ)) Ξ Γ) out) *
-          annotation_derivation (ej_mfix Γ Ξ (direct_recursive_definitions inputs) out)) ∥
+          reconstructs (ej_mfix Γ Ξ (direct_recursive_definitions inputs) out)) ∥
     end.
 Proof.
   induction inputs as [|[raw [inferred body]] rest ih] in ds, same, traces, types, correct |- *.
@@ -778,7 +656,7 @@ Proof.
     + destruct spec as [[out [erased [[signature [outTypes outBodies]] trace]]]].
       assert (body_types : All (on_def_body (lift_typing1 (typing Σ)) (fix_context out) Γ) out).
       { now rw -(recursive_signature_context _ _ signature). }
-      assert (reconstructed : annotation_derivation
+      assert (reconstructed : reconstructs
         (ej_mfix Γ (fix_context out) (direct_recursive_definitions inputs) out)).
       { now rw -(recursive_signature_context _ _ signature). }
       assert (erased_view : map (TemplateBasicAst.map_def view view)
@@ -802,7 +680,7 @@ Proof.
                change (checked_fix_result_sorts (Σ := Σ) (negb use_cumulativity) None ds) in sorts.
                now rw disabled in sorts. }
            destruct typed as [typed]. apply sq. exists (if is_cofix then tCoFix out n else tFix out n), d.(dtype).
-           split; [split; [split; [exact typed|]|reflexivity]|exact (recursive Γ is_cofix _ out n d reconstructed selected typed)].
+           split; [split; [split; [exact typed|]|reflexivity]|exact (recursive valid_instance Γ is_cofix _ out n d reconstructed selected typed)].
            destruct is_cofix; cbn [direct_cast_view]; rw erased_view; reflexivity.
       * exists None. split; [|exact I].
         eapply direct_bind_some; [exact computed|].
@@ -850,9 +728,7 @@ Proof.
       * apply sq.
         eexists (tApp _ sa sb A B f a), (subst0 [a] B).
         split.
-        2: { eapply application; [exact trace|exact tracea| |].
-             - cbn [trans]. now rw erasedA erasedB.
-             - exists H. now split. }
+        2: { eapply application; [exact trace|exact tracea|]. exists H. now split. }
         split; [split|].
         -- eapply type_App; [exact domain|exact sortedB|exact typedf|exact typeda].
         -- cbn [trans]. now rw eraseda.
@@ -910,7 +786,7 @@ Lemma branches_correct Γ ci md id p rawmd rawid cds (k : nat) inputs
           (case_motive (case_predicate_context ci.(ci_ind) md id p) p)) k cds brs *
          All2 (fun cd br => wf_branch cd br) cds brs) *
         (map template_erased_branch brs = map fst (map branch_input inputs)) *
-        annotation_derivation (ej_branches Γ ci p p.(psort) md id
+        reconstructs (ej_branches Γ ci p p.(psort) md id
           (case_motive (case_predicate_context ci.(ci_ind) md id p) p) k cds (map fst inputs) brs) ∥
     end.
 Proof.
@@ -975,7 +851,7 @@ Theorem case_correct Γ ci srcp srcc rawp rawc params indices motive scrutinee b
     (params_erased : map fst params = rawp.(Ast.pparams))
     (indices_erased : forall inversion, rawp.(Ast.pinvert) = Some inversion -> map fst indices = inversion)
     (arguments_correct : All2 (fun r (i : direct_argument) => direct_check_with_trace_contract (Σ := Σ) Γ
-      (fun a A => annotation_derivation (ej_check Γ r a A)) i.1 i.2)
+      (fun a A => reconstructs (ej_check Γ r a A)) i.1 i.2)
       (srcp.(Ast.pparams) ++ option_default (fun xs => xs) srcp.(Ast.pinvert) []) (params ++ indices))
     (motive_correct : forall Δ, wf_local Σ (Γ ,,, Δ) ->
       inferred (Γ ,,, Δ) srcp.(Ast.preturn) (motive (trans_local (Γ ,,, Δ))))
@@ -1126,9 +1002,8 @@ Proof.
   2: exact I.
   destruct spec as [[t [T [[[typed erased] returned] origin]]]]. subst A.
   have view_t : trans t = view src by now rw same_view.
-  have computed : run src (trans_local Γ) ↦ Some (trans T) by now rw same_run.
   apply sq. exists t, T.
-  exact (((typed, view_t), eq_refl), global _ _ _ _ computed view_t typed origin).
+  exact (((typed, view_t), eq_refl), global valid_instance _ _ _ _ view_t typed origin).
 Qed.
 
 Local Lemma leaf_correct Γ src
@@ -1140,11 +1015,11 @@ Proof.
   destruct correct as [[A|] [exec spec]]; eexists; split; [exact exec| |exact exec|exact I].
   destruct spec as [[t [T [[[typed erased] returned] origin]]]].
   apply sq. exists t, T. rewrite /inference_spec /result_spec same.
-  exact (((typed, erased), returned), leaf _ _ _ _ origin).
+  exact (((typed, erased), returned), leaf valid_instance _ _ _ _ origin).
 Qed.
 
 Local Abbreviation argument_trace Γ :=
-  (fun r a A => annotation_derivation (ej_check Γ r a A)).
+  (fun r a A => reconstructs (ej_check Γ r a A)).
 
 Local Lemma checked_arguments_with_trace Γ raw (check : Ast.term -> Ast.term -> partial (option unit)) :
   All (fun r => checked Γ r (check r)) raw ->
@@ -1469,7 +1344,7 @@ Proof.
       apply sq. exists (array_node u A' d' xs'), exact_type.
       rw map_map map_id in xstrace. rw map_map in erased.
       exact (((typed_exact, erased), exact_returned),
-        array _ _ _ _ _ _ _ _ _ Atrace dtrace xstrace typed_exact type_origin).
+        array valid_instance _ _ _ _ _ _ _ _ _ Atrace dtrace xstrace typed_exact type_origin).
     - cbn [template_direct_infer_terms].
       destruct (TemplateSyntaxEquality.eqb_template_term_spec (direct_cast_view declarations valid_instance raw) raw)
         as [viewx|]; [|exists None; split; [apply hasdef_ret|exact I]].
@@ -1493,11 +1368,11 @@ Proof.
       change (view (Ast.tCast raw Cast S)) with (view raw) in casted.
       rw viewx in casted.
       pose proof (ok := direct_string_literal_with_trace_correct wfΣ hInj hNorm Γ names payload raw _ _ wfΓ known
-        (fun t T => annotation_derivation (ej_infer Γ (Ast.tCast raw Cast S) t T)) casted).
+        (fun t T => reconstructs (ej_infer Γ (Ast.tCast raw Cast S) t T)) casted).
       destruct ok as [[B|] [computed sound]]; eexists; split; [exact computed| |exact computed|exact I].
       destruct sound as [[x [T [[[typed erased] returned] trace]]]].
       apply sq. exists (tStr names payload x), (PCUICEraseAnnotations.string_type names).
-      exact (((typed, erased), returned), string _ _ _ _ _ _ trace viewS typed).
+      exact (((typed, erased), returned), string valid_instance _ _ _ _ _ _ trace viewS typed).
   }
   split; [exact result|now apply check_correct].
 Qed.
@@ -1524,7 +1399,7 @@ Qed.
 Local Lemma from_success Γ src A (correct : inferred Γ src (run src (trans_local Γ)))
     (accepted : run src (trans_local Γ) ↦ Some A) :
   ∥ ∑ t T, ((Σ ⨾ Γ ⊢ t : T) * (trans t = view src) * (trans T = A)) *
-      annotation_derivation (ej_infer Γ src t T) ∥.
+      reconstructs (ej_infer Γ src t T) ∥.
 Proof.
   destruct correct as [result [exec spec]].
   have same := direct_hasdef_unique _ _ _ exec accepted.
@@ -1534,14 +1409,14 @@ Qed.
 Corollary infer_success (guard_sound : guard_spec) Γ src A (wfΓ : wf_local Σ Γ)
     (accepted : run src (trans_local Γ) ↦ Some A) :
   ∥ ∑ t T, ((Σ ⨾ Γ ⊢ t : T) * (trans t = view src) * (trans T = A)) *
-      annotation_derivation (ej_infer Γ src t T) ∥.
+      reconstructs (ej_infer Γ src t T) ∥.
 Proof. exact (from_success Γ src A (proj1 (terms_correct guard_sound src Γ wfΓ)) accepted). Qed.
 
 Corollary cast_free_infer_success (guard_sound : cast_free_guard_spec) Γ src A
     (free : TemplateContract.cast_free src = true) (wfΓ : wf_local Σ Γ)
     (accepted : run src (trans_local Γ) ↦ Some A) :
   ∥ ∑ t T, ((Σ ⨾ Γ ⊢ t : T) * (trans t = view src) * (trans T = A)) *
-      annotation_derivation (ej_infer Γ src t T) ∥.
+      reconstructs (ej_infer Γ src t T) ∥.
 Proof.
   exact (from_success Γ src A (proj1 (cast_free_terms_correct guard_sound src Γ free wfΓ)) accepted).
 Qed.
@@ -1549,10 +1424,10 @@ Qed.
 Corollary translated_infer_success (guard_sound : cast_free_guard_spec) Γ x A
     (wfΓ : wf_local Σ Γ) (accepted : run (trans x) (trans_local Γ) ↦ Some A) :
   ∥ ∑ t T, ((Σ ⨾ Γ ⊢ t : T) * (trans t = view (trans x)) * (trans T = A)) *
-      annotation_derivation (ej_infer Γ (trans x) t T) ∥.
+      reconstructs (ej_infer Γ (trans x) t T) ∥.
 Proof.
   exact (cast_free_infer_success guard_sound Γ (trans x) A
-    (TemplateLNKernelTyping.TemplateLNKernelTyping.translated_term_cast_free x) wfΓ accepted).
+    (translated_term_cast_free x) wfΓ accepted).
 Qed.
 
 End Derivation.

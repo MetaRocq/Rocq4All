@@ -266,15 +266,14 @@ Qed.
 
     [ds] is the annotated stored environment (sealed) and [full] the same
     declarations with every sealed body given back. *)
-Section Correctness.
-
+Section DirectSealedEnvironment.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
-  {gcc : GuardCheckerCorrect} {gbs : GuardBodyStable} guard
-  (resources : direct_inductive_resources guard)
-  positivity (psound : template_positivity_sound positivity) (univs : ContextSet.t) (retro : Retroknowledge.t)
-  (hunivs : on_global_univs univs) (enabled : bool).
+    {gcc : GuardCheckerCorrect} {gbs : GuardBodyStable} guard positivity
+    (univs : ContextSet.t) (retro : Retroknowledge.t) (enabled : bool)
+    (sound : kernel_declaration_soundness (direct_completed_guard guard)
+      (check_inductive_with_flags cf guard positivity) univs retro).
 
-Theorem nested_sealed_declarations_sound raws checked
+Theorem nested_sealed_declarations_sound_using raws checked
   (execution : direct_sealed_declarations_with_flags cf (direct_completed_guard guard) (check_inductive_with_flags cf guard positivity)
     univs retro enabled raws ↦ Some checked) :
   ∥ ∑ ds full, on_global_decls (lift_typing typing) univs retro ds * (trans_global_decls ds = Some checked) *
@@ -291,9 +290,9 @@ Proof.
     apply nested_direct_bind_some_inv in remaining as [head [accepted returned]].
     destruct returned as [domain finished]. specialize (finished domain). cbn in finished. injection finished as <-.
     destruct (ih decls computed) as [[ds [full [[[[wfds translated] hretro] surface] rel]]]].
-    destruct (nested_kernel_declaration_sound guard resources positivity psound univs retro hunivs
+    destruct (sound
       ds decls wfds translated hretro surface kn raw head accepted) as [[d [[[typed erased] hretro'] surface']]].
-    have nd : NoDup (map fst ds) by (eapply NoDup_on_global_decls; exact wfds).
+    assert (nd : NoDup (map fst ds)) by (eapply NoDup_on_global_decls; exact wfds).
     apply sq. exists ((kn, seal_decl enabled d) :: ds).
     assert (rel' : strip_rel retro (body_typed univs retro) ((kn, seal_decl enabled d) :: ds)
       ((kn, d) :: full)).
@@ -309,11 +308,14 @@ Proof.
     + exact (seal_retroknowledge _ _ _ _ _ _ hretro hretro').
     + exact (seal_surface _ _ _ _ _ _ surface').
 Qed.
-End Correctness.
+End DirectSealedEnvironment.
 
-Theorem nested_sealed_environment_sound {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+Theorem nested_sealed_environment_sound_using {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
   {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gbs : GuardBodyStable} guard
-  (resources : direct_inductive_resources guard) positivity (psound : template_positivity_sound positivity) raw checked
+  positivity raw checked
+  (sound : on_global_univs raw.(Ast.Env.universes) ->
+    kernel_declaration_soundness (direct_completed_guard guard)
+      (check_inductive_with_flags cf guard positivity) raw.(Ast.Env.universes) raw.(Ast.Env.retroknowledge))
   (execution : nested_sealed_environment_with_flags cf guard positivity raw ↦ Some checked) :
   ∥ ∑ Σ full,(wf Σ * Box (trans_global_env Σ = Some checked)) * Box (retroknowledge_wellformed_env Σ) *
     strip_rel Σ.(retroknowledge) (body_typed Σ.(universes) Σ.(retroknowledge)) Σ.(declarations) full ∥.
@@ -323,12 +325,45 @@ Proof.
   2:{ destruct execution as [domain impossible]. discriminate(impossible domain). }
   apply nested_direct_bind_some_inv in execution as [decls [computed returned]].
   destruct returned as [domain finished]. specialize (finished domain). cbn in finished. injection finished as <-.
-  destruct (nested_sealed_declarations_sound guard resources positivity psound raw.(Ast.Env.universes) raw.(Ast.Env.retroknowledge)
-    univs (sealing_enabled raw.(Ast.Env.retroknowledge)) raw.(Ast.Env.declarations) decls computed) as [[sources [full [[[[wfdecls translated] hretro] _] rel]]]].
+  destruct (nested_sealed_declarations_sound_using guard positivity raw.(Ast.Env.universes) raw.(Ast.Env.retroknowledge)
+    (sealing_enabled raw.(Ast.Env.retroknowledge)) (sound univs) raw.(Ast.Env.declarations) decls computed) as [[sources [full [[[[wfdecls translated] hretro] _] rel]]]].
   apply sq. exists (mk_global_env raw.(Ast.Env.universes) sources raw.(Ast.Env.retroknowledge)), full.
   split; [split; [split|exact (box hretro)]|exact rel].
   - exact (box univs,wfdecls).
-  - apply box. unfold trans_global_env. cbn[declarations universes retroknowledge]. now rw translated.
+  - apply box. unfold trans_global_env. cbn[declarations universes retroknowledge]. now rewrite translated.
+Qed.
+
+Section Correctness.
+
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
+  {gcc : GuardCheckerCorrect} {gbs : GuardBodyStable} guard
+  (resources : direct_inductive_resources guard)
+  positivity (psound : template_positivity_sound positivity) (univs : ContextSet.t) (retro : Retroknowledge.t)
+  (hunivs : on_global_univs univs) (enabled : bool).
+
+Theorem nested_sealed_declarations_sound raws checked
+  (execution : direct_sealed_declarations_with_flags cf (direct_completed_guard guard) (check_inductive_with_flags cf guard positivity)
+    univs retro enabled raws ↦ Some checked) :
+  ∥ ∑ ds full, on_global_decls (lift_typing typing) univs retro ds * (trans_global_decls ds = Some checked) *
+    retroknowledge_wellformed_env (mk_global_env univs ds retro) *
+    surface_inductives (mk_global_env univs ds retro) *
+    strip_rel retro (body_typed univs retro) ds full ∥.
+Proof.
+  exact (nested_sealed_declarations_sound_using guard positivity univs retro enabled
+    (nested_kernel_declaration_sound guard resources positivity psound univs retro hunivs) raws checked execution).
+Qed.
+End Correctness.
+
+Theorem nested_sealed_environment_sound {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gbs : GuardBodyStable} guard
+  (resources : direct_inductive_resources guard) positivity (psound : template_positivity_sound positivity) raw checked
+  (execution : nested_sealed_environment_with_flags cf guard positivity raw ↦ Some checked) :
+  ∥ ∑ Σ full,(wf Σ * Box (trans_global_env Σ = Some checked)) * Box (retroknowledge_wellformed_env Σ) *
+    strip_rel Σ.(retroknowledge) (body_typed Σ.(universes) Σ.(retroknowledge)) Σ.(declarations) full ∥.
+Proof.
+  exact (nested_sealed_environment_sound_using guard positivity raw checked
+    (fun univs => nested_kernel_declaration_sound guard resources positivity psound
+      raw.(Ast.Env.universes) raw.(Ast.Env.retroknowledge) univs) execution).
 Qed.
 
 (** ** The production sealed checker

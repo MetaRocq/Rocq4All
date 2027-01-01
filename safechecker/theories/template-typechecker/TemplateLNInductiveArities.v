@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateLNDeclarationSoundness TemplateDirectTermSoundness.
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.SafeChecker Require Import TemplateDirectViewTyping.
 From Equations.Prop Require Import DepElim.
@@ -143,7 +144,9 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
   (valid_sort_spec : forall s, valid_sort s = true <-> wf_sort Σ s).
 Local Abbreviation universes := (template_universes Σ).
 
-Local Lemma check_surface_context_sound Γ raw sorts :
+Local Lemma check_surface_context_sound_using
+    (declaration_sound : TemplateLNDeclarationSoundness.cast_declaration_soundness
+      (Σ := Σ) declarations unfolds valid_sort valid_instance guard) Γ raw sorts :
   wf_local Σ Γ ->
   check_context declarations universes unfolds valid_sort valid_instance guard
     (trans_local Γ) raw ↦ Some sorts ->
@@ -167,13 +170,7 @@ Proof.
       valid_instance guard (K.read_context (trans_local (Γ ,,, Δ)))
       (binder_relevance name) rawA rawb ↦ Some s).
     { rewrite combined. exact head. }
-    destruct (TemplateLNKernelTyping.TemplateLNKernelTyping.check_declaration_with_casts_sound wfΣ hInj hHeads hNorm hComparison
-      declarations translated unfolds unfolds_valid guard
-      (direct_recursive_guard_spec_canonical
-        (completed_direct_environment_contract wfΣ declarations translated)
-        valid_instance hInj hHeads hNorm guard wfΣ guard_spec)
-      valid_sort valid_instance guard_spec valid_instance_spec valid_sort_spec
-      (Γ ,,, Δ) (binder_relevance name) rawA rawb s prefix head')
+    destruct (declaration_sound (Γ ,,, Δ) (binder_relevance name) rawA rawb s prefix head')
       as [(A & body & sorted & typed & relevant & erasedA & erasedb)].
     destruct (surface_sorted wfΣ hInj hNorm sorted) as [s0 [sorted0 relevant0]].
     assert (rel : Box (s0 = s0 /\ isSortRel s0 (binder_relevance name))).
@@ -189,6 +186,22 @@ Proof.
       fold (trans_local Δ). fold (direct_context_view declarations valid_instance rest).
       rewrite erased. unfold TemplateBasicAst.map_decl, trans_decl. cbn. now rewrite template_trans_source_surface_core, erasedA, erasedb.
     + constructor; [apply source_surface_core_not_lift|exact surface].
+Qed.
+Local Lemma check_surface_context_sound Γ raw sorts :
+  wf_local Σ Γ ->
+  check_context declarations universes unfolds valid_sort valid_instance guard
+    (trans_local Γ) raw ↦ Some sorts ->
+  ∥ { Δ : context & wf_local Σ (Γ ,,, Δ) ×
+      (trans_local Δ = direct_context_view declarations valid_instance raw) ×
+      Forall (fun d => PCUICErasureNormalDeterminism.not_up d.(decl_type)) Δ } ∥.
+Proof.
+  apply check_surface_context_sound_using; try assumption.
+  exact (TemplateLNKernelTyping.TemplateLNKernelTyping.check_declaration_with_casts_sound
+    wfΣ hInj hHeads hNorm hComparison declarations translated unfolds unfolds_valid guard
+    (direct_recursive_guard_spec_canonical
+      (completed_direct_environment_contract wfΣ declarations translated)
+      valid_instance hInj hHeads hNorm guard wfΣ guard_spec)
+    valid_sort valid_instance guard_spec valid_instance_spec valid_sort_spec).
 Qed.
 End ContextSoundness.
 
@@ -699,7 +712,10 @@ Proof.
   destruct (on_udecl_dec Σ.1.(PCUICEnvironment.universes) Σ.2); reflexivity.
 Qed.
 
-Theorem check_ln_prepared_arities_sound kn raw signature
+Theorem check_ln_prepared_arities_sound_using
+    (declaration_sound : TemplateLNDeclarationSoundness.cast_declaration_soundness
+      (Σ := Σ) declarations (TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.ln_only guard)
+      valid_sort (direct_instanceb (global_ext_levels Σ) Σ) guard) kn raw signature
     (own : raw.(Ast.Env.ind_universes) = Σ.2) :
   run_arities kn raw ↦ Some signature ->
   ∥ ∑ m, wf (arities_env Σ kn m) * (trans_mutual_signature m = signature) *
@@ -712,9 +728,27 @@ Proof.
     (direct_instanceb (global_ext_levels Σ) Σ) sorts _ _ kn raw own signature).
   intros Γ rawctx ss formed observed.
   apply check_context_cached_observation in observed.
-  exact (check_surface_context_sound wfΣ hInj hHeads hNorm hComparison declarations translated
-    (TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.ln_only guard) (fun _ _ => I) valid_sort _ guard guard_sound (direct_instanceb_spec _ _) sorts
-    Γ rawctx ss formed observed).
+  exact (check_surface_context_sound_using wfΣ hInj hNorm declarations
+    (TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.ln_only guard) valid_sort _ guard
+    declaration_sound Γ rawctx ss formed observed).
+Qed.
+
+Theorem check_ln_prepared_arities_sound kn raw signature
+    (own : raw.(Ast.Env.ind_universes) = Σ.2) :
+  run_arities kn raw ↦ Some signature ->
+  ∥ ∑ m, wf (arities_env Σ kn m) * (trans_mutual_signature m = signature) *
+      (m.(ind_universes) = Σ.2) *
+      (forall b, In b m.(ind_bodies) ->
+        Forall (fun d => not_up d.(decl_type)) (m.(ind_params) ,,, b.(ind_indices))) ∥.
+Proof.
+  apply check_ln_prepared_arities_sound_using; try assumption.
+  exact (TemplateLNKernelTyping.TemplateLNKernelTyping.check_declaration_with_casts_sound
+    wfΣ hInj hHeads hNorm hComparison declarations translated
+    (TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.ln_only guard) (fun _ _ => I) guard
+    (direct_recursive_guard_spec_canonical
+      (completed_direct_environment_contract wfΣ declarations translated)
+      _ hInj hHeads hNorm guard wfΣ guard_sound)
+    valid_sort _ guard_sound (direct_instanceb_spec _ _) sorts).
 Qed.
 
 Context (guard_complete : direct_recursive_guard_complete (Σ := Σ) (direct_cast_view declarations (direct_instanceb (global_ext_levels Σ) Σ)) guard).
@@ -775,8 +809,10 @@ Definition check_ln_staged_inductive_with_flags (flags : checker_flags) (guard :
 Definition check_ln_staged_inductive sprop :=
   check_ln_staged_inductive_with_flags (cumulative_checker_flags sprop).
 
-Theorem check_ln_staged_inductive_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
-    (resources : direct_inductive_resources guard) (Σ : global_env_ext) decls
+Theorem check_ln_staged_inductive_sound_using {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
+    (kernel : direct_kernel_assumptions) (staged : staged_terms_soundness_for guard)
+    (declaration_sound : ln_cast_declarations_soundness (direct_completed_guard guard))
+    (Σ : global_env_ext) decls
     (wfΣ : wf Σ) (translated : trans_global_decls Σ.1.(declarations) = Some decls)
     kn raw (own : raw.(Ast.Env.ind_universes) = Σ.2) {hretroW : RetroknowledgeWellformed Σ} :
   forall checked,
@@ -787,33 +823,31 @@ Theorem check_ln_staged_inductive_sound {cf : checker_flags} {gc : GuardChecker}
         inductive_surface completed ∥.
 Proof.
   intros accepted observation.
-  destruct resources as [injectivity normalization comparison guarded].
-  destruct (injectivity Σ wfΣ) as [hInj], (normalization Σ wfΣ) as [hNorm],
-    (comparison Σ wfΣ) as [hComparison].
-  pose proof (hHeads := comparison_neutral_injectivity hComparison).
-  pose proof (prefix := staged_translation_completed _ _ translated).
-  pose proof (guarded Σ _ wfΣ prefix) as guardPrefix.
-  apply direct_recursive_guard_spec_completed in guardPrefix.
-
+  destruct kernel as [injectivity normalization comparison].
+  destruct (injectivity Σ wfΣ) as [hInj], (normalization Σ wfΣ) as [hNorm].
   unfold check_ln_staged_inductive_with_flags, direct_raw_ext, direct_prefix in observation.
   cbn in observation.
   destruct (direct_bind_observed _ _ _ observation) as [signature [arity remaining]].
-  destruct (check_ln_prepared_arities_sound wfΣ hInj hHeads hNorm hComparison translated
+  destruct (check_ln_prepared_arities_sound_using wfΣ hInj hNorm translated
     (direct_sortb use_sprop (global_ext_levels Σ)) (direct_sortb_spec Σ)
     (guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) (stage_completed decls))
-    guardPrefix kn raw signature own ltac:(rewrite own in arity |- *; exact arity))
+    (declaration_sound Σ decls wfΣ translated hretroW) kn raw signature own ltac:(rewrite own in arity |- *; exact arity))
     as [[md [[[wfAr erased] sameUniverses] surfaceMd]]].
   subst signature.
   destruct (direct_bind_observed _ _ _ remaining) as [bodies [built returned]].
   pose proof (pending := stage_arities_translation Σ decls kn md translated).
   destruct (injectivity _ wfAr) as [hInjAr], (normalization _ wfAr) as [hNormAr],
     (comparison _ wfAr) as [hComparisonAr].
-  pose proof (guarded _ _ wfAr pending) as guardPending.
-  pose proof (hQuotAr := comparison_neutral_injectivity hComparisonAr).
-  destruct (direct_inductive_bodies_correct Σ kn md wfΣ wfAr sameUniverses
-    hInjAr hQuotAr hNormAr hComparisonAr _ pending
+  pose proof (guardPending := staged _ _ wfAr pending hInjAr hNormAr hComparisonAr).
+  pose proof (terms := staged_direct_terms_soundness wfAr hInjAr
+    (comparison_neutral_injectivity hComparisonAr) hNormAr hComparisonAr
     (direct_sortb use_sprop (global_ext_levels (arities_env Σ kn md)))
-    (direct_sortb_spec (arities_env Σ kn md)) _ guardPending 0 md.(ind_bodies)
+    (direct_instanceb (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md))
+    (direct_sortb_spec (arities_env Σ kn md)) (direct_instanceb_spec _ _) _ _ pending guardPending).
+  destruct (direct_inductive_bodies_correct_with_terms Σ kn md wfΣ wfAr sameUniverses
+    hInjAr (comparison_neutral_injectivity hComparisonAr) hNormAr hComparisonAr _ pending
+    (direct_sortb use_sprop (global_ext_levels (arities_env Σ kn md)))
+    _ terms 0 md.(ind_bodies)
     raw.(Ast.Env.ind_bodies) (direct_all_bodies_selected md.(ind_bodies)))
     as [result [checked valid]].
 
@@ -841,6 +875,24 @@ Proof.
   - exact (direct_finished_block_surface Σ kn md completed wfAr hNormAr hInjAr surfaceMd same formed).
 Qed.
 
+
+Theorem check_ln_staged_inductive_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
+    (resources : direct_inductive_resources guard) (Σ : global_env_ext) decls
+    (wfΣ : wf Σ) (translated : trans_global_decls Σ.1.(declarations) = Some decls)
+    kn raw (own : raw.(Ast.Env.ind_universes) = Σ.2) {hretroW : RetroknowledgeWellformed Σ} :
+  forall checked,
+    check_ln_staged_inductive_with_flags cf guard (direct_raw_ext Σ decls) kn raw ↦ Some checked ->
+    ∥ ∑ completed,
+        on_inductive (lift_typing typing) Σ kn completed *
+        (trans_minductive_body kn completed = Some checked) * (completed.(ind_universes) = Σ.2) *
+        inductive_surface completed ∥.
+Proof.
+  exact (check_ln_staged_inductive_sound_using guard
+    (kernel_assumptions_of_inductive_resources guard resources)
+    (staged_terms_soundness_for_legacy guard resources)
+    (ln_cast_declarations_soundness_of_guard guard resources)
+    Σ decls wfΣ translated kn raw own).
+Qed.
 
 Theorem check_ln_staged_inductive_complete {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
     (resources : direct_inductive_resources guard) (guards_complete : direct_inductive_guard_complete guard)
@@ -907,7 +959,7 @@ Definition check_ln_uniform_inductive sprop :=
 
 Section Correctness.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
-  guard (resources : direct_inductive_resources guard)
+  (guard : direct_staged_guard) (kernel : direct_kernel_assumptions)
   (Σ : global_env_ext) decls (formed : wf Σ)
   (translated : trans_global_decls Σ.1.(declarations) = Some decls)
   {retro : RetroknowledgeWellformed Σ}.
@@ -931,13 +983,16 @@ Proof.
     exact (wf_arities_env (unbox formed.1) formed.2 fresh valid_universes typed'). }
   assert (pending_retro : RetroknowledgeWellformed (arities_env (Σ.1, md.(ind_universes)) kn md)).
   { apply retroknowledge_wellformed_arities_env. rewrite own. now destruct Σ. }
-  destruct resources as [injectivity normalization comparison guarded].
+  destruct kernel as [injectivity normalization comparison].
   destruct (injectivity _ pending) as [injective], (normalization _ pending) as [normal],
     (comparison _ pending) as [comparable].
   apply sq. split; [exact typed'|]. exists pending. exact (((pending_retro, injective), normal), comparable).
 Qed.
 
-Theorem check_ln_uniform_inductive_sound kn raw checked
+Context (staged : staged_terms_soundness_for guard)
+  (declaration_sound : ln_cast_declarations_soundness (direct_completed_guard guard)).
+
+Theorem check_ln_uniform_inductive_sound_using kn raw checked
     (fresh : fresh_global kn Σ.1.(declarations))
     (valid_universes : on_udecl Σ.1.(universes) raw.(Ast.Env.ind_universes))
     (own : raw.(Ast.Env.ind_universes) = Σ.2) :
@@ -957,7 +1012,8 @@ Proof.
   apply TemplateLazyDeltaCorrectness.hasdef_bind_inv in continued as [accepted [uniform returned]].
   destruct accepted; apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned; try discriminate.
   injection returned as <-.
-  destruct (check_ln_staged_inductive_sound guard resources Σ decls formed translated kn raw own
+  destruct (check_ln_staged_inductive_sound_using guard kernel staged declaration_sound
+    Σ decls formed translated kn raw own
     out checked_block) as [[md [[[typed erased] same] surface]]].
   assert (valid_md : on_udecl Σ.1.(universes) md.(ind_universes)).
   { rewrite same. now rewrite own in valid_universes. }
@@ -967,6 +1023,21 @@ Proof.
   exact (declaration_checked_block_sound Σ.1 decls kn md out translated erased
     (onNpars typed') pending (hretroW := pending_retro) injective normal comparable typed' uniform).
 Qed.
+
+End Correctness.
+
+Section LegacyCorrectness.
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
+  guard (resources : direct_inductive_resources guard)
+  (Σ : global_env_ext) decls (formed : wf Σ)
+  (translated : trans_global_decls Σ.1.(declarations) = Some decls)
+  {retro : RetroknowledgeWellformed Σ}.
+
+Definition check_ln_uniform_inductive_sound :=
+  check_ln_uniform_inductive_sound_using guard
+    (kernel_assumptions_of_inductive_resources guard resources)
+    Σ decls formed translated (staged_terms_soundness_for_legacy guard resources)
+    (ln_cast_declarations_soundness_of_guard guard resources).
 
 Theorem check_ln_uniform_inductive_complete kn md raw
     (complete : direct_inductive_guard_complete guard)
@@ -984,7 +1055,9 @@ Theorem check_ln_uniform_inductive_complete kn md raw
 Proof.
   pose proof (checked := check_ln_staged_inductive_complete guard resources complete Σ decls
     formed translated certificates kn md raw own fresh valid_universes typed ordinary translated_block).
-  destruct (uniform_inductive_resources kn md typed fresh valid_universes own)
+  destruct (uniform_inductive_resources
+    (kernel_assumptions_of_inductive_resources guard resources)
+    Σ decls formed translated kn md typed fresh valid_universes own)
     as [[typed' [pending [[[pending_retro injective] normal] comparable]]]].
   unfold check_ln_uniform_inductive_with_flags.
   eapply direct_bind_some; [exact checked|].
@@ -993,4 +1066,4 @@ Proof.
       (onNpars typed') pending (hretroW := pending_retro) injective normal comparable typed' uniform).
   - apply hasdef_ret.
 Qed.
-End Correctness.
+End LegacyCorrectness.

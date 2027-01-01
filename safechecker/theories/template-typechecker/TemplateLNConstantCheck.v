@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require TemplateLNDeclarationSoundness.
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.SafeChecker Require Import TemplateDirectViewTyping.
 (** A positive-only check of a constant's type and body. Its caller supplies
@@ -500,7 +501,10 @@ Context declarations
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
   (guard_sound : direct_recursive_guard_spec (Σ := Sigma) (direct_cast_view declarations valid_instance) guard).
 
-Theorem check_encoded_view_sound
+Theorem check_encoded_view_sound_using
+    (declaration_sound : TemplateLNDeclarationSoundness.cast_declaration_soundness (Σ := Sigma)
+      declarations (TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.ln_only guard)
+      valid_sort valid_instance guard)
     (eq_surface : quot_eq_surface Sigma.1 Sigma.1.(retroknowledge).(Retroknowledge.retro_eq))
     kn raw checked :
   check_encoded_view declarations (template_universes Sigma) valid_sort valid_instance
@@ -528,13 +532,7 @@ Proof.
     destruct schema as [sr schema].
     eapply (direct_quot_declaration_correct wfSigma); try eassumption.
     exact (completed_direct_environment_contract wfSigma declarations translated).
-  - destruct (TemplateLNKernelTyping.check_declaration_with_casts_sound
-      wfSigma hInj hHeads hNorm hComparison declarations translated (TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.ln_only guard) (fun _ _ => I)
-      guard (direct_recursive_guard_spec_canonical
-        (completed_direct_environment_contract wfSigma declarations translated)
-        valid_instance hInj hHeads hNorm guard wfSigma guard_sound)
-      valid_sort valid_instance guard_sound instances sorts
-      [] _ _ _ s localenv_nil computed)
+  - destruct (declaration_sound [] _ _ _ s localenv_nil computed)
       as [[A [b [typedA [typedb [rel [erasedA erasedb]]]]]]].
     apply sq.
     exists {| cst_type := A; cst_body := b; cst_universes := raw.(Ast.Env.cst_universes);
@@ -547,6 +545,25 @@ Proof.
       constructor; split; [exact I|exact rel].
     + unfold trans_constant_body, direct_constant_view in *.
       cbn in *. now rewrite erasedA, erasedb, kind.
+Qed.
+
+Theorem check_encoded_view_sound
+    (eq_surface : quot_eq_surface Sigma.1 Sigma.1.(retroknowledge).(Retroknowledge.retro_eq))
+    kn raw checked :
+  check_encoded_view declarations (template_universes Sigma) valid_sort valid_instance
+    guard Sigma.1.(retroknowledge) kn raw ↦ Some checked ->
+  (∥ { d : constant_body & on_constant_decl (lift_typing typing) Sigma kn d *
+      (trans_constant_body d = checked) } ∥) /\
+  checked = direct_constant_view declarations valid_instance raw.
+Proof.
+  apply check_encoded_view_sound_using; try assumption.
+  exact (TemplateLNKernelTyping.check_declaration_with_casts_sound
+    wfSigma hInj hHeads hNorm hComparison declarations translated
+    (TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.ln_only guard) (fun _ _ => I)
+    guard (direct_recursive_guard_spec_canonical
+      (completed_direct_environment_contract wfSigma declarations translated)
+      valid_instance hInj hHeads hNorm guard wfSigma guard_sound)
+    valid_sort valid_instance guard_sound instances sorts).
 Qed.
 
 Theorem check_staged_with_cache_correct

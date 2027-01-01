@@ -1621,6 +1621,33 @@ From MetaRocq.SafeChecker Require Import TemplateDirectCheckCompleteness.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
+From MetaRocq.SafeChecker Require Import TemplateDirectTermSoundness.
+
+Local Abbreviation pending_terms cf gc Σ ds valid_sort guard :=
+  (@direct_terms_soundness cf gc Σ (staged_completed_view ds)
+    (staged_direct_signatures ds) (staged_split_backend ds (template_universes Σ))
+    valid_sort (direct_instanceb (global_ext_levels Σ) Σ) guard).
+
+Local Lemma pending_terms_of_legacy {cf : checker_flags} {gc : GuardChecker}
+    {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
+    (formed : wf Σ) {hretroW : RetroknowledgeWellformed Σ}
+    (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+    (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+    (hComparison : DeclarativeComparisonInjectivity Σ)
+    ds (translated : staged_declarations_translation Σ.1.(declarations) ds)
+    valid_sort (sorts : forall s, valid_sort s = true <-> wf_sort Σ s) guard
+    (guarded : direct_recursive_guard_spec (Σ := Σ)
+      (@direct_cast_view (staged_completed_view ds) (staged_direct_signatures ds)
+        (direct_instanceb (global_ext_levels Σ) Σ)) guard) :
+  pending_terms cf gc Σ ds valid_sort guard.
+Proof.
+  exact (direct_terms_soundness_of_guard valid_sort (direct_instanceb (global_ext_levels Σ) Σ)
+    guard formed hInj hNorm hComparison
+    (staged_direct_environment_contract formed ds translated)
+    (staged_direct_conversion_contract formed hInj hHeads hNorm hComparison ds translated)
+    sorts (direct_instanceb_spec _ _) guarded).
+Qed.
+
 Section Body.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (Σ : global_env_ext) kn md
   (wfAr : wf (arities_env Σ kn md))
@@ -1628,12 +1655,14 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
   (hNorm : TypingCertificates.DeepNormalizationIn (arities_env Σ kn md))
   (hComparison : DeclarativeComparisonInjectivity (arities_env Σ kn md))
   ds (translated : staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds)
-  (valid_sort : sort -> bool)
-  (sorts : forall s, valid_sort s = true <-> wf_sort (arities_env Σ kn md) s)
-  guard (guarded : direct_recursive_guard_spec (Σ := arities_env Σ kn md) (@direct_cast_view (staged_completed_view ds) (staged_direct_signatures ds) (direct_instanceb (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md))) guard)
+  (valid_sort : sort -> bool).
+
+Section Terms.
+Context guard
+  (terms : pending_terms cf gc (arities_env Σ kn md) ds valid_sort guard)
   (formed : on_inductive (lift_typing typing) Σ kn (arities_decl md)).
 
-Lemma direct_inductive_body_correct i body raw
+Lemma direct_inductive_body_correct_with_terms i body raw
     (bodyValid : on_ind_body (lift_typing typing) Σ kn (arities_decl md) i (arities_body body))
     (declared : declared_inductive (arities_env Σ kn md) (mkInd kn i) (arities_decl md) (arities_body body))
     (consistent : consistent_instance_ext (arities_env Σ kn md) md.(ind_universes) (abstract_ind_instance md))
@@ -1657,10 +1686,10 @@ Lemma direct_inductive_body_correct i body raw
     end.
 Proof.
   pose proof (contract := staged_direct_environment_contract wfAr ds translated).
-  destruct (direct_block_constructors_correct wfAr hInj hNorm hComparison contract
+  destruct (direct_block_constructors_correct_with_terms wfAr hInj hNorm hComparison contract
     (staged_direct_conversion_contract wfAr hInj hHeads hNorm hComparison ds translated)
     valid_sort (direct_instanceb (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md))
-    sorts (direct_instanceb_spec _ _) guard guarded kn #|md.(ind_bodies)| i (abstract_ind_instance md)
+    (direct_instanceb_spec _ _) guard terms kn #|md.(ind_bodies)| i (abstract_ind_instance md)
     md.(ind_params) body.(ind_indices) (arities_decl md) (arities_body body) raw.(Ast.Env.ind_ctors)
     declared consistent params_identity indices_identity wfparams wfindices)
     as [[datas|] [computed sound]].
@@ -1689,6 +1718,17 @@ Proof.
       signature_bodies signature_params signature_universes signature_indices].
     try unfold staged_prepared_block_constructors_with_cumulativity. try rw (staged_summary_translated _ _ translated). rw length_map. exact computed.
 Qed.
+End Terms.
+
+Context (sorts : forall s, valid_sort s = true <-> wf_sort (arities_env Σ kn md) s)
+  guard (guarded : direct_recursive_guard_spec (Σ := arities_env Σ kn md)
+    (@direct_cast_view (staged_completed_view ds) (staged_direct_signatures ds)
+      (direct_instanceb (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md))) guard)
+  (formed : on_inductive (lift_typing typing) Σ kn (arities_decl md)).
+
+Definition direct_inductive_body_correct :=
+  direct_inductive_body_correct_with_terms guard
+    (pending_terms_of_legacy wfAr hInj hHeads hNorm hComparison ds translated valid_sort sorts guard guarded) formed.
 End Body.
 
 
@@ -1699,11 +1739,13 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
   (hNorm : TypingCertificates.DeepNormalizationIn (arities_env Σ kn md))
   (hComparison : DeclarativeComparisonInjectivity (arities_env Σ kn md))
   ds (translated : staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds)
-  (valid_sort : sort -> bool)
-  (sorts : forall s, valid_sort s = true <-> wf_sort (arities_env Σ kn md) s)
-  guard (guarded : direct_recursive_guard_spec (Σ := arities_env Σ kn md) (@direct_cast_view (staged_completed_view ds) (staged_direct_signatures ds) (direct_instanceb (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md))) guard).
+  (valid_sort : sort -> bool).
 
-Lemma direct_inductive_bodies_correct i bodies raws
+Section Terms.
+Context guard
+  (terms : pending_terms cf gc (arities_env Σ kn md) ds valid_sort guard).
+
+Lemma direct_inductive_bodies_correct_with_terms i bodies raws
     (selected : Alli (fun j body => nth_error md.(ind_bodies) j = Some body) i bodies) :
   exists result,
     direct_inductive_bodies_with_cumulativity ds (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md) (arities_env Σ kn md).1.(retroknowledge)
@@ -1727,8 +1769,8 @@ Proof.
   - exists None. split; [apply hasdef_ret|exact I].
   - destruct (direct_pending_metadata Σ kn md wfΣ wfAr own i body found)
       as [[valid declared consistent parameters indices sort wfparams wfindices]].
-    destruct (direct_inductive_body_correct Σ kn md wfAr hInj hHeads hNorm hComparison ds translated
-      valid_sort sorts guard guarded (direct_arities_formation Σ kn md own wfAr)
+    destruct (direct_inductive_body_correct_with_terms Σ kn md wfAr hInj hHeads hNorm hComparison ds translated
+      valid_sort guard terms (direct_arities_formation Σ kn md own wfAr)
       i body raw valid declared consistent parameters indices sort wfparams wfindices)
       as [[checked|] [computed sound]].
     2: { exists None. split; [now apply direct_bind_none|exact I]. }
@@ -1740,6 +1782,16 @@ Proof.
         tailSound as [[sources [[[[sameTail formedTail] erasedTail] readbackTail] positiveTail]]].
       apply sq. exists (source :: sources). repeat split; constructor; assumption.
 Qed.
+End Terms.
+
+Context (sorts : forall s, valid_sort s = true <-> wf_sort (arities_env Σ kn md) s)
+  guard (guarded : direct_recursive_guard_spec (Σ := arities_env Σ kn md)
+    (@direct_cast_view (staged_completed_view ds) (staged_direct_signatures ds)
+      (direct_instanceb (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md))) guard).
+
+Definition direct_inductive_bodies_correct :=
+  direct_inductive_bodies_correct_with_terms guard
+    (pending_terms_of_legacy wfAr hInj hHeads hNorm hComparison ds translated valid_sort sorts guard guarded).
 End Bodies.
 
 Lemma direct_all_bodies_selected (bodies : list one_inductive_body) :

@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateDirectTermSoundness.
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.Utils Require Import utils PartialFixpoint CertifiedShortcut.
 From MetaRocq.Common Require Import config BasicAst Universes NatRegistration.
@@ -93,7 +94,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
     ∥ ∑ Γ, wf_local Σ Γ * (trans_local Γ = raw) ∥)
   (validate_total : forall raw, exists result, validate raw ↦ result)
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
+  (term_sound : completed_direct_terms_spec (Σ := Σ) declarations valid_sort valid_instance guard).
 
 
 Lemma successor_field_atom_correct key candidate field value raw :
@@ -103,7 +104,7 @@ Proof.
  unfold successor_field_atom. destruct (eqb_template_term_spec raw field) as [same|different];
   [subst raw|exists None;split;[apply hasdef_ret|exact I]].
  destruct (checked_successor_numeral_total wfΣ hInj hHeads hNorm hComparison declarations translated
-  valid_sort valid_instance sorts instances guard guard_valid key candidate field value) as [[[]|] computed].
+  valid_sort valid_instance sorts instances guard term_sound key candidate field value) as [[[]|] computed].
  - exists (Some (mkInd key 0,value)). split.
    + eapply hasdef_bind;[exact computed|apply hasdef_ret].
    + eapply checked_successor_numeral_sound; eassumption.
@@ -145,7 +146,7 @@ Proof.
  destruct step_total as [[cooked|] computed].
  2: { exists None. split;[now apply direct_bind_none|discriminate]. }
  destruct (island_atom_native_run_at_correct wfΣ hInj hHeads hNorm hComparison declarations translated
-  valid_sort valid_instance sorts instances guard guard_valid island_atom_native_fuel key cooked)
+  valid_sort valid_instance sorts instances guard term_sound island_atom_native_fuel key cooked)
   as [[[family number]|] [run_native native_correct]].
  2: { exists None. split;[eapply direct_bind_some;[exact computed|now apply direct_bind_none]|discriminate]. }
  exists (if eqb family (mkInd key 0) && NatLit.eqb number value then Some tt else None). split.
@@ -191,7 +192,7 @@ Proof.
  destruct (literal_typed_metadata Σ [] (tNat (mkInd key 0) (NatLit.of_N 0))
   (literal_nat_type key) literal) as [md [[view found] member]].
  destruct (arithmetic_guarded_term_check_correct wfΣ hInj hHeads hNorm hComparison translated
-   valid_sort valid_instance sorts instances view found guard guard_valid [] raw localenv_nil)
+   valid_sort valid_instance view found guard term_sound [] raw localenv_nil)
    as [[[]|] [computed correct]].
  2: { exists None. split; [now apply direct_bind_none|discriminate]. }
  destruct correct as [[source [typed erased]]].

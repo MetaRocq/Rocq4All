@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateDirectTermSoundness.
 (* Distributed under the terms of the MIT license. *)
 (** Check open worker equations on the unchanged reference backend. A trace
     observation is only a candidate; both sides are independently typed. *)
@@ -79,7 +80,7 @@ Proof.
 Qed.
 
 Section Guarded.
-Context guard (guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
+Context guard (term_sound : completed_direct_terms_spec (Σ := Σ) declarations valid_sort valid_instance guard).
 
 Lemma arithmetic_guarded_term_check_correct Γ term :
  wf_local Σ Γ ->

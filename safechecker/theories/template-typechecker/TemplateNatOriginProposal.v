@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateDirectTermSoundness.
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.Utils Require Import utils PartialFixpoint CertifiedShortcut.
 From MetaRocq.Common Require Import config BasicAst Universes NatRegistration.
@@ -107,7 +108,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
     ∥ ∑ Γ, wf_local Σ Γ * (trans_local Γ = raw) ∥)
   (validate_total : forall raw, exists result, validate raw ↦ result)
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
+  (term_sound : completed_direct_terms_spec (Σ := Σ) declarations valid_sort valid_instance guard).
 
 
 Definition origin_values context ind lhs rhs : Prop :=
@@ -121,10 +122,10 @@ Lemma origin_reference_numeral_correct key raw value candidates :
 Proof.
  unfold origin_reference_numeral.
  destruct (checked_origin_numeral_correct wfΣ hInj hHeads hNorm hComparison declarations translated
-  valid_sort valid_instance sorts instances guard guard_valid key raw value candidates) as [[[]|] [computed correct]].
+  valid_sort valid_instance sorts instances guard term_sound key raw value candidates) as [[[]|] [computed correct]].
  - exists (Some tt). split;[eapply hasdef_bind;[exact computed|apply hasdef_ret]|exact correct].
  - destruct (successor_sum_origin_correct wfΣ hInj hHeads hNorm hComparison declarations translated
-    valid_sort valid_instance sorts instances guard guard_valid key raw value candidates) as [result [run sound]].
+    valid_sort valid_instance sorts instances guard term_sound key raw value candidates) as [result [run sound]].
    exists result. split;[eapply hasdef_bind;[exact computed|exact run]|exact sound].
 Qed.
 Lemma origin_side_correct context ind raw other :

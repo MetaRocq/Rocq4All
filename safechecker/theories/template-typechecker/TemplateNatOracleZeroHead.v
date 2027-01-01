@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateDirectTermSoundness.
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.Utils Require Import utils PartialFixpoint CertifiedShortcut.
 From MetaRocq.Common Require Import config BasicAst Universes NatRegistration.
@@ -88,7 +89,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
     ∥ ∑ Γ, wf_local Σ Γ * (trans_local Γ = raw) ∥)
   (validate_total : forall raw, exists result, validate raw ↦ result)
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
+  (term_sound : completed_direct_terms_spec (Σ := Σ) declarations valid_sort valid_instance guard).
 
 Lemma oracle_zero_head_proposal_sound fuel :
  proposal_sound (TemplateSplit.step declarations (template_universes Σ))
@@ -132,7 +133,7 @@ Proof.
   (nat_rule_sound wfΣ hInj hHeads hNorm hComparison view found bview bfound _ fuel ops_sound) fuel)
   as eval_sound.
  destruct (arithmetic_guarded_term_accepted wfΣ hInj hHeads hNorm hComparison translated
-   valid_sort valid_instance sorts instances view found guard guard_valid context t source_checked local raw_checked)
+   valid_sort valid_instance view found guard term_sound context t source_checked local raw_checked)
    as [[source [typed erased]]]. subst t.
  destruct (eval_literal_sound wfΣ hInj hHeads hNorm hComparison view found _ eval_sound fuel
    context source (NatLit.of_N 0) typed evaluated) as [converted].
@@ -181,7 +182,7 @@ Proof.
      destruct ind as [key index]; cbn in member; subst index.
      destruct (template_boolean_literal_type_metadata _ _ _ translated bool_checked) as [[bmd [bfound bview]]].
      destruct (arithmetic_guarded_term_check_correct wfΣ hInj hHeads hNorm hComparison translated
-       valid_sort valid_instance sorts instances view found guard guard_valid context t local)
+       valid_sort valid_instance view found guard term_sound context t local)
        as [[checked|] [run_check accepted]].
      2: { exists None. eapply direct_bind_some; [exact run_context|]. now apply direct_bind_none. }
      destruct (oracle_registration_total wfΣ hInj hHeads hNorm hComparison translated view found

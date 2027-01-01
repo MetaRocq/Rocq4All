@@ -708,11 +708,14 @@ Proof.
   exact (all_comparisons (S count) Γ Γ Γ X Y s r (Some answer) count (Nat.lt_succ_diag_r _) moved moved tX tY measured).
 Qed.
 
-Theorem leaf_head_total Γ source A s :
+(** Retain the reduction selected by the normalization certificate. The
+    replay proves that this is the head computed by the reference policy. *)
+Theorem leaf_head_total_with_reduction Γ source A s :
   typing Σ Γ source A -> typing Σ Γ A (tSort s) -> Sort.is_sprop s = false ->
   ∥ {head : term &
     (run declarations universes leaf (fun _ => true) (exposure_request (locals Γ) Relevant (quote Γ source)) ↦ quote Γ head) ×
-    (Σ ⨾ Γ ⊢ source ≡ head : A) × TypingCertificates.whnf Σ Γ head} ∥.
+    (Σ ⨾ Γ ⊢ source ≡ head : A) × TypingCertificates.whnf Σ Γ head ×
+    TypingCertificates.whred Σ Γ source head} ∥.
 Proof.
   intros typed sorted relevant.
   destruct (@TypingCertificates.deep_type_normalization_in cf gc Σ hNorm Γ source A s
@@ -735,7 +738,19 @@ Proof.
     assert (same : C.split_comparison_context (Σ := Σ) Γ Γ).
     { split; [apply C.EC.ctx_moves_refl; exact (typing_wf_local typed)|reflexivity]. }
     exact (replay_head Γ Γ source A s t' cost (all_comparisons cost) same typed sorted relevant measured). }
-  exact (PCUICNormalSound.conversion_retype wfΣ c typed, certificate2_2).
+  exact (PCUICNormalSound.conversion_retype wfΣ c typed, (certificate2_2, certificate2_1)).
+Qed.
+
+Theorem leaf_head_total Γ source A s :
+  typing Σ Γ source A -> typing Σ Γ A (tSort s) -> Sort.is_sprop s = false ->
+  ∥ {head : term &
+    (run declarations universes leaf (fun _ => true) (exposure_request (locals Γ) Relevant (quote Γ source)) ↦ quote Γ head) ×
+    (Σ ⨾ Γ ⊢ source ≡ head : A) × TypingCertificates.whnf Σ Γ head} ∥.
+Proof.
+  intros typed sorted relevant.
+  destruct (leaf_head_total_with_reduction Γ source A s typed sorted relevant)
+    as [(endpoint & computed & converted & stopped & _)].
+  constructor. exists endpoint. exact (computed, (converted, stopped)).
 Qed.
 
 Lemma leaf_sorted_acceptance Γ X Y s r :
@@ -763,6 +778,22 @@ Theorem head_total Γ source A s :
     (run declarations universes (reference_leaf declarations universes) (fun _ => true) (exposure_request (locals Γ) Relevant (quote Γ source)) ↦ quote Γ head) ×
     (Σ ⨾ Γ ⊢ source ≡ head : A) × TypingCertificates.whnf Σ Γ head} ∥.
 Proof. exact (leaf_head_total _ reference_leaf_total Γ source A s). Qed.
+
+(** Successful reference-policy exposure returns exactly the selected head,
+    together with reduction from its source. *)
+Theorem reference_head_sound_with_reduction guard Γ source A s result :
+  typing Σ Γ source A -> typing Σ Γ A (tSort s) -> Sort.is_sprop s = false ->
+  head declarations universes (reference_leaves guard) (locals Γ) Relevant (quote Γ source) ↦ result ->
+  ∥ {endpoint : term &
+    (result = quote Γ endpoint) × (Σ ⨾ Γ ⊢ source ≡ endpoint : A) ×
+    TypingCertificates.whred Σ Γ source endpoint} ∥.
+Proof.
+  intros typed sorted relevant observed.
+  destruct (leaf_head_total_with_reduction _ reference_leaf_total Γ source A s typed sorted relevant)
+    as [(endpoint & computed & converted & _ & reduced)].
+  constructor. exists endpoint. split; [|exact (converted, reduced)].
+  exact (C.same_partial_result _ _ _ observed computed).
+Qed.
 
 Theorem ln_head_from_certificates
     (certificates : C.ln_certificates_exist (Σ := Σ) (declarations := declarations))

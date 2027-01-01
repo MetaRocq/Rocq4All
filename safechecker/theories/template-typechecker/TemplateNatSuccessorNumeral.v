@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateDirectTermSoundness.
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.Utils Require Import utils PartialFixpoint CertifiedShortcut.
 From MetaRocq.Common Require Import config BasicAst Universes NatRegistration.
@@ -96,7 +97,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
     ∥ ∑ Γ, wf_local Σ Γ * (trans_local Γ = raw) ∥)
   (validate_total : forall raw, exists result, validate raw ↦ result)
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
+  (term_sound : completed_direct_terms_spec (Σ := Σ) declarations valid_sort valid_instance guard).
 
 Lemma checked_successor_injective Γ key md (view : literal_nat_rule_view key md)
  (found : lookup_env Σ.1 key = Some (InductiveDecl md)) left right :
@@ -212,7 +213,7 @@ Proof.
  destruct (literal_typed_metadata Σ [] (tNat (mkInd key 0) (NatLit.succ value))
    (literal_nat_type key) typed_literal) as [md [[view found] member]].
  destruct (arithmetic_guarded_term_accepted wfΣ hInj hHeads hNorm hComparison translated
-   valid_sort valid_instance sorts instances view found guard guard_valid [] raw tt localenv_nil raw_checked)
+   valid_sort valid_instance view found guard term_sound [] raw tt localenv_nil raw_checked)
    as [[field [typed_field erased_field]]].
  pose proof (next_typed := literal_rule_next_typing wfΣ [] key md view field localenv_nil found typed_field).
  assert (same_erasure : trans whole = trans (literal_nat_next key field)).
@@ -246,7 +247,7 @@ Proof.
  destruct (literal_typed_metadata Σ [] (tNat (mkInd key 0) (NatLit.succ value))
    (literal_nat_type key) typed_literal) as [md [[view found] member]].
  destruct (arithmetic_guarded_term_check_correct wfΣ hInj hHeads hNorm hComparison translated
-   valid_sort valid_instance sorts instances view found guard guard_valid [] raw localenv_nil)
+   valid_sort valid_instance view found guard term_sound [] raw localenv_nil)
    as [result [run correct]].
  exists result. unfold checked_successor_numeral. eapply direct_bind_some; eassumption.
 Qed.
@@ -265,7 +266,7 @@ Proof.
  destruct (literal_typed_metadata Σ [] (tNat (mkInd key 0) (NatLit.of_N 0))
   (literal_nat_type key) literal) as [md [[view found] member]].
  destruct (arithmetic_guarded_term_check_correct wfΣ hInj hHeads hNorm hComparison translated
-   valid_sort valid_instance sorts instances view found guard guard_valid [] raw localenv_nil)
+   valid_sort valid_instance view found guard term_sound [] raw localenv_nil)
    as [[[]|] [computed correct]].
  2: { exists None. split; [now apply direct_bind_none|exact I]. }
  destruct correct as [[source [typed erased]]].
@@ -322,7 +323,7 @@ Proof.
  destruct (literal_typed_metadata Σ [] (tNat (mkInd key 0) (NatLit.of_N 0))
   (literal_nat_type key) literal) as [md [[view found] member]].
  destruct (arithmetic_guarded_term_check_correct wfΣ hInj hHeads hNorm hComparison translated
-   valid_sort valid_instance sorts instances view found guard guard_valid [] raw localenv_nil)
+   valid_sort valid_instance view found guard term_sound [] raw localenv_nil)
    as [[[]|] [computed correct]].
  2: { exists None. split; [now apply direct_bind_none|discriminate]. }
  destruct correct as [[source [typed erased]]].

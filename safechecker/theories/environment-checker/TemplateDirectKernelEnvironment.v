@@ -15,7 +15,7 @@ From MetaRocq.SafeChecker Require Export TemplateDirectInductiveCorrectness.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectInductiveCorrectness TemplateDirectInductive TemplateDirectEnvCheck TemplateDirectDeclarationCheck TemplateDirectCheck TemplateDirectCheckCompleteness TemplateDirectConversionModel TemplateStaged.
 From MetaRocq.PCUIC Require Import PCUICEnvUniverses.
 From MetaRocq.TemplatePCUIC Require Import TemplateEnvWalk.
-From MetaRocq.SafeChecker Require Import TemplateDirectArityCheck.
+From MetaRocq.SafeChecker Require Import TemplateDirectArityCheck TemplateGuardSoundness.
 From MetaRocq.PCUIC Require Import PCUICIndProjCheck.
 From MetaRocq.SafeChecker Require Import TemplateUniformityPrimitives TemplateDeclarationUniformity TemplateDeclarationUniformityKernel.
 From Partial Require Import Util Partial.
@@ -90,10 +90,11 @@ Proof.
 Qed.
 
 Section Correctness.
-Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard (resources : direct_inductive_resources guard)
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
+  (kernel : direct_kernel_assumptions) (staged : staged_terms_soundness_for guard)
   (univs : ContextSet.t) (retro : Retroknowledge.t) (hunivs : on_global_univs univs).
 
-Lemma direct_uniform_inductive_sound ds decls
+Lemma direct_uniform_inductive_sound_using ds decls
     (wfds : on_global_decls (lift_typing typing) univs retro ds)
     (translated : trans_global_decls ds = Some decls)
     (hretro : retroknowledge_wellformed_env (mk_global_env univs ds retro)) kn rawm
@@ -115,8 +116,7 @@ Lemma direct_uniform_inductive_sound ds decls
 Proof.
   intro Σ.
   assert (wfΣ : wf Σ) by exact (box hunivs, wfds).
-  destruct resources as [injectivity normalization comparison guardCorrect].
-  destruct (direct_inductive_sound guard resources Σ decls wfΣ translated kn rawm eq_refl
+  destruct (direct_inductive_sound_using guard kernel staged Σ decls wfΣ translated kn rawm eq_refl
     (hretroW := retroknowledge_wellformed_of_env Σ hretro)) as [[checked|] [computed sound]].
   2: { exists None. split; [now apply direct_bind_none|exact I]. }
   destruct sound as [[m [[[typed erased] equal] surfaceM]]].
@@ -124,8 +124,8 @@ Proof.
   { eapply wf_arities_env; try eassumption. all: cbn; rw equal; assumption. }
   pose proof (retroknowledge_wellformed_of_env
     (mk_global_env univs ds retro, m.(ind_universes)) hretro) as prefix_retro.
-  destruct (injectivity _ formed) as [injective], (normalization _ formed) as [normal],
-    (comparison _ formed) as [comparable].
+  destruct (kernel.(kernel_injectivity) _ formed) as [injective], (kernel.(kernel_normalization) _ formed) as [normal],
+    (kernel.(kernel_comparison) _ formed) as [comparable].
   assert (typed' : on_inductive (lift_typing typing) (mk_global_env univs ds retro, m.(ind_universes)) kn m)
     by (rw equal; exact typed).
   assert (retroW : RetroknowledgeWellformed (arities_env (mk_global_env univs ds retro, m.(ind_universes)) kn m))
@@ -142,7 +142,7 @@ Proof.
 Qed.
 
 
-Lemma direct_kernel_declaration_correct ds decls
+Lemma direct_kernel_declaration_correct_using ds decls
     (wfds : on_global_decls (lift_typing typing) univs retro ds)
     (translated : trans_global_decls ds = Some decls)
     (hretro : retroknowledge_wellformed_env (mk_global_env univs ds retro))
@@ -161,7 +161,7 @@ Lemma direct_kernel_declaration_correct ds decls
     end.
 Proof.
   destruct raw as [rawc|rawm].
-  - destruct (direct_kernel_constant_correct_with guard resources (direct_uniform_inductive_with_flags cf guard)
+  - destruct (direct_kernel_constant_reconstruction_correct guard kernel staged (direct_uniform_inductive_with_flags cf guard)
       univs retro hunivs ds decls wfds translated hretro surface kn rawc) as [result [computed sound]].
     exists result. split; [exact computed|]. destruct result as [checked|]; [|exact I].
     destruct (direct_constant_declaration_shape _ _ _ _ _ _ _ _ _ computed) as [c' ->].
@@ -176,7 +176,7 @@ Proof.
     apply (direct_freshb_spec _ _ _ translated) in fresh.
     destruct (on_udecl_dec univs (raw_universes_decl (Ast.Env.InductiveDecl rawm))) as [udecl|bad].
     2: { exists None. split; [apply hasdef_ret|exact I]. }
-    destruct (direct_uniform_inductive_sound ds decls wfds translated hretro kn rawm fresh udecl)
+    destruct (direct_uniform_inductive_sound_using ds decls wfds translated hretro kn rawm fresh udecl)
       as [[checked|] [computed sound]].
     + exists (Some (Ast.Env.InductiveDecl checked)). split.
       * try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_summary_translated _ _ translated).
@@ -194,7 +194,7 @@ Proof.
       exists None. split; [now apply direct_bind_none|exact I].
 Qed.
 
-Theorem direct_kernel_declarations_correct raws :
+Theorem direct_kernel_declarations_correct_using raws :
   exists result,
     direct_global_declarations_with_flags cf (direct_completed_guard guard) (direct_uniform_inductive_with_flags cf guard)
       univs retro raws ↦ result /\
@@ -214,7 +214,7 @@ Proof.
   - destruct ih as [[decls|] [computed sound]].
     all: try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_summary_translated _ _ translated). 2: { exists None. split; [now apply direct_bind_none|exact I]. }
     destruct sound as [[ds [[[wfds translated] hretro] [certificates surface]]]].
-    destruct (direct_kernel_declaration_correct ds decls wfds translated hretro surface kn raw)
+    destruct (direct_kernel_declaration_correct_using ds decls wfds translated hretro surface kn raw)
       as [[checked|] [accepted sound]].
     + exists (Some ((kn, checked) :: decls)). split.
       * try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_summary_translated _ _ translated). eapply direct_bind_some; [exact computed|]. eapply direct_bind_some; [exact accepted|apply hasdef_ret].
@@ -227,9 +227,26 @@ Proof.
 Qed.
 End Correctness.
 
+Section LegacyCorrectness.
+Context {cf : checker_flags} {gc : GuardChecker}
+  {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
+  (resources : direct_inductive_resources guard)
+  (univs : ContextSet.t) (retro : Retroknowledge.t) (hunivs : on_global_univs univs).
+
+Local Definition legacy_kernel := kernel_assumptions_of_inductive_resources guard resources.
+Local Definition legacy_staged := staged_terms_soundness_for_legacy guard resources.
+
+Definition direct_uniform_inductive_sound :=
+  direct_uniform_inductive_sound_using guard legacy_kernel legacy_staged univs retro hunivs.
+Definition direct_kernel_declaration_correct :=
+  direct_kernel_declaration_correct_using guard legacy_kernel legacy_staged univs retro hunivs.
+Definition direct_kernel_declarations_correct :=
+  direct_kernel_declarations_correct_using guard legacy_kernel legacy_staged univs retro hunivs.
+End LegacyCorrectness.
+
 (** Accepted environments are well formed at the uniform criterion. *)
-Theorem direct_kernel_environment_uniform_correct {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
-    (resources : direct_inductive_resources guard) raw :
+Theorem direct_kernel_environment_uniform_correct_using {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
+    (kernel : direct_kernel_assumptions) (staged : staged_terms_soundness_for guard) raw :
   exists result, direct_kernel_environment_with_flags cf guard raw ↦ result /\
     match result with
     | None => True
@@ -240,7 +257,7 @@ Proof.
   unfold direct_kernel_environment_with_flags, direct_global_environment_with_flags.
   destruct (on_global_univs_dec raw.(Ast.Env.universes)) as [univs|invalid].
   2: { exists None. split; [apply hasdef_ret|exact I]. }
-  destruct (direct_kernel_declarations_correct guard resources raw.(Ast.Env.universes)
+  destruct (direct_kernel_declarations_correct_using guard kernel staged raw.(Ast.Env.universes)
     raw.(Ast.Env.retroknowledge) univs raw.(Ast.Env.declarations)) as [[ds|] [computed sound]].
   - eexists. split; [eapply direct_bind_some; [exact computed|apply hasdef_ret]|].
     destruct sound as [[decls [[[wfdecls translated] hretro] [certificates _]]]].
@@ -251,6 +268,20 @@ Proof.
     + exact uniform.
     + unfold trans_global_env. cbn [declarations universes retroknowledge]. now rw translated.
   - exists None. split; [now apply direct_bind_none|exact I].
+Qed.
+
+Theorem direct_kernel_environment_uniform_correct {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
+    (resources : direct_inductive_resources guard) raw :
+  exists result, direct_kernel_environment_with_flags cf guard raw ↦ result /\
+    match result with
+    | None => True
+    | Some checked => ∥ ∑ Σ, @wf (uniform_comparison_positivity_criterion (convSpec0 typing)) cf gc Σ *
+        (trans_global_env Σ = Some checked) * retroknowledge_wellformed_env Σ ∥
+    end.
+Proof.
+  exact (direct_kernel_environment_uniform_correct_using guard
+    (kernel_assumptions_of_inductive_resources guard resources)
+    (staged_terms_soundness_for_legacy guard resources) raw).
 Qed.
 
 (** Uniform well-formedness implies production well-formedness. *)
@@ -277,14 +308,72 @@ Proof.
   split; [split|]; [exact (direct_wf_uniform_production Σ uniform)|assumption|assumption].
 Qed.
 
+(** The partial run of the public checker. *)
+Definition run_template_kernel_environment_with_flags {tgc : TemplateGuardChecker} flags raw :=
+  direct_kernel_environment_with_flags flags template_recursive_guard raw.
+
+Definition run_template_kernel_environment {tgc : TemplateGuardChecker} sprop :=
+  run_template_kernel_environment_with_flags (cumulative_checker_flags sprop).
+
+Section ReconstructionCorrectness.
+Context {gc : GuardChecker} {tgc : TemplateGuardChecker}
+  (cf : checker_flags) (raw : Ast.Env.global_env)
+  (certificate : reconstruction_kernel_environment_certificate_with_flags cf).
+
+Local Lemma direct_kernel_environment_reconstruction_correct :
+  exists result, run_template_kernel_environment_with_flags cf raw ↦ result /\
+    match result with
+    | None => True
+    | Some checked => ∥ ∑ Σ, @wf (uniform_comparison_positivity_criterion (@convSpec0 cf gc (@typing cf gc))) cf gc Σ *
+        (trans_global_env Σ = Some checked) * retroknowledge_wellformed_env Σ ∥
+    end.
+Proof.
+  destruct certificate as [gcc guard_sound assumptions].
+  exact (direct_kernel_environment_uniform_correct_using template_recursive_guard assumptions
+    (@template_guard_reconstruction_sound cf gc _ _ tgc guard_sound) raw).
+Qed.
+
+Definition direct_kernel_environment_domain_with_flags_reconstruction :
+  defined (run_template_kernel_environment_with_flags cf raw).
+Proof.
+  destruct direct_kernel_environment_reconstruction_correct as [result [[domain computed] sound]].
+  exact domain.
+Qed.
+
+Definition check_template_kernel_environment_with_flags_reconstruction : option Ast.Env.global_env :=
+  value (run_template_kernel_environment_with_flags cf raw)
+    direct_kernel_environment_domain_with_flags_reconstruction.
+
+Theorem run_template_kernel_environment_with_flags_reconstruction_sound checked :
+  run_template_kernel_environment_with_flags cf raw ↦ Some checked ->
+  ∥ ∑ Σ, @wf (uniform_comparison_positivity_criterion (@convSpec0 cf gc (@typing cf gc))) cf gc Σ *
+    (trans_global_env Σ = Some checked) ∥.
+Proof.
+  intro observed.
+  destruct direct_kernel_environment_reconstruction_correct as [result [computed sound]].
+  pose proof (same := direct_hasdef_unique _ _ _ computed observed). subst result.
+  destruct sound as [[Σ [[uniform translated] _]]]. apply sq. exists Σ. exact (uniform, translated).
+Qed.
+
+Theorem check_template_kernel_environment_with_flags_reconstruction_sound checked :
+  check_template_kernel_environment_with_flags_reconstruction = Some checked ->
+  ∥ ∑ Σ, @wf (uniform_comparison_positivity_criterion (@convSpec0 cf gc (@typing cf gc))) cf gc Σ *
+    (trans_global_env Σ = Some checked) ∥.
+Proof.
+  intro accepted.
+  exact (run_template_kernel_environment_with_flags_reconstruction_sound checked
+    (proj2 (hasdef_equiv _ _ _) accepted)).
+Qed.
+
+End ReconstructionCorrectness.
+
 Definition direct_kernel_environment_domain_with_flags
     {gc : GuardChecker} {tgc : TemplateGuardChecker} cf raw
     (certificate : direct_kernel_environment_certificate_with_flags cf) :
   defined (direct_kernel_environment_with_flags cf template_recursive_guard raw).
 Proof.
-  destruct certificate as [gcc tgco tgob assumptions].
-  destruct (direct_kernel_environment_uniform_correct template_recursive_guard (template_guard_resources assumptions) raw)
-    as [r [[domain computed] sound]]. exact domain.
+  exact (direct_kernel_environment_domain_with_flags_reconstruction cf raw
+    (reconstruction_kernel_environment_certificate_of_legacy cf certificate)).
 Qed.
 
 Definition direct_kernel_environment_domain
@@ -300,13 +389,6 @@ Definition check_template_kernel_environment
     {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop :=
   @check_template_kernel_environment_with_flags gc tgc (cumulative_checker_flags sprop).
 
-(** The partial run of the public checker. *)
-Definition run_template_kernel_environment_with_flags {tgc : TemplateGuardChecker} flags raw :=
-  direct_kernel_environment_with_flags flags template_recursive_guard raw.
-
-Definition run_template_kernel_environment {tgc : TemplateGuardChecker} sprop :=
-  run_template_kernel_environment_with_flags (cumulative_checker_flags sprop).
-
 Theorem run_template_kernel_environment_with_flags_uniform_sound
     {gc : GuardChecker} {tgc : TemplateGuardChecker}
     cf raw (certificate : direct_kernel_environment_certificate_with_flags cf) checked :
@@ -314,11 +396,8 @@ Theorem run_template_kernel_environment_with_flags_uniform_sound
   ∥ ∑ Σ, @wf (uniform_comparison_positivity_criterion (@convSpec0 cf gc (@typing cf gc))) cf gc Σ *
     (trans_global_env Σ = Some checked) ∥.
 Proof.
-  intro execution. destruct certificate as [gcc tgco tgob assumptions].
-  destruct (direct_kernel_environment_uniform_correct template_recursive_guard (template_guard_resources assumptions) raw)
-    as [result [actual sound]].
-  pose proof (same := direct_hasdef_unique _ _ _ actual execution). subst result.
-  destruct sound as [[Σ [[uniform translated] _]]]. apply sq. exists Σ. split; assumption.
+  exact (run_template_kernel_environment_with_flags_reconstruction_sound cf raw
+    (reconstruction_kernel_environment_certificate_of_legacy cf certificate) checked).
 Qed.
 
 Theorem run_template_kernel_environment_uniform_sound {gc : GuardChecker} {tgc : TemplateGuardChecker}
@@ -368,4 +447,22 @@ Proof.
   destruct (check_template_kernel_environment_sound sprop raw certificate checked accepted) as [[cf [Σ [wfΣ translated]]]].
   apply sq. exists cf, Σ.
   split; [exact (wf_production_transfer (accepts cf) Σ (direct_wf_uniform_production Σ wfΣ))|exact translated].
+Qed.
+
+Theorem check_template_kernel_environment_with_flags_reconstruction_agrees
+    {gc : GuardChecker} {tgc : TemplateGuardChecker} cf raw
+    (certificate : reconstruction_kernel_environment_certificate_with_flags cf)
+    (legacy : direct_kernel_environment_certificate_with_flags cf) :
+  check_template_kernel_environment_with_flags_reconstruction cf raw certificate =
+  check_template_kernel_environment_with_flags cf raw legacy.
+Proof.
+  change (value (run_template_kernel_environment_with_flags cf raw)
+      (direct_kernel_environment_domain_with_flags_reconstruction cf raw certificate) =
+    value (run_template_kernel_environment_with_flags cf raw)
+      (direct_kernel_environment_domain_with_flags cf raw legacy)).
+  eapply direct_hasdef_unique.
+  - apply (proj2 (hasdef_equiv _ _ (direct_kernel_environment_domain_with_flags_reconstruction cf raw certificate))).
+    reflexivity.
+  - apply (proj2 (hasdef_equiv _ _ (direct_kernel_environment_domain_with_flags cf raw legacy))).
+    reflexivity.
 Qed.

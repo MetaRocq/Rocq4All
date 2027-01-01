@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateDirectTermSoundness.
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.Utils Require Import utils PartialFixpoint CertifiedShortcut.
 From MetaRocq.Common Require Import config BasicAst Universes NatRegistration.
@@ -274,7 +275,7 @@ Proof.
 Qed.
 
 Context (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
- (guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
+ (term_sound : completed_direct_terms_spec (Σ := Σ) declarations valid_sort valid_instance guard).
 Lemma islands_normalize_correct (nat_key : kername) Γ T s target guesses raw source :
  wf_local Σ Γ -> Σ ⨾ Γ ⊢ T : tSort s -> trans T = Ast.tInd target [] ->
  Σ ⨾ Γ ⊢ source : T -> trans source = raw ->
@@ -306,8 +307,7 @@ Proof.
  unfold arithmetic_guarded_term_check.
  pose proof (environment := completed_direct_environment_contract wfΣ declarations translated).
  pose proof (comparison := completed_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison declarations translated).
- pose proof (inferred := arithmetic_guarded_frame_infer_correct wfΣ hInj hHeads hNorm hComparison
-   translated valid_sort valid_instance sorts instances guard guard_valid Γ raw local).
+ pose proof (inferred := arithmetic_guarded_frame_infer_correct valid_sort valid_instance guard term_sound Γ raw local).
  pose proof (checked := direct_check_correct wfΣ hInj hNorm hComparison environment comparison
    Γ raw _ T s sorted inferred).
  rewrite erased in checked. exact checked.
@@ -382,8 +382,7 @@ Proof.
  cbn zeta.
  pose proof (environment := completed_direct_environment_contract wfΣ declarations translated).
  pose proof (comparison := completed_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison declarations translated).
- pose proof (inferred := arithmetic_guarded_frame_infer_correct wfΣ hInj hHeads hNorm hComparison
-   translated valid_sort valid_instance sorts instances guard guard_valid Γ (Ast.tInd target []) local).
+ pose proof (inferred := arithmetic_guarded_frame_infer_correct valid_sort valid_instance guard term_sound Γ (Ast.tInd target []) local).
  destruct (direct_sort_correct wfΣ hInj hNorm hComparison environment comparison Γ _ _ inferred)
    as [[sort|] [sorted_run sorted_correct]].
  2: { exists None. split; [now apply direct_bind_none|discriminate]. }

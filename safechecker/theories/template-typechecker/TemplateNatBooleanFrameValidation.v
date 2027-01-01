@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateDirectTermSoundness.
 From MetaRocq.Template Require Import TemplateSyntaxSharing.
 (* Distributed under the terms of the MIT license. *)
 (** Frozen-reference checking of the data-valued Boolean decision frame.
@@ -188,17 +189,14 @@ Proof.
 Qed.
 
 Lemma arithmetic_guarded_frame_infer_correct guard
- (guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard) Γ raw :
+ (term_sound : completed_direct_terms_spec (Σ := Σ) declarations valid_sort valid_instance guard) Γ raw :
  wf_local Σ Γ ->
  direct_inference_correct (Σ := Σ) Γ raw
   (arithmetic_guarded_frame_infer declarations (template_universes Σ) valid_sort valid_instance guard raw (trans_local Γ)).
 Proof.
  intros local. unfold arithmetic_guarded_frame_infer.
  destruct (eqb_template_term_spec (direct_cast_view declarations valid_instance raw) raw) as [same|different].
- - pose proof (completed_direct_environment_contract wfΣ declarations translated) as environment.
-   pose proof (completed_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison declarations translated) as comparison.
-   pose proof (template_direct_infer_terms_view_correct wfΣ hInj hNorm hComparison
-    environment comparison valid_sort valid_instance sorts instances guard guard_valid raw Γ local) as inferred.
+ - pose proof (proj1 (term_sound raw Γ local)) as inferred.
    rewrite same in inferred. exact inferred.
  - exists None. split;[apply hasdef_ret|exact I].
 Qed.

@@ -265,8 +265,13 @@ theories/template-typechecker/TemplateDirectCheckTests.v
 theories/template-typechecker/TemplateDirectCheckTrace.v
 theories/template-typechecker/TemplateDirectCheckApplicationTrace.v
 theories/template-typechecker/TemplateDirectCheckEliminationsTrace.v
+theories/template-typechecker/TemplateTranslatedCastFree.v
+theories/template-typechecker/TemplateAnnotationDerivation.v
+theories/template-typechecker/TemplateAnnotationTransport.v
 theories/template-typechecker/TemplateDirectReconstruction.v
 theories/template-typechecker/TemplateDirectReconstructionTests.v
+theories/template-typechecker/TemplateDirectTermSoundness.v
+theories/template-typechecker/TemplateDirectGuardTransport.v
 theories/template-typechecker/TemplateDirectConstructorCheck.v
 theories/template-typechecker/TemplateDirectConstructorCheckCompleteness.v
 theories/template-typechecker/TemplateDirectConversionModel.v
@@ -286,6 +291,7 @@ theories/template-typechecker/TemplateDirectInductiveCorrectness.v
 theories/template-typechecker/TemplateDirectPositivity.v
 theories/template-typechecker/TemplateDirectPositivityTests.v
 theories/template-typechecker/TemplateGuardSpecification.v
+theories/template-typechecker/TemplateGuardSoundness.v
 theories/template-typechecker/GuardChecker/TemplateStructuralGuard.v
 theories/template-typechecker/GuardChecker/TemplateStructuralGuardTyping.v
 theories/template-typechecker/GuardChecker/TemplateNestedStructuralGuard.v
@@ -362,6 +368,8 @@ theories/environment-checker/TemplateNestedKernel.v
 theories/environment-checker/TemplateIncrementalKernel.v
 theories/environment-checker/TemplateSealedKernel.v
 theories/environment-checker/TemplateIncrementalSealedKernel.v
+theories/environment-checker/TemplateKernelReconstructionResources.v
+theories/environment-checker/TemplateKernelReconstruction.v
 theories/environment-checker/TemplateLNSealedKernel.v
 theories/environment-checker/TemplateNestedKernelNonuniformTests.v
 theories/environment-checker/TemplateNestedKernelTests.v
@@ -517,7 +525,12 @@ theories/template-typechecker/TemplateLNSameHeadShortcut.v
 theories/template-typechecker/TemplateLNNatShortcut.v
 theories/template-typechecker/TemplateLNLeafBackend.v
 theories/template-typechecker/TemplateLNReferenceLeaves.v
+theories/template-typechecker/TemplateLNHeadReduction.v
 theories/template-typechecker/TemplateLNKernelTyping.v
+theories/template-typechecker/TemplateLNHeadTrace.v
+theories/template-typechecker/TemplateLNRecursiveTrace.v
+theories/template-typechecker/TemplateLNCheckerReconstruction.v
+theories/template-typechecker/TemplateLNDeclarationSoundness.v
 theories/template-typechecker/TemplateLNReconstruction.v
 theories/template-typechecker/TemplateLNBinderStep.v
 theories/template-typechecker/TemplateLNAlpha.v
