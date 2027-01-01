@@ -262,6 +262,11 @@ theories/template-typechecker/TemplateDirectViewTyping.v
 theories/template-typechecker/TemplateDirectCheckEliminations.v
 theories/template-cumulativity-checker/TemplateConversionBinderNames.v
 theories/template-typechecker/TemplateDirectCheckTests.v
+theories/template-typechecker/TemplateDirectCheckTrace.v
+theories/template-typechecker/TemplateDirectCheckApplicationTrace.v
+theories/template-typechecker/TemplateDirectCheckEliminationsTrace.v
+theories/template-typechecker/TemplateDirectReconstruction.v
+theories/template-typechecker/TemplateDirectReconstructionTests.v
 theories/template-typechecker/TemplateDirectConstructorCheck.v
 theories/template-typechecker/TemplateDirectConstructorCheckCompleteness.v
 theories/template-typechecker/TemplateDirectConversionModel.v
