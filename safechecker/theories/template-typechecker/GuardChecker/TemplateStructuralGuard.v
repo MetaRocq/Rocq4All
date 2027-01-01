@@ -458,10 +458,13 @@ Proof.
   now rewrite <- (same d d_in), <- (same e e_in).
 Qed.
 
-Definition structural_template_guard : TemplateGuardChecker :=
+Definition structural_template_guard_view : TemplateGuardChecker :=
   {| template_guard := fun _ _ _ ds is_cofix _ defs =>
       if is_cofix then false
       else template_fix_relevance_uniform defs && template_structural_fix_guard ds defs |}.
+
+Definition structural_template_guard : TemplateGuardChecker :=
+  guard_on_view (structural_template_guard_view).
 
 (** A successful check depends only on the completed inductive it recurses
     on. Constant bodies and pending declarations are outside that lookup. *)

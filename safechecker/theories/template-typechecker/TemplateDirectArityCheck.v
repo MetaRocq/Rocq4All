@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateDirectTermSoundness.
 (* Distributed under the terms of the MIT license. *)
 (** Direct validation of the provisional signatures used while checking
     constructors. Only Template contexts and signatures survive extraction. *)
@@ -121,12 +122,13 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
   (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
   (instances : forall u inst, valid_instance u inst = true <-> consistent_instance_ext Σ u inst)
-  (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (guard_sound : direct_recursive_guard_spec (Σ := Σ) guard).
+  (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool).
+Section TermSoundness.
+Context (term_sound : direct_terms_soundness (Σ := Σ) (declarations := declarations) valid_sort valid_instance guard).
 Local Abbreviation universes := (template_universes Σ).
 Local Abbreviation view := (direct_context_view declarations valid_instance).
 
-Lemma direct_arity_body_correct params raw_params raw
+Lemma direct_arity_body_correct_with_terms params raw_params raw
     (wfparams : wf_local Σ params) (params_view : trans_local params = view raw_params) :
   exists result, direct_arity_body declarations universes valid_sort valid_instance guard raw_params raw ↦ result /\
     match result with
@@ -143,10 +145,10 @@ Proof.
   destruct (_ && _ && _) eqn:valid.
   2: { exists None. split; [apply hasdef_ret|exact I]. }
   apply andb_true_iff in valid as [valid shape]. apply andb_true_iff in valid as [sorted relevant].
-  destruct (direct_surface_context_correct wfΣ hInj hNorm hComparison
+  destruct (direct_surface_context_correct_with_terms wfΣ hInj hNorm hComparison
     (completed_direct_environment_contract wfΣ declarations translated)
-    (completed_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison declarations translated) valid_sort valid_instance
-    sorts instances guard guard_sound params wfparams raw.(Ast.Env.ind_indices))
+    (completed_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison declarations translated)
+    valid_sort valid_instance guard term_sound params wfparams raw.(Ast.Env.ind_indices))
     as [[ss|] [checked sound]].
   all: try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_summary_translated _ _ translated). 2: { exists None. split; [rw -params_view; now apply direct_bind_none|exact I]. }
   destruct sound as [[indices [[wfindices erased] surface]]].
@@ -159,7 +161,7 @@ Proof.
     + rw -erased. symmetry. apply direct_arity_signature_trans.
 Qed.
 
-Lemma direct_arity_bodies_correct params raw_params raws
+Lemma direct_arity_bodies_correct_with_terms params raw_params raws
     (wfparams : wf_local Σ params) (params_view : trans_local params = view raw_params) :
   exists result, direct_arity_bodies declarations universes valid_sort valid_instance guard raw_params raws ↦ result /\
     match result with
@@ -175,7 +177,7 @@ Proof.
   induction raws as [|raw rest ih].
   - exists (Some []). split; [apply hasdef_ret|]. apply sq. exists []. split; [split; [split; [reflexivity|]|constructor]|reflexivity]. intros. constructor.
   - cbn [direct_arity_bodies].
-    destruct (direct_arity_body_correct params raw_params raw wfparams params_view)
+    destruct (direct_arity_body_correct_with_terms params raw_params raw wfparams params_view)
       as [[signature|] [head sound]].
     all: try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_summary_translated _ _ translated). 2: { exists None. split; [now apply direct_bind_none|exact I]. }
     destruct ih as [[signatures|] [tail restSound]].
@@ -192,7 +194,7 @@ Proof.
         -- exact (on_ind_body_arity wfΣ parameters wfindices sorted relevant).
         -- now apply validBodies.
 Qed.
-Theorem direct_arities_correct kn raw
+Theorem direct_arities_correct_with_terms kn raw
     (own_universes : raw.(Ast.Env.ind_universes) = Σ.2) :
   exists result, direct_arities declarations universes valid_sort valid_instance guard
     kn Σ.1.(PCUICEnvironment.universes) raw ↦ result /\
@@ -219,15 +221,15 @@ Proof.
   apply andb_true_iff in variance as [recursive_bound variance].
   apply Nat.leb_le in recursive_bound.
   apply Nat.eqb_eq in npars.
-  destruct (direct_surface_context_correct wfΣ hInj hNorm hComparison
+  destruct (direct_surface_context_correct_with_terms wfΣ hInj hNorm hComparison
     (completed_direct_environment_contract wfΣ declarations translated)
-    (completed_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison declarations translated) valid_sort valid_instance
-    sorts instances guard guard_sound [] localenv_nil raw.(Ast.Env.ind_params))
+    (completed_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison declarations translated)
+    valid_sort valid_instance guard term_sound [] localenv_nil raw.(Ast.Env.ind_params))
     as [[ss|] [checked sound]].
   all: try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_summary_translated _ _ translated). 2: { exists None. split; [now apply direct_bind_none|exact I]. }
   destruct sound as [[params [[wfparams erased] surfaceParams]]].
   rw app_context_nil_l in wfparams.
-  destruct (direct_arity_bodies_correct params raw.(Ast.Env.ind_params) raw.(Ast.Env.ind_bodies)
+  destruct (direct_arity_bodies_correct_with_terms params raw.(Ast.Env.ind_params) raw.(Ast.Env.ind_bodies)
     wfparams erased) as [[signatures|] [checkedBodies bodiesSound]].
   all: try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_summary_translated _ _ translated). 2: { exists None. split; [eapply direct_bind_some; [exact checked|now apply direct_bind_none]|exact I]. }
   eexists. split.
@@ -259,6 +261,20 @@ Proof.
       * left. apply arities_decl_idempotent.
       * apply arities_decl_recursive_instances.
 Qed.
+End TermSoundness.
+
+Context (guard_sound : direct_recursive_guard_spec (Σ := Σ)
+  (direct_cast_view declarations valid_instance) guard).
+
+Local Definition direct_arity_body_correct_legacy_terms :=
+  direct_terms_soundness_of_guard valid_sort valid_instance guard wfΣ hInj hNorm hComparison
+    (completed_direct_environment_contract wfΣ declarations translated)
+    (completed_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison declarations translated) sorts instances guard_sound.
+
+Definition direct_arity_body_correct := direct_arity_body_correct_with_terms direct_arity_body_correct_legacy_terms.
+Definition direct_arity_bodies_correct := direct_arity_bodies_correct_with_terms direct_arity_body_correct_legacy_terms.
+Definition direct_arities_correct := direct_arities_correct_with_terms direct_arity_body_correct_legacy_terms.
+
 End Correctness.
 
 
@@ -274,7 +290,7 @@ Inductive direct_arity_certificate {cf : checker_flags} {gc : GuardChecker} {pc 
     ∥ trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations ∥ ->
     univs = Σ.1.(PCUICEnvironment.universes) -> udecl = Σ.2 -> retro = Σ.1.(PCUICEnvironment.retroknowledge) ->
     (forall s, valid_sort s = true <-> wf_sort Σ s) ->
-    direct_recursive_guard_spec (Σ := Σ) guard ->
+    direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations (direct_instanceb (global_ext_levels Σ) Σ)) guard ->
     direct_arity_certificate declarations univs udecl retro valid_sort guard.
 
 Definition direct_prepared_arities_worker_with_cumulativity cumulative declarations univs prepared retro valid_sort guard kn raw :=

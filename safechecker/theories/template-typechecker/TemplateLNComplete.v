@@ -90,11 +90,16 @@ Fixpoint infer_encoded size depth (raw : Ast.term) (Γ : Ast.Env.context)
   | Ast.tFix ds n | Ast.tCoFix ds n =>
       let d := recursive_depth #|ds| in
       let is_cofix := match raw with Ast.tCoFix _ _ => true | _ => false end in
+      let require_common_sort := negb (is_cofix || template_use_cumulativity universes) in
       direct_recursive declarations universes guard Γ is_cofix
+        (map (TemplateBasicAst.map_def original (decode size d)) ds)
         (map_at (fun def Ξ =>
           (TemplateBasicAst.map_def (fun t => view (original t))
              (fun t => view (decode size d t)) def,
-           ((fun _ : unit => recur depth def.(TemplateBasicAst.dtype) Ξ),
+           ((fun _ : unit =>
+              direct_infer_recursive_signature declarations universes
+                (fun k t => view (decode size k t)) recur require_common_sort
+                def.(TemplateBasicAst.dtype) Ξ def.(TemplateBasicAst.rarg) depth),
             (fun Υ A => direct_check declarations universes Υ
               (recur d def.(TemplateBasicAst.dbody) Υ) A)))) ds Γ) n
   | Ast.tProj p c =>
@@ -136,9 +141,10 @@ Local Abbreviation reference :=
 Local Abbreviation reference_check raw :=
   (fun ctx A => direct_check declarations universes ctx (reference raw ctx) A).
 Local Abbreviation reference_argument raw ctx := (view raw, reference_check raw ctx).
-Local Abbreviation reference_definition d ctx :=
+Local Abbreviation reference_definition required d ctx :=
   (TemplateBasicAst.map_def view view d,
-   ((fun _ : unit => reference d.(TemplateBasicAst.dtype) ctx),
+   ((fun _ : unit => direct_infer_recursive_signature declarations universes (fun _ => view)
+     (fun _ => reference) required d.(TemplateBasicAst.dtype) ctx d.(TemplateBasicAst.rarg) 0),
     reference_check d.(TemplateBasicAst.dbody))).
 
 Lemma decode_view_list size depth xs :
@@ -225,25 +231,99 @@ Proof.
       now rewrite decode_encode, IH. }
     now rewrite (map_at_agrees _ _ _ _ indices_agree).
   - match goal with |- ?lhs = _ => change (lhs = (fun Ξ =>
-      direct_recursive declarations universes guard Ξ false
-        (map_at (fun d ctx => reference_definition d ctx) defs Ξ) k)) end.
+      direct_recursive declarations universes guard Ξ false defs
+        (map_at (fun d ctx => reference_definition (negb (template_use_cumulativity universes)) d ctx) defs Ξ) k)) end.
     rewrite length_map.
+    assert (source : map (TemplateBasicAst.map_def (decode size depth)
+      (decode size (#|defs| + depth)))
+      (map (TemplateBasicAst.map_def (K.map_free (K.name_index size) depth)
+        (K.map_free (K.name_index size) (#|defs| + depth))) defs) = defs).
+    { rewrite map_map. transitivity (map id defs).
+      - apply map_ext. intros [name ty body argument].
+        unfold TemplateBasicAst.map_def.
+        cbn [TemplateBasicAst.dtype TemplateBasicAst.dbody].
+        now rewrite !decode_encode.
+      - apply map_id. }
+    rewrite source. clear source.
     erewrite map_at_agrees; [reflexivity|].
     generalize (#|defs| + depth) as d.
     induction defs as [|[name ty body rarg] rest tail]; intros d; constructor;
       [|apply tail].
     unfold TemplateBasicAst.map_def. cbn [TemplateBasicAst.dtype TemplateBasicAst.dbody].
-    now rewrite !decode_encode, !IH.
+    rewrite !decode_encode, !IH.
+    unfold direct_infer_recursive_signature. destruct (template_use_cumulativity universes).
+    { now rewrite IH. }
+    cbn [negb].
+    assert (walk_ty : forall ln_depth raw_depth position,
+      (fun Γ => direct_infer_signature declarations universes (fun k t => view (decode size k t))
+        (infer_encoded size) (K.map_free (K.name_index size) ln_depth ty) Γ position ln_depth) =
+      (fun Γ => direct_infer_signature declarations universes (fun _ => view)
+        (fun _ => reference) ty Γ position raw_depth)).
+    { refine ((fix walk (t : Ast.term) (ln_depth raw_depth position : nat) {struct t} :
+        (fun Γ => direct_infer_signature declarations universes (fun k t => view (decode size k t))
+          (infer_encoded size) (K.map_free (K.name_index size) ln_depth t) Γ position ln_depth) =
+        (fun Γ => direct_infer_signature declarations universes (fun _ => view)
+          (fun _ => reference) t Γ position raw_depth) := _) ty).
+      destruct t as [j|id|key es|sort|operand kind A|na A B|na A operand|na value A operand|head args
+        |kn inst|ind inst|ind ctor inst|ci p c bs|p c|ds idx|ds idx|w|x|str|inst values default A|ind idx|names payload expansion];
+        cbn [K.map_free K.map_free_step direct_infer_signature]; try reflexivity.
+      - rewrite (IH A ln_depth), decode_encode.
+        exact (f_equal (fun run Γ =>
+          direct_bind (direct_sort declarations universes Γ (reference A Γ)) (fun _ =>
+            direct_bind (run Γ) (fun '(inferred, residual) =>
+              direct_bind (direct_check declarations universes Γ (p_ret (Some inferred)) (view A))
+                (fun _ => p_ret (Some (view A, residual))))))
+          (walk operand ln_depth raw_depth position)).
+      - rewrite (IH A ln_depth), decode_encode.
+        destruct position as [|position].
+        + now rewrite (IH B (S ln_depth)).
+        + exact (f_equal (fun run Γ =>
+            direct_bind (direct_sort declarations universes Γ (reference A Γ)) (fun sa =>
+              if eqb (relevance_of_sort sa) na.(binder_relevance) then
+                let inner := Ast.Env.vass na (view A) :: Γ in
+                direct_bind (run inner) (fun '(inferred, residual) =>
+                  direct_bind (direct_sort declarations universes inner (p_ret (Some inferred))) (fun sb =>
+                    p_ret (Some (Ast.tSort (Sort.sort_of_product sa sb), residual))))
+              else p_ret None))
+            (walk B (S ln_depth) (S raw_depth) position)).
+      - rewrite (IH A ln_depth), (IH value ln_depth), !decode_encode.
+        exact (f_equal (fun run Γ =>
+          direct_bind (direct_sort declarations universes Γ (reference A Γ)) (fun sa =>
+            if eqb (relevance_of_sort sa) na.(binder_relevance) then
+              direct_bind (direct_check declarations universes Γ (reference value Γ) (view A)) (fun _ =>
+                direct_bind (run (Ast.Env.vdef na (view value) (view A) :: Γ))
+                  (fun '(inferred, residual) =>
+                    p_ret (Some (TemplateSyntaxSharing.shared_subst0 [view value] inferred, residual))))
+            else p_ret None))
+          (walk operand (S ln_depth) (S raw_depth) position)). }
+    exact (f_equal (fun run Γ =>
+      ({| TemplateBasicAst.dname := name; TemplateBasicAst.dtype := view ty;
+          TemplateBasicAst.dbody := view body; TemplateBasicAst.rarg := rarg |},
+        ((fun _ : unit => direct_bind (run Γ)
+          (fun '(inferred, residual) => p_ret (Some (inferred, Some residual)))),
+         reference_check body)))
+      (walk_ty depth 0 rarg)).
   - match goal with |- ?lhs = _ => change (lhs = (fun Ξ =>
-      direct_recursive declarations universes guard Ξ true
-        (map_at (fun d ctx => reference_definition d ctx) defs Ξ) k)) end.
+      direct_recursive declarations universes guard Ξ true defs
+        (map_at (fun d ctx => reference_definition false d ctx) defs Ξ) k)) end.
     rewrite length_map.
+    assert (source : map (TemplateBasicAst.map_def (decode size depth)
+      (decode size (#|defs| + depth)))
+      (map (TemplateBasicAst.map_def (K.map_free (K.name_index size) depth)
+        (K.map_free (K.name_index size) (#|defs| + depth))) defs) = defs).
+    { rewrite map_map. transitivity (map id defs).
+      - apply map_ext. intros [name ty body argument].
+        unfold TemplateBasicAst.map_def.
+        cbn [TemplateBasicAst.dtype TemplateBasicAst.dbody].
+        now rewrite !decode_encode.
+      - apply map_id. }
+    rewrite source. clear source.
     erewrite map_at_agrees; [reflexivity|].
     generalize (#|defs| + depth) as d.
     induction defs as [|[name ty body rarg] rest tail]; intros d; constructor;
       [|apply tail].
     unfold TemplateBasicAst.map_def. cbn [TemplateBasicAst.dtype TemplateBasicAst.dbody].
-    now rewrite !decode_encode, !IH.
+    unfold direct_infer_recursive_signature. now rewrite !decode_encode, !IH.
   - rewrite decode_encode, (IH A), (IH default).
     match goal with |- ?lhs = _ => change (lhs = (fun Ξ =>
       direct_array_literal declarations universes valid_sort u (view A)

@@ -348,41 +348,41 @@ Qed.
     does not assume the semantic branch obligation or a recursive solution. *)
 Theorem lean_nested_block check_univs decl check_retro ds Γ defs inner :
   @template_recursive_guard lean_template_guard check_univs decl check_retro ds false Γ defs = true ->
-  template_structural_fix_guard ds (LeanGuard.block defs) = false ->
+  template_structural_fix_guard ds (LeanGuard.block (guard_block_view check_univs decl ds defs)) = false ->
   #|defs| = #|mfix| ->
   (forall t, fnodes later v γ mfix m t ->
     major t ∈ later.(g_ind) {| inductive_mind := kn; inductive_ind := family t |} u v (params t)) ->
   (forall k, k < #|mfix| -> FixShape.relprods (m k) (fdty mfix k)) ->
   (forall k, k < #|mfix| -> FixShape.strip_lambdas (m k) (fdbody mfix k) = Some (inner k)) ->
-  block_alignment ds (LeanGuard.block defs) later kn md u v n nest γ mfix m family params major inner ->
+  block_alignment ds (LeanGuard.block (guard_block_view check_univs decl ds defs)) later kn md u v n nest γ mfix m family params major inner ->
   nested_block later v γ mfix.
 Proof.
   intros accepted nonstruct len majors relevant strip typed.
   refine (global_nested_block (data_branches _ _ _ _ _ _ _ _ _ _ _ _ _ inner
     majors relevant strip _)).
-  refine (guarded_branches #|Γ| ds (LeanGuard.block defs) later kn md u v n nest
+  refine (guarded_branches #|Γ| ds (LeanGuard.block (guard_block_view check_univs decl ds defs)) later kn md u v n nest
     γ mfix m family params major inner _
     (lean_nested_scan check_univs decl check_retro ds Γ defs accepted nonstruct) typed).
-  unfold LeanGuard.block. now rw length_map.
+  unfold LeanGuard.block, guard_block_view. now rw !length_map.
 Qed.
 
 Theorem lean_nested_proof_block check_univs decl check_retro ds Γ defs :
   @template_recursive_guard lean_template_guard check_univs decl check_retro ds false Γ defs = true ->
-  template_structural_fix_guard ds (LeanGuard.block defs) = false ->
+  template_structural_fix_guard ds (LeanGuard.block (guard_block_view check_univs decl ds defs)) = false ->
   #|defs| = #|mfix| ->
   (forall k e, k < #|mfix| -> proof_domain later v γ mfix m k e ->
     major (k,e) ∈ later.(g_ind) {| inductive_mind := kn; inductive_ind := family (k,e) |}
       u v (params (k,e))) ->
   (forall k, k < #|mfix| -> 0 < m k /\ FixShape.proprods (m k) (fdty mfix k)) ->
-  proof_alignment ds (LeanGuard.block defs) later kn md u v n nest γ mfix m family params major ->
+  proof_alignment ds (LeanGuard.block (guard_block_view check_univs decl ds defs)) later kn md u v n nest γ mfix m family params major ->
   nested_block later v γ mfix.
 Proof.
   intros accepted nonstruct len majors prods typed.
   refine (global_nested_block (proof_branches _ _ _ _ _ _ _ _ _ _ _ _ _ majors prods _)).
-  refine (guarded_proofs #|Γ| ds (LeanGuard.block defs) later kn md u v n nest
+  refine (guarded_proofs #|Γ| ds (LeanGuard.block (guard_block_view check_univs decl ds defs)) later kn md u v n nest
     γ mfix m family params major _
     (lean_nested_scan check_univs decl check_retro ds Γ defs accepted nonstruct) typed).
-  unfold LeanGuard.block. now rw length_map.
+  unfold LeanGuard.block, guard_block_view. now rw !length_map.
 Qed.
 End Fields.
 End ModelNestedGlobal.

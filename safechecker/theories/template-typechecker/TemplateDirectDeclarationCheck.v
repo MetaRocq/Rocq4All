@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateDirectTermSoundness.
 (* Distributed under the terms of the MIT license. *)
 (** * Direct checking of declaration types, contexts, and constants
 
@@ -498,8 +499,9 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
   (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
   (instances : forall u inst, valid_instance u inst = true <-> consistent_instance_ext Σ u inst)
-  (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (guard_sound : direct_recursive_guard_spec (Σ := Σ) guard).
+  (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool).
+Section TermSoundness.
+Context (term_sound : direct_terms_soundness (Σ := Σ) (declarations := declarations) valid_sort valid_instance guard).
 Local Abbreviation universes := (template_universes Σ).
 Local Abbreviation infer := (template_direct_infer_terms declarations universes valid_sort valid_instance guard).
 Local Abbreviation view := (direct_cast_view declarations valid_instance).
@@ -512,13 +514,12 @@ Definition direct_declaration_spec Γ relevance rawA rawb result : Prop :=
       (trans A = view rawA) * (option_map trans b = option_map view rawb) ∥
   end.
 
-Lemma direct_declaration_correct Γ (wfΓ : wf_local Σ Γ) relevance rawA rawb :
+Lemma direct_declaration_correct_with_terms Γ (wfΓ : wf_local Σ Γ) relevance rawA rawb :
   exists result, direct_declaration declarations universes valid_sort valid_instance guard
     (trans_local Γ) relevance rawA rawb ↦ result /\ direct_declaration_spec Γ relevance rawA rawb result.
 Proof.
-  pose proof (correct := template_direct_infer_terms_view_correct wfΣ hInj hNorm hComparison translated conversion
-    valid_sort valid_instance sorts instances guard guard_sound).
-  destruct (direct_sort_correct wfΣ hInj hNorm hComparison translated conversion _ _ _ (correct rawA Γ wfΓ))
+  destruct (direct_sort_correct wfΣ hInj hNorm hComparison translated conversion _ _ _
+    (proj1 (term_sound rawA Γ wfΓ)))
     as [[s|] [sorted soundA]].
   2: { exists None. split; [now apply direct_bind_none|exact I]. }
   unfold direct_declaration.
@@ -526,8 +527,7 @@ Proof.
   2: { exists None. split; [|exact I]. eapply direct_bind_some; [exact sorted|]. rw rel. apply hasdef_ret. }
   destruct soundA as [[A [typedA erasedA]]].
   destruct rawb as [rawb|].
-  - destruct (template_direct_check_terms_view_correct wfΣ hInj hNorm hComparison translated conversion
-      valid_sort valid_instance sorts instances guard guard_sound rawb Γ wfΓ _ _ typedA)
+  - destruct (proj2 (term_sound rawb Γ wfΓ) _ _ typedA)
       as [[[]|] [checked soundb]].
     + exists (Some s). split.
       * eapply direct_bind_some; [exact sorted|]. rw rel -erasedA.
@@ -544,7 +544,7 @@ Proof.
       split; [exact tt|]. exists s. split; [exact typedA|]. constructor; split; [reflexivity|]. now apply eqb_eq in rel.
 Qed.
 
-Lemma direct_context_correct Γ (wfΓ : wf_local Σ Γ) raw :
+Lemma direct_context_correct_with_terms Γ (wfΓ : wf_local Σ Γ) raw :
   exists result, direct_context declarations universes valid_sort valid_instance guard (trans_local Γ) raw ↦ result /\
     match result with
     | None => True
@@ -557,7 +557,7 @@ Proof.
   - destruct ih as [[ss|] [computed sound]].
     2: { exists None. split; [now apply direct_bind_none|exact I]. }
     destruct sound as [[Δ [[wfΔ erasedΔ] sortedΔ]]].
-    destruct (direct_declaration_correct (Γ ,,, Δ) wfΔ na.(binder_relevance) rawA rawb)
+    destruct (direct_declaration_correct_with_terms (Γ ,,, Δ) wfΔ na.(binder_relevance) rawA rawb)
       as [[s|] [checked typed]].
     + exists (Some (s :: ss)). split.
       * cbn [direct_context]. eapply direct_bind_some; [exact computed|].
@@ -605,7 +605,7 @@ Proof.
     cbn in rel |- *. now rw rel0.
 Qed.
 
-Lemma direct_surface_context_correct Γ (wfΓ : wf_local Σ Γ) raw :
+Lemma direct_surface_context_correct_with_terms Γ (wfΓ : wf_local Σ Γ) raw :
   exists result, direct_context declarations universes valid_sort valid_instance guard (trans_local Γ) raw ↦ result /\
     match result with
     | None => True
@@ -619,7 +619,7 @@ Proof.
   - destruct ih as [[ss|] [computed sound]].
     2: { exists None. split; [now apply direct_bind_none|exact I]. }
     destruct sound as [[Δ [[wfΔ erasedΔ] surfaceΔ]]].
-    destruct (direct_declaration_correct (Γ ,,, Δ) wfΔ na.(binder_relevance) rawA rawb)
+    destruct (direct_declaration_correct_with_terms (Γ ,,, Δ) wfΔ na.(binder_relevance) rawA rawb)
       as [[s|] [checked typed]].
     + exists (Some (s :: ss)). split.
       * cbn [direct_context]. eapply direct_bind_some; [exact computed|].
@@ -833,7 +833,7 @@ Proof.
   - unfold trans_constant_body, direct_constant_view. cbn. now rw hty.
 Qed.
 
-Lemma direct_constant_declaration_correct (eq_surface : quot_eq_surface Σ.1 Σ.1.(retroknowledge).(Retroknowledge.retro_eq)) kn raw :
+Lemma direct_constant_declaration_correct_with_terms (eq_surface : quot_eq_surface Σ.1 Σ.1.(retroknowledge).(Retroknowledge.retro_eq)) kn raw :
   exists result, direct_constant_declaration declarations universes valid_sort valid_instance guard
       Σ.1.(retroknowledge) kn raw ↦ result /\
     match result with
@@ -847,7 +847,7 @@ Proof.
   { eexists. split; [apply hasdef_ret|].
     destruct (direct_quot_declaration _ _ _ _ _ _ _) as [s|] eqn:checked; [|exact I].
     exact (direct_quot_declaration_correct eq_surface kn k raw s checked plain). }
-  destruct (direct_declaration_correct [] localenv_nil raw.(Ast.Env.cst_relevance)
+  destruct (direct_declaration_correct_with_terms [] localenv_nil raw.(Ast.Env.cst_relevance)
     raw.(Ast.Env.cst_type) raw.(Ast.Env.cst_body)) as [result [computed sound]].
   exists result. split; [exact computed|]. destruct result as [s|]; [|exact I].
   destruct sound as [[A [b [[typed erasedA] erasedb]]]]. apply sq.
@@ -858,6 +858,20 @@ Proof.
     split; [exact value|]. exists s. split; [exact typeA|]. constructor; split; [exact I|exact rel].
   - unfold trans_constant_body, direct_constant_view. rw erasedA erasedb. cbn. now rw plain.
 Qed.
+End TermSoundness.
+
+Context (guard_sound : direct_recursive_guard_spec (Σ := Σ)
+  (direct_cast_view declarations valid_instance) guard).
+
+Local Definition direct_declaration_correct_legacy_terms :=
+  direct_terms_soundness_of_guard valid_sort valid_instance guard wfΣ hInj hNorm hComparison
+    translated conversion sorts instances guard_sound.
+
+Definition direct_declaration_correct := direct_declaration_correct_with_terms direct_declaration_correct_legacy_terms.
+Definition direct_context_correct := direct_context_correct_with_terms direct_declaration_correct_legacy_terms.
+Definition direct_surface_context_correct := direct_surface_context_correct_with_terms direct_declaration_correct_legacy_terms.
+Definition direct_constant_declaration_correct := direct_constant_declaration_correct_with_terms direct_declaration_correct_legacy_terms.
+
 End Correctness.
 
 (** A term typed at a parameter assumption has no root lift (TO_REVIEW.md,

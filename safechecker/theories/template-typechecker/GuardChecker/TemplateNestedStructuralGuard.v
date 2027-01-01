@@ -361,11 +361,14 @@ Qed.
     recursion. A recursive call accepted by the nested worker has a strict
     origin mark. [TemplateNestedStructuralGuardBoundary] proves that
     this does not imply the obligations of [structural_guard_checker]. *)
-Definition nested_structural_template_guard : TemplateGuardChecker :=
+Definition nested_structural_template_guard_view : TemplateGuardChecker :=
   {| template_guard := fun _ _ _ ds is_cofix _ defs =>
       if is_cofix then false
       else template_fix_relevance_uniform defs &&
         (template_structural_fix_guard ds defs || nested_structural_fix_guard ds defs) |}.
+
+Definition nested_structural_template_guard : TemplateGuardChecker :=
+  guard_on_view (nested_structural_template_guard_view).
 
 (** No new origin can be manufactured by a step. Even an authentic
     eliminator must be applied to a list with known provenance. *)

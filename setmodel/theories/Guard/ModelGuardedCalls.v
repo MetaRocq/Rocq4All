@@ -520,17 +520,28 @@ End ProofTraversal.
 
 (** Route selection at the actual entry point. The separate structural
     route has its own existing model proof. *)
-Lemma extension_checked univs udecl retro ds Γ defs :
-  @template_recursive_guard list_template_guard univs udecl retro ds false Γ defs = true ->
+Lemma extension_checked_view univs udecl retro ds Γ defs :
+  @template_recursive_view_guard list_template_guard_view univs udecl retro ds false Γ defs = true ->
   template_structural_fix_guard ds defs = false ->
   DirectList.guard #|Γ| ds defs = true.
 Proof.
-  unfold template_recursive_guard. intros check fails.
+  unfold template_recursive_view_guard. intros check fails.
   apply andb_true_iff in check as [decision _].
   change (match list_guard_route #|Γ| ds false defs with
           | Rejected => false | _ => true end = true) in decision.
   unfold list_guard_route in decision. rw fails in decision.
   destruct (template_fix_relevance_uniform defs); [|discriminate].
   destruct (DirectList.guard _ _ _); [reflexivity|discriminate].
+Qed.
+
+Lemma extension_checked univs udecl retro ds Γ defs :
+  let viewed := map (TemplateBasicAst.map_def (staged_term_guard_view univs udecl ds)
+    (staged_term_guard_view univs udecl ds)) defs in
+  @template_recursive_guard list_template_guard univs udecl retro ds false Γ defs = true ->
+  template_structural_fix_guard ds viewed = false ->
+  DirectList.guard #|Γ| ds viewed = true.
+Proof.
+  cbv zeta.
+  apply extension_checked_view.
 Qed.
 End ModelGuardedCalls.

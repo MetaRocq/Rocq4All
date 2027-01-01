@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateDirectTermSoundness.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICPrimitiveFree PCUICAnnotatedCumulTyping.
@@ -77,8 +78,12 @@ Proof.
    transitivity (value _ ready); [symmetry; apply second|apply first]. }
  subst result. exact spec.
 Qed.
-Local Lemma leaf_guard_valid : direct_recursive_guard_spec (Σ := Σ) leaf_guard.
-Proof. intros is_cofix Γ ds _ _ _ impossible. discriminate impossible. Qed.
+Local Lemma leaf_guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) leaf_guard.
+Proof. intros is_cofix Γ raw ds _ _ _ _ impossible. discriminate impossible. Qed.
+
+Local Definition leaf_terms_sound :=
+  legacy_completed_direct_terms wfΣ hInj hHeads hNorm hComparison declarations translated
+    valid_sort valid_instance sorts instances leaf_guard leaf_guard_valid.
 
 Lemma leaf_proposal_sound :
  proposal_sound (TemplateSplit.step declarations (template_universes Σ))
@@ -92,7 +97,7 @@ Proof.
  - apply arithmetic_validation_return_inv in rest; injection rest as <-.
    eapply (oracle_boolean_head_proposal_sound wfΣ hInj hHeads hNorm hComparison declarations translated
      valid_sort valid_instance sorts instances validate leaf_validated
-     leaf_guard leaf_guard_valid). exact first.
+     leaf_guard leaf_terms_sound). exact first.
  - now eapply worker.
 Qed.
 Lemma leaf_proposal_total :
@@ -104,7 +109,7 @@ Proof.
  destruct oracle_boolean_head_selected; [|exact second].
  pose proof (oracle_boolean_head_proposal_total wfΣ hInj hHeads hNorm hComparison declarations translated
      valid_sort valid_instance sorts instances validate leaf_validated leaf_validate_total
-     leaf_guard leaf_guard_valid arithmetic_oracle_fuel q) as first.
+     leaf_guard leaf_terms_sound arithmetic_oracle_fuel q) as first.
  assert (run_first : _ ↦ value _ first) by (split; [exact first|intros other; apply unique_value]).
  match goal with |- context [p_bind ?p ?k] =>
   assert (runs : exists result, p_bind p k ↦ result) end.

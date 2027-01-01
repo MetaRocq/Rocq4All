@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateDirectTermSoundness.
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.Utils Require Import utils PartialFixpoint CertifiedShortcut.
 From MetaRocq.Common Require Import config BasicAst Universes NatRegistration.
@@ -141,7 +142,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
     ∥ ∑ Γ, wf_local Σ Γ * (trans_local Γ = raw) ∥)
   (validate_total : forall raw, exists result, validate raw ↦ result)
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (guard_valid : direct_recursive_guard_spec (Σ := Σ) guard).
+  (term_sound : completed_direct_terms_spec (Σ := Σ) declarations valid_sort valid_instance guard).
 
 Lemma oracle_boolean_head_proposal_sound fuel :
  proposal_sound (TemplateSplit.step declarations (template_universes Σ))
@@ -182,7 +183,7 @@ Proof.
   (nat_rule_sound wfΣ hInj hHeads hNorm hComparison view found bview bfound _ fuel ops_sound) fuel)
   as eval_sound.
  destruct (oracle_guarded_boolean_check_correct wfΣ hInj hHeads hNorm hComparison declarations translated
-  valid_sort valid_instance sorts instances guard guard_valid _ bmd bview bfound context t local)
+  valid_sort valid_instance guard term_sound _ bmd bview bfound context t local)
   as [answer [source_run source_correct]].
  pose proof (direct_hasdef_unique _ _ _ source_run raw_checked) as ->.
  destruct source_correct as [[source [typed erased]]]. subst t.
@@ -230,7 +231,7 @@ Proof.
      destruct ind as [key index]; cbn in member; subst index.
      destruct (template_boolean_literal_type_metadata _ _ _ translated bool_checked) as [[bmd [bfound bview]]].
      destruct (oracle_guarded_boolean_check_correct wfΣ hInj hHeads hNorm hComparison declarations translated
-      valid_sort valid_instance sorts instances guard guard_valid _ bmd bview bfound context t local)
+      valid_sort valid_instance guard term_sound _ bmd bview bfound context t local)
       as [[checked|] [run_check accepted]].
      2: { exists None. eapply direct_bind_some; [exact run_context|]. now apply direct_bind_none. }
      destruct (oracle_registration_total wfΣ hInj hHeads hNorm hComparison translated view found

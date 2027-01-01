@@ -37,15 +37,18 @@ Qed.
 
 (** The original nested worker and its list-enabled variant, for
     comparison with the stricter direct dispatcher below. *)
-Definition nested_guard_mode (list_steps : bool) : TemplateGuardChecker :=
+Definition nested_guard_mode_view (list_steps : bool) : TemplateGuardChecker :=
   {| template_guard := fun _ _ _ ds is_cofix _ defs =>
       if is_cofix then false
       else template_fix_relevance_uniform defs &&
         (template_structural_fix_guard ds defs ||
          nested_structural_fix_guard_using list_steps ds defs) |}.
 
+Definition nested_guard_mode (list_steps : bool) : TemplateGuardChecker :=
+  guard_on_view (nested_guard_mode_view list_steps).
+
 Lemma nested_guard_default :
-  nested_guard_mode false = nested_structural_template_guard.
+  nested_guard_mode_view false = nested_structural_template_guard_view.
 Proof. reflexivity. Qed.
 
 Section Typed.
@@ -92,7 +95,7 @@ Qed.
 (** The full decision does guarantee block well-formedness even when
     the nested alternative alone succeeded. *)
 Theorem nested_structural_fix_guard_characterization univs udecl retro :
-  @template_recursive_guard (nested_guard_mode list_steps) univs udecl retro ds
+  @template_recursive_view_guard (nested_guard_mode_view list_steps) univs udecl retro ds
     false (trans_local Γ) erased = true ->
   wf_fixpoint Σ defs /\
   (fix_guard Σ Γ defs <-> direct = true) /\
@@ -136,15 +139,16 @@ Qed.
     [generated] is a certificate on the original PCUIC terms. *)
 Theorem nested_structural_fix_with_certificate univs udecl retro
     n decl obs :
+  (use_cumulativity = false -> common_fix_result_sort Σ defs) ->
   wf_local Σ Γ ->
   nth_error defs n = Some decl ->
-  @template_recursive_guard (nested_guard_mode list_steps) univs udecl retro ds
+  @template_recursive_view_guard (nested_guard_mode_view list_steps) univs udecl retro ds
     false (trans_local Γ) erased = true ->
   FixShape.fix_obligations Σ.1 defs = Some obs ->
   All (on_obligation (typing Σ) Γ) obs ->
   Σ ⨾ Γ ⊢ tFix defs n : decl.(dtype).
 Proof.
-  intros local member accepted generated checked.
+  intros sorts local member accepted generated checked.
   assert (shape : wf_fixpoint Σ defs).
   { exact (proj1 (nested_structural_fix_guard_characterization _ _ _ accepted)). }
   apply (type_Fix Σ Γ defs n decl).
@@ -153,7 +157,7 @@ Proof.
   - exact member.
   - exact (All_def_type_c_of types).
   - exact (All_def_body_c_of bodies).
-  - exact shape.
+  - exact (conj shape sorts).
   - rewrite structural_obligations_spec.
     change (All (on_obligation (typing Σ) Γ) (FixShape.fix_obligation_list Σ.1 defs)).
     unfold FixShape.fix_obligation_list. now rewrite generated.
@@ -161,15 +165,16 @@ Qed.
 (** Among accepted blocks with well-typed definitions, checking the
     generated minor premises is both necessary and sufficient. *)
 Theorem nested_structural_fix_typable_iff univs udecl retro n decl :
+  (use_cumulativity = false -> common_fix_result_sort Σ defs) ->
   wf_local Σ Γ ->
   nth_error defs n = Some decl ->
-  @template_recursive_guard (nested_guard_mode list_steps) univs udecl retro ds
+  @template_recursive_view_guard (nested_guard_mode_view list_steps) univs udecl retro ds
     false (trans_local Γ) erased = true ->
   (∥ Σ ⨾ Γ ⊢ tFix defs n : decl.(dtype) ∥ <->
     exists obs, FixShape.fix_obligations Σ.1 defs = Some obs /\
       ∥ All (on_obligation (typing Σ) Γ) obs ∥).
 Proof.
-  intros local member accepted. split.
+  intros sorts local member accepted. split.
   - intros [typed].
     destruct (structural_fix_typing_premises _ _ _ _ _ typed) as [_ [_ [_ [checked]]]].
     rewrite structural_obligations_spec in checked.
@@ -180,7 +185,7 @@ Proof.
     + inversion checked as [| ? ? [body _] _].
       destruct (typing_annotation_mismatch body).
   - intros [obs [generated [checked]]].
-    exact (sq (nested_structural_fix_with_certificate _ _ _ _ _ _ local member
+    exact (sq (nested_structural_fix_with_certificate _ _ _ _ _ _ sorts local member
       accepted generated checked)).
 Qed.
 
@@ -188,7 +193,7 @@ Qed.
     For the extra cases the call relation decreases, but this cannot supply
     the existing annotated minor obligations. *)
 Theorem direct_list_fix_characterization univs udecl retro :
-  @template_recursive_guard list_template_guard univs udecl retro ds
+  @template_recursive_view_guard list_template_guard_view univs udecl retro ds
     false (trans_local Γ) erased = true ->
   wf_fixpoint Σ defs /\
   (fix_guard Σ Γ defs <-> direct = true) /\

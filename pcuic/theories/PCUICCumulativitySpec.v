@@ -731,6 +731,30 @@ Definition wf_fixpoint_gen
 
 Definition wf_fixpoint (Σ : global_env) := wf_fixpoint_gen (lookup_env Σ).
 
+(** Read the sort immediately after the structural argument. Local
+    definitions and sort lifts do not consume an argument. *)
+Fixpoint fix_result_sort (n : nat) (ty : term) : option sort :=
+  match ty with
+  | tUp _ _ A => fix_result_sort n A
+  | tLetIn _ _ _ _ body _ => fix_result_sort n body
+  | tProd _ _ codomain_sort _ codomain =>
+      match n with
+      | 0 => Some codomain_sort
+      | S k => fix_result_sort k codomain
+      end
+  | _ => None
+  end.
+
+Definition common_fix_result_sort (Σ : global_env_ext) (defs : mfixpoint) : Prop :=
+  exists s, List.Forall (fun d =>
+    exists r, fix_result_sort d.(rarg) d.(dtype) = Some r /\ eq_sort Σ r s) defs.
+
+Definition wf_fixpoint_typing {cf : checker_flags}
+    (Σ : global_env_ext) (defs : mfixpoint) : Prop :=
+  wf_fixpoint Σ defs /\
+  (use_cumulativity = false -> common_fix_result_sort Σ defs).
+
+
 Definition check_one_cofix (d : def sort term) :=
   let '{| dname := na;
          dtype := ty;
@@ -1424,7 +1448,7 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
     All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
     All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix' ->
     All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix') Γ) mfix' ->
-    wf_fixpoint Σ mfix -> wf_fixpoint Σ mfix' ->
+    wf_fixpoint_typing Σ mfix -> wf_fixpoint_typing Σ mfix' ->
     conv_mfixpoint (fun Γ t u A => Σ ⨾ Γ ⊢ t ≡ u : A )
       (eq_sort Σ ) Γ mfix mfix' ->
     All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix) ->
@@ -2146,7 +2170,7 @@ Section ConvSpec0IndAll.
         All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
         All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix' ->
         All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix') Γ) mfix' ->
-        wf_fixpoint Σ mfix -> wf_fixpoint Σ mfix' ->
+        wf_fixpoint_typing Σ mfix -> wf_fixpoint_typing Σ mfix' ->
         conv_mfixpoint (convP ) (eq_sort Σ ) Γ mfix mfix' ->
         All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix) ->
         All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix') ->
@@ -3041,7 +3065,7 @@ Section ConvSpec0Rect.
             (Hty2 : All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix')
             (Hbod2 : All (on_def_body (lift_typing1 (typing Σ))
                             (fix_context mfix') Γ) mfix')
-            (Hwff : wf_fixpoint Σ mfix) (Hwff' : wf_fixpoint Σ mfix')
+            (Hwff : wf_fixpoint_typing Σ mfix) (Hwff' : wf_fixpoint_typing Σ mfix')
             (Hmfix : conv_mfixpoint (fun Δ t u A => convS Δ  t u A)
                        (eq_sort Σ ) Γ mfix mfix')
             (Hob : All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix))

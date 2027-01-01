@@ -232,7 +232,7 @@ Proof.
 Qed.
 
 Theorem template_guard_dispatch Δ :
-  @TemplateGuardSpecification.template_guard TemplateMixedGuard.skeleton_guard
+  @TemplateGuardSpecification.template_guard TemplateMixedGuard.skeleton_guard_view
     Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds false Δ erased = true <->
   dispatch Σ defs.
 Proof. rw TemplateMixedGuard.skeleton_guard_spec. exact template_dispatch. Qed.

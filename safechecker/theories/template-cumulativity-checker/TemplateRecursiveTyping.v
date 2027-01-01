@@ -2,7 +2,7 @@
 (** * Typing certificates for reconstructed recursive blocks *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCases PCUICLiftSubst
+From MetaRocq.PCUIC Require Import PCUICAst PCUICCumulativitySpec PCUICTyping PCUICCases PCUICLiftSubst
   PCUICAnnotatedTypingBoundary PCUICAnnotatedCumulTyping.
 From MetaRocq.PCUIC.Typing Require Import PCUICWeakeningTyp.
 From MetaRocq.SafeChecker Require Import TemplateBidirectional.
@@ -59,13 +59,27 @@ Defined.
 End Certificates.
 
 Definition recursive_signature (d d' : def sort term) : Type :=
-  Box (d.(dname) = d'.(dname) /\ d.(dtype) = d'.(dtype) /\ d.(dsort) = d'.(dsort)).
+  Box (d.(dname) = d'.(dname) /\ d.(dtype) = d'.(dtype) /\
+    d.(dsort) = d'.(dsort) /\ d.(rarg) = d'.(rarg)).
 
 Lemma recursive_signature_context ds ds' (same : All2 recursive_signature ds ds') :
   fix_context ds = fix_context ds'.
 Proof.
   assert (contexts : forall k, fix_context_gen k ds = fix_context_gen k ds').
-  { induction same as [|d d' ds ds' [[names [types sorts]]] tail ih]; intro k; [reflexivity|].
+  { induction same as [|d d' ds ds' [[names [types [sorts arguments]]]] tail ih]; intro k; [reflexivity|].
     unfold fix_context_gen in *. cbn. rw ih names types sorts. reflexivity. }
   exact (contexts 0).
+Qed.
+
+Lemma recursive_signature_result_sort {Σ : global_env_ext} ds ds'
+    (same : All2 recursive_signature ds ds') :
+  common_fix_result_sort Σ ds -> common_fix_result_sort Σ ds'.
+Proof.
+  intros [s sorts]. exists s. induction same as [|d d' ds ds' fields tail ih].
+  - constructor.
+  - inversion sorts as [|? ? member rest]; subst.
+    destruct fields as [[_ [types [_ arguments]]]].
+    constructor; [|exact (ih rest)].
+    destruct member as [r [read eq]]. exists r. rewrite <- types, <- arguments.
+    now split.
 Qed.

@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateDirectTermSoundness.
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.Utils Require Import utils PartialFixpoint CertifiedShortcut.
 From MetaRocq.Common Require Import config BasicAst Universes NatRegistration.
@@ -175,7 +176,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
  (instances : forall uctx u, valid_instance uctx u = true <-> consistent_instance_ext Σ uctx u).
 
 Context (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
- (guard_valid : direct_recursive_guard_spec (Σ := Σ) guard).
+ (term_sound : completed_direct_terms_spec (Σ := Σ) declarations valid_sort valid_instance guard).
 
 Definition data_atom_agrees Γ raw (result : Ast.term * Sort.t * Ast.term) :=
  let '(A,s,cooked) := result in
@@ -193,14 +194,12 @@ Proof.
  intros sound local. unfold data_hole_atom.
  pose proof (environment := completed_direct_environment_contract wfΣ declarations translated).
  pose proof (comparison := completed_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison declarations translated).
- pose proof (inferred := arithmetic_guarded_frame_infer_correct wfΣ hInj hHeads hNorm hComparison
-   translated valid_sort valid_instance sorts instances guard guard_valid Γ raw local).
+ pose proof (inferred := arithmetic_guarded_frame_infer_correct valid_sort valid_instance guard term_sound Γ raw local).
  destruct inferred as [[A|] [run accepted]].
  2: { exists None. split; [now apply direct_bind_none|exact I]. }
  destruct (data_hole_type_hint 12 A) eqn:hint.
  2: { exists None. split; [eapply direct_bind_some; [exact run|rewrite hint; apply hasdef_ret]|exact I]. }
- pose proof (inferred_type := arithmetic_guarded_frame_infer_correct wfΣ hInj hHeads hNorm hComparison
-   translated valid_sort valid_instance sorts instances guard guard_valid Γ A local).
+ pose proof (inferred_type := arithmetic_guarded_frame_infer_correct valid_sort valid_instance guard term_sound Γ A local).
  destruct (direct_sort_correct wfΣ hInj hNorm hComparison environment comparison Γ A _ inferred_type)
   as [[s|] [sort_run sorted]].
  2: { exists None. split; [eapply direct_bind_some; [exact run|rewrite hint; now apply direct_bind_none]|exact I]. }
@@ -254,7 +253,7 @@ Proof.
  assert (erased_weakened : trans (lift0 1 T) = Ast.tInd target []).
  { rewrite trans_lift, erased_target. reflexivity. }
  pose proof (checked := islands_guarded_check_correct wfΣ hInj hHeads hNorm hComparison
-   declarations translated valid_sort valid_instance sorts instances guard guard_valid
+   declarations translated valid_sort valid_instance guard term_sound
    (Γ ,, vdef hole_name sa x sourceA) (lift0 1 T) sort target body extended weakened erased_weakened).
  assert (erased_extended : trans_local (Γ ,, vdef hole_name sa x sourceA) =
    Ast.Env.vdef hole_name atom A :: trans_local Γ).
@@ -346,8 +345,7 @@ Proof.
  cbn zeta.
  pose proof (environment := completed_direct_environment_contract wfΣ declarations translated).
  pose proof (comparison := completed_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison declarations translated).
- pose proof (inferred := arithmetic_guarded_frame_infer_correct wfΣ hInj hHeads hNorm hComparison
-   translated valid_sort valid_instance sorts instances guard guard_valid Γ (Ast.tInd target []) local).
+ pose proof (inferred := arithmetic_guarded_frame_infer_correct valid_sort valid_instance guard term_sound Γ (Ast.tInd target []) local).
  destruct (direct_sort_correct wfΣ hInj hNorm hComparison environment comparison Γ _ _ inferred)
    as [[sort|] [sorted_run sorted_correct]].
  2: { exists None. split; [now apply direct_bind_none|discriminate]. }
@@ -355,11 +353,11 @@ Proof.
  destruct (Sort.is_sprop sort) eqn:relevant.
  { exists None. split; [apply hasdef_ret|discriminate]. }
  destruct sorted_correct as [[T [sorted erased_T]]].
- destruct (islands_guarded_check_correct wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances guard guard_valid Γ T sort target lhs local sorted erased_T)
+ destruct (islands_guarded_check_correct wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance guard term_sound Γ T sort target lhs local sorted erased_T)
    as [[[]|] [left_checked left_correct]].
  2: { exists None. split; [now apply direct_bind_none|discriminate]. }
  eapply islands_direct_bind_correct; [exact left_checked|].
- destruct (islands_guarded_check_correct wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances guard guard_valid Γ T sort target rhs local sorted erased_T)
+ destruct (islands_guarded_check_correct wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance guard term_sound Γ T sort target rhs local sorted erased_T)
    as [[[]|] [right_checked right_correct]].
  2: { exists None. split; [now apply direct_bind_none|discriminate]. }
  eapply islands_direct_bind_correct; [exact right_checked|].
@@ -391,13 +389,13 @@ Proof.
  eapply islands_bind_correct; [exact data_right_run|].
  pose (guesses := islands_number_guesses (trans left_data) (trans right_data)).
  destruct (islands_normalize_correct wfΣ hInj hHeads hNorm hComparison declarations translated
-  valid_sort valid_instance sorts instances guard guard_valid key Γ T sort target guesses _ left_data
+  valid_sort valid_instance sorts instances guard term_sound key Γ T sort target guesses _ left_data
   local sorted erased_T typed_left_data erased_left_data)
   as [normalized_left [left_run [[left1 [[typed_left1 converted_left1] erased_left1]]]]].
  unfold guesses in left_run. rewrite erased_left_data,erased_right_data in left_run.
  eapply islands_bind_correct; [exact left_run|].
  destruct (islands_normalize_correct wfΣ hInj hHeads hNorm hComparison declarations translated
-  valid_sort valid_instance sorts instances guard guard_valid key Γ T sort target guesses _ right_data
+  valid_sort valid_instance sorts instances guard term_sound key Γ T sort target guesses _ right_data
   local sorted erased_T typed_right_data erased_right_data)
   as [normalized_right [right_run [[right1 [[typed_right1 converted_right1] erased_right1]]]]].
  unfold guesses in right_run. rewrite erased_left_data,erased_right_data in right_run.

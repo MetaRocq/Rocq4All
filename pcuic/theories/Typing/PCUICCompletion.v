@@ -416,8 +416,12 @@ Section Helpers.
 
 
 
-  Lemma wffix_cp mfix : wf_fixpoint Σ mfix -> wf_fixpoint Σx mfix.
-  Proof using cf Σ0 φ Σ' ext. apply (completes_wf_fixpoint Σ0 Σ' φ); tea. Qed.
+  Lemma wffix_cp mfix : wf_fixpoint_typing Σ mfix -> wf_fixpoint_typing Σx mfix.
+  Proof using cf Σ0 φ Σ' ext.
+    intros [shape sorts]. split.
+    - apply (completes_wf_fixpoint Σ0 Σ' φ); tea.
+    - intros disabled. apply (common_fix_result_sort_env Σ Σx mfix); [exact csort_cp|now apply sorts].
+  Qed.
 
   Lemma wfcofix_cp mfix : wf_cofixpoint Σ mfix -> wf_cofixpoint Σx mfix.
   Proof using cf Σ0 φ Σ' ext. apply (completes_wf_cofixpoint Σ0 Σ' φ); tea. Qed.

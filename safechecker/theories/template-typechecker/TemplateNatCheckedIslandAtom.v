@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateDirectTermSoundness.
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.Utils Require Import utils PartialFixpoint CertifiedShortcut.
 From MetaRocq.Common Require Import config BasicAst Universes NatRegistration.
@@ -116,7 +117,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
     ∥ ∑ Γ, wf_local Σ Γ * (trans_local Γ = raw) ∥)
   (validate_total : forall raw, exists result, validate raw ↦ result)
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (guard_valid : direct_recursive_guard_spec (Σ := Σ) guard).
+  (term_sound : completed_direct_terms_spec (Σ := Σ) declarations valid_sort valid_instance guard).
 
 
 Lemma island_atom_arithmetic_correct raw :
@@ -140,11 +141,11 @@ Proof.
  induction sources as [|[value candidate] rest IH]; cbn [island_atom_search].
  - exists None. split; [apply hasdef_ret|exact I].
  - destruct (checked_successor_numeral_total wfΣ hInj hHeads hNorm hComparison declarations translated
-    valid_sort valid_instance sorts instances guard guard_valid key candidate raw value) as [[[]|] computed].
+    valid_sort valid_instance sorts instances guard term_sound key candidate raw value) as [[[]|] computed].
    + exists (Some (mkInd key 0,value)). split.
      * eapply hasdef_bind; [exact computed|apply hasdef_ret].
      * exact (checked_successor_numeral_sound wfΣ hInj hHeads hNorm hComparison declarations translated
-        valid_sort valid_instance sorts instances guard guard_valid key candidate raw value computed).
+        valid_sort valid_instance sorts instances guard term_sound key candidate raw value computed).
    + destruct IH as [result [run correct]]. exists result. split; [eapply hasdef_bind; eassumption|exact correct].
 Qed.
 Lemma island_atom_native_run_at_correct fuel key raw :
@@ -162,7 +163,7 @@ Proof.
   as [md [[view found] member]].
  destruct (template_boolean_literal_type_metadata _ _ _ translated bool_checked) as [[bmd [bfound bview]]].
  destruct (arithmetic_guarded_term_check_correct wfΣ hInj hHeads hNorm hComparison translated
-   valid_sort valid_instance sorts instances view found guard guard_valid [] raw localenv_nil)
+   valid_sort valid_instance view found guard term_sound [] raw localenv_nil)
    as [[checked|] [run_check accepted]].
  2: { exists None. split;[now apply direct_bind_none|exact I]. }
  destruct (oracle_registration_total wfΣ hInj hHeads hNorm hComparison translated view found
@@ -180,7 +181,7 @@ Proof.
     (nat_rule_sound wfΣ hInj hHeads hNorm hComparison view found bview bfound _ fuel ops_sound)
     fuel) as eval_sound.
    destruct (arithmetic_guarded_term_accepted wfΣ hInj hHeads hNorm hComparison translated
-    valid_sort valid_instance sorts instances view found guard guard_valid [] raw checked localenv_nil run_check)
+    valid_sort valid_instance view found guard term_sound [] raw checked localenv_nil run_check)
     as [[source [typed erased]]].
    rewrite <- erased in read.
    destruct (eval_literal_sound wfΣ hInj hHeads hNorm hComparison view found _ eval_sound fuel
@@ -219,7 +220,7 @@ Proof.
      * eapply hasdef_bind; [exact computed|]. eapply hasdef_bind; [exact run_native|apply hasdef_ret].
      * exact native_correct.
    + destruct (checked_reference_numeral_correct wfΣ hInj hHeads hNorm hComparison declarations translated
-       valid_sort valid_instance sorts instances guard guard_valid key raw) as [[value|] [read correct_read]].
+       valid_sort valid_instance guard term_sound key raw) as [[value|] [read correct_read]].
      * exists (Some (mkInd key 0,value)). split.
        -- eapply hasdef_bind; [exact computed|]. eapply hasdef_bind; [exact run_native|]. eapply hasdef_bind; [exact read|apply hasdef_ret].
        -- exact correct_read.

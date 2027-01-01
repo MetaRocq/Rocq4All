@@ -6,7 +6,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICPrimitiveFree
   PCUICGuardSpecification PCUICWfUniverses PCUICEnvUniverses PCUICUniformDeclaration.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate TemplateEnvWalk.
-From MetaRocq.SafeChecker Require Import TemplateLNConstantCheck TemplateDirectEnvCheck
+From MetaRocq.SafeChecker Require Import TemplateLNConstantCheck TemplateLNDeclarationSoundness TemplateDirectEnvCheck TemplateGuardSpecification TemplateGuardSoundness
   TemplateDirectUniverseLevels TemplateConversion TemplateConversionFoundations
   TemplateDirectCheck TemplateDirectCheckEliminations TemplateDirectDeclarationCheck
   TemplateSyntaxSharingScope TemplateBidirectional.
@@ -22,7 +22,7 @@ Local Open Scope type_scope.
 
 From MetaRocq.PCUIC Require PCUICIrrelevantFields PCUICTelescopeWf PCUICConversionBoundary.
 From MetaRocq.PCUIC.Typing Require Import PCUICWeakeningEnvTyp.
-From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 From Stdlib Require Import Lia.
 
 Module TemplateLNEnvironment.
@@ -452,10 +452,80 @@ Proof.
   - unfold trans_global_env. cbn [declarations universes retroknowledge]. now rw translated.
 Qed.
 
+(** The encoded LN worker checks ordinary constants. The supplied reference
+    proof covers registered primitives and inductives. *)
+Lemma ln_encoded_declaration_sound_using
+    {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+    {pst : PositivityStable} {gcc : GuardCheckerCorrect}
+    (guard : direct_environment_guard) (check_ind : direct_inductive_worker)
+    univs retro (hunivs : on_global_univs univs)
+    (declaration_sound : ln_cast_declarations_soundness guard)
+    (reference_sound : kernel_declaration_soundness guard check_ind univs retro)
+    ds decls
+  (wfds:on_global_decls (lift_typing typing) univs retro ds)
+  (translated:trans_global_decls ds=Some decls)
+  (hretro:retroknowledge_wellformed_env (mk_global_env univs ds retro))
+  (surface:surface_inductives (mk_global_env univs ds retro)) kn raw checked
+  (execution:check_declaration_using_with_flags encoded_worker cf guard check_ind
+   univs retro decls kn raw ↦ Some checked) :
+  ∥ ∑ d,on_global_decls_data (lift_typing typing) univs retro ds kn d *
+   (trans_global_decl kn d=Some checked) *
+   retroknowledge_wellformed_env (mk_global_env univs ((kn,d)::ds) retro) *
+   surface_inductives (mk_global_env univs ((kn,d)::ds) retro) ∥.
+Proof.
+  pose proof (reference := reference_sound ds decls wfds translated hretro surface kn raw checked).
+  unfold check_declaration_using_with_flags in execution. cbv zeta in execution.
+  destruct raw as [rawc|rawm]; [|exact (reference execution)].
+  destruct (direct_registered_tags retro kn) as [|tag tags] eqn:registered; [|exact (reference execution)].
+  clear reference.
+  try rw direct_declaration_universes_prepare in execution. fold (on_udecl_dec univs) in execution.
+  destruct (direct_freshb kn decls) eqn:fresh.
+  2: { apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in execution. discriminate. }
+  apply (direct_freshb_spec _ _ _ translated) in fresh.
+  destruct (on_udecl_dec univs (raw_universes_decl (Ast.Env.ConstantDecl rawc))) as [udecl|bad].
+  2: { apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in execution. discriminate. }
+  try rw (TemplateConversionEnvironment.template_summary_translated _ _ translated) in execution.
+  destruct (direct_bind_accepts _ _ _ execution) as [accepted [computed returned]].
+  apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. injection returned as <-.
+  unfold encoded_worker in computed.
+  pose (Σ := (mk_global_env univs ds retro, raw_universes_decl (Ast.Env.ConstantDecl rawc)) : global_env_ext).
+  assert (wfΣ : wf Σ) by exact (box hunivs, wfds).
+  pose proof (retroI := retroknowledge_wellformed_of_env Σ hretro).
+  pose proof (eq_surface := surface_inductives_quot_eq _ (Retroknowledge.retro_eq retro) surface).
+  destruct (TemplateLNConstantCheck.check_encoded_view_sound_using wfΣ decls translated
+    (direct_sortb use_sprop (global_ext_levels Σ)) (direct_instanceb (global_ext_levels Σ) Σ)
+    (direct_sortb_spec Σ) _ (declaration_sound Σ decls wfΣ translated retroI)
+    eq_surface kn rawc accepted computed) as [[[d [typed erased]]] ->].
+  apply sq. exists (ConstantDecl d).
+  assert (equal : d.(cst_universes) = rawc.(Ast.Env.cst_universes)).
+  { exact (f_equal Ast.Env.cst_universes erased). }
+  split; [split; [split|]|].
+  - refine {| kn_fresh := fresh; on_udecl_udecl := _; on_global_decl_d := _ |}.
+   + cbn. now rw equal.
+   + cbn. rw equal. exact typed.
+  - cbn. now rw erased.
+  - apply (retroknowledge_wellformed_cons _ _ _ _ _ hretro). intros tag' cdecl hc _. exfalso.
+   rw direct_primitive_constant_env in hc.
+   apply (proj2 (direct_registered_tags_spec _ _ _)) in hc. rw registered in hc. exact hc.
+  - apply surface_inductives_cons; [exact surface|discriminate].
+Qed.
+
 Section LNAritySoundness.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
-  guard (resources : direct_inductive_resources guard)
+  guard (kernel : direct_kernel_assumptions) (staged : staged_terms_soundness_for guard)
+  (declaration_sound : ln_cast_declarations_soundness (direct_completed_guard guard))
   univs (retro : Retroknowledge.t) (hunivs : on_global_univs univs).
+
+Local Lemma check_ln_uniform_inductive_worker_soundness :
+  kernel_inductive_worker_soundness (check_ln_uniform_inductive_with_flags cf guard).
+Proof.
+  intros Σ decls formed translated hretro kn raw checked fresh own udecl observed.
+  apply (direct_freshb_spec _ _ _ translated) in fresh.
+  destruct (check_ln_uniform_inductive_sound_using guard kernel Σ decls formed translated
+    staged declaration_sound kn raw checked fresh udecl own observed)
+    as [[md [[[[typed erased] universes] surface] _]]].
+  exact (sq (existT md (((typed, erased), universes), surface))).
+Qed.
 
 Local Lemma check_declaration_with_ln_arities_sound ds decls
     (formed : on_global_decls (lift_typing typing) univs retro ds)
@@ -469,49 +539,14 @@ Local Lemma check_declaration_with_ln_arities_sound ds decls
       retroknowledge_wellformed_env (mk_global_env univs ((kn, d) :: ds) retro) *
       surface_inductives (mk_global_env univs ((kn, d) :: ds) retro) ∥.
 Proof.
-  destruct raw as [c|m].
-  - pose (reject_inductive := (fun _ _ _ => p_ret None) : direct_inductive_worker).
-    assert (constant_resources : direct_environment_resources (direct_completed_guard guard) reject_inductive).
-    { refine {| direct_env_injectivity := direct_inductive_injectivity guard resources;
-                direct_env_normalization := direct_inductive_normalization guard resources;
-                direct_env_comparison := direct_inductive_comparison guard resources |}.
-      - intros Θ prefix wfΘ erased.
-        exact (direct_inductive_guard guard resources Θ _ wfΘ (staged_translation_completed _ _ erased)).
-      - intros Θ prefix wfΘ erased name block universes.
-        exists None. split; [apply hasdef_ret|exact I]. }
-    intros observed.
-    assert (constant_observed : check_declaration_using_with_flags encoded_worker cf
-      (direct_completed_guard guard) reject_inductive univs retro decls kn (Ast.Env.ConstantDecl c)
-      ↦ Some checked) by exact observed.
-    destruct (check_encoded_declaration_sound (direct_completed_guard guard) reject_inductive
-      constant_resources univs retro hunivs ds decls formed translated hretro surface
-      kn (Ast.Env.ConstantDecl c) checked constant_observed)
-      as [[d [[[[typed erased] _] wellformed] closed]]].
-    exact (sq (existT d (((typed, erased), wellformed), closed))).
-  - unfold check_declaration_using_with_flags, direct_global_declaration_with_flags.
-    try rewrite direct_declaration_universes_prepare. fold (on_udecl_dec univs).
-    destruct (direct_freshb kn decls) eqn:fresh.
-    2: { intros observed. apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed. discriminate. }
-    apply (direct_freshb_spec _ _ _ translated) in fresh.
-    destruct (on_udecl_dec univs (raw_universes_decl (Ast.Env.InductiveDecl m))) as [udecl|bad].
-    2: { intros observed. apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed. discriminate. }
-    intros observed.
-    try rewrite (TemplateConversionEnvironment.template_summary_translated _ _ translated) in observed.
-    destruct (direct_bind_accepts _ _ _ observed) as [out [computed returned]].
-    apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. injection returned as <-.
-    pose (Σ := (mk_global_env univs ds retro, m.(Ast.Env.ind_universes)) : global_env_ext).
-    assert (wfΣ : wf Σ) by exact (box hunivs, formed).
-    pose proof (retroI := retroknowledge_wellformed_of_env Σ hretro).
-    destruct (check_ln_uniform_inductive_sound guard resources Σ decls wfΣ translated
-      kn m out fresh udecl eq_refl computed) as [[d [[[[typed erased] universes] body_surface] _]]].
-    apply sq. exists (InductiveDecl d).
-    split; [split; [split|]|].
-    + refine {| kn_fresh := fresh; on_udecl_udecl := _; on_global_decl_d := _ |}.
-      * cbn. now rewrite universes.
-      * cbn. rewrite universes. exact typed.
-    + cbn. now rewrite erased.
-    + apply (retroknowledge_wellformed_cons _ _ _ _ _ hretro). intros tag cdecl _ impossible. discriminate.
-    + apply surface_inductives_cons; [exact surface|now intros ? [= <-]].
+  pose (check_ind := check_ln_uniform_inductive_with_flags cf guard).
+  pose proof (reference := kernel_declaration_soundness_from_workers
+    (direct_completed_guard guard) check_ind univs retro hunivs
+    check_ln_uniform_inductive_worker_soundness
+    (direct_kernel_constant_reconstruction_correct guard kernel staged check_ind univs retro hunivs)).
+  exact (ln_encoded_declaration_sound_using (direct_completed_guard guard)
+    check_ind univs retro hunivs declaration_sound reference
+    ds decls formed translated hretro surface kn raw checked).
 Qed.
 
 Local Lemma check_declarations_with_ln_arities_sound raws checked :
@@ -540,8 +575,11 @@ Proof.
 Qed.
 End LNAritySoundness.
 
-Theorem check_environment_with_ln_arities_sound {cf : checker_flags} {gc : GuardChecker}
-    {gcc : GuardCheckerCorrect} guard (resources : direct_inductive_resources guard) raw checked :
+Theorem check_environment_with_ln_arities_sound_using {cf : checker_flags} {gc : GuardChecker}
+    {gcc : GuardCheckerCorrect} guard (kernel : direct_kernel_assumptions)
+    (staged : staged_terms_soundness_for guard)
+    (declaration_sound : ln_cast_declarations_soundness (direct_completed_guard guard))
+    raw checked :
   check_environment_with_ln_arities_and_flags cf guard raw ↦ Some checked ->
   ∥ ∑ Σ, wf Σ * (trans_global_env Σ = Some checked) * retroknowledge_wellformed_env Σ ∥.
 Proof.
@@ -551,7 +589,7 @@ Proof.
   intros observed.
   destruct (direct_bind_accepts _ _ _ observed) as [ds [computed returned]].
   apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. injection returned as <-.
-  destruct (check_declarations_with_ln_arities_sound guard resources _ _ univs
+  destruct (check_declarations_with_ln_arities_sound guard kernel staged declaration_sound _ _ univs
     _ _ computed) as [[decls [[[formed translated] hretro] _]]].
   apply sq. exists (mk_global_env raw.(Ast.Env.universes) decls raw.(Ast.Env.retroknowledge)).
   split; [split|exact hretro].
@@ -559,8 +597,34 @@ Proof.
   - unfold trans_global_env. cbn [declarations universes retroknowledge]. now rewrite translated.
 Qed.
 
+Theorem check_environment_with_ln_arities_sound {cf : checker_flags} {gc : GuardChecker}
+    {gcc : GuardCheckerCorrect} guard (resources : direct_inductive_resources guard) raw checked :
+  check_environment_with_ln_arities_and_flags cf guard raw ↦ Some checked ->
+  ∥ ∑ Σ, wf Σ * (trans_global_env Σ = Some checked) * retroknowledge_wellformed_env Σ ∥.
+Proof.
+  exact (check_environment_with_ln_arities_sound_using guard
+    (kernel_assumptions_of_inductive_resources guard resources)
+    (staged_terms_soundness_for_legacy guard resources)
+    (ln_cast_declarations_soundness_of_guard guard resources) raw checked).
+Qed.
+
+Theorem check_environment_with_ln_arities_reconstruction_sound
+    {gc : GuardChecker} {tgc : TemplateGuardChecker}
+    cf raw (certificate : reconstruction_kernel_environment_certificate_with_flags cf) checked :
+  check_environment_with_ln_arities_and_flags cf template_recursive_guard raw ↦ Some checked ->
+  ∥ ∑ Σ, @wf pcuic_positivity_criterion cf gc Σ *
+    (trans_global_env Σ = Some checked) * retroknowledge_wellformed_env Σ ∥.
+Proof.
+  destruct certificate as [gcc guard_sound kernel].
+  pose proof (staged := @template_guard_reconstruction_sound cf gc _ _ tgc guard_sound).
+  exact (check_environment_with_ln_arities_sound_using template_recursive_guard kernel staged
+    (ln_cast_declarations_soundness_of_reconstruction template_recursive_guard kernel staged) raw checked).
+Qed.
+
 (** Soundness of accepted results from the complete entry. *)
 Definition check_environment_complete_correct := @check_environment_with_ln_arities_sound.
+Definition check_environment_complete_reconstruction_correct :=
+  @check_environment_with_ln_arities_reconstruction_sound.
 
 Local Lemma encoded_and_staged_constant_output declarations universes valid_sort valid_instance
     guard retro kn raw encoded staged :
@@ -861,7 +925,9 @@ Proof.
   pose (heads := comparison_neutral_injectivity hComparison).
   pose proof (prefix := staged_translation_completed _ _ translated).
   pose proof (guard_correct Σ _ formed prefix) as guarded.
+  apply direct_recursive_guard_spec_completed in guarded.
   pose proof (complete Σ _ formed prefix) as complete_guard.
+  apply direct_recursive_guard_complete_completed in complete_guard.
   pose (settings := TemplateDirectCheckCompleteness.public_direct_settings formed hInj heads hNorm hComparison
     translated (direct_sortb use_sprop (global_ext_levels Σ)) (direct_sortb_spec Σ)
     _ guarded complete_guard).

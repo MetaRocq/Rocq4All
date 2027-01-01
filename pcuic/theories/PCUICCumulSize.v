@@ -1502,7 +1502,7 @@ Section CombinedInd.
         All (on_def_type (lift_typing1 TP) Γ) mfix ->
         All (on_def_body (lift_typing1 TP) (fix_context mfix) Γ) mfix ->
         wflP (Γ ,,, fix_context mfix) ->
-        wf_fixpoint Σ mfix ->
+        wf_fixpoint_typing Σ mfix ->
         All (fun ob => TP Γ (ob_lambda ob) (ob_pi ob) × TP Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (guard_obligations Σ mfix) ->
         Ptyping Γ (tFix mfix n) decl.(dtype)) ->
 
@@ -1758,7 +1758,7 @@ Section CombinedInd.
         All (on_def_body (lift_typing1 TP) (fix_context mfix') Γ) mfix' ->
         wflP (Γ ,,, fix_context mfix) ->
         wflP (Γ ,,, fix_context mfix') ->
-        wf_fixpoint Σ mfix -> wf_fixpoint Σ mfix' ->
+        wf_fixpoint_typing Σ mfix -> wf_fixpoint_typing Σ mfix' ->
         conv_mfixpoint (convP ) (eq_sort Σ ) Γ mfix mfix' ->
         All (fun ob => TP Γ (ob_lambda ob) (ob_pi ob) × TP Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (guard_obligations Σ mfix) ->
         All (fun ob => TP Γ (ob_lambda ob) (ob_pi ob) × TP Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (guard_obligations Σ mfix') ->

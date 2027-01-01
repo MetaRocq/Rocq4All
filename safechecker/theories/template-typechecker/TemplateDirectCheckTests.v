@@ -1528,7 +1528,8 @@ Ltac hs :=
 Ltac recursive_exec :=
   unfold recursive_run;
   cbv beta iota zeta delta [template_direct_infer_terms direct_cast_view direct_recursive
-    direct_recursive_types direct_recursive_bodies direct_recursive_definitions
+    direct_recursive_types direct_infer_recursive_signature direct_infer_signature
+    direct_recursive_bodies direct_recursive_definitions
     recursive_context recursive_identity recursive_reference recursive_bad_type recursive_bad_body
     recursive_signature_type template_fix_context TemplateBasicAst.map_def map mapi mapi_rec rev app
     TemplateBasicAst.dtype TemplateBasicAst.dbody TemplateBasicAst.dname TemplateBasicAst.rarg];
@@ -1593,6 +1594,36 @@ Proof. exact (recursive_identity_fix_run _ 1). Qed.
 Example direct_recursive_rejects_empty_block :
   recursive_run (fun _ _ _ => true) (Ast.tFix [] 0) ↦ None.
 Proof. recursive_exec. Qed.
+(** The oracle receives casts in the original body after checking them. *)
+Definition recursive_cast_identity :=
+  {| TemplateBasicAst.dname := heads_name; TemplateBasicAst.dtype := recursive_signature_type;
+     TemplateBasicAst.dbody := Ast.tLambda heads_name (Ast.tRel 1)
+       (Ast.tCast (Ast.tRel 0) Cast (Ast.tRel 2));
+     TemplateBasicAst.rarg := 0 |}.
+
+Definition recursive_observes_cast (_ : bool) (_ : Ast.Env.context)
+    (defs : TemplateBasicAst.mfixpoint Ast.term) :=
+  match defs with
+  | [d] =>
+      match d.(TemplateBasicAst.dbody) with
+      | Ast.tLambda _ _ (Ast.tCast _ _ _) => true
+      | _ => false
+      end
+  | _ => false
+  end.
+
+Example direct_recursive_guard_observes_original_cast :
+  recursive_run recursive_observes_cast (Ast.tFix [recursive_cast_identity] 0) ↦
+    Some recursive_signature_type.
+Proof.
+  cbv beta iota zeta delta [recursive_cast_identity recursive_observes_cast].
+  recursive_exec.
+Qed.
+
+Example direct_recursive_guard_distinguishes_cast_free_body :
+  recursive_run recursive_observes_cast (Ast.tFix [recursive_identity] 0) ↦ None.
+Proof. exact (recursive_identity_fix_run _ 0). Qed.
+
 Example direct_recursive_rejects_bad_type guard :
   recursive_run guard (Ast.tFix [recursive_bad_type] 0) ↦ None.
 Proof. recursive_exec. Qed.
@@ -1629,3 +1660,134 @@ Definition recursive_lowered :=
 Example direct_recursive_rejects_lowered_body guard :
   recursive_run guard (Ast.tFix [recursive_lowered] 0) ↦ None.
 Proof. cbv beta iota zeta delta [recursive_lowered]; recursive_exec. Qed.
+
+(** Residual sorts are compared before checking recursive bodies. *)
+From Stdlib Require Import List.
+From MetaRocq.Common Require Import BasicAst Universes.
+From MetaRocq.SafeChecker Require Import TemplateConversion TemplateDirectCheck.
+From MetaRocq.SafeChecker Require Import TemplateConversionTestFixtures TemplateConversionBackend TemplateDirectConversionModel.
+From Partial Require Import Util Partial.
+Module NoncumulativeFixpointSignatures.
+Import ListNotations.
+Local Open Scope type_scope.
+Set Default Goal Selector "!".
+Definition mode cumulative :=
+  template_environment_universes_with cumulative UnivConstraintSet.empty
+    MetaRocq.Common.Environment.Retroknowledge.empty template_empty_summary.
+Definition residual_signature s := Ast.tProd heads_name (Ast.tSort Sort.type1) (Ast.tSort s).
+Definition pick_signature ty rarg : TemplateBasicAst.def Ast.term :=
+  {| TemplateBasicAst.dname := heads_name; TemplateBasicAst.dtype := ty;
+     TemplateBasicAst.dbody := Ast.tRel 0; TemplateBasicAst.rarg := rarg |}.
+Definition input_with universes require_common_sort ty k : direct_recursive_input :=
+  (pick_signature ty k,
+   ((fun _ : unit => direct_infer_recursive_signature [] universes
+       (fun _ => direct_cast_view [] heads_instance)
+       (fun _ => template_direct_infer_terms [] universes (fun _ => true)
+         heads_instance (fun _ _ _ => true))
+       require_common_sort ty [] k 0),
+    (fun _ _ => p_ret (Some tt)))).
+Definition input cumulative ty k :=
+  input_with (mode cumulative) (negb cumulative) ty k.
+
+Definition later_structural_signature s :=
+  Ast.tProd heads_name (Ast.tSort Sort.type0)
+    (Ast.tLetIn heads_name (Ast.tSort Sort.type0) (Ast.tSort Sort.type1)
+      (residual_signature s)).
+
+Ltac exec :=
+  cbv beta iota zeta delta [input input_with pick_signature residual_signature
+    later_structural_signature direct_recursive direct_recursive_bodies
+    direct_recursive_definitions template_fix_context mapi mapi_rec negb andb
+    direct_recursive_types direct_infer_recursive_signature direct_infer_signature
+    template_direct_infer_terms direct_cast_view direct_check direct_cast
+    TemplateBasicAst.dtype TemplateBasicAst.dbody TemplateBasicAst.dname TemplateBasicAst.rarg];
+  hs.
+Example equal_residuals :
+  direct_recursive_types [] (mode false) [] true None
+    [input false (residual_signature Sort.type0) 0; input false (residual_signature Sort.type0) 0]
+  ↦ Some tt.
+Proof. exec. Qed.
+Example unequal_residuals :
+  direct_recursive_types [] (mode false) [] true None
+    [input false (residual_signature Sort.type0) 0; input false (residual_signature Sort.type1) 0]
+  ↦ None.
+Proof. exec. Qed.
+Example unequal_residuals_cumulative :
+  direct_recursive_types [] (mode true) [] false None
+    [input true (residual_signature Sort.type0) 0; input true (residual_signature Sort.type1) 0]
+  ↦ Some tt.
+Proof. exec. Qed.
+Example equal_whole_sorts :
+  (mode false).(template_sort_compare)
+    (Sort.sort_of_product (Sort.super Sort.type1) (Sort.super Sort.type0))
+    (Sort.sort_of_product (Sort.super Sort.type1) (Sort.super Sort.type1)) = Some true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example let_skips_structural_position :
+  direct_recursive_types [] (mode false) [] true None
+    [input false (residual_signature Sort.type0) 0;
+      input false (Ast.tLetIn heads_name (Ast.tSort Sort.type0) (Ast.tSort Sort.type1)
+        (residual_signature Sort.type0)) 0] ↦ Some tt.
+Proof. exec. Qed.
+
+Example valid_signature_cast :
+  direct_recursive_types [] (mode false) [] true None
+    [input false (Ast.tCast (residual_signature Sort.type0) Cast
+      (Ast.tSort (Sort.sort_of_product (Sort.super Sort.type1) (Sort.super Sort.type0)))) 0;
+      input false (residual_signature Sort.type0) 0] ↦ Some tt.
+Proof. exec. Qed.
+
+Example ill_typed_signature_cast_operand :
+  direct_recursive_types [] (mode false) [] true None
+    [input false (Ast.tCast (Ast.tProd heads_name (Ast.tRel 0) (Ast.tSort Sort.type0)) Cast
+      (Ast.tSort Sort.type0)) 0] ↦ None.
+Proof. exec. Qed.
+
+Example ill_typed_signature_cast_target :
+  direct_recursive_types [] (mode false) [] true None
+    [input false (Ast.tCast (residual_signature Sort.type0) Cast
+      (Ast.tRel 0)) 0] ↦ None.
+Proof. exec. Qed.
+
+Example accepts_different_structural_positions_with_let :
+  direct_recursive_types [] (mode false) [] true None
+    [input false (residual_signature Sort.type0) 0;
+      input false (later_structural_signature Sort.type0) 1] ↦ Some tt.
+Proof. exec. Qed.
+
+Example rejects_missing_later_structural_position :
+  direct_recursive_types [] (mode false) [] true None
+    [input false (later_structural_signature Sort.type0) 2] ↦ None.
+Proof. exec. Qed.
+
+Definition constrained_mode :=
+  template_environment_universes_with false
+    (UnivConstraintSet.singleton (direct_universe_u, ConstraintType.Eq, direct_universe_v))
+    MetaRocq.Common.Environment.Retroknowledge.empty template_empty_summary.
+
+Example accepts_distinct_residual_universes_equal_under_constraints :
+  direct_recursive_types [] constrained_mode [] true None
+    [input_with constrained_mode true (residual_signature (Sort.sType direct_universe_u)) 0;
+      input_with constrained_mode true (residual_signature (Sort.sType direct_universe_v)) 0]
+  ↦ Some tt.
+Proof. exec. Qed.
+
+Example rejects_distinct_residual_universes_without_equality_constraint :
+  direct_recursive_types [] (mode false) [] true None
+    [input false (residual_signature (Sort.sType direct_universe_u)) 0;
+      input false (residual_signature (Sort.sType direct_universe_v)) 0]
+  ↦ None.
+Proof. exec. Qed.
+
+Example cofixpoint_admits_unequal_residuals_in_noncumulative_mode :
+  let inputs :=
+    [input_with (mode false) false (residual_signature Sort.type0) 0;
+     input_with (mode false) false (residual_signature Sort.type1) 0] in
+  direct_recursive [] (mode false)
+    (fun is_cofix _ raw => is_cofix &&
+      match raw with [_; _] => true | _ => false end) [] true
+    (direct_recursive_definitions inputs) inputs 0
+  ↦ Some (residual_signature Sort.type0).
+Proof. exec. Qed.
+
+End NoncumulativeFixpointSignatures.

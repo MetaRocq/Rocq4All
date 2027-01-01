@@ -182,6 +182,18 @@ Definition direct_check declarations universes
   let* plan := direct_backend_cumul declarations universes Γ B A in
   p_ret (match plan with Some _ => Some tt | None => None end).
 
+(** Compare residual sorts using the environment's universe constraints. *)
+Definition template_check_fix_result_sort (universes : template_universe_comparison)
+    (reference : option sort) (residual : sort) : option sort :=
+  match reference with
+  | None => Some residual
+  | Some expected =>
+      match universes.(template_sort_compare) expected residual with
+      | Some true => Some expected
+      | _ => None
+      end
+  end.
+
 Definition direct_product declarations universes
     `{backend : template_split_driver declarations universes} Γ na A
     (domain : partial (option T.term))
@@ -542,6 +554,28 @@ Proof.
   - exists None. split; [now apply direct_bind_none|exact I].
 Qed.
 
+(** Expose the sort while keeping the annotated witness itself. *)
+Lemma direct_sort_value_correct Γ t X (typed : Σ ⨾ Γ ⊢ t : X) :
+  exists result, sort_of (trans_local Γ) (p_ret (Some (trans X))) ↦ result /\
+    match result with
+    | None => True
+    | Some s => ∥ Σ ⨾ Γ ⊢ t : tSort s ∥
+    end.
+Proof.
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [s sorted].
+  destruct (direct_head_total _ _ _ sorted) as [H [exposed [[typedH converted]]]].
+  destruct (trans H) eqn:shape;
+    try solve [exists None; split; [eapply direct_bind_some; [apply hasdef_ret|];
+      eapply direct_bind_some; [exact exposed|apply hasdef_ret]|exact I]].
+  apply template_trans_sort_inv in shape.
+  exists (Some s0). split.
+  - eapply direct_bind_some; [apply hasdef_ret|].
+    eapply direct_bind_some; [exact exposed|apply hasdef_ret].
+  - apply sq. rw -shape.
+    eapply (typing_source_surface_core wfΣ hInj hNorm); [|exact typedH].
+    eapply type_Conv; [exact typed|exact typedH|exact converted].
+Qed.
+
 Lemma direct_chain_surface_core Γ H s : Σ ⨾ Γ ⊢ H : tSort s -> Chain Σ Γ H (source_surface_core H).
 Proof.
   revert s. induction H; intros s0 h; try apply chain_nil.
@@ -578,6 +612,33 @@ Proof using wfΣ hInj hNorm hComparison translated signatures backend conversion
       eapply direct_bind_some; [exact computed|].
       eapply direct_bind_some; [exact compared|apply hasdef_ret].
   - exists None. split; [now apply direct_bind_none|exact I].
+Qed.
+
+(** Without cumulativity, checking a previously inferred term can retype
+    that same witness. This preserves its product sort annotations. *)
+Lemma direct_check_value_noncumulative_correct Γ t X A s
+    (disabled : use_cumulativity = false)
+    (typed : Σ ⨾ Γ ⊢ t : X) (sorted : Σ ⨾ Γ ⊢ A : tSort s) :
+  exists result, check (trans_local Γ) (p_ret (Some (trans X))) (trans A) ↦ result /\
+    match result with
+    | None => True
+    | Some _ => ∥ Σ ⨾ Γ ⊢ t : A ∥
+    end.
+Proof.
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [sx sortedX].
+  destruct (@direct_model_conv_total cf gc pc pst Σ declarations backend conversion _ _ _ _ _
+    sortedX sorted) as [[plan|] compared].
+  - exists (Some tt). split.
+    + eapply direct_bind_some; [apply hasdef_ret|].
+      eapply direct_bind_some; [exact compared|apply hasdef_ret].
+    + destruct (@direct_model_conv_sound cf gc pc pst Σ declarations backend conversion _ _ _ _ _ _
+        sortedX sorted compared) as [_ [raised]].
+      apply sq. eapply PCUICChainCollapse.chain_retype; [exact wfΣ| |exact typed].
+      exact (PCUICRaiseLift.raise_noncumulative_chain wfΣ hNorm hInj hComparison
+        disabled sortedX sorted raised).
+  - exists None. split; [|exact I].
+    eapply direct_bind_some; [apply hasdef_ret|].
+    eapply direct_bind_some; [exact compared|apply hasdef_ret].
 Qed.
 
 (** A checker at a checked position: for every sorted expected type, the

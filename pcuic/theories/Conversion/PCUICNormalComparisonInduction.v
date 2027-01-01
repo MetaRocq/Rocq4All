@@ -1610,7 +1610,8 @@ Proof.
       destruct (nth_error args decl.(rarg)) as [selected|] eqn:selectedLookup;
         [|discriminate e1]. cbn in e1. noconf e1.
       destruct (comparison_wf_fixpoint_argument_typing
-        i e selectedLookup h3) as [ind [u [params [argTyped [finite nonrecord]]]]].
+        ltac:(match goal with H : wf_fixpoint_typing _ _ |- _ => exact (proj1 H) end)
+        e selectedLookup h3) as [ind [u [params [argTyped [finite nonrecord]]]]].
       destruct (annotated_typing_boundary argTyped) as [argSort argSorted].
       destruct (comparison_typed_ind_declared argSorted) as [md [id declared]].
       destruct (comparison_fixpoint_inductive_checks declared finite nonrecord)
@@ -1629,7 +1630,10 @@ Proof.
       noconf same. subst args0.
       eapply dn_whne_fix_irrel; [exact e0|exact e1| |].
       * exact (normal_ctx_bridge_typing_reverse wfΣ bridge wfΔ t1).
-      * destruct i0 as [sarg [sorted irrelevant]]. exists sarg.
+      * match goal with H : is_irrelevant _ _ _ _ |- _ =>
+          destruct H as [sarg [sorted irrelevant]]
+        end.
+        exists sarg.
         exact (normal_ctx_bridge_typing_reverse wfΣ bridge wfΔ sorted, irrelevant).
   - exact IHh.
   - exact IHh1.

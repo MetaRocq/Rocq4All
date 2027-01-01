@@ -128,6 +128,10 @@ Definition check_fix (ds : template_staged_declarations) (_ : context) (defs : m
   end.
 
 (** Reject cofixpoints and recognize only the generated closed eliminator shape. *)
-Definition elim_guard_checker : TemplateGuardChecker :=
+Definition elim_view_guard_checker : TemplateGuardChecker :=
   {| template_guard := fun _ _ _ ds is_cofix Γ defs =>
        if is_cofix then false else check_fix ds Γ defs |}.
+
+(** Preserve the generated-block check on the adapted syntax. *)
+Definition elim_guard_checker : TemplateGuardChecker :=
+  guard_on_view elim_view_guard_checker.

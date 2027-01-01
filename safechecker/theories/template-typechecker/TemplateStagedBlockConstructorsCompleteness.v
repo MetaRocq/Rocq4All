@@ -29,8 +29,8 @@ Context {cf : checker_flags} {gc : GuardChecker}{pc:PositivityCriterion}{pst:Pos
   (translated : staged_declarations_translation Σ.1.(PCUICEnvironment.declarations) ds)
   (valid_sort : sort -> bool) (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (sound_guard : direct_recursive_guard_spec (Σ := Σ) guard)
-  (complete_guard : direct_recursive_guard_complete (Σ := Σ) guard).
+  (sound_guard : direct_recursive_guard_spec (Σ := Σ) (@direct_cast_view (staged_completed_view ds) (staged_direct_signatures ds) (direct_instanceb (global_ext_levels Σ) Σ)) guard)
+  (complete_guard : direct_recursive_guard_complete (Σ := Σ) (@direct_cast_view (staged_completed_view ds) (staged_direct_signatures ds) (direct_instanceb (global_ext_levels Σ) Σ)) guard).
 
 Theorem check_template_staged_block_constructors_complete kn ninds i u params indices s cds
     (wfindices : wf_local Σ (params ,,, indices))

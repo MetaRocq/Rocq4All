@@ -299,7 +299,7 @@ Theorem checker_type_Fix {cf : checker_flags} (Σ : global_env_ext) Γ defs n ou
   All_local_env_c P Γ -> @fix_guard checker Σ Γ defs ->
   nth_error defs n = Some outer ->
   All_def_type_c P Γ defs -> All_def_body_c P (fix_context defs) Γ defs ->
-  wf_fixpoint Σ defs = true -> P Γ (tFix defs n) outer.(dtype).
+  wf_fixpoint_typing Σ defs -> P Γ (tFix defs n) outer.(dtype).
 Proof.
   intros P ctx check nth types bodies wf.
   exact (@type_Fix cf checker Σ Γ defs n outer ctx check nth types bodies wf All_nil).

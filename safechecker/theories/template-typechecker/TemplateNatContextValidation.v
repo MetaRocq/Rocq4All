@@ -49,8 +49,8 @@ Lemma arithmetic_context_with_backend_correct raw :
 Proof.
  pose proof (completed_direct_environment_contract wfΣ declarations translated) as environment.
 
- assert (guard_valid : direct_recursive_guard_spec (Σ := Σ) (fun _ _ _ => false)).
- { unfold direct_recursive_guard_spec. intros a b c d e f impossible. discriminate impossible. }
+ assert (guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) (fun _ _ _ => false)).
+ { apply direct_reject_recursive_guard_spec. }
  assert (correct : exists result,
   direct_context declarations (template_universes Σ) (backend := backend) valid_sort valid_instance
    (fun _ _ _ => false) [] raw ↦ result /\

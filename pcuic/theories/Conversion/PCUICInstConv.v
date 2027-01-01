@@ -1149,6 +1149,27 @@ Proof.
   now rw hmap.
 Qed.
 
+Lemma fix_result_sort_inst t f k s :
+  fix_result_sort k t = Some s ->
+  fix_result_sort k (inst f t) = Some s.
+Proof.
+  revert f k s.
+  induction t; intros substitution [|position] result read; cbn in read |- *;
+    try discriminate; eauto.
+Qed.
+
+Lemma inst_wf_fixpoint_typing {cf : checker_flags} (Σ : global_env_ext) f mfix :
+  wf_fixpoint_typing Σ mfix ->
+  wf_fixpoint_typing Σ (map (map_def (inst f) (inst (up #|mfix| f))) mfix).
+Proof.
+  intros [shape sorts]. split.
+  - now apply inst_wf_fixpoint.
+  - intros disabled. destruct (sorts disabled) as [s hs]. exists s.
+    apply List.Forall_map, List.Forall_forall. intros d hd.
+    destruct (proj1 (List.Forall_forall _ _) hs d hd) as [r [read eq]].
+    exists r. split; [now apply fix_result_sort_inst|exact eq].
+Qed.
+
 Lemma inst_wf_cofixpoint Σ f mfix :
   wf_cofixpoint Σ mfix ->
   wf_cofixpoint Σ (map (map_def (inst f) (inst (up #|mfix| f))) mfix).

@@ -47,6 +47,13 @@ class BuildCoverageTests(unittest.TestCase):
         self.write("core/_RocqProject", (self.root / self.manifest).read_text())
         self.assertEqual(self.errors(), [])
 
+    def test_guard_source_in_sibling_directory(self):
+        guard = "guard/PCUIC/Guard.v"
+        self.write(guard, "Definition guard := true.\n")
+        with (self.root / self.manifest).open("a") as manifest:
+            manifest.write("../" + guard + "\n")
+        self.assertEqual(self.errors(), [])
+
     def test_new_source_needs_registration(self):
         self.write("core/theories/Forgotten.v", "Definition forgotten := 0.\n")
         self.assertIn("unregistered source: core/theories/Forgotten.v", self.errors())

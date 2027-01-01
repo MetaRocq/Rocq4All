@@ -1087,7 +1087,7 @@ Lemma conv_boundary_Fix {Γ mfix mfix' idx decl} :
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
   All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix' ->
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix') Γ) mfix' ->
-  wf_fixpoint Σ mfix -> wf_fixpoint Σ mfix' ->
+  wf_fixpoint_typing Σ mfix -> wf_fixpoint_typing Σ mfix' ->
   conv_mfixpoint (fun Δ t u A => Σ ⨾ Δ ⊢ t ≡ u : A)
     (eq_sort Σ ) Γ mfix mfix' ->
   All (fun ob => (Σ ⨾ Γ ⊢ ob_lambda ob : ob_pi ob) × (Σ ⨾ Γ ⊢ ob_pi ob : tSort (ob_pi_sort ob))) (guard_obligations Σ mfix) ->

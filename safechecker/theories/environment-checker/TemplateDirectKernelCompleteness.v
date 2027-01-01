@@ -76,7 +76,9 @@ Proof.
   pose proof (hHeads := comparison_neutral_injectivity hComparison).
   pose proof (prefix := staged_translation_completed _ _ translated).
   pose proof (guardCorrect Σ _ wfΣ prefix) as guarded.
+  apply direct_recursive_guard_spec_completed in guarded.
   pose proof (complete Σ _ wfΣ prefix) as completeGuard.
+  apply direct_recursive_guard_complete_completed in completeGuard.
   pose (baseline_settings := TemplateDirectCheckCompleteness.public_direct_settings wfΣ hInj hHeads hNorm hComparison translated
     (direct_sortb use_sprop (global_ext_levels Σ)) (direct_sortb_spec Σ) _ guarded completeGuard).
   pose (settings := arithmetic_complete_settings baseline_settings translated).
@@ -282,7 +284,9 @@ Proof.
   pose proof (hHeads := comparison_neutral_injectivity hComparison).
   pose proof (prefix := staged_translation_completed _ _ translated).
   pose proof (guardCorrect Σ _ wfΣ prefix) as guarded.
+  apply direct_recursive_guard_spec_completed in guarded.
   pose proof (complete Σ _ wfΣ prefix) as completeGuard.
+  apply direct_recursive_guard_complete_completed in completeGuard.
   pose (baseline_settings := TemplateDirectCheckCompleteness.public_direct_settings wfΣ hInj hHeads hNorm hComparison translated
     (direct_sortb use_sprop (global_ext_levels Σ)) (direct_sortb_spec Σ) _ guarded completeGuard).
   pose (settings := arithmetic_complete_settings baseline_settings translated).

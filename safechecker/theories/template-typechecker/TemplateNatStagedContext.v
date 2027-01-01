@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateDirectTermSoundness.
 (* Distributed under the terms of the MIT license. *)
 (** Constant checking with equation-validated arithmetic. Registration and
     equation checks always use the reference runner, including when constant
@@ -136,7 +137,8 @@ Proof.
   (TemplateNatArithmeticDeclaration.arithmetic_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison
    declarations translated valid_sort valid_instance sorts instances) raw).
 Qed.
-Local Lemma stage_guard_valid : direct_recursive_guard_spec (Σ := Σ) stage_guard.
+Local Lemma stage_guard_valid : direct_recursive_guard_spec (Σ := Σ)
+  (direct_cast_view declarations valid_instance) stage_guard.
 Proof. unfold direct_recursive_guard_spec, stage_guard. intros. discriminate. Qed.
 
 Local Lemma nested_context_correct n : @arithmetic_context_validation_correct (nested_context n)
@@ -174,12 +176,17 @@ Proof.
    (validation_correct := context_validator_correct raw)) raw).
 Qed.
 Definition arithmetic_direct_check_model guard
- (guard_valid : direct_recursive_guard_spec (Σ := Σ) guard) : direct_check_model Σ :=
+ (guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard) : direct_check_model Σ :=
  TemplateNatContextStage.ProofStage8.arithmetic_direct_check_model wfΣ hInj hHeads hNorm hComparison
  declarations translated valid_sort valid_instance sorts instances guard guard_valid (context_validation := arithmetic_stage_context).
 Definition direct_arithmetic_constant_check_correct guard guard_valid :=
  TemplateNatContextStage.ProofStage8.direct_arithmetic_constant_check_correct wfΣ hInj hHeads hNorm hComparison
  declarations translated valid_sort valid_instance sorts instances guard guard_valid (context_validation := arithmetic_stage_context).
+Definition direct_arithmetic_constant_check_reconstruction_correct guard
+    (term_sound : completed_direct_terms_spec (Σ := Σ) declarations valid_sort valid_instance guard) :=
+  TemplateNatContextStage.ProofStage8.direct_arithmetic_constant_check_reconstruction_correct
+    wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance
+    sorts instances guard term_sound (context_validation := arithmetic_stage_context).
 End Correctness.
 
 Definition arithmetic_complete_settings {cf : checker_flags} {gc : GuardChecker}
@@ -198,14 +205,14 @@ Definition arithmetic_complete_settings {cf : checker_flags} {gc : GuardChecker}
   settings.(direct_complete_declarations) translated
   settings.(direct_complete_sort) settings.(direct_complete_instance)
   settings.(direct_complete_sorts) settings.(direct_complete_instances)
-  settings.(direct_complete_guard) settings.(direct_complete_guard_sound);
+  settings.(direct_complete_guard) (TemplateNatArithmeticDeclaration.arithmetic_complete_settings settings translated).(direct_complete_guard_sound);
  direct_complete_sort := settings.(direct_complete_sort);
  direct_complete_instance := settings.(direct_complete_instance);
  direct_complete_sorts := settings.(direct_complete_sorts);
  direct_complete_instances := settings.(direct_complete_instances);
  direct_complete_guard := settings.(direct_complete_guard);
- direct_complete_guard_sound := settings.(direct_complete_guard_sound);
- direct_complete_guard_total := settings.(direct_complete_guard_total)
+ direct_complete_guard_sound := (TemplateNatArithmeticDeclaration.arithmetic_complete_settings settings translated).(direct_complete_guard_sound);
+ direct_complete_guard_total := (TemplateNatArithmeticDeclaration.arithmetic_complete_settings settings translated).(direct_complete_guard_total)
 |}.
 
 Lemma direct_arithmetic_constant_check_complete

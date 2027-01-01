@@ -550,7 +550,7 @@ Theorem elim_guard_acceptance_complete {cf : checker_flags}
   (if is_cofix then wf_cofixpoint Σ mfix else wf_fixpoint Σ mfix) ->
   (if is_cofix then @cofix_guard PCUICFixElimGuard.elim_guard_checker Σ Γ mfix
    else @fix_guard PCUICFixElimGuard.elim_guard_checker Σ Γ mfix) ->
-  template_guard (TemplateGuardChecker := TemplateFixElimGuard.elim_guard_checker)
+  template_guard (TemplateGuardChecker := TemplateFixElimGuard.elim_view_guard_checker)
     Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds is_cofix
     (trans_local Γ) (map template_erased_definition mfix) = true.
 Proof.
@@ -4668,7 +4668,7 @@ Proof.
   intros components Γ T typed. cbn [align_binder_names].
   pose proof (same := align_binder_names_upto_names (tFix defs i)).
   eapply rebuild_fix_names; [exact wfΣ|exact same| |constructor| |exact typed].
-  - now rw (wf_fixpoint_names (cf := cf) Σ.1 _ _ i same).
+  - now apply (wf_fixpoint_typing_names Σ _ _ i same).
   - exact (align_fix_components defs components).
 Qed.
 
@@ -4789,7 +4789,7 @@ Module Gen := PCUICSyntacticPositivityEliminators.
 Import PCUICEnvironment.
 
 Local Existing Instance PG.elim_guard_checker.
-Local Existing Instance TG.elim_guard_checker.
+Local Existing Instance TG.elim_view_guard_checker.
 Local Existing Instances syntactic_positivity_criterion syntactic_positivity_stable.
 Local Existing Instance PCUICFixElimGuardCorrect.elim_guard_checker_correct.
 
@@ -5001,9 +5001,9 @@ Import TemplateFixElimGuardSound TemplateGuardSpecification PCUICSyntacticPositi
 
 (** Both guard directions use the same staged environment witnesses.
     Neither ElimGuard accepts cofixpoints. *)
-#[global] Instance elim_guard_correspondence {cf : checker_flags} :
-  @TemplateGuardCorrespondence cf PG.elim_guard_checker syntactic_positivity_criterion
-    syntactic_positivity_stable TG.elim_guard_checker.
+#[global] Instance elim_guard_view_correspondence {cf : checker_flags} :
+  @TemplateGuardViewCorrespondence cf PG.elim_guard_checker syntactic_positivity_criterion
+    syntactic_positivity_stable TG.elim_view_guard_checker.
 Proof.
   constructor.
   - intros Σ ds is_cofix Γ defs wfΣ staged hInj hNorm hComparison
@@ -5020,3 +5020,10 @@ Qed.
     syntactic_positivity_stable TG.elim_guard_checker :=
   @template_guard_obligations_none cf PG.elim_guard_checker syntactic_positivity_criterion
     syntactic_positivity_stable TG.elim_guard_checker (fun _ _ => eq_refl).
+
+(** Adapt the typed correspondence to guards on original Template blocks. *)
+#[global] Instance elim_guard_correspondence {cf : checker_flags} :
+  @TemplateGuardCorrespondence cf PG.elim_guard_checker syntactic_positivity_criterion
+    syntactic_positivity_stable TG.elim_guard_checker :=
+  @guard_on_view_correspondence cf PG.elim_guard_checker syntactic_positivity_criterion
+    syntactic_positivity_stable TG.elim_view_guard_checker elim_guard_view_correspondence.

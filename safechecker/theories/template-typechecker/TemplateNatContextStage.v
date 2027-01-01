@@ -1,3 +1,5 @@
+From MetaRocq.SafeChecker Require Import TemplateDirectTermSoundness.
+From MetaRocq.SafeChecker Require Import TemplateDirectCheckTrace TemplateDirectReconstruction.
 From MetaRocq.SafeChecker Require Import TemplateLNSameHeadShortcut.
 From MetaRocq.SafeChecker Require Import TemplateNatOriginProposal.
 From MetaRocq.SafeChecker Require Import TemplateNatZeroHead.
@@ -1589,7 +1591,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
  valid_sort valid_instance
  (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
  (instances : forall uctx u, valid_instance uctx u = true <-> consistent_instance_ext Σ uctx u)
- guard (guard_valid : direct_recursive_guard_spec (Σ := Σ) guard).
+ guard (term_sound : completed_direct_terms_spec (Σ := Σ) declarations valid_sort valid_instance guard).
 
 Context {context_validation : arithmetic_context_validation}.
 Context {validation_correct : arithmetic_context_validation_correct
@@ -1933,7 +1935,7 @@ Proof.
  exact (oracle_proposal_sound wfΣ hInj hHeads hNorm hComparison declarations translated
      valid_sort valid_instance sorts instances _
      (arithmetic_context_validated wfΣ hInj hHeads hNorm hComparison declarations translated
-       valid_sort valid_instance sorts instances) guard guard_valid arithmetic_oracle_fuel).
+       valid_sort valid_instance sorts instances) guard term_sound arithmetic_oracle_fuel).
 Qed.
 Lemma arithmetic_oracle_layer_total :
  proposal_total
@@ -1946,7 +1948,7 @@ Proof.
      valid_sort valid_instance sorts instances)
    (fun raw => let (result, both) := arithmetic_context_validate_correct wfΣ hInj hHeads hNorm hComparison
      declarations translated valid_sort valid_instance sorts instances raw in
-     ex_intro _ result (proj1 both)) guard guard_valid arithmetic_oracle_fuel).
+     ex_intro _ result (proj1 both)) guard term_sound arithmetic_oracle_fuel).
 Qed.
 Lemma arithmetic_boolean_head_layer_sound :
  proposal_sound (TemplateSplit.step declarations (template_universes Σ))
@@ -1956,7 +1958,7 @@ Proof.
  exact (oracle_boolean_head_proposal_sound wfΣ hInj hHeads hNorm hComparison declarations translated
      valid_sort valid_instance sorts instances _
      (arithmetic_context_validated wfΣ hInj hHeads hNorm hComparison declarations translated
-       valid_sort valid_instance sorts instances) guard guard_valid arithmetic_oracle_fuel).
+       valid_sort valid_instance sorts instances) guard term_sound arithmetic_oracle_fuel).
 Qed.
 Lemma arithmetic_boolean_head_layer_total :
  proposal_total
@@ -1969,7 +1971,7 @@ Proof.
      valid_sort valid_instance sorts instances)
    (fun raw => let (result, both) := arithmetic_context_validate_correct wfΣ hInj hHeads hNorm hComparison
      declarations translated valid_sort valid_instance sorts instances raw in
-     ex_intro _ result (proj1 both)) guard guard_valid arithmetic_oracle_fuel).
+     ex_intro _ result (proj1 both)) guard term_sound arithmetic_oracle_fuel).
 Qed.
 Lemma arithmetic_zero_head_layer_sound :
  proposal_sound (TemplateSplit.step declarations (template_universes Σ))
@@ -1979,7 +1981,7 @@ Proof.
  exact (oracle_zero_head_proposal_sound wfΣ hInj hHeads hNorm hComparison declarations translated
      valid_sort valid_instance sorts instances _
      (arithmetic_context_validated wfΣ hInj hHeads hNorm hComparison declarations translated
-       valid_sort valid_instance sorts instances) guard guard_valid arithmetic_oracle_fuel).
+       valid_sort valid_instance sorts instances) guard term_sound arithmetic_oracle_fuel).
 Qed.
 Lemma arithmetic_zero_head_layer_total :
  proposal_total
@@ -1992,7 +1994,7 @@ Proof.
      valid_sort valid_instance sorts instances)
    (fun raw => let (result, both) := arithmetic_context_validate_correct wfΣ hInj hHeads hNorm hComparison
      declarations translated valid_sort valid_instance sorts instances raw in
-     ex_intro _ result (proj1 both)) guard guard_valid arithmetic_oracle_fuel).
+     ex_intro _ result (proj1 both)) guard term_sound arithmetic_oracle_fuel).
 Qed.
 Lemma arithmetic_oracle_comparison_proposal_sound :
  proposal_sound (TemplateSplit.step declarations (template_universes Σ))
@@ -2065,7 +2067,7 @@ Qed.
 Lemma arithmetic_origin_layer_sound : proposal_sound (TemplateSplit.step declarations (template_universes Σ))
  (origin_proposal (arithmetic_context_validate declarations (template_universes Σ) valid_sort valid_instance)
  guard declarations (template_universes Σ) valid_sort valid_instance).
-Proof. exact (origin_proposal_sound wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances _ (arithmetic_context_validated wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances) (fun raw => let (result,both) := arithmetic_context_validate_correct wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances raw in ex_intro _ result (proj1 both)) guard guard_valid). Qed.
+Proof. exact (origin_proposal_sound wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances _ (arithmetic_context_validated wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances) (fun raw => let (result,both) := arithmetic_context_validate_correct wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances raw in ex_intro _ result (proj1 both)) guard term_sound). Qed.
 Lemma arithmetic_oracle_proposal_sound :
  proposal_sound (TemplateSplit.step declarations (template_universes Σ))
   (arithmetic_oracle_proposal declarations (template_universes Σ) valid_sort valid_instance guard).
@@ -2096,7 +2098,7 @@ Qed.
 Lemma arithmetic_origin_layer_total : proposal_total
  (origin_proposal (arithmetic_context_validate declarations (template_universes Σ) valid_sort valid_instance)
  guard declarations (template_universes Σ) valid_sort valid_instance).
-Proof. intro q. destruct (origin_proposal_total wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances _ (arithmetic_context_validated wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances) (fun raw => let (result,both) := arithmetic_context_validate_correct wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances raw in ex_intro _ result (proj1 both)) guard guard_valid q) as [result [ready returned]]. exact ready. Qed.
+Proof. intro q. destruct (origin_proposal_total wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances _ (arithmetic_context_validated wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances) (fun raw => let (result,both) := arithmetic_context_validate_correct wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances raw in ex_intro _ result (proj1 both)) guard term_sound q) as [result [ready returned]]. exact ready. Qed.
 Lemma arithmetic_oracle_proposal_total :
  proposal_total (arithmetic_oracle_proposal declarations (template_universes Σ) valid_sort valid_instance guard).
 Proof.
@@ -2113,7 +2115,7 @@ Proof.
      split; [exact second|intros other; apply unique_value]. }
  destruct runs as [result [ready returned]]. exact ready.
 Qed.
-Definition arithmetic_worker_certified_backend :
+Definition arithmetic_worker_certified_backend_with_terms :
  template_split_backend declarations (template_universes Σ) :=
  template_reprobe_backend declarations (template_universes Σ)
  (template_reselect_backend declarations (template_universes Σ)
@@ -2125,6 +2127,29 @@ Definition arithmetic_worker_certified_backend :
  (arithmetic_data_execution_selected declarations (arithmetic_oracle_selected declarations)))
  (arithmetic_worker_mode_probe declarations (template_universes Σ) valid_sort valid_instance guard).
 End Stage6.
+Section LegacyStage6.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+ {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+ {Σ : global_env_ext} (wfΣ : wf Σ) {retro : RetroknowledgeWellformed Σ}
+ (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+ (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+ (hComparison : DeclarativeComparisonInjectivity Σ)
+ declarations (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
+ valid_sort valid_instance
+ (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
+ (instances : forall uctx u, valid_instance uctx u = true <-> consistent_instance_ext Σ uctx u)
+ guard (guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
+
+Context {context_validation : arithmetic_context_validation}.
+Context {validation_correct : arithmetic_context_validation_correct
+ wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances}.
+
+Definition arithmetic_worker_certified_backend :=
+  arithmetic_worker_certified_backend_with_terms wfΣ hInj hHeads hNorm hComparison declarations translated
+  valid_sort valid_instance sorts instances guard (legacy_completed_direct_terms wfΣ hInj hHeads hNorm hComparison
+  declarations translated valid_sort valid_instance sorts instances guard guard_valid)
+  (context_validation := context_validation).
+End LegacyStage6.
 End ProofStage6.
 Import ProofStage6.
 
@@ -2140,15 +2165,15 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
  valid_sort valid_instance
  (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
  (instances : forall uctx u, valid_instance uctx u = true <-> consistent_instance_ext Σ uctx u)
- guard (guard_valid : direct_recursive_guard_spec (Σ := Σ) guard).
+ guard (term_sound : completed_direct_terms_spec (Σ := Σ) declarations valid_sort valid_instance guard).
 
 Context {context_validation : arithmetic_context_validation}.
 Context {validation_correct : arithmetic_context_validation_correct
  wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances}.
 Local Abbreviation arithmetic_context_validate := arithmetic_stage_validate.
 Local Instance certified_backend : template_split_backend declarations (template_universes Σ) :=
- arithmetic_worker_certified_backend wfΣ hInj hHeads hNorm hComparison
-   declarations translated valid_sort valid_instance sorts instances guard guard_valid.
+ arithmetic_worker_certified_backend_with_terms wfΣ hInj hHeads hNorm hComparison
+   declarations translated valid_sort valid_instance sorts instances guard term_sound.
 Local Instance certified_source_reader : template_split_source_reader Σ declarations
  (template_universes Σ) certified_backend.
 Proof.
@@ -2592,7 +2617,7 @@ Proof.
  destruct (oracle_proposal_inv wfΣ hInj hHeads hNorm hComparison declarations translated
      valid_sort valid_instance sorts instances _
      (arithmetic_context_validated wfΣ hInj hHeads hNorm hComparison declarations translated
-       valid_sort valid_instance sorts instances) guard guard_valid _ _ _ _ _ _ _ _ _ _ first)
+       valid_sort valid_instance sorts instances) guard term_sound _ _ _ _ _ _ _ _ _ _ first)
    as [[Γ [T [left [right [verdict [[[local [typed_left [typed_right sorted]]]]
       [execution [-> [-> [-> [-> ->]]]]]]]]]]] [-> [-> [left_sort right_sort]]]].
  cbn [arithmetic_reference_response].
@@ -2607,7 +2632,7 @@ Proof.
  intro first.
  destruct q as [request|context A s context' B r lhs rhs|context context' lhs rhs];
   try (cbn [origin_proposal] in first; apply arithmetic_validation_return_inv in first; discriminate first).
- destruct (origin_proposal_inv wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances _ (arithmetic_context_validated wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances) (fun raw => let (result,both) := arithmetic_context_validate_correct wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances raw in ex_intro _ result (proj1 both)) guard guard_valid _ _ _ _ _ _ _ _ _ first)
+ destruct (origin_proposal_inv wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances _ (arithmetic_context_validated wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances) (fun raw => let (result,both) := arithmetic_context_validate_correct wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances raw in ex_intro _ result (proj1 both)) guard term_sound _ _ _ _ _ _ _ _ _ first)
    as [[Γ [T [left [right [verdict [[[local [typed_left [typed_right sorted]]]]
       [execution [-> [-> [-> [-> ->]]]]]]]]]]] [-> [-> [left_sort right_sort]]]].
  cbn [arithmetic_reference_response].
@@ -2636,7 +2661,7 @@ Proof.
  pose proof (oracle_boolean_head_proposal_sound wfΣ hInj hHeads hNorm hComparison declarations translated
    valid_sort valid_instance sorts instances _
    (arithmetic_context_validated wfΣ hInj hHeads hNorm hComparison declarations translated
-     valid_sort valid_instance sorts instances) guard guard_valid arithmetic_oracle_fuel q result observed) as run.
+     valid_sort valid_instance sorts instances) guard term_sound arithmetic_oracle_fuel q result observed) as run.
  destruct q as [request| | ]; [exact run| | ];
    cbn [oracle_boolean_head_proposal] in observed;
    apply arithmetic_validation_return_inv in observed; discriminate observed.
@@ -2650,7 +2675,7 @@ Proof.
  pose proof (oracle_zero_head_proposal_sound wfΣ hInj hHeads hNorm hComparison declarations translated
    valid_sort valid_instance sorts instances _
    (arithmetic_context_validated wfΣ hInj hHeads hNorm hComparison declarations translated
-     valid_sort valid_instance sorts instances) guard guard_valid arithmetic_oracle_fuel q result observed) as run.
+     valid_sort valid_instance sorts instances) guard term_sound arithmetic_oracle_fuel q result observed) as run.
  destruct q as [request| | ]; [exact run| | ];
    cbn [oracle_zero_head_proposal] in observed;
    apply arithmetic_validation_return_inv in observed; discriminate observed.
@@ -2790,7 +2815,7 @@ Proof.
    valid_sort valid_instance guard (arithmetic_context_validate declarations (template_universes Σ) valid_sort valid_instance)
    arithmetic_oracle_fuel nat target Γ t u ↦ result /\ islands_agreement Σ Γ t u result).
  exact (islands_checked_compare_correct wfΣ hInj hHeads hNorm hComparison declarations translated
-   valid_sort valid_instance sorts instances guard guard_valid certified_backend eq_refl _
+   valid_sort valid_instance sorts instances guard term_sound certified_backend eq_refl _
    (arithmetic_context_validated wfΣ hInj hHeads hNorm hComparison declarations translated
      valid_sort valid_instance sorts instances)
    (fun raw => let (result,both) := arithmetic_context_validate_correct wfΣ hInj hHeads hNorm hComparison
@@ -2879,7 +2904,7 @@ Lemma arithmetic_data_layer_correct context left right :
   arithmetic_oracle_fuel context left right ↦ answer /\ islands_agreement Σ context left right answer.
 Proof.
  exact (data_hole_frontend_correct wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance
-  sorts instances guard guard_valid _ arithmetic_old_data_compare_correct _
+  sorts instances guard term_sound _ arithmetic_old_data_compare_correct _
   (arithmetic_context_validated wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances)
   (fun raw => let (result,both) := arithmetic_context_validate_correct wfΣ hInj hHeads hNorm hComparison
     declarations translated valid_sort valid_instance sorts instances raw in ex_intro _ result (proj1 both))
@@ -2922,7 +2947,7 @@ Proof.
  - destruct (arithmetic_without_data_probe_from_reference _ _ _ _ computed) as [out tail].
    exists out. eapply hasdef_bind; eassumption.
 Qed.
-Definition arithmetic_untyped_source : untyped_source_contract Σ declarations certified_backend.
+Definition arithmetic_untyped_source_with_terms : untyped_source_contract Σ declarations certified_backend.
 Proof.
  constructor.
  - exact environment.
@@ -2958,6 +2983,29 @@ Proof.
      rewrite mode. apply hasdef_ret.
 Defined.
 End Stage7.
+Section LegacyStage7.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+ {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+ {Σ : global_env_ext} (wfΣ : wf Σ) {retro : RetroknowledgeWellformed Σ}
+ (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+ (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+ (hComparison : DeclarativeComparisonInjectivity Σ)
+ declarations (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
+ valid_sort valid_instance
+ (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
+ (instances : forall uctx u, valid_instance uctx u = true <-> consistent_instance_ext Σ uctx u)
+ guard (guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
+
+Context {context_validation : arithmetic_context_validation}.
+Context {validation_correct : arithmetic_context_validation_correct
+ wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances}.
+
+Definition arithmetic_untyped_source :=
+  arithmetic_untyped_source_with_terms wfΣ hInj hHeads hNorm hComparison declarations translated
+  valid_sort valid_instance sorts instances guard (legacy_completed_direct_terms wfΣ hInj hHeads hNorm hComparison
+  declarations translated valid_sort valid_instance sorts instances guard guard_valid)
+  (context_validation := context_validation).
+End LegacyStage7.
 End ProofStage7.
 Import ProofStage7.
 
@@ -2973,15 +3021,15 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
  valid_sort valid_instance
  (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
  (instances : forall uctx u, valid_instance uctx u = true <-> consistent_instance_ext Σ uctx u)
- guard (guard_valid : direct_recursive_guard_spec (Σ := Σ) guard).
+ guard (term_sound : completed_direct_terms_spec (Σ := Σ) declarations valid_sort valid_instance guard).
 
 Context {context_validation : arithmetic_context_validation}.
 Context {validation_correct : arithmetic_context_validation_correct
  wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances}.
 Local Abbreviation arithmetic_context_validate := arithmetic_stage_validate.
 Local Instance certified_backend : template_split_backend declarations (template_universes Σ) :=
- arithmetic_worker_certified_backend wfΣ hInj hHeads hNorm hComparison
-   declarations translated valid_sort valid_instance sorts instances guard guard_valid.
+ arithmetic_worker_certified_backend_with_terms wfΣ hInj hHeads hNorm hComparison
+   declarations translated valid_sort valid_instance sorts instances guard term_sound.
 Local Instance certified_source_reader : template_split_source_reader Σ declarations
  (template_universes Σ) certified_backend.
 Proof.
@@ -3014,7 +3062,7 @@ Proof.
  exact (@template_split_graph_execute _ _ certified_backend _ _ computed).
 Qed.
 
-Definition arithmetic_direct_conversion_contract : direct_conversion_contract Σ declarations certified_backend.
+Definition arithmetic_direct_conversion_contract_with_terms : direct_conversion_contract Σ declarations certified_backend.
 Proof.
  assert (heads : forall Γ A s, typing Σ Γ A (tSort s) ->
    exists H, @template_backend_run declarations (template_universes Σ) certified_backend
@@ -3039,8 +3087,8 @@ Proof.
        (trans_local Γ) (trans X) (trans Y) ↦ Some answer /\
        (answer = true <-> ∥ PCUICConversionChain.Chain Σ Γ X Y ∥)).
      exact (UntypedNativeBytes.native_opaque_types_complete wfΣ hInj hHeads hNorm hComparison
-       (arithmetic_untyped_source wfΣ hInj hHeads hNorm hComparison declarations translated
-         valid_sort valid_instance sorts instances guard guard_valid) Γ X Y a b hX hY).
+       (arithmetic_untyped_source_with_terms wfΣ hInj hHeads hNorm hComparison declarations translated
+         valid_sort valid_instance sorts instances guard term_sound) Γ X Y a b hX hY).
    - pose proof (infer_template_types_conversion_backend wfΣ hInj hHeads hNorm hComparison
        environment head_rule leaves arithmetic_backend_values hX hY) as compared.
      unfold infer_template_types_conversion_with in compared.
@@ -3053,8 +3101,8 @@ Proof.
      (trans_local Γ) (trans t) (trans u) ↦ Some answer /\
      (answer = true <-> ∥ convSpec0 typing Σ Γ t u A ∥)).
    exact (UntypedNativeBytes.native_opaque_complete wfΣ hInj hHeads hNorm hComparison
-     (arithmetic_untyped_source wfΣ hInj hHeads hNorm hComparison declarations translated
-       valid_sort valid_instance sorts instances guard guard_valid) Γ t u A s left right sorted).
+     (arithmetic_untyped_source_with_terms wfΣ hInj hHeads hNorm hComparison declarations translated
+       valid_sort valid_instance sorts instances guard term_sound) Γ t u A s left right sorted).
  - exact types.
  - exact (direct_cumul_complete wfΣ hInj hNorm hComparison declarations certified_backend heads types).
  - exact (direct_cumul_total wfΣ hInj hNorm declarations certified_backend heads types).
@@ -3064,7 +3112,7 @@ Proof.
      environment head_rule leaves arithmetic_backend_values left right sorted).
 Defined.
 
-Definition arithmetic_direct_check_model : direct_check_model Σ := {|
+Definition arithmetic_direct_check_model_with_terms : direct_check_model Σ := {|
  direct_model_environment := wfΣ;
  direct_model_injectivity := hInj;
  direct_model_retro := retro;
@@ -3074,10 +3122,12 @@ Definition arithmetic_direct_check_model : direct_check_model Σ := {|
  direct_model_signatures := completed_direct_signatures declarations;
  direct_model_backend := certified_backend;
  direct_model_translation := completed_direct_environment_contract wfΣ declarations translated;
- direct_model_conversion := arithmetic_direct_conversion_contract
+ direct_model_conversion := arithmetic_direct_conversion_contract_with_terms
 |}.
 
-Lemma direct_arithmetic_constant_check_correct
+Lemma direct_arithmetic_constant_check_correct_with_terms
+ (checked : @direct_terms_soundness cf gc Σ declarations (completed_direct_signatures declarations)
+   certified_backend valid_sort valid_instance guard)
  (eq_surface : quot_eq_surface Σ.1 Σ.1.(retroknowledge).(Retroknowledge.retro_eq)) kn raw :
  exists result, direct_arithmetic_constant_check declarations (template_universes Σ)
    valid_sort valid_instance guard Σ.1.(retroknowledge) kn raw ↦ result /\
@@ -3088,9 +3138,9 @@ Lemma direct_arithmetic_constant_check_correct
  end.
 Proof.
  pose proof (completed_direct_environment_contract wfΣ declarations translated) as translated_environment.
- pose proof arithmetic_direct_conversion_contract as comparison.
- destruct (direct_constant_declaration_correct wfΣ hInj hNorm hComparison
-   translated_environment comparison valid_sort valid_instance sorts instances _ guard_valid eq_surface kn raw)
+ pose proof arithmetic_direct_conversion_contract_with_terms as comparison.
+ destruct (direct_constant_declaration_correct_with_terms wfΣ hInj hNorm hComparison
+   translated_environment comparison valid_sort valid_instance sorts guard checked eq_surface kn raw)
    as [[s|] [computed sound]].
  - exists (Some (direct_constant_view declarations valid_instance raw)). split.
    + unfold direct_arithmetic_constant_check. eapply hasdef_bind; [exact computed|apply hasdef_ret].
@@ -3099,6 +3149,67 @@ Proof.
    eapply hasdef_bind; [exact computed|apply hasdef_ret].
 
 Qed.
+Lemma direct_arithmetic_constant_check_reconstruction_correct
+ (guarded : @DirectReconstruction.guard_spec cf gc Σ declarations
+   (completed_direct_signatures declarations) valid_instance guard) :
+ forall (eq_surface : quot_eq_surface Σ.1 Σ.1.(retroknowledge).(Retroknowledge.retro_eq)) kn raw,
+ exists result, direct_arithmetic_constant_check declarations (template_universes Σ)
+   valid_sort valid_instance guard Σ.1.(retroknowledge) kn raw ↦ result /\
+ match result with
+ | None => True
+ | Some c => ∥ ∑ d, on_constant_decl (lift_typing typing) Σ kn d * (trans_constant_body d = c) ∥ /\
+    c = direct_constant_view declarations valid_instance raw
+ end.
+Proof.
+  intros eq_surface kn raw.
+  refine (direct_arithmetic_constant_check_correct_with_terms _ eq_surface kn raw).
+  apply (direct_terms_soundness_of_reconstruction valid_sort valid_instance guard wfΣ
+    hInj hNorm hComparison (completed_direct_environment_contract wfΣ declarations translated)
+    arithmetic_direct_conversion_contract_with_terms sorts instances).
+  - eapply direct_head_reduction_from_source; [exact wfΣ|exact hNorm|].
+    exact (arithmetic_untyped_source_with_terms wfΣ hInj hHeads hNorm hComparison
+       declarations translated valid_sort valid_instance sorts instances guard term_sound).
+  - exact guarded.
+Qed.
 End Stage8.
+Section LegacyStage8.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+ {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+ {Σ : global_env_ext} (wfΣ : wf Σ) {retro : RetroknowledgeWellformed Σ}
+ (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+ (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+ (hComparison : DeclarativeComparisonInjectivity Σ)
+ declarations (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
+ valid_sort valid_instance
+ (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
+ (instances : forall uctx u, valid_instance uctx u = true <-> consistent_instance_ext Σ uctx u)
+ guard (guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
+
+Context {context_validation : arithmetic_context_validation}.
+Context {validation_correct : arithmetic_context_validation_correct
+ wfΣ hInj hHeads hNorm hComparison declarations translated valid_sort valid_instance sorts instances}.
+
+Definition arithmetic_direct_conversion_contract :=
+  arithmetic_direct_conversion_contract_with_terms wfΣ hInj hHeads hNorm hComparison declarations translated
+  valid_sort valid_instance sorts instances guard (legacy_completed_direct_terms wfΣ hInj hHeads hNorm hComparison
+  declarations translated valid_sort valid_instance sorts instances guard guard_valid)
+  (context_validation := context_validation).
+Definition arithmetic_direct_check_model :=
+  arithmetic_direct_check_model_with_terms wfΣ hInj hHeads hNorm hComparison declarations translated
+  valid_sort valid_instance sorts instances guard (legacy_completed_direct_terms wfΣ hInj hHeads hNorm hComparison
+  declarations translated valid_sort valid_instance sorts instances guard guard_valid)
+  (context_validation := context_validation).
+
+Definition direct_arithmetic_constant_check_correct :=
+  let completed := (legacy_completed_direct_terms wfΣ hInj hHeads hNorm hComparison
+  declarations translated valid_sort valid_instance sorts instances guard guard_valid) in
+  let comparison := arithmetic_direct_conversion_contract in
+  let checked := direct_terms_soundness_of_guard valid_sort valid_instance guard wfΣ
+    hInj hNorm hComparison (completed_direct_environment_contract wfΣ declarations translated)
+    comparison sorts instances guard_valid in
+  direct_arithmetic_constant_check_correct_with_terms wfΣ hInj hHeads hNorm hComparison
+    declarations translated valid_sort valid_instance sorts instances guard completed
+    (context_validation := context_validation) checked.
+End LegacyStage8.
 End ProofStage8.
 Import ProofStage8.

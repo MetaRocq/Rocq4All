@@ -1,3 +1,4 @@
+From MetaRocq.SafeChecker Require Import TemplateDirectTermSoundness.
 (* Distributed under the terms of the MIT license. *)
 (** Checked arithmetic holes.  A candidate abstraction is never evidence:
     reconstruct the original syntax, certify the closed atom and type-check
@@ -164,7 +165,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
     ∥ ∑ Γ, wf_local Σ Γ * (trans_local Γ = raw) ∥)
   (validate_total : forall raw, exists result, validate raw ↦ result)
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (guard_valid : direct_recursive_guard_spec (Σ := Σ) guard).
+  (term_sound : completed_direct_terms_spec (Σ := Σ) declarations valid_sort valid_instance guard).
 Context (atom_check : Ast.term -> partial (option (inductive * NatLit.natlit)))
  (atom_sound : forall raw ind value, atom_check raw ↦ Some (ind,value) ->
    arithmetic_value_correct (Σ := Σ) (arithmetic_size_literal raw) ind value)
@@ -210,8 +211,7 @@ Proof.
  { rewrite trans_lift, erased_target. reflexivity. }
  pose proof (completed_direct_environment_contract wfΣ declarations translated) as environment.
  pose proof (completed_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison declarations translated) as comparison.
- pose proof (inferred := arithmetic_guarded_frame_infer_correct wfΣ hInj hHeads hNorm hComparison
-   translated valid_sort valid_instance sorts instances guard guard_valid _ body extended).
+ pose proof (inferred := arithmetic_guarded_frame_infer_correct valid_sort valid_instance guard term_sound _ body extended).
  pose proof (accepted := direct_check_correct wfΣ hInj hNorm hComparison environment comparison
   _ _ _ _ _ weakened inferred).
  rewrite erased_weakened in accepted.
@@ -262,8 +262,7 @@ Proof.
  { rewrite trans_lift, erased_target. reflexivity. }
  pose proof (completed_direct_environment_contract wfΣ declarations translated) as environment.
  pose proof (completed_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison declarations translated) as comparison.
- pose proof (inferred := arithmetic_guarded_frame_infer_correct wfΣ hInj hHeads hNorm hComparison
-   translated valid_sort valid_instance sorts instances guard guard_valid _ body extended).
+ pose proof (inferred := arithmetic_guarded_frame_infer_correct valid_sort valid_instance guard term_sound _ body extended).
 
  pose proof (accepted := direct_check_correct wfΣ hInj hNorm hComparison environment comparison
   _ _ _ _ _ weakened inferred).

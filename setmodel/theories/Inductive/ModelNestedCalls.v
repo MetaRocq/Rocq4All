@@ -540,16 +540,23 @@ Proof.
 Qed.
 End Alignment.
 
-(** Both nonstructural routes of the installed Lean guard use the same
-    block decision, on the rule view. The computation on the right is
-    still that of the original PCUIC bodies. *)
+Definition guard_block_view univs decl ds defs :=
+  map (TemplateBasicAst.map_def (staged_term_guard_view univs decl ds)
+    (staged_term_guard_view univs decl ds)) defs.
+
+(** Both nonstructural routes of the installed Lean guard scan the rule
+    view of the adapted Template block. The semantic alignment premises
+    relate that view to the original PCUIC bodies. *)
 Lemma lean_nested_scan univs decl retro ds Γ defs :
   @template_recursive_guard lean_template_guard univs decl retro ds false Γ defs = true ->
-  template_structural_fix_guard ds (LeanGuard.block defs) = false ->
-  DirectList.guard (length Γ) ds (LeanGuard.block defs) = true.
+  template_structural_fix_guard ds (LeanGuard.block (guard_block_view univs decl ds defs)) = false ->
+  DirectList.guard (length Γ) ds (LeanGuard.block (guard_block_view univs decl ds defs)) = true.
 Proof.
-  intros ok other. apply andb_true_iff in ok as [ok _].
-  cbn [lean_template_guard template_guard list_template_guard] in ok.
+  intros ok other.
+  change (@template_recursive_view_guard lean_template_guard_view univs decl retro ds false Γ
+    (guard_block_view univs decl ds defs) = true) in ok.
+  apply andb_true_iff in ok as [ok _].
+  cbn [lean_template_guard_view template_guard list_template_guard_view] in ok.
   unfold list_guard_route in ok. rewrite other in ok.
   destruct (_ && _) in ok; [|discriminate].
   destruct (DirectList.guard _ _ _) eqn:h in ok; [exact h|discriminate].

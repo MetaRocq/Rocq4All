@@ -343,6 +343,26 @@ Proof.
   rw (forallb_eqb_map_f _ _ he) (rra_kind _ _ rec_agree _ _ hk) (rra_noproj _ _ rec_agree _ hp) //.
 Qed.
 
+Lemma rename_fix_result_sort t position result :
+  fix_result_sort position t = Some result ->
+  fix_result_sort position (rn t) = Some result.
+Proof.
+  revert position result.
+  induction t; intros [|arg_position] result_sort read;
+    cbn [fix_result_sort nested_map_names] in read |- *;
+    try discriminate; eauto.
+Qed.
+
+Lemma wffix_typing_rn mfix :
+  wf_fixpoint_typing Σ mfix -> wf_fixpoint_typing Σx (map (nested_map_def f) mfix).
+Proof.
+  intros [shape sorts]. split; [now apply wffix_rn|].
+  intros disabled. destruct (sorts disabled) as [s hs]. exists s.
+  apply List.Forall_map, List.Forall_forall. intros d hd.
+  destruct (proj1 (List.Forall_forall _ _) hs d hd) as [r [read eq]].
+  exists r. split; [now apply rename_fix_result_sort|now apply csort_rn].
+Qed.
+
 Lemma wfcofix_rn mfix : wf_cofixpoint Σ mfix -> wf_cofixpoint Σx (map (nested_map_def f) mfix).
 Proof.
   rw /wf_cofixpoint /wf_cofixpoint_gen.
@@ -722,7 +742,7 @@ Proof.
     + rw nth_error_map hn //.
     + exact (odt_rn _ _ hty).
     + exact (odb_rn _ _ hbody).
-    + exact (wffix_rn _ hwf).
+    + exact (wffix_typing_rn _ hwf).
     + exact (obs_rn _ _ hg hobs).
   - (* CoFix *) intros Γ mfix n decl wf hg hn hty hbody _ hwf. rnsimpl.
     change (rn (dtype decl)) with (dtype (nested_map_def f decl)).
@@ -848,7 +868,7 @@ Proof.
     eapply conv_Fix; [rw nth_error_map hn //|exact (wfl_rn _ wf)
       |exact (rename_fix_guard _ _ hg)|exact (rename_fix_guard _ _ hg')
       |exact (odt_rn _ _ hty)|exact (odb_rn _ _ hbody)|exact (odt_rn _ _ hty')|exact (odb_rn _ _ hbody')
-      |exact (wffix_rn _ hwf)|exact (wffix_rn _ hwf')|exact (cummfix_rn _ _ _ hcm)
+      |exact (wffix_typing_rn _ hwf)|exact (wffix_typing_rn _ hwf')|exact (cummfix_rn _ _ _ hcm)
       |exact (obs_rn _ _ hg hobs)|exact (obs_rn _ _ hg' hobs')].
   - (* CoFix *) intros Γ  mfix mfix' idx decl hn wf hg hg' hty hbody hty' hbody' _ _ hwf hwf' hcm.
     rnsimpl. change (rn (dtype decl)) with (dtype (nested_map_def f decl)).

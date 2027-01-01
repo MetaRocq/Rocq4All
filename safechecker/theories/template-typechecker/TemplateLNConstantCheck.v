@@ -1,4 +1,6 @@
+From MetaRocq.SafeChecker Require TemplateLNDeclarationSoundness.
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.SafeChecker Require Import TemplateDirectViewTyping.
 (** A positive-only check of a constant's type and body. Its caller supplies
     the already validated environment and universe context. *)
 From MetaRocq.Utils Require Import utils.
@@ -168,6 +170,16 @@ Definition check_elimination_body declarations universes
       end
   end.
 
+(** Encoded shortcuts preserve each original recursive block. Other global
+    heads may be eta-expanded without changing an input supplied to a guard. *)
+Definition original_guard_input_preserved declarations
+    {signatures : direct_signature_backend declarations} valid_instance raw : bool :=
+  MetaRocq.SafeChecker.TemplateLNKernelTyping.guard_input_preserved_with
+    (MetaRocq.SafeChecker.TemplateLNKernelTyping.guard_view_unchanged declarations valid_instance)
+    (fun t => TemplateSyntaxEquality.eqb_template_term (direct_cast_view declarations valid_instance t) t)
+    (fun t => eq_sym (MetaRocq.SafeChecker.TemplateLNKernelTyping.guard_view_unchanged_exact
+      declarations valid_instance t)) raw.
+
 (** The constant entry uses the same cast view as the reference checker.
     Quotients and declarations without a body go directly to the reference. *)
 Definition check_constant_with_cache use_cache declarations universes
@@ -181,9 +193,12 @@ Definition check_constant_with_cache use_cache declarations universes
   | None, Some body =>
       let A := direct_cast_view declarations valid_instance raw.(Ast.Env.cst_type) in
       let t := direct_cast_view declarations valid_instance body in
-      with_fallback_with_cache use_cache declarations valid_sort valid_instance fuel raw.(Ast.Env.cst_relevance)
-        A t (fun _ => check_elimination_body declarations universes valid_sort valid_instance guard fuel
-          raw.(Ast.Env.cst_relevance) A t reference)
+      if original_guard_input_preserved declarations valid_instance raw.(Ast.Env.cst_type) &&
+        original_guard_input_preserved declarations valid_instance body then
+        with_fallback_with_cache use_cache declarations valid_sort valid_instance fuel raw.(Ast.Env.cst_relevance)
+          A t (fun _ => check_elimination_body declarations universes valid_sort valid_instance guard fuel
+            raw.(Ast.Env.cst_relevance) A t reference)
+      else reference tt
   | _, _ => reference tt
   end.
 
@@ -212,7 +227,7 @@ Context {declarations : Ast.Env.global_declarations}
   (instances : forall u instance,
     valid_instance u instance = true <-> consistent_instance_ext Sigma u instance)
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (guard_sound : direct_recursive_guard_spec (Σ := Sigma) guard).
+  (guard_sound : direct_recursive_guard_spec (Σ := Sigma) (direct_cast_view declarations valid_instance) guard).
 
 Lemma check_body_attempt_correct relevance raw_type raw_body attempt reference
     (post : option sort -> Prop) :
@@ -356,6 +371,9 @@ Proof.
   destruct raw as [raw_type [raw_body|] univs relevance [quot|] height abbrev opaque];
     cbn [Ast.Env.cst_quot Ast.Env.cst_body Ast.Env.cst_type Ast.Env.cst_relevance] in *;
     try exact reference.
+  destruct (original_guard_input_preserved declarations valid_instance raw_type &&
+    original_guard_input_preserved declarations valid_instance raw_body) eqn:preserved;
+    [|exact reference].
   set (A_raw := direct_cast_view declarations valid_instance raw_type) in *.
   set (t_raw := direct_cast_view declarations valid_instance raw_body) in *.
   assert (accepted : forall s, body_evidence (Sigma := Sigma) relevance A_raw t_raw s ->
@@ -481,9 +499,12 @@ Context declarations
   (instances : forall u instance,
     valid_instance u instance = true <-> consistent_instance_ext Sigma u instance)
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (guard_sound : direct_recursive_guard_spec (Σ := Sigma) guard).
+  (guard_sound : direct_recursive_guard_spec (Σ := Sigma) (direct_cast_view declarations valid_instance) guard).
 
-Theorem check_encoded_view_sound
+Theorem check_encoded_view_sound_using
+    (declaration_sound : TemplateLNDeclarationSoundness.cast_declaration_soundness (Σ := Sigma)
+      declarations (TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.ln_only guard)
+      valid_sort valid_instance guard)
     (eq_surface : quot_eq_surface Sigma.1 Sigma.1.(retroknowledge).(Retroknowledge.retro_eq))
     kn raw checked :
   check_encoded_view declarations (template_universes Sigma) valid_sort valid_instance
@@ -511,11 +532,7 @@ Proof.
     destruct schema as [sr schema].
     eapply (direct_quot_declaration_correct wfSigma); try eassumption.
     exact (completed_direct_environment_contract wfSigma declarations translated).
-  - destruct (TemplateLNKernelTyping.check_declaration_with_casts_sound
-      wfSigma hInj hHeads hNorm hComparison declarations translated (TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.ln_only guard) I
-      guard guard_sound valid_sort valid_instance
-      instances sorts
-      [] _ _ _ s localenv_nil computed)
+  - destruct (declaration_sound [] _ _ _ s localenv_nil computed)
       as [[A [b [typedA [typedb [rel [erasedA erasedb]]]]]]].
     apply sq.
     exists {| cst_type := A; cst_body := b; cst_universes := raw.(Ast.Env.cst_universes);
@@ -528,6 +545,25 @@ Proof.
       constructor; split; [exact I|exact rel].
     + unfold trans_constant_body, direct_constant_view in *.
       cbn in *. now rewrite erasedA, erasedb, kind.
+Qed.
+
+Theorem check_encoded_view_sound
+    (eq_surface : quot_eq_surface Sigma.1 Sigma.1.(retroknowledge).(Retroknowledge.retro_eq))
+    kn raw checked :
+  check_encoded_view declarations (template_universes Sigma) valid_sort valid_instance
+    guard Sigma.1.(retroknowledge) kn raw ↦ Some checked ->
+  (∥ { d : constant_body & on_constant_decl (lift_typing typing) Sigma kn d *
+      (trans_constant_body d = checked) } ∥) /\
+  checked = direct_constant_view declarations valid_instance raw.
+Proof.
+  apply check_encoded_view_sound_using; try assumption.
+  exact (TemplateLNKernelTyping.check_declaration_with_casts_sound
+    wfSigma hInj hHeads hNorm hComparison declarations translated
+    (TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.ln_only guard) (fun _ _ => I)
+    guard (direct_recursive_guard_spec_canonical
+      (completed_direct_environment_contract wfSigma declarations translated)
+      valid_instance hInj hHeads hNorm guard wfSigma guard_sound)
+    valid_sort valid_instance guard_sound instances sorts).
 Qed.
 
 Theorem check_staged_with_cache_correct
@@ -640,6 +676,26 @@ Proof.
     2: { cbn [trans_constant_body Ast.Env.cst_type] in casts.
          rewrite TemplateLNKernelTyping.translated_term_cast_free in casts. discriminate. }
     destruct typed as [[body [s [sorted [[_ relevant]]]]] _].
+    pose proof settings.(direct_complete_guard_sound) as source_sound.
+    rewrite signatures in source_sound.
+    assert (canonical_sound : direct_recursive_guard_spec (Σ := Σ) (fun raw => raw)
+      settings.(direct_complete_guard)).
+    { exact (@direct_recursive_guard_spec_canonical cf gc pc pst gcc Σ
+        settings.(direct_complete_declarations) settings.(direct_complete_signatures)
+        settings.(direct_complete_model).(direct_model_translation)
+        settings.(direct_complete_instance) settings.(direct_complete_injectivity)
+        (direct_complete_heads settings) settings.(direct_complete_normalization)
+        settings.(direct_complete_guard) settings.(direct_complete_environment)
+        settings.(direct_complete_guard_sound)). }
+    assert (canonical_complete : direct_recursive_guard_complete (Σ := Σ) (fun raw => raw)
+      settings.(direct_complete_guard)).
+    { exact (@direct_recursive_guard_complete_canonical cf gc pc pst gcc Σ
+        settings.(direct_complete_declarations) settings.(direct_complete_signatures)
+        settings.(direct_complete_model).(direct_model_translation)
+        settings.(direct_complete_instance) settings.(direct_complete_injectivity)
+        (direct_complete_heads settings) settings.(direct_complete_normalization)
+        settings.(direct_complete_guard) settings.(direct_complete_environment)
+        settings.(direct_complete_guard_total)). }
     pose (resources := ({|
       TemplateLNKernelTyping.inference_wf := settings.(direct_complete_environment);
       TemplateLNKernelTyping.inference_injectivity := settings.(direct_complete_injectivity);
@@ -651,10 +707,11 @@ Proof.
       TemplateLNKernelTyping.inference_valid_sort := settings.(direct_complete_sort);
       TemplateLNKernelTyping.inference_valid_instance := settings.(direct_complete_instance);
       TemplateLNKernelTyping.inference_guard := settings.(direct_complete_guard);
-      TemplateLNKernelTyping.inference_guard_sound := settings.(direct_complete_guard_sound);
+      TemplateLNKernelTyping.inference_guard_source_sound := source_sound;
+      TemplateLNKernelTyping.inference_guard_sound := canonical_sound;
       TemplateLNKernelTyping.inference_sorts := fun u => proj2 (settings.(direct_complete_sorts) u);
       TemplateLNKernelTyping.inference_instances := fun u i => proj2 (settings.(direct_complete_instances) u i);
-      TemplateLNKernelTyping.inference_guards := settings.(direct_complete_guard_total);
+      TemplateLNKernelTyping.inference_guards := canonical_complete;
       TemplateLNKernelTyping.inference_retro := settings.(direct_complete_retro);
       TemplateLNKernelTyping.inference_sorts_valid := fun u => proj1 (settings.(direct_complete_sorts) u);
       TemplateLNKernelTyping.inference_instances_valid :=

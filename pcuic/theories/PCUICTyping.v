@@ -513,7 +513,7 @@ Inductive typing `{checker_flags} {gc : GuardChecker} : forall (Σ : global_env_
     nth_error mfix n = Some decl ->
     All_def_type_c (typing Σ) Γ mfix ->
     All_def_body_c (typing Σ) (fix_context mfix) Γ mfix ->
-    wf_fixpoint Σ mfix ->
+    wf_fixpoint_typing Σ mfix ->
     (* the obligations of the guard ([PCUICFixObligation.v]); for the
        recursor-shaped guard [safechecker/theories/GuardChecker/PCUICStructuralGuard.v],
        the bodies are minor premises of the recursor of the inductive they
@@ -1475,7 +1475,7 @@ Lemma typing_ind_env_app_size `{cf : checker_flags} {gc : GuardChecker} :
        All (on_def_type (Pj Σ) Γ) mfix ->
        All (on_def_body (lift_typing typing Σ) types Γ) mfix ->
        All (on_def_body (Pj Σ) types Γ) mfix ->
-       wf_fixpoint Σ mfix ->
+       wf_fixpoint_typing Σ mfix ->
        All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix) ->
        All (on_obligation (P Σ) Γ) (guard_obligations Σ mfix) ->
        P Σ Γ (tFix mfix n) decl.(dtype)) ->
@@ -2130,7 +2130,7 @@ Lemma typing_ind_env `{cf : checker_flags} {gc : GuardChecker} :
         All (on_def_type (Pj Σ) Γ) mfix ->
         All (on_def_body (lift_typing typing Σ) types Γ) mfix ->
         All (on_def_body (Pj Σ) types Γ) mfix ->
-        wf_fixpoint Σ mfix ->
+        wf_fixpoint_typing Σ mfix ->
         All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix) ->
         All (on_obligation (P Σ) Γ) (guard_obligations Σ mfix) ->
         P Σ Γ (tFix mfix n) decl.(dtype)) ->
