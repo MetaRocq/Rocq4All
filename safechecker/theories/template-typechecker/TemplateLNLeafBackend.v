@@ -77,8 +77,8 @@ Proof.
    transitivity (value _ ready); [symmetry; apply second|apply first]. }
  subst result. exact spec.
 Qed.
-Local Lemma leaf_guard_valid : direct_recursive_guard_spec (Σ := Σ) leaf_guard.
-Proof. intros is_cofix Γ ds _ _ _ impossible. discriminate impossible. Qed.
+Local Lemma leaf_guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) leaf_guard.
+Proof. intros is_cofix Γ raw ds _ _ _ _ impossible. discriminate impossible. Qed.
 
 Lemma leaf_proposal_sound :
  proposal_sound (TemplateSplit.step declarations (template_universes Σ))

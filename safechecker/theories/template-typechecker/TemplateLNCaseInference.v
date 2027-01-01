@@ -123,7 +123,7 @@ Definition recursive_callbacks check context next delta (require_common_sort : b
 
 Definition infer_block guard check context next delta kind defs index :=
   let require_common_sort := negb (kind || template_use_cumulativity universes) in
-  direct_recursive declarations universes guard context kind
+  direct_recursive declarations universes guard context kind defs
     (map (recursive_callbacks check context next delta require_common_sort) defs) index.
 
 Definition infer_open_step guard recurse (raw : Ast.term) context next delta :
@@ -289,6 +289,8 @@ Definition check_with_guard guard context raw expected :=
 Definition check := check_with_guard None.
 
 End Algorithm.
+
+From MetaRocq.SafeChecker Require Import TemplateDirectViewTyping.
 
 Section Soundness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
@@ -519,7 +521,7 @@ Proof.
 Qed.
 
 Lemma infer_block_correct fuel check guard
-    (guard_sound : direct_recursive_guard_spec (Σ := Sigma) guard) (kind : bool) Gamma next delta defs index :
+    (guard_sound : direct_recursive_guard_spec (Σ := Sigma) (direct_cast_view declarations valid_instance) guard) (kind : bool) Gamma next delta defs index :
   checked_in_context check ->
   TemplateLNTyping.realizes Sigma delta Gamma -> C.above next delta ->
   direct_inference_correct (Σ := Sigma) Gamma
@@ -536,7 +538,11 @@ Proof.
   destruct kind; [rewrite <- (same false) at 1|
     rewrite <- (same (negb (template_use_cumulativity universes))) at 1].
   all: apply (direct_recursive_correct wfSigma hInj hNorm hComparison environment conversion
-    guard guard_sound); [exact local| |].
+    (fun raw => raw) guard
+    (direct_recursive_guard_spec_canonical environment valid_instance hInj hHeads hNorm
+      guard wfSigma guard_sound));
+    [rewrite same; transitivity (map (@id (TemplateBasicAst.def Ast.term)) defs);
+      [apply map_ext; intros d; destruct d; reflexivity|apply map_id]|exact local| |].
   all: clear same.
   all: try solve [
     apply All_map; induction defs as [|d defs IH]; [constructor|];
@@ -554,7 +560,7 @@ Qed.
 
 Lemma infer_open_correct fuel guard budget :
   (match guard with
-   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) run_guard
+   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) (direct_cast_view declarations valid_instance) run_guard
    | None => True
    end) ->
   checked_in_context (infer_open declarations universes valid_sort valid_instance fuel guard budget).
@@ -632,7 +638,7 @@ Qed.
 
 Lemma infer_open_in_context_correct fuel guard Gamma raw :
   (match guard with
-   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) run_guard
+   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) (direct_cast_view declarations valid_instance) run_guard
    | None => True
    end) ->
   wf_local Sigma Gamma ->
@@ -650,7 +656,7 @@ Qed.
 
 Theorem infer_with_guard_correct fuel guard Gamma raw :
   (match guard with
-   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) run_guard
+   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) (direct_cast_view declarations valid_instance) run_guard
    | None => True
    end) ->
   wf_local Sigma Gamma ->
@@ -673,7 +679,7 @@ Qed.
 
 Lemma infer_with_retry_correct fuel guard Gamma raw :
   (match guard with
-   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) run_guard
+   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) (direct_cast_view declarations valid_instance) run_guard
    | None => True
    end) ->
   wf_local Sigma Gamma ->
@@ -693,7 +699,7 @@ Qed.
 
 Theorem check_sorted_correct fuel guard Gamma raw expected check :
   (match guard with
-   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) run_guard
+   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) (direct_cast_view declarations valid_instance) run_guard
    | None => True
    end) ->
   wf_local Sigma Gamma ->
@@ -731,7 +737,7 @@ Proof.
 Qed.
 Theorem check_inferred_correct fuel guard Gamma raw expected inferred :
   (match guard with
-   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) run_guard
+   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) (direct_cast_view declarations valid_instance) run_guard
    | None => True
    end) ->
   wf_local Sigma Gamma ->
@@ -753,7 +759,7 @@ Qed.
 
 Lemma check_by_inference_correct fuel guard Gamma raw :
   (match guard with
-   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) run_guard
+   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) (direct_cast_view declarations valid_instance) run_guard
    | None => True
    end) ->
   wf_local Sigma Gamma ->
@@ -767,7 +773,7 @@ Qed.
 
 Lemma check_binders_correct fuel budget guard :
   (match guard with
-   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) run_guard
+   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) (direct_cast_view declarations valid_instance) run_guard
    | None => True
    end) ->
   forall Gamma raw,
@@ -798,7 +804,7 @@ Qed.
 
 Theorem check_lambda_correct fuel guard Gamma name domain body expected :
   (match guard with
-   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) run_guard
+   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) (direct_cast_view declarations valid_instance) run_guard
    | None => True
    end) ->
   wf_local Sigma Gamma ->
@@ -819,7 +825,7 @@ Qed.
 
 Theorem check_let_correct fuel guard Gamma name value domain body expected :
   (match guard with
-   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) run_guard
+   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) (direct_cast_view declarations valid_instance) run_guard
    | None => True
    end) ->
   wf_local Sigma Gamma ->
@@ -840,7 +846,7 @@ Qed.
 
 Theorem check_with_guard_correct fuel guard Gamma raw expected :
   (match guard with
-   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) run_guard
+   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) (direct_cast_view declarations valid_instance) run_guard
    | None => True
    end) ->
   wf_local Sigma Gamma ->

@@ -92,6 +92,7 @@ Fixpoint infer_encoded size depth (raw : Ast.term) (Γ : Ast.Env.context)
       let is_cofix := match raw with Ast.tCoFix _ _ => true | _ => false end in
       let require_common_sort := negb (is_cofix || template_use_cumulativity universes) in
       direct_recursive declarations universes guard Γ is_cofix
+        (map (TemplateBasicAst.map_def original (decode size d)) ds)
         (map_at (fun def Ξ =>
           (TemplateBasicAst.map_def (fun t => view (original t))
              (fun t => view (decode size d t)) def,
@@ -230,9 +231,20 @@ Proof.
       now rewrite decode_encode, IH. }
     now rewrite (map_at_agrees _ _ _ _ indices_agree).
   - match goal with |- ?lhs = _ => change (lhs = (fun Ξ =>
-      direct_recursive declarations universes guard Ξ false
+      direct_recursive declarations universes guard Ξ false defs
         (map_at (fun d ctx => reference_definition (negb (template_use_cumulativity universes)) d ctx) defs Ξ) k)) end.
     rewrite length_map.
+    assert (source : map (TemplateBasicAst.map_def (decode size depth)
+      (decode size (#|defs| + depth)))
+      (map (TemplateBasicAst.map_def (K.map_free (K.name_index size) depth)
+        (K.map_free (K.name_index size) (#|defs| + depth))) defs) = defs).
+    { rewrite map_map. transitivity (map id defs).
+      - apply map_ext. intros [name ty body argument].
+        unfold TemplateBasicAst.map_def.
+        cbn [TemplateBasicAst.dtype TemplateBasicAst.dbody].
+        now rewrite !decode_encode.
+      - apply map_id. }
+    rewrite source. clear source.
     erewrite map_at_agrees; [reflexivity|].
     generalize (#|defs| + depth) as d.
     induction defs as [|[name ty body rarg] rest tail]; intros d; constructor;
@@ -292,9 +304,20 @@ Proof.
          reference_check body)))
       (walk_ty depth 0 rarg)).
   - match goal with |- ?lhs = _ => change (lhs = (fun Ξ =>
-      direct_recursive declarations universes guard Ξ true
+      direct_recursive declarations universes guard Ξ true defs
         (map_at (fun d ctx => reference_definition false d ctx) defs Ξ) k)) end.
     rewrite length_map.
+    assert (source : map (TemplateBasicAst.map_def (decode size depth)
+      (decode size (#|defs| + depth)))
+      (map (TemplateBasicAst.map_def (K.map_free (K.name_index size) depth)
+        (K.map_free (K.name_index size) (#|defs| + depth))) defs) = defs).
+    { rewrite map_map. transitivity (map id defs).
+      - apply map_ext. intros [name ty body argument].
+        unfold TemplateBasicAst.map_def.
+        cbn [TemplateBasicAst.dtype TemplateBasicAst.dbody].
+        now rewrite !decode_encode.
+      - apply map_id. }
+    rewrite source. clear source.
     erewrite map_at_agrees; [reflexivity|].
     generalize (#|defs| + depth) as d.
     induction defs as [|[name ty body rarg] rest tail]; intros d; constructor;

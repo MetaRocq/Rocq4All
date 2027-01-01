@@ -370,7 +370,7 @@ Theorem loop_rejected :
     nested_structural_fix_guard ds erased = false /\
     nested_list_fix_guard ds erased = false /\
     list_guard_route 0 ds false erased = Rejected /\
-    @template_recursive_guard list_template_guard Σ.1.(universes) Σ.2
+    @template_recursive_view_guard list_template_guard_view Σ.1.(universes) Σ.2
       Σ.1.(retroknowledge) ds false [] erased = false
   | None => False
   end.

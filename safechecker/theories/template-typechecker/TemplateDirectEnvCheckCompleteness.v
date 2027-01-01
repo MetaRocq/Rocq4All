@@ -39,7 +39,7 @@ Context {cf : checker_flags} {gc : GuardChecker}{pc:PositivityCriterion}{pst:Pos
   (resources : direct_environment_resources guard check_ind)
   (guard_complete : forall (Σ : global_env_ext) decls, wf Σ ->
     trans_global_decls Σ.1.(declarations) = Some decls ->
-    direct_recursive_guard_complete (Σ := Σ) (guard (direct_raw_ext Σ decls)))
+    direct_recursive_guard_complete (Σ := Σ) (direct_cast_view decls (direct_instanceb (global_ext_levels Σ) Σ)) (guard (direct_raw_ext Σ decls)))
   (ind_complete : direct_inductive_complete check_ind)
   (univs : ContextSet.t) (retro : MetaRocq.Common.Environment.Retroknowledge.t) (hunivs : on_global_univs univs).
 
@@ -175,7 +175,7 @@ Context {cf : checker_flags} {gc : GuardChecker}{pc:PositivityCriterion}{pst:Pos
   (resources : direct_environment_resources guard check_ind)
   (guard_complete : forall (Σ : global_env_ext) decls, wf Σ ->
     trans_global_decls Σ.1.(declarations) = Some decls ->
-    direct_recursive_guard_complete (Σ := Σ) (guard (direct_raw_ext Σ decls)))
+    direct_recursive_guard_complete (Σ := Σ) (direct_cast_view decls (direct_instanceb (global_ext_levels Σ) Σ)) (guard (direct_raw_ext Σ decls)))
   (ind_complete : direct_inductive_complete check_ind).
 
 Theorem direct_global_environment_complete Σ raw

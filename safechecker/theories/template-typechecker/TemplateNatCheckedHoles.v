@@ -164,7 +164,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
     ∥ ∑ Γ, wf_local Σ Γ * (trans_local Γ = raw) ∥)
   (validate_total : forall raw, exists result, validate raw ↦ result)
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (guard_valid : direct_recursive_guard_spec (Σ := Σ) guard).
+  (guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
 Context (atom_check : Ast.term -> partial (option (inductive * NatLit.natlit)))
  (atom_sound : forall raw ind value, atom_check raw ↦ Some (ind,value) ->
    arithmetic_value_correct (Σ := Σ) (arithmetic_size_literal raw) ind value)

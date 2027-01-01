@@ -333,7 +333,7 @@ Lemma direct_structural_fix_guard_sound
   staged_declarations_translation Σ.1.(declarations) ds ->
   All (on_def_type (lift_typing1 (typing Σ)) Γ) defs ->
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context defs) Γ) defs ->
-  @template_recursive_guard structural_template_guard univs udecl retro ds
+  @template_recursive_view_guard structural_template_guard_view univs udecl retro ds
     false (trans_local Γ) (map template_erased_definition defs) = true ->
   fix_guard Σ Γ defs /\ wf_fixpoint Σ defs.
 Proof.

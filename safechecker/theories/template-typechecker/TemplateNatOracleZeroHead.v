@@ -88,7 +88,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
     ∥ ∑ Γ, wf_local Σ Γ * (trans_local Γ = raw) ∥)
   (validate_total : forall raw, exists result, validate raw ↦ result)
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (guard_valid : direct_recursive_guard_spec (Σ := Σ) guard).
+  (guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
 
 Lemma oracle_zero_head_proposal_sound fuel :
  proposal_sound (TemplateSplit.step declarations (template_universes Σ))

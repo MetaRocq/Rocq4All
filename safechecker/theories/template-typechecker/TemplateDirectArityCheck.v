@@ -122,7 +122,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
   (instances : forall u inst, valid_instance u inst = true <-> consistent_instance_ext Σ u inst)
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (guard_sound : direct_recursive_guard_spec (Σ := Σ) guard).
+  (guard_sound : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
 Local Abbreviation universes := (template_universes Σ).
 Local Abbreviation view := (direct_context_view declarations valid_instance).
 
@@ -274,7 +274,7 @@ Inductive direct_arity_certificate {cf : checker_flags} {gc : GuardChecker} {pc 
     ∥ trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations ∥ ->
     univs = Σ.1.(PCUICEnvironment.universes) -> udecl = Σ.2 -> retro = Σ.1.(PCUICEnvironment.retroknowledge) ->
     (forall s, valid_sort s = true <-> wf_sort Σ s) ->
-    direct_recursive_guard_spec (Σ := Σ) guard ->
+    direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations (direct_instanceb (global_ext_levels Σ) Σ)) guard ->
     direct_arity_certificate declarations univs udecl retro valid_sort guard.
 
 Definition direct_prepared_arities_worker_with_cumulativity cumulative declarations univs prepared retro valid_sort guard kn raw :=

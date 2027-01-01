@@ -1589,7 +1589,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
  valid_sort valid_instance
  (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
  (instances : forall uctx u, valid_instance uctx u = true <-> consistent_instance_ext Σ uctx u)
- guard (guard_valid : direct_recursive_guard_spec (Σ := Σ) guard).
+ guard (guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
 
 Context {context_validation : arithmetic_context_validation}.
 Context {validation_correct : arithmetic_context_validation_correct
@@ -2140,7 +2140,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
  valid_sort valid_instance
  (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
  (instances : forall uctx u, valid_instance uctx u = true <-> consistent_instance_ext Σ uctx u)
- guard (guard_valid : direct_recursive_guard_spec (Σ := Σ) guard).
+ guard (guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
 
 Context {context_validation : arithmetic_context_validation}.
 Context {validation_correct : arithmetic_context_validation_correct
@@ -2973,7 +2973,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
  valid_sort valid_instance
  (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
  (instances : forall uctx u, valid_instance uctx u = true <-> consistent_instance_ext Σ uctx u)
- guard (guard_valid : direct_recursive_guard_spec (Σ := Σ) guard).
+ guard (guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
 
 Context {context_validation : arithmetic_context_validation}.
 Context {validation_correct : arithmetic_context_validation_correct

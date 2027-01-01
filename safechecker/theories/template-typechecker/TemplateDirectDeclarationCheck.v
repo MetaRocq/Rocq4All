@@ -499,7 +499,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
   (instances : forall u inst, valid_instance u inst = true <-> consistent_instance_ext Σ u inst)
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (guard_sound : direct_recursive_guard_spec (Σ := Σ) guard).
+  (guard_sound : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
 Local Abbreviation universes := (template_universes Σ).
 Local Abbreviation infer := (template_direct_infer_terms declarations universes valid_sort valid_instance guard).
 Local Abbreviation view := (direct_cast_view declarations valid_instance).

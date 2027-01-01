@@ -68,6 +68,7 @@ Proof.
   destruct (injectivity Σ wfΣ) as [hInj],(normalization Σ wfΣ) as [hNorm],(comparison Σ wfΣ) as [hComparison].
   pose proof(prefix := staged_translation_completed _ _ translated).
   pose proof (guarded Σ _ wfΣ prefix) as guardPrefix.
+  apply direct_recursive_guard_spec_completed in guardPrefix.
   refine (check_ln_prepared_arities_sound wfΣ hInj
     (comparison_neutral_injectivity hComparison) hNorm hComparison translated
     (direct_sortb use_sprop (direct_ext_levels Σ.1.(universes) raw.(Ast.Env.ind_universes))) _
@@ -177,6 +178,7 @@ Proof.
   destruct (comparison Σ wfΣ) as [hComparison].
   pose proof (hHeads := comparison_neutral_injectivity hComparison).
   pose proof (guarded := guardCorrect Σ _ wfΣ (staged_translation_completed _ _ translated)).
+  apply direct_recursive_guard_spec_completed in guarded.
   pose proof (eq_surface := surface_inductives_quot_eq _ (Retroknowledge.retro_eq retro) surface).
   destruct (TemplateLNConstantCheck.check_encoded_view_sound wfΣ hInj hHeads hNorm hComparison
    decls translated

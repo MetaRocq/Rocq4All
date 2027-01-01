@@ -34,7 +34,9 @@ Local Open Scope type_scope.
 (** The oracle: the kernel's syntactic restrictions on recursive blocks
     ([TemplateRecursiveWellformed]), and no guard. *)
 Definition direct_unguarded_guard : direct_staged_guard :=
-  fun _ _ _ ds is_cofix _ mfix =>
+  fun univs udecl _ ds is_cofix _ raw =>
+    let view := staged_term_guard_view univs udecl ds in
+    let mfix := map (TemplateBasicAst.map_def view view) raw in
     if is_cofix then direct_wf_cofixpoint ds mfix else direct_wf_fixpoint ds mfix.
 
 (** ** The oracle's specification at [accept_all_guard] *)
@@ -43,10 +45,13 @@ Lemma direct_unguarded_guard_spec {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ)
     (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ) univs udecl retro raw :
   staged_declarations_translation Σ.1.(declarations) raw ->
-  direct_recursive_guard_spec (Σ := Σ) (direct_unguarded_guard univs udecl retro raw).
+  direct_recursive_guard_spec (Σ := Σ) (staged_term_guard_view univs udecl raw)
+    (direct_unguarded_guard univs udecl retro raw).
 Proof.
-  intros translated is_cofix Γ mfix wfΓ types bodies accepted.
-  destruct is_cofix; cbn [direct_unguarded_guard] in accepted.
+  intros translated is_cofix Γ original mfix wfΓ types bodies viewed accepted.
+  unfold direct_unguarded_guard in accepted.
+  rewrite viewed in accepted.
+  destruct is_cofix.
   - split; [exact I|].
     exact (direct_wf_cofixpoint_sound wfΣ hInj hNorm translated types accepted).
   - split; [exact I|]. split.

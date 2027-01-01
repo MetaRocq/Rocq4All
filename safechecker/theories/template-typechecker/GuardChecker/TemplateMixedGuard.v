@@ -124,11 +124,14 @@ Definition checked_dispatch outer ds defs :=
 Definition discharged r :=
   match r with Ordinary | ConstructorPath | ListCallback => true | _ => false end.
 
-Definition mixed_template_guard : TemplateGuardChecker :=
+Definition mixed_template_guard_view : TemplateGuardChecker :=
   {| template_guard := fun _ _ _ ds is_cofix ctx defs =>
       if is_cofix then false
       else template_fix_relevance_uniform defs &&
         discharged (checked_dispatch #|ctx| ds defs) |}.
+
+Definition mixed_template_guard : TemplateGuardChecker :=
+  guard_on_view (mixed_template_guard_view).
 
 Lemma checked_dispatch_spec outer ds defs :
   discharged (checked_dispatch outer ds defs) =
@@ -158,10 +161,10 @@ Proof.
 Qed.
 
 Lemma strict_agreement univs udecl retro ds co ctx defs :
-  @template_guard mixed_template_guard univs udecl retro ds co ctx defs =
-  @template_guard list_template_guard univs udecl retro ds co ctx defs.
+  @template_guard mixed_template_guard_view univs udecl retro ds co ctx defs =
+  @template_guard list_template_guard_view univs udecl retro ds co ctx defs.
 Proof.
-  cbn [template_guard mixed_template_guard list_template_guard].
+  cbn [template_guard mixed_template_guard_view list_template_guard_view].
   unfold list_guard_route. destruct co; [reflexivity|].
   rw checked_dispatch_spec.
   destruct (template_fix_relevance_uniform defs),
@@ -172,37 +175,40 @@ Qed.
 (** This is the guard premise alone, for use by a typing rule which also
     checks obligations. Executing it alone as a verdict would let a failed
     annotation check pass. *)
-Definition skeleton_guard : TemplateGuardChecker :=
+Definition skeleton_guard_view : TemplateGuardChecker :=
   {| template_guard := fun _ _ _ ds is_cofix _ defs =>
       if is_cofix then false
       else match route ds defs with Rejected => false | _ => true end |}.
 
+Definition skeleton_guard : TemplateGuardChecker :=
+  guard_on_view (skeleton_guard_view).
+
 Lemma skeleton_guard_spec univs udecl retro ds Γ defs :
-  @template_guard skeleton_guard univs udecl retro ds false Γ defs = true <->
+  @template_guard skeleton_guard_view univs udecl retro ds false Γ defs = true <->
   route ds defs <> Rejected.
 Proof.
-  cbn [template_guard skeleton_guard].
+  cbn [template_guard skeleton_guard_view].
   destruct (route ds defs); intuition discriminate.
 Qed.
 
 Lemma no_cofix univs udecl retro ds Γ defs :
-  @template_guard skeleton_guard univs udecl retro ds true Γ defs = false /\
-  @template_guard mixed_template_guard univs udecl retro ds true Γ defs = false.
+  @template_guard skeleton_guard_view univs udecl retro ds true Γ defs = false /\
+  @template_guard mixed_template_guard_view univs udecl retro ds true Γ defs = false.
 Proof. split; reflexivity. Qed.
 
 (** At the executable entry point the independent well-formedness check
     remains mandatory. Every success beyond structural recursion yields
     a certificate for every result relation and termination for unit thunks. *)
 Theorem recursive_guard_descent univs udecl retro ds co ctx defs :
-  @template_recursive_guard mixed_template_guard univs udecl retro ds co ctx defs = true ->
+  @template_recursive_view_guard mixed_template_guard_view univs udecl retro ds co ctx defs = true ->
   co = false /\ template_fix_relevance_uniform defs = true /\
   TemplateRecursiveWellformed.direct_wf_fixpoint ds defs = true /\
-  (@template_recursive_guard structural_template_guard univs udecl retro ds false ctx defs = true \/
+  (@template_recursive_view_guard structural_template_guard_view univs udecl retro ds false ctx defs = true \/
    (template_structural_fix_guard ds defs = false /\
     (forall result, DirectListSoundness.certified result #|ctx| ds defs) /\
     well_founded (DirectListSoundness.block_call ThunkSoundness.force defs))).
 Proof.
-  unfold template_recursive_guard at 1. rw strict_agreement.
+  unfold template_recursive_view_guard at 1. rw strict_agreement.
   intro ok. destruct (DirectListSoundness.recursive_guard_sound _ _ _ _ _ _ _ ok)
     as (fixpoint_only & uniform & wellformed & [structural | [failed [cert [_ accessible]]]]).
   - repeat split; try assumption. now left.

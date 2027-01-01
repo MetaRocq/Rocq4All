@@ -977,12 +977,13 @@ Fixpoint direct_recursive_bodies declarations universes
 Definition direct_recursive declarations universes
     `{backend : template_split_driver declarations universes}
     (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-    Γ is_cofix (inputs : list direct_recursive_input) n : partial (option Ast.term) :=
+    Γ is_cofix (raw : TemplateBasicAst.mfixpoint Ast.term)
+    (inputs : list direct_recursive_input) n : partial (option Ast.term) :=
   let ds := direct_recursive_definitions inputs in
   direct_bind (direct_recursive_types declarations universes Γ
     (negb is_cofix && negb universes.(template_use_cumulativity)) None inputs) (fun _ =>
     direct_bind (direct_recursive_bodies declarations universes Γ (template_fix_context ds) inputs)
-      (fun _ => if guard is_cofix Γ ds then
+      (fun _ => if guard is_cofix Γ raw then
         p_ret (option_map TemplateBasicAst.dtype (nth_error ds n)) else p_ret None)).
 
 Definition direct_recursive_signature (raw : TemplateBasicAst.def Ast.term) (d : def sort term) :=
@@ -1010,16 +1011,29 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
 Local Abbreviation universes := (template_universes Σ).
 
 Definition direct_recursive_guard_spec
+    (view : Ast.term -> Ast.term)
     (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool) : Prop :=
-  forall is_cofix Γ ds,
+  forall is_cofix Γ raw ds,
     wf_local Σ Γ ->
     All (on_def_type (lift_typing1 (typing Σ)) Γ) ds ->
     All (on_def_body (lift_typing1 (typing Σ)) (fix_context ds) Γ) ds ->
-    guard is_cofix (trans_local Γ) (map template_erased_definition ds) = true ->
+    map (TemplateBasicAst.map_def view view) raw = map template_erased_definition ds ->
+    guard is_cofix (trans_local Γ) raw = true ->
     if is_cofix then cofix_guard Σ Γ ds /\ wf_cofixpoint Σ ds
     else fix_guard Σ Γ ds /\ wf_fixpoint Σ ds /\
       (* the obligations [type_Fix] asks of a recursor-shaped block *)
       ∥ All (on_obligation (typing Σ) Γ) (guard_obligations Σ ds) ∥.
+
+Lemma direct_recursive_guard_spec_ext view view' guard :
+  (forall raw, view raw = view' raw) ->
+  direct_recursive_guard_spec view guard ->
+  direct_recursive_guard_spec view' guard.
+Proof.
+  intros same valid is_cofix Γ raw ds local types bodies erased accepted.
+  apply (valid is_cofix Γ raw ds local types bodies); [|exact accepted].
+  rewrite <- erased. apply map_ext. intros d. destruct d.
+  unfold TemplateBasicAst.map_def. cbn. now rewrite !same.
+Qed.
 
 Definition direct_signature_spec Γ raw position (require_common_sort : bool)
     (result : option (Ast.term * option sort)) : Prop :=
@@ -1154,8 +1168,9 @@ Proof.
         exact (recovered_body sorted (recursive_declaration_relevance o) typed).
     + exists None. split; [now apply direct_bind_none|exact I].
 Qed.
-Lemma direct_recursive_correct guard
-    (guard_sound : direct_recursive_guard_spec guard) Γ is_cofix inputs n
+Lemma direct_recursive_correct view guard
+    (guard_sound : direct_recursive_guard_spec view guard) Γ is_cofix raw inputs n
+    (viewed : map (TemplateBasicAst.map_def view view) raw = direct_recursive_definitions inputs)
     (wfΓ : wf_local Σ Γ)
     (types_correct : All (fun i => direct_signature_correct Γ i.1.(TemplateBasicAst.dtype)
       i.1.(TemplateBasicAst.rarg)
@@ -1166,7 +1181,7 @@ Lemma direct_recursive_correct guard
   direct_inference_correct (Σ := Σ) Γ
     (if is_cofix then Ast.tCoFix (direct_recursive_definitions inputs) n
      else Ast.tFix (direct_recursive_definitions inputs) n)
-    (direct_recursive declarations universes guard (trans_local Γ) is_cofix inputs n).
+    (direct_recursive declarations universes guard (trans_local Γ) is_cofix raw inputs n).
 Proof.
   unfold direct_recursive.
   destruct (direct_recursive_types_correct _ _ _ None types_correct) as [[accepted|] [computed sound]].
@@ -1178,15 +1193,16 @@ Proof.
     + destruct spec as [[out [erased [signature [outTypes outBodies]]]]].
       assert (body_types : All (on_def_body (lift_typing1 (typing Σ)) (fix_context out) Γ) out).
       { now rw -(recursive_signature_context _ _ signature). }
-      destruct (guard is_cofix (trans_local Γ) (direct_recursive_definitions inputs)) eqn:guarded.
+      destruct (guard is_cofix (trans_local Γ) raw) eqn:guarded.
       * exists (option_map TemplateBasicAst.dtype (nth_error (direct_recursive_definitions inputs) n)).
         split.
         -- eapply direct_bind_some; [exact computed|].
            eapply direct_bind_some; [exact executed|]. try rw guarded; apply hasdef_ret.
         -- rw -erased nth_error_map.
            destruct (nth_error out n) as [d|] eqn:selected; [|exact I]. cbn [option_map].
-           rw -erased in guarded.
-           pose proof (valid := guard_sound is_cofix Γ out wfΓ outTypes body_types guarded).
+           assert (source_erased : map (TemplateBasicAst.map_def view view) raw =
+             map template_erased_definition out) by now rw viewed erased.
+           pose proof (valid := guard_sound is_cofix Γ raw out wfΓ outTypes body_types source_erased guarded).
            destruct is_cofix;
              [destruct valid as [guarded' wellformed]
              |destruct valid as [guarded' [wellformed [obligations]]]];
@@ -1209,9 +1225,9 @@ Proof.
   - exists None. split; [now apply direct_bind_none|exact I].
 Qed.
 
-Lemma direct_reject_recursive_guard_spec :
-  direct_recursive_guard_spec (fun _ _ _ => false).
-Proof. intros is_cofix Γ ds hw types bodies impossible. discriminate. Qed.
+Lemma direct_reject_recursive_guard_spec {view} :
+  direct_recursive_guard_spec view (fun _ _ _ => false).
+Proof. intros is_cofix Γ raw ds hw types bodies viewed impossible. discriminate. Qed.
 End Correctness.
 
 (** * TemplateDirectCheckCasts *)
@@ -1294,6 +1310,56 @@ Fixpoint direct_cast_view declarations
   | Ast.tInd _ _ | Ast.tConstruct _ _ _ => direct_global_checked_view declarations valid_instance raw
   | _ => raw
   end.
+
+Lemma direct_cast_view_ext declarations
+    (signatures signatures' : direct_signature_backend declarations)
+    (vi vi' : universes_decl -> Instance.t -> bool)
+    (lookups : forall ind, @direct_signature_lookup declarations signatures ind =
+      @direct_signature_lookup declarations signatures' ind)
+    (instances : forall u i, vi u i = vi' u i) raw :
+  @direct_cast_view declarations signatures vi raw =
+  @direct_cast_view declarations signatures' vi' raw.
+Proof.
+  have saturation head n : @direct_saturated declarations signatures head n =
+    @direct_saturated declarations signatures' head n.
+  { destruct head; cbn [direct_saturated]; try reflexivity. now rw lookups. }
+  have global head : @direct_global_checked_view declarations signatures vi head =
+    @direct_global_checked_view declarations signatures' vi' head.
+  { unfold direct_global_checked_view. rw saturation.
+    destruct (@direct_saturated declarations signatures' head 0); [reflexivity|].
+    unfold direct_global_view, direct_global_head.
+    destruct head; try reflexivity.
+    - rw lookups. match goal with
+      | |- context [@direct_signature_lookup declarations signatures' ?ind] =>
+          destruct (@direct_signature_lookup declarations signatures' ind) as [[md id]|]
+      end; [now rw instances|reflexivity].
+    - match goal with
+      | |- context [template_constructor declarations ?ind ?index] =>
+          destruct (template_constructor declarations ind index) as [[md cd]|]
+      end; [now rw instances|reflexivity]. }
+  revert raw. fix ih 1. intro raw. destruct raw;
+    cbn [direct_cast_view]; try reflexivity;
+    try exact (ih _); try exact (global _);
+    try solve [f_equal; auto].
+  - destruct (Ast.isApp raw); [reflexivity|].
+    destruct args as [|a args]; [reflexivity|].
+    rw saturation. f_equal.
+    + destruct (@direct_saturated declarations signatures' raw #|a :: args|);
+        [reflexivity|exact (ih raw)].
+    + apply map_ext. intro t. exact (ih t).
+  - f_equal.
+    + destruct type_info. unfold Ast.map_predicate. cbn. f_equal;
+        try (apply map_ext; intro t; exact (ih t)); try exact (ih _).
+      destruct pinvert; cbn; [f_equal; apply map_ext; intro t; exact (ih t)|reflexivity].
+    + exact (ih raw).
+    + apply map_ext. intro b. destruct b. unfold Ast.map_branch. cbn.
+      f_equal. exact (ih bbody).
+  - f_equal. apply map_ext. intro d. destruct d.
+    unfold TemplateBasicAst.map_def. cbn. f_equal; apply ih.
+  - f_equal. apply map_ext. intro d. destruct d.
+    unfold TemplateBasicAst.map_def. cbn. f_equal; apply ih.
+  - f_equal; try apply ih. apply map_ext. intro t. exact (ih t).
+Qed.
 
 (** Checking is term directed and never eta expands (TO_REVIEW note 63).
     A checked abstraction pushes under the binder: its annotation is
@@ -1436,7 +1502,7 @@ Fixpoint template_direct_infer_terms declarations universes
       (map (fun b => (Ast.map_branch (direct_cast_view declarations valid_instance) b,
         fun Ξ => direct_check_with declarations universes valid_instance (template_direct_infer_terms declarations universes valid_sort valid_instance guard) b.(Ast.bbody) Ξ)) brs)
   | Ast.tFix ds n =>
-      direct_recursive declarations universes guard Γ false
+      direct_recursive declarations universes guard Γ false ds
         (map (fun d => (TemplateBasicAst.map_def
           (direct_cast_view declarations valid_instance) (direct_cast_view declarations valid_instance) d,
           ((fun _ : unit => direct_infer_recursive_signature declarations universes
@@ -1445,7 +1511,7 @@ Fixpoint template_direct_infer_terms declarations universes
             (negb universes.(template_use_cumulativity)) d.(TemplateBasicAst.dtype) Γ d.(TemplateBasicAst.rarg) 0),
            (fun Ξ => direct_check_with declarations universes valid_instance (template_direct_infer_terms declarations universes valid_sort valid_instance guard) d.(TemplateBasicAst.dbody) Ξ)))) ds) n
   | Ast.tCoFix ds n =>
-      direct_recursive declarations universes guard Γ true
+      direct_recursive declarations universes guard Γ true ds
         (map (fun d => (TemplateBasicAst.map_def
           (direct_cast_view declarations valid_instance) (direct_cast_view declarations valid_instance) d,
           ((fun _ : unit => direct_infer_recursive_signature declarations universes
@@ -1745,7 +1811,8 @@ Qed.
 End SignatureCorrectness.
 
 Context (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-    (guard_sound : direct_recursive_guard_spec (Σ := Σ) guard).
+    (guard_sound : direct_recursive_guard_spec (Σ := Σ)
+      (direct_cast_view declarations valid_instance) guard).
 
 Local Ltac inf ih := eapply (fun w => proj1 (ih _ _ w)).
 Local Ltac chk ih := eapply (fun w => proj2 (ih _ _ w)).
@@ -1856,24 +1923,28 @@ Proof.
     - cbn [template_direct_infer_terms direct_cast_view].
       apply (direct_projection_correct wfΣ hInj hNorm hComparison translated conversion). now inf ih.
     - cbn [template_direct_infer_terms direct_cast_view].
-      match goal with |- direct_inference_correct _ ?subject (direct_recursive _ _ _ _ ?kind ?inputs _) =>
+      match goal with |- direct_inference_correct _ ?subject (direct_recursive _ _ _ _ ?kind ?original ?inputs _) =>
         assert (same : subject = (if kind then Ast.tCoFix (direct_recursive_definitions inputs) idx
           else Ast.tFix (direct_recursive_definitions inputs) idx)) by (unfold direct_recursive_definitions; now rw map_map);
         rw same
       end.
-      apply (direct_recursive_correct wfΣ hInj hNorm hComparison translated conversion guard guard_sound); [exact wfΓ| |].
+      apply (direct_recursive_correct wfΣ hInj hNorm hComparison translated conversion
+        (direct_cast_view declarations valid_instance) guard guard_sound);
+        [unfold direct_recursive_definitions; now rw map_map|exact wfΓ| |].
       + apply All_map. clear same. induction mfix as [|d ds tail]; [constructor|].
         constructor; [direct_signature_from_ih ih d.(TemplateBasicAst.dtype)|exact tail].
       + intros Ξ wfΞ. apply All_map.
         clear same. induction mfix as [|d ds tail]; [constructor|].
         constructor; [now chk ih|exact tail].
     - cbn [template_direct_infer_terms direct_cast_view].
-      match goal with |- direct_inference_correct _ ?subject (direct_recursive _ _ _ _ ?kind ?inputs _) =>
+      match goal with |- direct_inference_correct _ ?subject (direct_recursive _ _ _ _ ?kind ?original ?inputs _) =>
         assert (same : subject = (if kind then Ast.tCoFix (direct_recursive_definitions inputs) idx
           else Ast.tFix (direct_recursive_definitions inputs) idx)) by (unfold direct_recursive_definitions; now rw map_map);
         rw same
       end.
-      apply (direct_recursive_correct wfΣ hInj hNorm hComparison translated conversion guard guard_sound); [exact wfΓ| |].
+      apply (direct_recursive_correct wfΣ hInj hNorm hComparison translated conversion
+        (direct_cast_view declarations valid_instance) guard guard_sound);
+        [unfold direct_recursive_definitions; now rw map_map|exact wfΓ| |].
       + apply All_map. clear same. induction mfix as [|d ds tail]; [constructor|].
         constructor; [direct_signature_from_ih ih d.(TemplateBasicAst.dtype)|exact tail].
       + intros Ξ wfΞ. apply All_map.
@@ -2088,7 +2159,8 @@ Inductive direct_guarded_certificate {cf : checker_flags} {gc : GuardChecker} {p
     ∥ trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations ∥ ->
     levels = global_ext_levels Σ -> constraints = Σ -> retro = Σ.1.(PCUICEnvironment.retroknowledge) ->
     (forall s, valid_sort s = true <-> wf_sort Σ s) ->
-    direct_recursive_guard_spec (Σ := Σ) guard ->
+    direct_recursive_guard_spec (Σ := Σ)
+      (direct_cast_view declarations (direct_instanceb levels constraints)) guard ->
     ∥ ∑ Δ, wf_local Σ Δ * (trans_local Δ = Γ) ∥ ->
     direct_guarded_certificate declarations levels constraints retro valid_sort guard Γ.
 

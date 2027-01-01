@@ -35,8 +35,10 @@ Local Definition settings : direct_complete_settings Σ := {|
   direct_complete_sorts := source_settings.(direct_complete_sorts);
   direct_complete_instances := source_settings.(direct_complete_instances);
   direct_complete_guard := source_settings.(direct_complete_guard);
-  direct_complete_guard_sound := source_settings.(direct_complete_guard_sound);
-  direct_complete_guard_total := source_settings.(direct_complete_guard_total) |}.
+  direct_complete_guard_sound :=
+    (TemplateNatArithmeticDeclaration.arithmetic_complete_settings source_settings translated).(direct_complete_guard_sound);
+  direct_complete_guard_total :=
+    (TemplateNatArithmeticDeclaration.arithmetic_complete_settings source_settings translated).(direct_complete_guard_total) |}.
 Local Abbreviation declarations := settings.(direct_complete_declarations).
 Local Abbreviation universes := (template_universes Σ).
 Local Abbreviation valid_sort := settings.(direct_complete_sort).

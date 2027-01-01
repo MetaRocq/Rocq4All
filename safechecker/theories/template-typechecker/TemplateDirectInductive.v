@@ -978,6 +978,50 @@ Import Util Partial PFix.
 #[local] Existing Instance TemplateSyntaxSharing.syntax_instance_term | 0.
 Set Default Goal Selector "!".
 
+Import TemplateDirectCheckEliminations TemplateDirectCheckCompleteness.
+
+Lemma direct_cast_view_declarations_ext declarations declarations'
+    (signatures : direct_signature_backend declarations)
+    (signatures' : direct_signature_backend declarations') vi raw :
+  declarations = declarations' ->
+  (forall ind, @direct_signature_lookup declarations signatures ind =
+    @direct_signature_lookup declarations' signatures' ind) ->
+  @direct_cast_view declarations signatures vi raw =
+  @direct_cast_view declarations' signatures' vi raw.
+Proof.
+  intros <- lookups. apply direct_cast_view_ext; [exact lookups|intros; reflexivity].
+Qed.
+
+Lemma direct_cast_view_completed declarations vi raw :
+  @direct_cast_view (staged_completed_view (stage_completed declarations))
+    (staged_direct_signatures (stage_completed declarations)) vi raw =
+  @direct_cast_view declarations (completed_direct_signatures declarations) vi raw.
+Proof.
+  apply direct_cast_view_declarations_ext.
+  - apply staged_completed_view_completed.
+  - intro ind. symmetry. apply completed_direct_signature_lookup.
+Qed.
+
+Lemma direct_recursive_guard_spec_completed {cf : checker_flags} {gc : GuardChecker}
+    {Σ : global_env_ext}
+    declarations vi guard :
+  direct_recursive_guard_spec (Σ := Σ)
+    (@direct_cast_view (staged_completed_view (stage_completed declarations))
+    (staged_direct_signatures (stage_completed declarations)) vi) guard ->
+  direct_recursive_guard_spec (Σ := Σ)
+    (@direct_cast_view declarations (completed_direct_signatures declarations) vi) guard.
+Proof. apply direct_recursive_guard_spec_ext. apply direct_cast_view_completed. Qed.
+
+Lemma direct_recursive_guard_complete_completed {cf : checker_flags} {gc : GuardChecker}
+    {pc : PositivityCriterion} {pst : PositivityStable} {Σ : global_env_ext}
+    declarations vi guard :
+  direct_recursive_guard_complete (Σ := Σ)
+    (@direct_cast_view (staged_completed_view (stage_completed declarations))
+    (staged_direct_signatures (stage_completed declarations)) vi) guard ->
+  direct_recursive_guard_complete (Σ := Σ)
+    (@direct_cast_view declarations (completed_direct_signatures declarations) vi) guard.
+Proof. apply direct_recursive_guard_complete_ext. apply direct_cast_view_completed. Qed.
+
 (** Guard implementations receive the actual staged signatures. *)
 Definition direct_staged_guard := ContextSet.t -> universes_decl -> Retroknowledge.t ->
   template_staged_declarations -> bool -> Ast.Env.context ->
@@ -1586,7 +1630,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
   ds (translated : staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds)
   (valid_sort : sort -> bool)
   (sorts : forall s, valid_sort s = true <-> wf_sort (arities_env Σ kn md) s)
-  guard (guarded : direct_recursive_guard_spec (Σ := arities_env Σ kn md) guard)
+  guard (guarded : direct_recursive_guard_spec (Σ := arities_env Σ kn md) (@direct_cast_view (staged_completed_view ds) (staged_direct_signatures ds) (direct_instanceb (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md))) guard)
   (formed : on_inductive (lift_typing typing) Σ kn (arities_decl md)).
 
 Lemma direct_inductive_body_correct i body raw
@@ -1657,7 +1701,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
   ds (translated : staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds)
   (valid_sort : sort -> bool)
   (sorts : forall s, valid_sort s = true <-> wf_sort (arities_env Σ kn md) s)
-  guard (guarded : direct_recursive_guard_spec (Σ := arities_env Σ kn md) guard).
+  guard (guarded : direct_recursive_guard_spec (Σ := arities_env Σ kn md) (@direct_cast_view (staged_completed_view ds) (staged_direct_signatures ds) (direct_instanceb (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md))) guard).
 
 Lemma direct_inductive_bodies_correct i bodies raws
     (selected : Alli (fun j body => nth_error md.(ind_bodies) j = Some body) i bodies) :

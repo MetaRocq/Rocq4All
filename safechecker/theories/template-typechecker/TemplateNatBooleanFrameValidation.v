@@ -188,7 +188,7 @@ Proof.
 Qed.
 
 Lemma arithmetic_guarded_frame_infer_correct guard
- (guard_valid : direct_recursive_guard_spec (Σ := Σ) guard) Γ raw :
+ (guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard) Γ raw :
  wf_local Σ Γ ->
  direct_inference_correct (Σ := Σ) Γ raw
   (arithmetic_guarded_frame_infer declarations (template_universes Σ) valid_sort valid_instance guard raw (trans_local Γ)).

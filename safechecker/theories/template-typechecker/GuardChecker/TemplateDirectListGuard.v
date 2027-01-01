@@ -122,9 +122,12 @@ Definition list_guard_route outer ds is_cofix defs :=
     else Rejected
   else Rejected.
 
-Definition list_template_guard : TemplateGuardChecker :=
+Definition list_template_guard_view : TemplateGuardChecker :=
   {| template_guard := fun _ _ _ ds is_cofix gamma defs =>
       match list_guard_route (length gamma) ds is_cofix defs with
       | Rejected => false
       | _ => true
       end |}.
+
+Definition list_template_guard : TemplateGuardChecker :=
+  guard_on_view (list_template_guard_view).

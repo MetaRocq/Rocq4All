@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.SafeChecker Require Import TemplateDirectViewTyping.
 From Equations.Prop Require Import DepElim.
 From Stdlib Require Import List PeanoNat Bool.
 From MetaRocq.Common Require Import config BasicAst Kernames Universes UniversesDec.
@@ -130,10 +131,13 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
   (declarations : Ast.Env.global_declarations)
   (translated : trans_global_decls (PCUICEnvironment.declarations (fst Σ)) = Some declarations)
   (unfolds : TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.conversion_policy)
-  (unfolds_valid : TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.policy_valid (Σ := Σ) unfolds)
+  (unfolds_valid : forall instance_check,
+    (forall univs inst, instance_check univs inst = true <-> consistent_instance_ext Σ univs inst) ->
+    TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.policy_valid (Σ := Σ)
+      (declarations := declarations) instance_check unfolds)
   (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (guard_spec : direct_recursive_guard_spec (Σ := Σ) guard)
+  (guard_spec : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard)
   (valid_instance_spec : forall u i,
     valid_instance u i = true <-> consistent_instance_ext Σ u i)
   (valid_sort_spec : forall s, valid_sort s = true <-> wf_sort Σ s).
@@ -164,7 +168,11 @@ Proof.
       (binder_relevance name) rawA rawb ↦ Some s).
     { rewrite combined. exact head. }
     destruct (TemplateLNKernelTyping.TemplateLNKernelTyping.check_declaration_with_casts_sound wfΣ hInj hHeads hNorm hComparison
-      declarations translated unfolds unfolds_valid guard guard_spec valid_sort valid_instance valid_instance_spec valid_sort_spec
+      declarations translated unfolds unfolds_valid guard
+      (direct_recursive_guard_spec_canonical
+        (completed_direct_environment_contract wfΣ declarations translated)
+        valid_instance hInj hHeads hNorm guard wfΣ guard_spec)
+      valid_sort valid_instance guard_spec valid_instance_spec valid_sort_spec
       (Γ ,,, Δ) (binder_relevance name) rawA rawb s prefix head')
       as [(A & body & sorted & typed & relevant & erasedA & erasedb)].
     destruct (surface_sorted wfΣ hInj hNorm sorted) as [s0 [sorted0 relevant0]].
@@ -560,6 +568,15 @@ Context (signatures : settings.(direct_complete_signatures) =
 Context (certificates : TemplateLNKernelConversion.TemplateLNKernelConversion.ln_certificates_exist (Σ := Σ)
   (declarations := settings.(direct_complete_declarations))).
 
+Local Lemma arity_source_guard_sound :
+  direct_recursive_guard_spec (Σ := Σ)
+    (direct_cast_view settings.(direct_complete_declarations) settings.(direct_complete_instance))
+    settings.(direct_complete_guard).
+Proof.
+  pose proof settings.(direct_complete_guard_sound) as sound.
+  now rewrite signatures in sound.
+Qed.
+
 Local Definition arity_inference_resources : TemplateLNKernelTyping.TemplateLNKernelTyping.inference_resources Σ := {|
   TemplateLNKernelTyping.TemplateLNKernelTyping.inference_wf := settings.(direct_complete_environment);
   TemplateLNKernelTyping.TemplateLNKernelTyping.inference_injectivity := settings.(direct_complete_injectivity);
@@ -571,10 +588,23 @@ Local Definition arity_inference_resources : TemplateLNKernelTyping.TemplateLNKe
   TemplateLNKernelTyping.TemplateLNKernelTyping.inference_valid_sort := settings.(direct_complete_sort);
   TemplateLNKernelTyping.TemplateLNKernelTyping.inference_valid_instance := settings.(direct_complete_instance);
   TemplateLNKernelTyping.TemplateLNKernelTyping.inference_guard := settings.(direct_complete_guard);
-  TemplateLNKernelTyping.TemplateLNKernelTyping.inference_guard_sound := settings.(direct_complete_guard_sound);
+  TemplateLNKernelTyping.TemplateLNKernelTyping.inference_guard_source_sound := arity_source_guard_sound;
+  TemplateLNKernelTyping.TemplateLNKernelTyping.inference_guard_sound := @direct_recursive_guard_spec_canonical cf gc pc pst gcc Σ
+        settings.(direct_complete_declarations) settings.(direct_complete_signatures)
+    (settings.(direct_complete_model).(direct_model_translation))
+    settings.(direct_complete_instance) settings.(direct_complete_injectivity)
+    (direct_complete_heads settings) settings.(direct_complete_normalization)
+    settings.(direct_complete_guard) settings.(direct_complete_environment)
+    settings.(direct_complete_guard_sound);
   TemplateLNKernelTyping.TemplateLNKernelTyping.inference_sorts := fun u => proj2 (settings.(direct_complete_sorts) u);
   TemplateLNKernelTyping.TemplateLNKernelTyping.inference_instances := fun u i => proj2 (settings.(direct_complete_instances) u i);
-  TemplateLNKernelTyping.TemplateLNKernelTyping.inference_guards := settings.(direct_complete_guard_total);
+  TemplateLNKernelTyping.TemplateLNKernelTyping.inference_guards := @direct_recursive_guard_complete_canonical cf gc pc pst gcc Σ
+        settings.(direct_complete_declarations) settings.(direct_complete_signatures)
+    (settings.(direct_complete_model).(direct_model_translation))
+    settings.(direct_complete_instance) settings.(direct_complete_injectivity)
+    (direct_complete_heads settings) settings.(direct_complete_normalization)
+    settings.(direct_complete_guard) settings.(direct_complete_environment)
+    settings.(direct_complete_guard_total);
   TemplateLNKernelTyping.TemplateLNKernelTyping.inference_retro := settings.(direct_complete_retro);
   TemplateLNKernelTyping.TemplateLNKernelTyping.inference_sorts_valid := fun u => proj1 (settings.(direct_complete_sorts) u);
   TemplateLNKernelTyping.TemplateLNKernelTyping.inference_instances_valid := fun u i => proj1 (settings.(direct_complete_instances) u i)
@@ -646,7 +676,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
   (valid_sort : sort -> bool) (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (guard_sound : direct_recursive_guard_spec (Σ := Σ) guard).
+  (guard_sound : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations (direct_instanceb (global_ext_levels Σ) Σ)) guard).
 
 Local Abbreviation run_arities kn raw :=
   (check_ln_prepared_arities_with_cumulativity use_cumulativity declarations Σ.1.(PCUICEnvironment.universes)
@@ -683,11 +713,11 @@ Proof.
   intros Γ rawctx ss formed observed.
   apply check_context_cached_observation in observed.
   exact (check_surface_context_sound wfΣ hInj hHeads hNorm hComparison declarations translated
-    (TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.ln_only guard) I valid_sort _ guard guard_sound (direct_instanceb_spec _ _) sorts
+    (TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.ln_only guard) (fun _ _ => I) valid_sort _ guard guard_sound (direct_instanceb_spec _ _) sorts
     Γ rawctx ss formed observed).
 Qed.
 
-Context (guard_complete : direct_recursive_guard_complete (Σ := Σ) guard).
+Context (guard_complete : direct_recursive_guard_complete (Σ := Σ) (direct_cast_view declarations (direct_instanceb (global_ext_levels Σ) Σ)) guard).
 
 Theorem check_ln_prepared_arities_complete
     (certificates : TemplateLNKernelConversion.TemplateLNKernelConversion.ln_certificates_exist (Σ := Σ) (declarations := declarations))
@@ -763,6 +793,7 @@ Proof.
   pose proof (hHeads := comparison_neutral_injectivity hComparison).
   pose proof (prefix := staged_translation_completed _ _ translated).
   pose proof (guarded Σ _ wfΣ prefix) as guardPrefix.
+  apply direct_recursive_guard_spec_completed in guardPrefix.
 
   unfold check_ln_staged_inductive_with_flags, direct_raw_ext, direct_prefix in observation.
   cbn in observation.
@@ -834,7 +865,9 @@ Proof.
   pose proof (hHeads := comparison_neutral_injectivity hComparison).
   pose proof (prefix := staged_translation_completed _ _ translated).
   pose proof (guarded Σ _ wfΣ prefix) as guardPrefix.
+  apply direct_recursive_guard_spec_completed in guardPrefix.
   pose proof (guards_complete Σ _ wfΣ prefix) as completePrefix.
+  apply direct_recursive_guard_complete_completed in completePrefix.
 
   assert (raw_universes_valid : on_udecl Σ.1.(universes) raw.(Ast.Env.ind_universes)).
   { rewrite rawown. now rewrite <- own. }

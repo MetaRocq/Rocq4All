@@ -79,7 +79,7 @@ Proof.
 Qed.
 
 Section Guarded.
-Context guard (guard_valid : direct_recursive_guard_spec (Σ := Σ) guard).
+Context guard (guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
 
 Lemma arithmetic_guarded_term_check_correct Γ term :
  wf_local Σ Γ ->

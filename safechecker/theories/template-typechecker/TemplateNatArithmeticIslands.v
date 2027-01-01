@@ -274,7 +274,7 @@ Proof.
 Qed.
 
 Context (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
- (guard_valid : direct_recursive_guard_spec (Σ := Σ) guard).
+ (guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
 Lemma islands_normalize_correct (nat_key : kername) Γ T s target guesses raw source :
  wf_local Σ Γ -> Σ ⨾ Γ ⊢ T : tSort s -> trans T = Ast.tInd target [] ->
  Σ ⨾ Γ ⊢ source : T -> trans source = raw ->

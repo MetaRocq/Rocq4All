@@ -175,7 +175,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
  (instances : forall uctx u, valid_instance uctx u = true <-> consistent_instance_ext Σ uctx u).
 
 Context (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
- (guard_valid : direct_recursive_guard_spec (Σ := Σ) guard).
+ (guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
 
 Definition data_atom_agrees Γ raw (result : Ast.term * Sort.t * Ast.term) :=
  let '(A,s,cooked) := result in

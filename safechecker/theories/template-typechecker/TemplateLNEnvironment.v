@@ -476,6 +476,7 @@ Proof.
                 direct_env_normalization := direct_inductive_normalization guard resources;
                 direct_env_comparison := direct_inductive_comparison guard resources |}.
       - intros Θ prefix wfΘ erased.
+        apply direct_recursive_guard_spec_completed.
         exact (direct_inductive_guard guard resources Θ _ wfΘ (staged_translation_completed _ _ erased)).
       - intros Θ prefix wfΘ erased name block universes.
         exists None. split; [apply hasdef_ret|exact I]. }
@@ -861,7 +862,9 @@ Proof.
   pose (heads := comparison_neutral_injectivity hComparison).
   pose proof (prefix := staged_translation_completed _ _ translated).
   pose proof (guard_correct Σ _ formed prefix) as guarded.
+  apply direct_recursive_guard_spec_completed in guarded.
   pose proof (complete Σ _ formed prefix) as complete_guard.
+  apply direct_recursive_guard_complete_completed in complete_guard.
   pose (settings := TemplateDirectCheckCompleteness.public_direct_settings formed hInj heads hNorm hComparison
     translated (direct_sortb use_sprop (global_ext_levels Σ)) (direct_sortb_spec Σ)
     _ guarded complete_guard).

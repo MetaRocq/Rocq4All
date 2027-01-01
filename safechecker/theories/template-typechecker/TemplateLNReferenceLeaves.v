@@ -817,7 +817,7 @@ Defined.
 
 Section Guarded.
 Context (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (guard_valid : MetaRocq.SafeChecker.TemplateDirectCheckEliminations.direct_recursive_guard_spec (Σ := Σ) guard).
+  (guard_valid : MetaRocq.SafeChecker.TemplateDirectCheckEliminations.direct_recursive_guard_spec (Σ := Σ) (MetaRocq.SafeChecker.TemplateDirectCheckEliminations.direct_cast_view declarations valid_instance) guard).
 
 Theorem arithmetic_leaf_total Γ X Y s r :
   typing Σ Γ X (tSort s) -> typing Σ Γ Y (tSort r) ->
@@ -965,7 +965,7 @@ Definition policy_valid mode : Prop :=
   match mode with
   | custom_unfolding _ | ln_only _ => True
   | reference_leaves guard =>
-      MetaRocq.SafeChecker.TemplateDirectCheckEliminations.direct_recursive_guard_spec (Σ := Σ) guard
+      MetaRocq.SafeChecker.TemplateDirectCheckEliminations.direct_recursive_guard_spec (Σ := Σ) (MetaRocq.SafeChecker.TemplateDirectCheckEliminations.direct_cast_view declarations valid_instance) guard
   end.
 
 Theorem cumulative_sound mode Γ X Y s r :

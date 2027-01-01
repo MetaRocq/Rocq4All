@@ -50,9 +50,12 @@ Fixpoint view k (t : term) : term :=
 Definition block := map (TemplateBasicAst.map_def (@id term) (view 0)).
 End LeanGuard.
 
-Definition lean_template_guard : TemplateGuardChecker :=
+Definition lean_template_guard_view : TemplateGuardChecker :=
   {| template_guard := fun u decl retro ds co gamma defs =>
-       @template_guard list_template_guard u decl retro ds co gamma (LeanGuard.block defs) |}.
+       @template_guard list_template_guard_view u decl retro ds co gamma (LeanGuard.block defs) |}.
+
+Definition lean_template_guard : TemplateGuardChecker :=
+  guard_on_view (lean_template_guard_view).
 
 (** The guard observes the rule view. The independent fixpoint shape check
     on the original declaration has the same result on this view. *)
@@ -69,9 +72,9 @@ Proof.
 Qed.
 
 Lemma lean_recursive_guard_view u decl retro ds co gamma defs :
-  @template_recursive_guard lean_template_guard u decl retro ds co gamma defs =
-  @template_recursive_guard list_template_guard u decl retro ds co gamma (LeanGuard.block defs).
+  @template_recursive_view_guard lean_template_guard_view u decl retro ds co gamma defs =
+  @template_recursive_view_guard list_template_guard_view u decl retro ds co gamma (LeanGuard.block defs).
 Proof.
-  destruct co; unfold template_recursive_guard; [reflexivity|].
+  destruct co; unfold template_recursive_view_guard; [reflexivity|].
   now rewrite lean_view_fixpoint.
 Qed.

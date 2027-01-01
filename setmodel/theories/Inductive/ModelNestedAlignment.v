@@ -846,7 +846,7 @@ Qed.
 
 End Decision.
 Theorem lean_paths check_univs decl check_retro ctx originals inner :
-  defs = LeanGuard.block originals ->
+  defs = LeanGuard.block (guard_block_view check_univs decl ds originals) ->
   @template_recursive_guard lean_template_guard check_univs decl check_retro ds false ctx originals = true ->
   template_structural_fix_guard ds defs = false ->
   path_block inner ->

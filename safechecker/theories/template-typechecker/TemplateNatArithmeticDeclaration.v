@@ -39,7 +39,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
  valid_sort valid_instance
  (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
  (instances : forall uctx u, valid_instance uctx u = true <-> consistent_instance_ext Σ uctx u)
- guard (guard_valid : direct_recursive_guard_spec (Σ := Σ) guard).
+ guard (guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
 
 Local Instance certified_backend : template_split_backend declarations (template_universes Σ) :=
  arithmetic_source_backend declarations (template_universes Σ)
@@ -164,12 +164,34 @@ Proof.
 Qed.
 End Correctness.
 
+Lemma direct_signature_lookup_contract_agree {cf : checker_flags}
+    {Σ : global_env_ext} {declarations}
+    {signatures signatures' : direct_signature_backend declarations}
+    (left : direct_environment_contract Σ declarations signatures)
+    (right : direct_environment_contract Σ declarations signatures') ind :
+  @direct_signature_lookup declarations signatures ind =
+  @direct_signature_lookup declarations signatures' ind.
+Proof.
+  destruct (@direct_signature_lookup declarations signatures ind) as [[md id]|] eqn:found.
+  - destruct (left.(direct_signature_reflection) _ _ _ found)
+      as [m [i [declared [-> ->]]]].
+    symmetry. exact (right.(direct_signature_forward) _ _ _ declared).
+  - destruct (@direct_signature_lookup declarations signatures' ind) as [[md id]|] eqn:other;
+      [|reflexivity].
+    destruct (right.(direct_signature_reflection) _ _ _ other)
+      as [m [i [declared [same_md same_id]]]].
+    pose proof (left.(direct_signature_forward) _ _ _ declared) as forward.
+    rewrite found in forward. discriminate.
+Qed.
+
 Definition arithmetic_complete_settings {cf : checker_flags} {gc : GuardChecker}
  {pc : PositivityCriterion} {pst : PositivityStable}
  {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
  (settings : direct_complete_settings Σ)
  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some settings.(direct_complete_declarations)) :
- direct_complete_settings Σ := {|
+ direct_complete_settings Σ.
+Proof.
+ refine {|
  direct_complete_model := arithmetic_direct_check_model
   (retro := settings.(direct_complete_model).(direct_model_retro))
   settings.(direct_complete_model).(direct_model_environment)
@@ -184,10 +206,23 @@ Definition arithmetic_complete_settings {cf : checker_flags} {gc : GuardChecker}
  direct_complete_instance := settings.(direct_complete_instance);
  direct_complete_sorts := settings.(direct_complete_sorts);
  direct_complete_instances := settings.(direct_complete_instances);
- direct_complete_guard := settings.(direct_complete_guard);
- direct_complete_guard_sound := settings.(direct_complete_guard_sound);
- direct_complete_guard_total := settings.(direct_complete_guard_total)
-|}.
+ direct_complete_guard := settings.(direct_complete_guard)
+ |}.
+ - eapply direct_recursive_guard_spec_ext; [|exact settings.(direct_complete_guard_sound)].
+   intro raw. eapply direct_cast_view_ext.
+   + eapply direct_signature_lookup_contract_agree.
+     * exact settings.(direct_complete_model).(direct_model_translation).
+     * exact (completed_direct_environment_contract
+         settings.(direct_complete_model).(direct_model_environment) _ translated).
+   + intros; reflexivity.
+ - eapply direct_recursive_guard_complete_ext; [|exact settings.(direct_complete_guard_total)].
+   intro raw. eapply direct_cast_view_ext.
+   + eapply direct_signature_lookup_contract_agree.
+     * exact settings.(direct_complete_model).(direct_model_translation).
+     * exact (completed_direct_environment_contract
+         settings.(direct_complete_model).(direct_model_environment) _ translated).
+   + intros; reflexivity.
+Defined.
 
 Lemma direct_arithmetic_constant_check_complete
  {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}

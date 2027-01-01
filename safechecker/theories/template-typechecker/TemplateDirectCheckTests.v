@@ -1594,6 +1594,36 @@ Proof. exact (recursive_identity_fix_run _ 1). Qed.
 Example direct_recursive_rejects_empty_block :
   recursive_run (fun _ _ _ => true) (Ast.tFix [] 0) ↦ None.
 Proof. recursive_exec. Qed.
+(** The oracle receives casts in the original body after checking them. *)
+Definition recursive_cast_identity :=
+  {| TemplateBasicAst.dname := heads_name; TemplateBasicAst.dtype := recursive_signature_type;
+     TemplateBasicAst.dbody := Ast.tLambda heads_name (Ast.tRel 1)
+       (Ast.tCast (Ast.tRel 0) Cast (Ast.tRel 2));
+     TemplateBasicAst.rarg := 0 |}.
+
+Definition recursive_observes_cast (_ : bool) (_ : Ast.Env.context)
+    (defs : TemplateBasicAst.mfixpoint Ast.term) :=
+  match defs with
+  | [d] =>
+      match d.(TemplateBasicAst.dbody) with
+      | Ast.tLambda _ _ (Ast.tCast _ _ _) => true
+      | _ => false
+      end
+  | _ => false
+  end.
+
+Example direct_recursive_guard_observes_original_cast :
+  recursive_run recursive_observes_cast (Ast.tFix [recursive_cast_identity] 0) ↦
+    Some recursive_signature_type.
+Proof.
+  cbv beta iota zeta delta [recursive_cast_identity recursive_observes_cast].
+  recursive_exec.
+Qed.
+
+Example direct_recursive_guard_distinguishes_cast_free_body :
+  recursive_run recursive_observes_cast (Ast.tFix [recursive_identity] 0) ↦ None.
+Proof. exact (recursive_identity_fix_run _ 0). Qed.
+
 Example direct_recursive_rejects_bad_type guard :
   recursive_run guard (Ast.tFix [recursive_bad_type] 0) ↦ None.
 Proof. recursive_exec. Qed.
@@ -1750,9 +1780,13 @@ Example rejects_distinct_residual_universes_without_equality_constraint :
 Proof. exec. Qed.
 
 Example cofixpoint_admits_unequal_residuals_in_noncumulative_mode :
-  direct_recursive [] (mode false) (fun is_cofix _ _ => is_cofix) [] true
+  let inputs :=
     [input_with (mode false) false (residual_signature Sort.type0) 0;
-      input_with (mode false) false (residual_signature Sort.type1) 0] 0
+     input_with (mode false) false (residual_signature Sort.type1) 0] in
+  direct_recursive [] (mode false)
+    (fun is_cofix _ raw => is_cofix &&
+      match raw with [_; _] => true | _ => false end) [] true
+    (direct_recursive_definitions inputs) inputs 0
   ↦ Some (residual_signature Sort.type0).
 Proof. exec. Qed.
 

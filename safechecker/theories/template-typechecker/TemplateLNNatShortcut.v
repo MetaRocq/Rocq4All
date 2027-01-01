@@ -1911,8 +1911,9 @@ End ShortSoundness.
 
 (** * Completeness: the shortcut runner agrees with the kernel runner *)
 
-Lemma shortcut_guard_valid {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {Σ : global_env_ext} :
-  direct_recursive_guard_spec (Σ := Σ) shortcut_guard.
+Lemma shortcut_guard_valid {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {Σ : global_env_ext}
+    {view : Ast.term -> Ast.term} :
+  direct_recursive_guard_spec (Σ := Σ) view shortcut_guard.
 Proof. unfold direct_recursive_guard_spec, shortcut_guard. intros. discriminate. Qed.
 
 (** Reading back a closed term gives the term itself as soon as the closed
@@ -2063,7 +2064,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
   (head_progress : coupled_certified_head_progress (Σ := Σ) (declarations := declarations)
     (fun _ : kername => true)).
 Local Abbreviation universes := (template_universes Σ).
-Context (operand_guard_valid : direct_recursive_guard_spec (Σ := Σ) operand_guard).
+Context (operand_guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) operand_guard).
 Local Abbreviation kstep := (kernel_step declarations universes (fun _ : kername => true)).
 Local Abbreviation sstep :=
   (shortcut_step fuel declarations universes (fun _ : kername => true) valid_sort valid_instance).
@@ -2078,7 +2079,7 @@ Local Abbreviation shortcut_stage :=
     contract of the certified backend of the context stage over the first
     stage. *)
 Lemma shortcut_validate_guarded_correct guard
-    (guard_valid : direct_recursive_guard_spec (Σ := Σ) guard) raw :
+    (guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard) raw :
   exists result,
     shortcut_validate_guarded guard declarations universes valid_sort valid_instance raw ↦ result /\
     match result with
@@ -2147,7 +2148,7 @@ Proof.
 Qed.
 
 Lemma shortcut_check_guarded_total guard
-    (guard_valid : direct_recursive_guard_spec (Σ := Σ) guard) boolean ind locals lhs rhs :
+    (guard_valid : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard) boolean ind locals lhs rhs :
   exists result, shortcut_check_guarded guard fuel declarations universes valid_sort valid_instance
     boolean ind locals lhs rhs ↦ result.
 Proof.

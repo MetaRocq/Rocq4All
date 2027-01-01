@@ -312,7 +312,7 @@ Record direct_environment_resources {cf : checker_flags} {gc : GuardChecker} {pc
   direct_env_comparison : forall (Σ : global_env_ext), wf Σ -> ∥ DeclarativeComparisonInjectivity Σ ∥;
   direct_env_guard : forall (Σ : global_env_ext) decls, wf Σ ->
     trans_global_decls Σ.1.(declarations) = Some decls ->
-    direct_recursive_guard_spec (Σ := Σ) (guard (direct_raw_ext Σ decls));
+    direct_recursive_guard_spec (Σ := Σ) (direct_cast_view decls (direct_instanceb (global_ext_levels Σ) Σ)) (guard (direct_raw_ext Σ decls));
   direct_env_inductive : direct_inductive_correct check_ind
 }.
 

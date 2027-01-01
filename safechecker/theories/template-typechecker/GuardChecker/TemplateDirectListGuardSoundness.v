@@ -581,16 +581,16 @@ Proof. apply (guard_well_founded no_results constructor_well_founded). Qed.
     well-formedness restrictions. A success outside the original PCUIC
     guard has to carry the whole-block descent certificate. *)
 Theorem recursive_guard_sound univs udecl retro ds co gamma defs :
-  @template_recursive_guard list_template_guard univs udecl retro ds co gamma defs = true ->
+  @template_recursive_view_guard list_template_guard_view univs udecl retro ds co gamma defs = true ->
   co = false /\ template_fix_relevance_uniform defs = true /\
   direct_wf_fixpoint ds defs = true /\
-  (@template_recursive_guard structural_template_guard univs udecl retro ds false gamma defs = true \/
+  (@template_recursive_view_guard structural_template_guard_view univs udecl retro ds false gamma defs = true \/
    (template_structural_fix_guard ds defs = false /\
     (forall result, certified result #|gamma| ds defs) /\
     well_founded (block_call no_results defs) /\
     forall result major, Acc (child_of result) major -> Acc (block_call result defs) major)).
 Proof.
-  unfold template_recursive_guard.
+  unfold template_recursive_view_guard.
   intros [decision wf]%andb_true_iff.
   change ((match list_guard_route #|gamma| ds co defs with
            | Rejected => false | _ => true end) = true) in decision.

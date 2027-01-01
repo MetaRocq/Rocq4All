@@ -124,7 +124,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
   (instances : forall u inst, valid_instance u inst = true <-> consistent_instance_ext Σ u inst)
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (guard_sound : direct_recursive_guard_spec (Σ := Σ) guard).
+  (guard_sound : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
 Local Abbreviation universes := (template_universes Σ).
 Local Abbreviation view := (direct_cast_view declarations valid_instance).
 Local Abbreviation context_view := (direct_context_view declarations valid_instance).
@@ -388,7 +388,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
   (instances : forall u inst, valid_instance u inst = true <-> consistent_instance_ext Σ u inst)
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (guard_sound : direct_recursive_guard_spec (Σ := Σ) guard).
+  (guard_sound : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
 
 Theorem direct_block_constructor_correct kn ninds i u params indices md id raw
     (declared : declared_inductive Σ (mkInd kn i) md id)
@@ -450,7 +450,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
   (instances : forall u inst, valid_instance u inst = true <-> consistent_instance_ext Σ u inst)
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (guard_sound : direct_recursive_guard_spec (Σ := Σ) guard).
+  (guard_sound : direct_recursive_guard_spec (Σ := Σ) (direct_cast_view declarations valid_instance) guard).
 
 Theorem direct_block_constructors_correct kn ninds i u params indices md id raws
     (declared : declared_inductive Σ (mkInd kn i) md id)
@@ -976,7 +976,8 @@ Inductive staged_direct_certificate {cf : checker_flags} {gc : GuardChecker} {pc
     ∥ staged_declarations_translation Σ.1.(PCUICEnvironment.declarations) ds ∥ ->
     levels = global_ext_levels Σ -> constraints = Σ -> retro = Σ.1.(PCUICEnvironment.retroknowledge) ->
     (forall s, valid_sort s = true <-> wf_sort Σ s) ->
-    direct_recursive_guard_spec (Σ := Σ) guard ->
+    direct_recursive_guard_spec (Σ := Σ) (@direct_cast_view (staged_completed_view ds) (staged_direct_signatures ds)
+      (direct_instanceb (global_ext_levels Σ) Σ)) guard ->
     ∥ ∑ Δ, wf_local Σ Δ * (trans_local Δ = Γ) ∥ ->
     staged_direct_certificate ds levels constraints retro valid_sort guard Γ.
 
@@ -1070,7 +1071,8 @@ Inductive staged_constructor_certificate {cf : checker_flags} {gc : GuardChecker
     ∥ staged_declarations_translation Σ.1.(PCUICEnvironment.declarations) ds ∥ ->
     levels = global_ext_levels Σ -> constraints = Σ -> retro = Σ.1.(PCUICEnvironment.retroknowledge) ->
     (forall s, valid_sort s = true <-> wf_sort Σ s) ->
-    direct_recursive_guard_spec (Σ := Σ) guard ->
+    direct_recursive_guard_spec (Σ := Σ) (@direct_cast_view (staged_completed_view ds) (staged_direct_signatures ds)
+      (direct_instanceb (global_ext_levels Σ) Σ)) guard ->
     ∥ ∑ md id, declared_inductive Σ (mkInd kn i) md id *
       consistent_instance_ext Σ md.(ind_universes) u *
       (trans_local md.(ind_params)@[u] = params) *

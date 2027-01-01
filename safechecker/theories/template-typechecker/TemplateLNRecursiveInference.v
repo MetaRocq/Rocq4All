@@ -60,7 +60,7 @@ Context {signatures : direct_signature_backend declarations}
   {backend : template_split_backend declarations (template_universes Sigma)}
   (environment : direct_environment_contract Sigma declarations signatures)
   (conversion : direct_conversion_contract Sigma declarations backend).
-Context guard (guard_sound : direct_recursive_guard_spec (Σ := Sigma) guard).
+Context guard (guard_sound : direct_recursive_guard_spec (Σ := Sigma) (direct_cast_view declarations valid_instance) guard).
 Local Abbreviation universes := (template_universes Sigma).
 
 Theorem infer_correct fuel Gamma raw :

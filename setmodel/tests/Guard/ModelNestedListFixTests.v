@@ -68,13 +68,13 @@ Proof.
   destruct (PCUICToTemplate.trans_global_decl name decl); reflexivity.
 Qed.
 
-Theorem program_recursive_guard {cf : checker_flags} (Σ : global_env) raw out zero recursor p :
+Theorem program_recursive_view_guard {cf : checker_flags} (Σ : global_env) raw out zero recursor p :
   wf Σ ->
   declared_minductive Σ nm_target (finite_target nm_target nft_list_families) ->
   declared_minductive Σ npo_name npo_block ->
   declared_constant Σ recursor fold_decl ->
   PCUICToTemplate.trans_global_decls Σ.(declarations) = Some raw ->
-  @template_recursive_guard list_template_guard Σ.(universes) Monomorphic_ctx Σ.(retroknowledge)
+  @template_recursive_view_guard list_template_guard_view Σ.(universes) Monomorphic_ctx Σ.(retroknowledge)
     (stage_completed raw) false (PCUICToTemplate.trans_local (walk_ctx out))
     (map template_erased_definition (block out zero recursor (canonical p))) = true.
 Proof.
@@ -83,7 +83,7 @@ Proof.
   have l := @completed_lookup Σ raw _ _ tr (declared_minductive_to_gen (wfΣ := wf) source).
   have r := @completed_lookup Σ raw _ _ tr (declared_constant_to_gen (wfΣ := wf) recursor_decl).
   have checked := CallbackGuard.guard_generated (stage_completed raw) m l recursor r out zero p.
-  unfold template_recursive_guard. apply andb_true_iff. split.
+  unfold template_recursive_view_guard. apply andb_true_iff. split.
   - change (match list_guard_route 1 (stage_completed raw) false
        (map template_erased_definition (block out zero recursor (canonical p))) with
        | Rejected => false | _ => true end = true).
@@ -93,16 +93,47 @@ Proof.
   - lazy -[staged_completed_lookup emit]. rw m. reflexivity.
 Qed.
 
-Theorem walk_recursive_guard {cf : checker_flags} (Σ : global_env) raw out zero recursor :
+Theorem walk_recursive_view_guard {cf : checker_flags} (Σ : global_env) raw out zero recursor :
   wf Σ ->
   declared_minductive Σ nm_target (finite_target nm_target nft_list_families) ->
   declared_minductive Σ npo_name npo_block ->
   declared_constant Σ recursor fold_decl ->
   PCUICToTemplate.trans_global_decls Σ.(declarations) = Some raw ->
-  @template_recursive_guard list_template_guard Σ.(universes) Monomorphic_ctx Σ.(retroknowledge)
+  @template_recursive_view_guard list_template_guard_view Σ.(universes) Monomorphic_ctx Σ.(retroknowledge)
     (stage_completed raw) false (PCUICToTemplate.trans_local (walk_ctx out))
     (map template_erased_definition (walk out zero recursor)) = true.
-Proof. exact (program_recursive_guard Σ raw out zero recursor ordinary). Qed.
+Proof. exact (program_recursive_view_guard Σ raw out zero recursor ordinary). Qed.
+(** Source terms enter the installed checker through their checked view. *)
+Theorem program_recursive_guard {cf : checker_flags} (Σ : global_env) raw out zero recursor p original :
+  wf Σ ->
+  declared_minductive Σ nm_target (finite_target nm_target nft_list_families) ->
+  declared_minductive Σ npo_name npo_block ->
+  declared_constant Σ recursor fold_decl ->
+  PCUICToTemplate.trans_global_decls Σ.(declarations) = Some raw ->
+  template_guard_view (Σ, Monomorphic_ctx) (stage_completed raw) original =
+    map template_erased_definition (block out zero recursor (canonical p)) ->
+  @template_recursive_guard list_template_guard Σ.(universes) Monomorphic_ctx Σ.(retroknowledge)
+    (stage_completed raw) false (PCUICToTemplate.trans_local (walk_ctx out)) original = true.
+Proof.
+  intros wf target source declared translated viewed.
+  change (@template_recursive_view_guard list_template_guard_view Σ.(universes) Monomorphic_ctx Σ.(retroknowledge)
+    (stage_completed raw) false (PCUICToTemplate.trans_local (walk_ctx out))
+    (template_guard_view (Σ, Monomorphic_ctx) (stage_completed raw) original) = true).
+  rw viewed. exact (program_recursive_view_guard Σ raw out zero recursor p wf target source declared translated).
+Qed.
+
+Theorem walk_recursive_guard {cf : checker_flags} (Σ : global_env) raw out zero recursor original :
+  wf Σ ->
+  declared_minductive Σ nm_target (finite_target nm_target nft_list_families) ->
+  declared_minductive Σ npo_name npo_block ->
+  declared_constant Σ recursor fold_decl ->
+  PCUICToTemplate.trans_global_decls Σ.(declarations) = Some raw ->
+  template_guard_view (Σ, Monomorphic_ctx) (stage_completed raw) original =
+    map template_erased_definition (walk out zero recursor) ->
+  @template_recursive_guard list_template_guard Σ.(universes) Monomorphic_ctx Σ.(retroknowledge)
+    (stage_completed raw) false (PCUICToTemplate.trans_local (walk_ctx out)) original = true.
+Proof. exact (program_recursive_guard Σ raw out zero recursor ordinary original). Qed.
+
 (** Codes live in Set and retain the whole branching structure. A
     nested recursive call can pick any head visited by the fold. *)
 Local Unset Elimination Schemes.
@@ -735,7 +766,7 @@ Lemma recognized_with_minor raw input :
   (forall x y, x ∈ B -> y ∈ B -> combine x y ∈ B) ->
   PCUICToTemplate.trans_global_decls Σ.(declarations) = Some raw ->
   recognize out zero recursor input = Some p ->
-  @template_recursive_guard list_template_guard Σ.(universes) Monomorphic_ctx Σ.(retroknowledge)
+  @template_recursive_view_guard list_template_guard_view Σ.(universes) Monomorphic_ctx Σ.(retroknowledge)
     (stage_completed raw) false (PCUICToTemplate.trans_local (walk_ctx out))
     (map template_erased_definition input) = true ->
   let f := interp g v γ (tFix input 0) in
@@ -756,7 +787,7 @@ Proof.
   { destruct (recursive p) eqn:reads.
     - have local := CallbackGuard.recognized_local _ _ _ _ _ parsed.
       have failed := CallbackGuard.recursive_direct_fails _ out zero recursor p target local reads.
-      rw -rebuilt in failed. exact (extension_checked _ _ _ _ _ _ run failed).
+      rw -rebuilt in failed. exact (extension_checked_view _ _ _ _ _ _ run failed).
     - rw rebuilt (CallbackGuard.no_read_canonical _ reads).
       exact (CallbackGuard.guard_generated _ target src recursor rec out zero p). }
   have same := CallbackGuard.checked_block _ _ _ _ _ _ target parsed checked.
@@ -769,7 +800,7 @@ Qed.
 Theorem recognized_semantics raw input :
   PCUICToTemplate.trans_global_decls Σ.(declarations) = Some raw ->
   recognize out zero recursor input = Some p ->
-  @template_recursive_guard list_template_guard Σ.(universes) Monomorphic_ctx Σ.(retroknowledge)
+  @template_recursive_view_guard list_template_guard_view Σ.(universes) Monomorphic_ctx Σ.(retroknowledge)
     (stage_completed raw) false (PCUICToTemplate.trans_local (walk_ctx out))
     (map template_erased_definition input) = true ->
   let f := interp g v γ (tFix input 0) in
@@ -821,7 +852,7 @@ Definition callback_checker out zero recursor : GuardChecker :=
          exists raw obs,
            PCUICToTemplate.trans_global_decls Σ.1.(declarations) = Some raw /\
            callback_obligations out zero recursor defs = Some obs /\
-           @template_recursive_guard list_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
+           @template_recursive_view_guard list_template_guard_view Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
              (stage_completed raw) false (PCUICToTemplate.trans_local Γ)
              (map template_erased_definition defs) = true
        | CoFix => False
@@ -855,7 +886,7 @@ Let Γ := walk_ctx out.
 Theorem callback_hfix (T : context -> term -> term -> Type) raw input obs :
   PCUICToTemplate.trans_global_decls Σ.(declarations) = Some raw ->
   callback_obligations out zero recursor input = Some obs ->
-  @template_recursive_guard list_template_guard Σ.(universes) Monomorphic_ctx Σ.(retroknowledge)
+  @template_recursive_view_guard list_template_guard_view Σ.(universes) Monomorphic_ctx Σ.(retroknowledge)
     (stage_completed raw) false (PCUICToTemplate.trans_local Γ)
     (map template_erased_definition input) = true ->
   All (on_obligation (Prop_local_conj T (PtyX Σe g)) Γ) obs ->
@@ -1055,7 +1086,7 @@ Definition tree_decision (Σ : global_env_ext) (Γ : context) (defs : mfixpoint)
     let ds := stage_completed raw in
     let erased := map template_erased_definition defs in
     negb (template_structural_fix_guard ds erased) &&
-    @template_recursive_guard list_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
+    @template_recursive_view_guard list_template_guard_view Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
       ds false (PCUICToTemplate.trans_local Γ) erased
   | _, _ => false
   end.
@@ -1074,7 +1105,7 @@ Lemma tree_checker_spec Σ Γ defs :
   tree_obligations defs = Some (@guard_obligations tree_checker Σ defs) /\
   exists raw, PCUICToTemplate.trans_global_decls Σ.1.(declarations) = Some raw /\
     template_structural_fix_guard (stage_completed raw) (map template_erased_definition defs) = false /\
-    @template_recursive_guard list_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
+    @template_recursive_view_guard list_template_guard_view Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
       (stage_completed raw) false (PCUICToTemplate.trans_local Γ)
       (map template_erased_definition defs) = true.
 Proof.
@@ -1153,14 +1184,14 @@ Theorem tree_obligations_hfix (T : context -> term -> term -> Type) Γ defs obs 
       (fix_context defs) Γ) defs)
     (generated : tree_obligations defs = Some obs)
     (typed : All (on_obligation (Prop_local_conj T (PtyX Σe g)) Γ) obs)
-    (checked : @template_recursive_guard list_template_guard Σ.(universes) Monomorphic_ctx
+    (checked : @template_recursive_view_guard list_template_guard_view Σ.(universes) Monomorphic_ctx
       Σ.(retroknowledge) ds false (PCUICToTemplate.trans_local Γ)
       (map template_erased_definition defs) = true)
     (extension : template_structural_fix_guard ds (map template_erased_definition defs) = false) :
   Box (forall v γ, satisfies v (global_ext_constraints Σe) -> sat_ctx g v γ Γ ->
     exS (list ZFSet) (uniqueS (fix_sol #|defs| (fix_tys g v γ defs) (fix_bods g v γ defs)))).
 Proof.
-  have direct := extension_checked _ _ _ _ _ _ checked extension.
+  have direct := extension_checked_view _ _ _ _ _ _ checked extension.
   rw PCUICToTemplate.trans_local_length in direct.
   destruct defs as [|d [|d' rest]]; try discriminate.
   unfold tree_obligations in generated.

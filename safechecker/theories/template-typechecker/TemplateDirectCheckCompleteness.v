@@ -819,14 +819,32 @@ End Acceptance.
 (** Soundness permits rejecting recursive blocks. Completeness additionally
     requires accepting the typed blocks admitted by the kernel guard. *)
 Definition direct_recursive_guard_complete {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {Σ : global_env_ext}
+    (view : Ast.term -> Ast.term)
     (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool) : Prop :=
   forall is_cofix Γ ds,
     wf_local Σ Γ ->
     All (on_def_type (lift_typing1 (typing Σ)) Γ) ds ->
     All (on_def_body (lift_typing1 (typing Σ)) (fix_context ds) Γ) ds ->
+    map (TemplateBasicAst.map_def view view) (map template_erased_definition ds) =
+      map template_erased_definition ds ->
     (if is_cofix then cofix_guard Σ Γ ds /\ wf_cofixpoint Σ ds
      else fix_guard Σ Γ ds /\ wf_fixpoint Σ ds) ->
     guard is_cofix (trans_local Γ) (map template_erased_definition ds) = true.
+
+Lemma direct_recursive_guard_complete_ext {cf : checker_flags} {gc : GuardChecker}
+    {pc : PositivityCriterion} {pst : PositivityStable} {Σ : global_env_ext}
+    view view' guard :
+  (forall raw, view raw = view' raw) ->
+  direct_recursive_guard_complete (Σ := Σ) view guard ->
+  direct_recursive_guard_complete (Σ := Σ) view' guard.
+Proof.
+  intros same valid is_cofix Γ ds local types bodies erased accepted.
+  apply (valid is_cofix Γ ds local types bodies); [|exact accepted].
+  transitivity (map (TemplateBasicAst.map_def view' view')
+    (map template_erased_definition ds)); [|exact erased].
+  apply map_ext. intro d. destruct d.
+  unfold TemplateBasicAst.map_def. cbn. now rewrite !same.
+Qed.
 
 Section RecursiveAcceptance.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
@@ -904,13 +922,15 @@ Proof using All.
     eapply direct_bind_some; [exact checked|exact (ih _ same types bodies accepted)].
 Qed.
 
-Lemma direct_recursive_accepts guard
-    (complete_guard : direct_recursive_guard_complete (Σ := Σ) guard)
+Lemma direct_recursive_accepts {view : Ast.term -> Ast.term} guard
+    (complete_guard : direct_recursive_guard_complete (Σ := Σ) view guard)
     Γ is_cofix inputs ds n d
     (wfΓ : wf_local Σ Γ)
     (erased : direct_recursive_definitions inputs = map template_erased_definition ds)
     (types : All (on_def_type (lift_typing1 (typing Σ)) Γ) ds)
     (bodies : All (on_def_body (lift_typing1 (typing Σ)) (fix_context ds) Γ) ds)
+    (viewed : map (TemplateBasicAst.map_def view view) (map template_erased_definition ds) =
+      map template_erased_definition ds)
     (guarded : if is_cofix then cofix_guard Σ Γ ds /\ wf_cofixpoint Σ ds
       else fix_guard Σ Γ ds /\ wf_fixpoint_typing Σ ds)
     (selected : nth_error ds n = Some d)
@@ -918,7 +938,8 @@ Lemma direct_recursive_accepts guard
       (negb is_cofix && negb universes.(template_use_cumulativity)) d (i.2.1 tt)) inputs ds)
     (bodies_ready : All2 (fun i d => direct_check_accepted Σ (Γ ,,, fix_context ds) d.(dbody)
       (i.2.2 (trans_local (Γ ,,, fix_context ds)))) inputs ds) :
-  direct_recursive declarations universes guard (trans_local Γ) is_cofix inputs n ↦ Some (trans d.(dtype)).
+  direct_recursive declarations universes guard (trans_local Γ) is_cofix
+    (map template_erased_definition ds) inputs n ↦ Some (trans d.(dtype)).
 Proof using All.
   assert (same : All2 direct_recursive_signature (direct_recursive_definitions inputs) ds).
   { rw erased. apply All2_map_left, All2_refl. intro x. apply box. repeat split; reflexivity. }
@@ -935,7 +956,8 @@ Proof using All.
     + assert (structural : if is_cofix then cofix_guard Σ Γ ds /\ wf_cofixpoint Σ ds
       else fix_guard Σ Γ ds /\ wf_fixpoint Σ ds).
       { destruct is_cofix; [exact guarded|exact (conj (proj1 guarded) (proj1 (proj2 guarded)))]. }
-      rw erased (complete_guard is_cofix Γ ds wfΓ types bodies structural).
+      rw (complete_guard is_cofix Γ ds wfΓ types bodies viewed structural).
+      rw erased.
       rw nth_error_map selected. apply hasdef_ret.
 Qed.
 End RecursiveAcceptance.
@@ -1078,8 +1100,10 @@ Record direct_complete_settings {cf : checker_flags} {gc : GuardChecker} {pc : P
   direct_complete_sorts : forall s, direct_complete_sort s = true <-> wf_sort Σ s;
   direct_complete_instances : forall u inst, direct_complete_instance u inst = true <-> consistent_instance_ext Σ u inst;
   direct_complete_guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool;
-  direct_complete_guard_sound : direct_recursive_guard_spec (Σ := Σ) direct_complete_guard;
-  direct_complete_guard_total : direct_recursive_guard_complete (Σ := Σ) direct_complete_guard
+  direct_complete_guard_sound : direct_recursive_guard_spec (Σ := Σ)
+    (@direct_cast_view direct_complete_model.(direct_model_declarations) direct_complete_model.(direct_model_signatures) direct_complete_instance) direct_complete_guard;
+  direct_complete_guard_total : direct_recursive_guard_complete (Σ := Σ)
+    (@direct_cast_view direct_complete_model.(direct_model_declarations) direct_complete_model.(direct_model_signatures) direct_complete_instance) direct_complete_guard
 }.
 
 (** View completeness settings as their shared model. These aliases retain
@@ -1781,11 +1805,13 @@ Proof.
       f_equal. unfold direct_recursive_definitions, direct_complete_recursive_inputs, direct_view_with in erased.
       rw map_map in erased. exact erased.
     + exists decl.(dtype). split; [exact (sq typedF)|].
-      change (direct_recursive declarations (template_universes Σ) guard (trans_local Γ) false
+      change (direct_recursive declarations (template_universes Σ) guard (trans_local Γ) false (map template_erased_definition ds)
         (direct_complete_recursive_inputs config Γ (negb use_cumulativity) (map template_erased_definition ds)) n ↦ Some (trans decl.(dtype))).
       eapply (direct_recursive_accepts wfΣ' hInj hHeads hNorm hComparison translated conversion guard complete Γ false _ ds n decl);
         try eassumption.
-      split; assumption.
+      * unfold direct_recursive_definitions, direct_complete_recursive_inputs, direct_view_with in erased.
+        rewrite map_map in erased. exact erased.
+      * split; assumption.
   - intros Σ wfΣ Γ hw ds n decl Ξ guarded lookup ready types type_ready bodies body_ready checked.
     direct_settings.
     destruct (direct_recursive_ready type_ready body_ready config) as [readyTypes readyBodies].
@@ -1798,11 +1824,13 @@ Proof.
       f_equal. unfold direct_recursive_definitions, direct_complete_recursive_inputs, direct_view_with in erased.
       rw map_map in erased. exact erased.
     + exists decl.(dtype). split; [exact (sq typedF)|].
-      change (direct_recursive declarations (template_universes Σ) guard (trans_local Γ) true
+      change (direct_recursive declarations (template_universes Σ) guard (trans_local Γ) true (map template_erased_definition ds)
         (direct_complete_recursive_inputs config Γ false (map template_erased_definition ds)) n ↦ Some (trans decl.(dtype))).
       eapply (direct_recursive_accepts wfΣ' hInj hHeads hNorm hComparison translated conversion guard complete Γ true _ ds n decl);
         try eassumption.
-      split; assumption.
+      * unfold direct_recursive_definitions, direct_complete_recursive_inputs, direct_view_with in erased.
+        rewrite map_map in erased. exact erased.
+      * split; assumption.
   - intros Σ wfΣ Γ wfΓ p c cd _ hc hd hinv hyps hypsP. direct_settings.
     pose proof (hc' := hc). unfold primitive_constant in hc'.
     pose proof (typedP := type_Prim Σ Γ p c cd wfΓ hc hd hinv hyps).
@@ -1993,8 +2021,12 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
   (valid_sort : sort -> bool) (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
-  (sound_guard : direct_recursive_guard_spec (Σ := Σ) guard)
-  (complete_guard : direct_recursive_guard_complete (Σ := Σ) guard).
+  (sound_guard : direct_recursive_guard_spec (Σ := Σ)
+    (@direct_cast_view declarations (completed_direct_signatures declarations)
+      (direct_instanceb (global_ext_levels Σ) Σ)) guard)
+  (complete_guard : direct_recursive_guard_complete (Σ := Σ)
+    (@direct_cast_view declarations (completed_direct_signatures declarations)
+      (direct_instanceb (global_ext_levels Σ) Σ)) guard).
 
 Local Definition public_direct_settings : direct_complete_settings Σ := {|
   direct_complete_model := completed_direct_check_model wfΣ hInj hHeads hNorm hComparison declarations translated;

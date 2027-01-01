@@ -1696,7 +1696,7 @@ Ltac ln_case_fixture :=
     | |- p_bind _ _ ↦ _ => eapply hasdef_bind; [ln_case_fixture|cbv beta iota; ln_case_fixture]
     | |- TemplateLNCaseInference.infer_block _ _ _ _ _ _ _ _ _ _ _ _ _ ↦ _ =>
         unfold TemplateLNCaseInference.infer_block; ln_case_fixture
-    | |- direct_recursive _ _ _ _ _ _ _ ↦ _ => unfold direct_recursive; ln_case_fixture
+    | |- direct_recursive _ _ _ _ _ _ _ _ ↦ _ => unfold direct_recursive; ln_case_fixture
     | |- context [template_fix_context ?ds] =>
         let computed := eval vm_compute in (template_fix_context ds) in
         progress change (template_fix_context ds) with computed; ln_case_fixture
@@ -5452,7 +5452,10 @@ Local Definition kernel_cast_fixture declarations guard raw :=
     (fun _ => true) (fun _ _ => true) guard [] raw.
 
 Local Ltac observe_kernel_cast :=
-  unfold kernel_cast_fixture, KTyping.infer_original, KTyping.infer_original_with_policy;
+  unfold kernel_cast_fixture, KTyping.infer_original, KTyping.infer_original_with_policy,
+    KTyping.original_guard_input_preserved, guard_input_preserved_with,
+    TemplateSyntaxSharing.syntax_equal;
+  rewrite ?CastCheck.exact;
   cbn [KTyping.infer_casts TemplateContract.cast_free TemplateContract.term_forall
     TemplateDirectCheckEliminations.direct_cast_view];
   unfold KTyping.infer, KTyping.infer_lambda, KTyping.infer_product,
@@ -5492,19 +5495,22 @@ Example kernel_typing_rejects_an_incompatible_cast_in_a_spine_argument :
       [Ast.tCast ty Cast (Ast.tSort Sort.sProp)]) ↦ None.
 Proof. cbv zeta. observe_kernel_cast. Qed.
 
-Example kernel_typing_casts_recursive_bodies_before_calling_the_guard :
+Example kernel_typing_preserves_recursive_body_casts_for_the_guard :
   let definition :=
     {| TemplateBasicAst.dname := label; TemplateBasicAst.dtype := Ast.tProd label ty ty;
        TemplateBasicAst.dbody := Ast.tLambda label ty (Ast.tCast (Ast.tRel 0) Cast ty);
        TemplateBasicAst.rarg := 0 |} in
   kernel_cast_fixture [] (fun is_cofix locals block =>
     match is_cofix, locals, block with
-    | false, [], [def] => TemplateSyntaxEquality.eqb_template_term (TemplateBasicAst.dbody def) (Ast.tLambda label ty (Ast.tRel 0))
+    | false, [], [def] => TemplateSyntaxEquality.eqb_template_term (TemplateBasicAst.dbody def) (Ast.tLambda label ty (Ast.tCast (Ast.tRel 0) Cast ty))
     | _, _, _ => false
     end) (Ast.tFix [definition] 0) ↦ Some (KFull.read 0 (Ast.tProd label ty ty)).
 Proof.
   cbv zeta.
-  unfold kernel_cast_fixture, KTyping.infer_original, KTyping.infer_original_with_policy.
+  unfold kernel_cast_fixture, KTyping.infer_original, KTyping.infer_original_with_policy,
+    KTyping.original_guard_input_preserved, guard_input_preserved_with,
+    TemplateSyntaxSharing.syntax_equal.
+  rewrite ?CastCheck.exact.
   cbn [KTyping.infer_casts TemplateContract.cast_free TemplateContract.term_forall
     TemplateDirectCheckEliminations.direct_cast_view].
   unfold KTyping.infer_recursive, KTyping.infer, KTyping.infer_product, KTyping.infer_lambda,
@@ -5513,6 +5519,113 @@ Proof.
     TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step KTyping.infer_at].
   observe_encoded_typing.
 Qed.
+
+Example kernel_typing_preserves_cofixpoint_signature_casts_for_the_guard :
+  let definition :=
+    {| TemplateBasicAst.dname := label; TemplateBasicAst.dtype := Ast.tCast (Ast.tProd label ty ty) Cast (Ast.tSort Sort.type1);
+       TemplateBasicAst.dbody := Ast.tLambda label ty (Ast.tRel 0);
+       TemplateBasicAst.rarg := 0 |} in
+  kernel_cast_fixture [] (fun is_cofix locals block =>
+    match is_cofix, locals, block with
+    | true, [], [def] => TemplateSyntaxEquality.eqb_template_term (TemplateBasicAst.dtype def)
+        (Ast.tCast (Ast.tProd label ty ty) Cast (Ast.tSort Sort.type1))
+    | _, _, _ => false
+    end) (Ast.tCoFix [definition] 0) ↦ Some (KFull.read 0 (Ast.tProd label ty ty)).
+Proof.
+  cbv zeta.
+  unfold kernel_cast_fixture, KTyping.infer_original, KTyping.infer_original_with_policy,
+    KTyping.original_guard_input_preserved, guard_input_preserved_with,
+    TemplateSyntaxSharing.syntax_equal.
+  rewrite ?CastCheck.exact.
+  cbn [KTyping.infer_casts TemplateContract.cast_free TemplateContract.term_forall
+    TemplateDirectCheckEliminations.direct_cast_view].
+  unfold KTyping.infer_recursive, KTyping.infer, KTyping.infer_product, KTyping.infer_lambda,
+    KTyping.infer_sort, KTyping.check, KTyping.bind_some; rewrite ?KTyping.infer_with_policy_exact.
+  cbn [length KFull.read_at KFull.read KFull.syntax KFull.map_free_shared
+    TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step KTyping.infer_at].
+  observe_encoded_typing.
+Qed.
+
+Example kernel_typing_keeps_the_fast_path_for_eta_expansion_outside_recursive_blocks :
+  let constructor := Ast.tConstruct direct_parameterized_record 0 [] in
+  KTyping.original_view_unchanged direct_parameterized_env (fun _ _ => true) constructor = false /\
+  KTyping.recursive_views_unchanged direct_parameterized_env (fun _ _ => true) constructor = true /\
+  TemplateLNConstantCheck.original_guard_input_preserved
+    direct_parameterized_env (fun _ _ => true) constructor = true.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+Example kernel_typing_preserves_a_constructor_head_before_eta_expansion :
+  let constructor := Ast.tConstruct direct_parameterized_record 0 [] in
+  let declared := Ast.tProd direct_name ty
+    (Ast.tProd direct_name (Ast.tRel 0) (direct_parameterized_type (Ast.tRel 1))) in
+  let definition :=
+    {| TemplateBasicAst.dname := label; TemplateBasicAst.dtype := declared;
+       TemplateBasicAst.dbody := constructor; TemplateBasicAst.rarg := 0 |} in
+  KTyping.infer_original direct_parameterized_env template_exact_universes
+    (fun _ => false) (fun _ => true) (fun _ _ => true)
+    (fun _ _ defs =>
+      match defs with
+      | [def] => match TemplateBasicAst.dbody def with Ast.tConstruct _ _ _ => true | _ => false end
+      | _ => false
+      end) [] (Ast.tFix [definition] 0) ↦ Some (KFull.read 0 declared).
+Proof.
+  cbv zeta.
+  unfold KTyping.infer_original, KTyping.infer_original_with_policy,
+    KTyping.original_guard_input_preserved, guard_input_preserved_with,
+    TemplateSyntaxSharing.syntax_equal, KTyping.original_view_unchanged, guard_view_unchanged.
+  rewrite CastCheck.exact.
+  cbn [TemplateContract.cast_free TemplateContract.term_forall].
+  repeat match goal with |- (if ?b then _ else _) ↦ _ =>
+    let eq := fresh in let v := eval vm_compute in b in assert (eq : b = v) by (vm_compute; reflexivity); rewrite eq
+  end.
+  cbn [KTyping.infer_casts TemplateDirectCheckEliminations.direct_cast_view].
+  unfold KTyping.infer, KTyping.infer_casts, KTyping.infer_recursive, KTyping.infer_product,
+    KTyping.infer_lambda, KTyping.infer_sort, KTyping.check, KTyping.bind_some;
+    rewrite ?KTyping.infer_with_policy_exact.
+  cbn [length KFull.read_at KFull.read KFull.syntax KFull.map_free_shared
+    TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step KTyping.infer_at].
+  unfold TemplateBasicAst.map_def.
+  cbn [KTyping.infer_recursive KTyping.infer_recursive_signature
+    KTyping.check_recursive_types KTyping.check_recursive_bodies KTyping.finish_recursive
+    template_exact_universes template_use_cumulativity map TemplateBasicAst.map_def
+    TemplateDirectCheckEliminations.direct_cast_view orb negb
+    TemplateBasicAst.dtype TemplateBasicAst.dbody TemplateBasicAst.dname TemplateBasicAst.rarg
+    KTyping.infer_casts KTyping.infer_product KTyping.infer_lambda KTyping.infer_sort
+    KTyping.infer_constructor KTyping.infer_inductive KTyping.infer_spine
+    KTyping.check KTyping.bind_some
+    length KFull.read_at KFull.read KFull.syntax KFull.map_free_shared
+    TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step KTyping.infer_at].
+  repeat first [progress cbn [ty direct_parameterized_type Ast.mkApps
+    TemplateContract.cast_free TemplateContract.term_forall
+    TemplateDirectCheckEliminations.direct_cast_view
+    TemplateBasicAst.dtype TemplateBasicAst.dbody TemplateBasicAst.dname TemplateBasicAst.rarg
+    KTyping.infer_recursive KTyping.infer_recursive_signature KTyping.check_recursive_types
+    KTyping.check_recursive_bodies KTyping.finish_recursive
+    KTyping.infer_casts KTyping.infer_product KTyping.infer_lambda KTyping.infer_sort
+    KTyping.infer_constructor KTyping.infer_inductive KTyping.infer_spine
+    KTyping.check KTyping.bind_some
+    length KFull.read_at KFull.read KFull.syntax KFull.map_free_shared
+    TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step KTyping.infer_at]
+    | progress rewrite KTyping.infer_with_policy_exact
+    | solve [observe_encoded_typing] ].
+Qed.
+
+(** A cast in a recursive block must reach the original-input checker for
+    every guard, including guards that reject its hidden annotations. *)
+Example constant_entry_preserves_recursive_cast_targets guard :
+  let target := Ast.tApp (Ast.tLambda label ty ty)
+    [Ast.tApp (Ast.tRel 1) [Ast.tRel 0]] in
+  let definition :=
+    {| TemplateBasicAst.dname := label; TemplateBasicAst.dtype := Ast.tProd label ty ty;
+       TemplateBasicAst.dbody := Ast.tLambda label ty (Ast.tCast (Ast.tRel 0) Cast target);
+       TemplateBasicAst.rarg := 0 |} in
+  let declaration := TemplateDirectDeclarationTests.declaration_test_constant
+    (Ast.tProd label ty ty) (Some (Ast.tFix [definition] 0)) in
+  K.check_constant [] template_exact_universes always_sort always_instance
+    guard 5 MetaRocq.Common.Environment.Retroknowledge.empty global_key declaration =
+  direct_constant_declaration [] template_exact_universes always_sort always_instance
+    guard MetaRocq.Common.Environment.Retroknowledge.empty global_key declaration.
+Proof. reflexivity. Qed.
 
 Example encoded_constant_checks_the_original_casts_and_returns_the_view :
   let declared_type := Ast.tSort (Sort.super Sort.type0) in
@@ -5529,7 +5642,10 @@ Proof.
   unfold TemplateLNConstantCheck.check_encoded_view,
     TemplateDirectDeclarationTests.declaration_test_constant,
     KTyping.check_declaration_with_casts, KTyping.check_cast_declaration_with_policy, KTyping.check_declaration_from_inference,
-    KTyping.infer_original, KTyping.infer_original_with_policy.
+    KTyping.infer_original, KTyping.infer_original_with_policy,
+    KTyping.original_guard_input_preserved, guard_input_preserved_with,
+    TemplateSyntaxSharing.syntax_equal.
+  rewrite ?CastCheck.exact.
   cbn [Ast.Env.cst_type Ast.Env.cst_body Ast.Env.cst_relevance Ast.Env.cst_quot option_map
     KTyping.infer_casts TemplateContract.cast_free TemplateContract.term_forall
     direct_constant_view TemplateDirectCheckEliminations.direct_cast_view].
@@ -5563,7 +5679,10 @@ Local Ltac observe_encoded_quotient :=
       replace schema with checked by (vm_compute; reflexivity)
   end;
   unfold KTyping.check_declaration_with_casts, KTyping.check_cast_declaration_with_policy, KTyping.check_declaration_from_inference,
-    KTyping.infer_original, KTyping.infer_original_with_policy;
+    KTyping.infer_original, KTyping.infer_original_with_policy,
+    KTyping.original_guard_input_preserved, guard_input_preserved_with,
+    TemplateSyntaxSharing.syntax_equal;
+  rewrite ?CastCheck.exact;
   cbn [KTyping.infer_casts TemplateContract.cast_free TemplateContract.term_forall
     TemplateDirectCheckEliminations.direct_cast_view];
   unfold KTyping.infer, KTyping.infer_sort, KTyping.check, KTyping.bind_some, KTyping.infer_product; rewrite ?KTyping.infer_with_policy_exact;

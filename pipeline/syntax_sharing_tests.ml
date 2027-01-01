@@ -157,3 +157,50 @@ let () =
   require "cast-free shared subtree" (check large);
   require "cast after shared subtree"
     (not (check (Rocq_tProd (binder,large,Rocq_tCast (sort,BasicAst.Cast,sort)))))
+
+let () =
+  let module K = TemplateLNKernelTyping.TemplateLNKernelTyping in
+  let ctor = Rocq_tConstruct (ind,Datatypes.O,[]) in
+  let ind_type = Rocq_tInd (ind,[]) in
+  let context = [Env.vass binder sort] in
+  let ctor_type = Rocq_tProd (binder,sort,ind_type) in
+  let constructor = { Env.cstr_name = name 1; Env.cstr_args = context;
+    Env.cstr_indices = []; Env.cstr_type = ctor_type; Env.cstr_arity = nat 1 } in
+  let body = { Env.ind_name = name 0; Env.ind_indices = []; Env.ind_sort = Universes.Sort.type1;
+    Env.ind_type = sort; Env.ind_kelim = Universes.IntoAny; Env.ind_ctors = [constructor];
+    Env.ind_projs = []; Env.ind_relevance = BasicAst.Relevant } in
+  let block = { Env.ind_finite = BasicAst.Finite; Env.ind_npars = Datatypes.O;
+    Env.ind_npars_rec = Datatypes.O; Env.ind_params = []; Env.ind_bodies = [body];
+    Env.ind_universes = Universes.Monomorphic_ctx; Env.ind_variance = None } in
+  let declarations = [key 0,Env.InductiveDecl block] in
+  let valid_instance _ _ = true in
+  let eligible = K.original_guard_input_preserved declarations valid_instance in
+  let rec diamond depth term =
+    if depth = 0 then term else diamond (depth - 1) (Rocq_tProd (binder,term,term)) in
+  let fix term = Rocq_tFix ([def ctor_type term 0],Datatypes.O) in
+  let large = diamond 45 sort in
+  let stable = fix (Rocq_tLambda (binder,sort,Rocq_tApp (ctor,[rel 0]))) in
+  require "LN fixture constructor eta-expands"
+    (not (K.original_view_unchanged declarations valid_instance ctor));
+  require "LN gate shares cast-free terms" (eligible large);
+  require "LN gate shares unchanged recursive blocks" (eligible (diamond 45 stable));
+  require "LN gate permits eta-expansion outside recursive blocks"
+    (eligible (Rocq_tProd (binder,large,ctor)));
+  require "LN gate declines eta-expansion inside recursive blocks"
+    (not (eligible (fix ctor)));
+  require "LN gate declines a cast inside a recursive block"
+    (not (eligible (fix (Rocq_tCast (ctor,BasicAst.Cast,ctor_type)))));
+  let retro = Environment.Retroknowledge.empty in
+  let universes = TemplateConversion.template_environment_universes_with false
+    Universes.UnivConstraintSet.empty retro TemplateConversion.template_empty_summary in
+  let guard _ _ _ = false in
+  let policy = TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.Rocq_ln_only guard in
+  let rec applications depth term =
+    if depth = 0 then term else applications (depth - 1) (Rocq_tApp (rel 0,[term;term])) in
+  let fn_type = Rocq_tProd (binder,sort,Rocq_tProd (binder,sort,sort)) in
+  let term = Rocq_tLambda (binder,fn_type,applications 45 (Rocq_tSort Universes.Sort.type0)) in
+  Syntax_sharing.with_scope (fun () -> Whnf_memo.with_scope (fun () ->
+    let inferred = K.infer_original_with_policy [] universes policy
+      (fun _ -> true) valid_instance guard [] term in
+    require "LN inference shares repeated spine arguments"
+      (match inferred.Partial.value (Obj.repr ()) with Some _ -> true | None -> false)))

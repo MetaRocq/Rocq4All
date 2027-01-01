@@ -431,8 +431,8 @@ Definition uniform_guard_correspondence {cf : checker_flags} {gc : GuardChecker}
     uniform_comparison_positivity_stable tgc.
 Proof.
   destruct tgco as [sound complete]. constructor.
-  - intros Σ ds is_cofix Γ mfix wfΣ.
-    exact (sound Σ ds is_cofix Γ mfix (wf_uniform_production _ wfΣ)).
+  - intros Σ ds is_cofix Γ raw mfix wfΣ.
+    exact (sound Σ ds is_cofix Γ raw mfix (wf_uniform_production _ wfΣ)).
   - intros Σ ds is_cofix Γ mfix wfΣ.
     exact (complete Σ ds is_cofix Γ mfix (wf_uniform_production _ wfΣ)).
 Defined.

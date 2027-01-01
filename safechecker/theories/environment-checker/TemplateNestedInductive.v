@@ -157,7 +157,7 @@ Context {cf:checker_flags} {gc:GuardChecker} {pc:PositivityCriterion} {pst:Posit
   (hComparison:DeclarativeComparisonInjectivity(arities_env Σ kn md))
   ds (translated:staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds)
   (valid_sort:sort->bool) (sorts:forall s,valid_sort s=true <-> wf_sort(arities_env Σ kn md) s)
-  guard (guarded:direct_recursive_guard_spec (Σ:=arities_env Σ kn md) guard).
+  guard (guarded:direct_recursive_guard_spec (Σ:=arities_env Σ kn md) (@direct_cast_view (staged_completed_view ds) (staged_direct_signatures ds) (direct_instanceb (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md))) guard).
 
 Theorem nested_inductive_body_sound i body raw checked
   (bodyValid:on_ind_body (lift_typing typing) Σ kn (arities_decl md) i (arities_body body))
@@ -211,7 +211,7 @@ Context {cf:checker_flags} {gc:GuardChecker} {pc:PositivityCriterion} {pst:Posit
   (hComparison:DeclarativeComparisonInjectivity(arities_env Σ kn md))
   ds (translated:staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds)
   (valid_sort:sort->bool) (sorts:forall s,valid_sort s=true <-> wf_sort(arities_env Σ kn md) s)
-  guard (guarded:direct_recursive_guard_spec (Σ:=arities_env Σ kn md) guard).
+  guard (guarded:direct_recursive_guard_spec (Σ:=arities_env Σ kn md) (@direct_cast_view (staged_completed_view ds) (staged_direct_signatures ds) (direct_instanceb (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md))) guard).
 
 Theorem nested_inductive_bodies_sound i bodies raws checked
   (selected:Alli (fun j body=>nth_error md.(ind_bodies) j=Some body) i bodies)
@@ -432,6 +432,7 @@ Proof.
   destruct (injectivity Σ wfΣ) as [hInj],(normalization Σ wfΣ) as [hNorm],(comparison Σ wfΣ) as [hComparison].
   pose proof (prefix:=staged_translation_completed _ _ translated).
   pose proof (guarded Σ _ wfΣ prefix) as guardPrefix.
+  apply direct_recursive_guard_spec_completed in guardPrefix.
   unfold direct_prepared_arities_worker_with_cumulativity in arities.
   rw direct_arities_with_prepared_universes own in arities.
   assert(rawFresh:direct_freshb kn decls=true).
@@ -511,8 +512,8 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   ds (translated : staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds).
 Context (valid_sort : sort -> bool)
   (sorts : forall s, valid_sort s = true <-> wf_sort (arities_env Σ kn md) s)
-  guard (guarded : direct_recursive_guard_spec (Σ := arities_env Σ kn md) guard)
-  (complete_guard : direct_recursive_guard_complete (Σ := arities_env Σ kn md) guard).
+  guard (guarded : direct_recursive_guard_spec (Σ := arities_env Σ kn md) (@direct_cast_view (staged_completed_view ds) (staged_direct_signatures ds) (direct_instanceb (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md))) guard)
+  (complete_guard : direct_recursive_guard_complete (Σ := arities_env Σ kn md) (@direct_cast_view (staged_completed_view ds) (staged_direct_signatures ds) (direct_instanceb (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md))) guard).
 Local Definition settings := TemplateStagedDirectCheckCompleteness.staged_direct_settings wfAr hInj (comparison_neutral_injectivity hComparison) hNorm hComparison ds translated valid_sort sorts guard guarded complete_guard.
 
 Theorem nested_inductive_body_execution_complete i body raw result
@@ -612,7 +613,9 @@ Proof.
     destruct (injectivity Σ wfΣ) as [hInj], (normalization Σ wfΣ) as [hNorm], (comparison Σ wfΣ) as [hComparison].
     pose proof (prefix := staged_translation_completed _ _ translated).
     pose proof (guarded Σ _ wfΣ prefix) as guardPrefix.
+  apply direct_recursive_guard_spec_completed in guardPrefix.
     pose proof (guards_complete Σ _ wfΣ prefix) as completePrefix.
+  apply direct_recursive_guard_complete_completed in completePrefix.
     pose (settings := TemplateDirectCheckCompleteness.public_direct_settings wfΣ hInj (comparison_neutral_injectivity hComparison) hNorm hComparison translated
       (direct_sortb use_sprop (global_ext_levels Σ)) (direct_sortb_spec Σ) _ guardPrefix completePrefix).
     pose proof (arity := direct_arities_complete settings translated kn md raw valid fresh ltac:(now rw rawown -own) signature).
@@ -737,7 +740,7 @@ Context {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCheckerCorrect} (Σ:globa
   (hComparison:DeclarativeComparisonInjectivity(arities_env Σ kn md))
   ds (translated:staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds)
   (valid_sort:sort->bool) (sorts:forall s,valid_sort s=true <-> wf_sort(arities_env Σ kn md) s)
-  guard (guarded:direct_recursive_guard_spec (Σ:=arities_env Σ kn md) guard)
+  guard (guarded:direct_recursive_guard_spec (Σ:=arities_env Σ kn md) (@direct_cast_view (staged_completed_view ds) (staged_direct_signatures ds) (direct_instanceb (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md))) guard)
   (formed:on_inductive (lift_typing typing) Σ kn (arities_decl md)).
 
 Theorem nested_body_preserves_direct_acceptance rawmd i body raw checked
@@ -799,7 +802,7 @@ Context {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCheckerCorrect} (Σ:globa
   (hComparison:DeclarativeComparisonInjectivity(arities_env Σ kn md))
   ds (translated:staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds)
   (valid_sort:sort->bool) (sorts:forall s,valid_sort s=true <-> wf_sort(arities_env Σ kn md) s)
-  guard (guarded:direct_recursive_guard_spec (Σ:=arities_env Σ kn md) guard).
+  guard (guarded:direct_recursive_guard_spec (Σ:=arities_env Σ kn md) (@direct_cast_view (staged_completed_view ds) (staged_direct_signatures ds) (direct_instanceb (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md))) guard).
 
 Theorem nested_bodies_preserves_direct_acceptance rawmd i bodies raws checked
   (instance:TemplateNestedPositivityChecker.nested_template_instance rawmd=abstract_ind_instance md)
@@ -884,6 +887,7 @@ Proof.
   destruct (injectivity Σ wfΣ) as [hInj],(normalization Σ wfΣ) as [hNorm],(comparison Σ wfΣ) as [hComparison].
   pose proof (prefix:=staged_translation_completed _ _ translated).
   pose proof (guarded Σ _ wfΣ prefix) as guardPrefix.
+  apply direct_recursive_guard_spec_completed in guardPrefix.
   unfold direct_inductive_with_flags,direct_raw_ext,direct_prefix in execution. cbn in execution.
   unfold direct_prepared_arities_worker_with_cumulativity in execution. rw direct_arities_with_prepared_universes in execution. rw own in execution.
   apply nested_direct_bind_some_inv in execution as [signature [arities rest]].

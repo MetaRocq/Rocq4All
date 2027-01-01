@@ -274,7 +274,7 @@ Section BothModes.
 Variable list_steps : bool.
 Local Abbreviation erased := (map template_erased_definition [outer]).
 Local Abbreviation run ds :=
-  (@template_recursive_guard (nested_guard_mode list_steps)
+  (@template_recursive_view_guard (nested_guard_mode_view list_steps)
     Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds false [] erased).
 
 Local Lemma decisions :
@@ -327,26 +327,27 @@ Qed.
 Theorem nested_guard_direct_spec_counterexample :
   exists (Σ' : global_env_ext) ds,
     ∥ wf Σ' ∥ /\ ∥ staged_declarations_translation Σ'.1.(declarations) ds ∥ /\
-    ~ direct_recursive_guard_spec (Σ := Σ')
-        (@template_recursive_guard (nested_guard_mode list_steps) Σ'.1.(universes)
+    ~ direct_recursive_guard_spec (Σ := Σ') (fun t => t)
+        (@template_recursive_view_guard (nested_guard_mode_view list_steps) Σ'.1.(universes)
           Σ'.2 Σ'.1.(retroknowledge) ds).
 Proof.
   destruct nested_only_typed_counterexample as
     [ds [wfΣ [tr [_ [_ [_ [_ [accepted _]]]]]]]].
   exists Σ, ds. split; [exact wfΣ|]. split; [exact tr|].
   intro spec. apply no_guard.
-  exact (proj1 (spec false [] [outer] localenv_nil outer_types outer_bodies accepted)).
+  exact (proj1 (spec false [] (map template_erased_definition [outer]) [outer]
+      localenv_nil outer_types outer_bodies eq_refl accepted)).
 Qed.
 
 Theorem nested_guard_obligations_impossible
   {pc : PositivityCriterion} {pst : PositivityStable} :
-  ~ @TemplateGuardObligations sprop_checker_flags structural_guard_checker pc pst
-        (nested_guard_mode list_steps).
+  ~ @TemplateGuardViewObligations sprop_checker_flags structural_guard_checker pc pst
+        (nested_guard_mode_view list_steps).
 Proof.
   intros [obligations].
   destruct nested_only_typed_counterexample as
     [ds [_ [[tr] [_ [_ [_ [_ [accepted _]]]]]]]].
-  unfold template_recursive_guard in accepted.
+  unfold template_recursive_view_guard in accepted.
   apply Bool.andb_true_iff in accepted as [tested _].
   exact (no_typed_obligations
     (obligations Σ ds [] [outer] tr localenv_nil outer_types outer_bodies tested)).
@@ -355,12 +356,12 @@ Qed.
 Theorem nested_guard_coincidence_impossible
   {pc : PositivityCriterion} {pst : PositivityStable} :
   ~ @TemplateFixGuardCoincide sprop_checker_flags structural_guard_checker pc pst
-        (nested_guard_mode list_steps).
+        (nested_guard_mode_view list_steps).
 Proof.
   intros [coincides].
   destruct nested_only_typed_counterexample as
     [ds [_ [[tr] [_ [_ [_ [_ [accepted _]]]]]]]].
-  unfold template_recursive_guard in accepted.
+  unfold template_recursive_view_guard in accepted.
   apply Bool.andb_true_iff in accepted as [tested _].
   exact (no_guard (proj1 (coincides Σ ds [] [outer] tr) tested)).
 Qed.
@@ -379,7 +380,7 @@ Qed.
 Example strict_rejects_nested_wrapper :
   match trans_global_decls env.(declarations) with
   | Some raw =>
-    @template_recursive_guard list_template_guard Σ.1.(universes) Σ.2
+    @template_recursive_view_guard list_template_guard_view Σ.1.(universes) Σ.2
       Σ.1.(retroknowledge) (stage_completed raw) false [] erased = false
   | None => False
   end.
